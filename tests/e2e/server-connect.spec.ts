@@ -2,8 +2,8 @@
 // `escouade-server` (its debug build) on the loopback, by its address `http://127.0.0.1:<port>`, through a relay of the
 // test's that a cut closes. From this computer: « Ajouter un serveur » refuses a form of SSH (EX-1); the server paired
 // by a code of `escouade-server pair`; then on the server: a project, an agent of the fake `claude` and its reply, the
-// machine said; the network cut and back (sending paused meanwhile); the token revoked on the server, paired again by
-// « Ajouter un serveur »; the way back to this computer. A server known by SSH before EX-6 is read and says to add it
+// machine said; the network cut and back (sending paused meanwhile); the token revoked on the server, taken again by
+// « Ajouter un serveur » with this computer's key inscribed; the way back to this computer. A server known by SSH before EX-6 is read and says to add it
 // again by its https address. At both sizes (ESCOUADE_E2E_VIEWPORT=1024x728).
 //
 // With ESCOUADE_E2E_SHOTS=<folder>, the screens are captured there, dark and light, at the window's size.
@@ -12,7 +12,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
 import { addProject, expect, openSettingsPage, send, test } from './fixture';
-import { knownOverHttps, serverCommand } from './server';
+import { knownOverHttps, serverCommand, startBareServer } from './server';
 
 const SHOTS = process.env.ESCOUADE_E2E_SHOTS;
 const SIZE = process.env.ESCOUADE_E2E_VIEWPORT ? `-${process.env.ESCOUADE_E2E_VIEWPORT.split('x')[0]}` : '';
@@ -138,24 +138,28 @@ test.describe('a server reached by its address', () => {
     await expect(row).toContainText('Accès révoqué', { timeout: 15_000 });
     await shot(page, 'etats');
 
-    // « Appairer de nouveau »: « Ajouter un serveur » on its address. The server of the test has no owner yet (paired
-    // by a code alone): it is taken by the claim code its log writes, as a new server is.
-    await row.getByRole('button', { name: 'Appairer de nouveau' }).click();
-    const readd = page.getByTestId('add-server');
-    await expect(readd.getByRole('textbox', { name: 'Adresse du serveur' })).toHaveValue(run.url);
-    await readd.getByTestId('add-server-submit').click();
-    const claim = readd.getByTestId('claim-code');
-    await expect(claim).toBeVisible({ timeout: 30_000 });
-    const line = [...run.server.log().matchAll(/(?:Code de prise|Claim code) ?: [^\r\n]+/g)].at(-1)?.[0];
-    expect(line, 'the claim code in the log of the server').toBeTruthy();
-    await claim.getByRole('textbox', { name: 'Ligne du code de prise' }).fill(line!);
-    await readd.getByTestId('claim-code-go').click();
-    await expect(readd.getByTestId('claim-done')).toBeVisible({ timeout: 60_000 });
-    await shot(page, 'connexion');
-    await readd.getByTestId('claim-open').click();
-    // The space opens again on the server, by this computer's key now.
-    await expect(page.getByTestId('title-machine')).not.toContainText('Ce poste', { timeout: 60_000 });
-    await expect(page.getByTestId('server-screen')).toHaveCount(0);
+    // A server taken stays taken, its last device gone: this computer's key inscribed (`ESCOUADE_OWNER`), then the server
+    // started again, at the same address.
+    const lines = (await page.evaluate(() => (window as any).__TAURI_INTERNALS__.invoke('servers_claim_lines', {}))) as { owner: string };
+    await run.server.stop();
+    const server = await startBareServer(run.program, run.server.data, { ...run.env, ESCOUADE_OWNER: lines.owner }, run.server.port);
+    try {
+      // « Appairer de nouveau »: « Ajouter un serveur » on its address, which waits for this computer.
+      await row.getByRole('button', { name: 'Appairer de nouveau' }).click();
+      const readd = page.getByTestId('add-server');
+      await expect(readd.getByRole('textbox', { name: 'Adresse du serveur' })).toHaveValue(run.url);
+      await readd.getByTestId('add-server-submit').click();
+      await expect(readd.getByTestId('claim-waits')).toContainText('Ce serveur t’attend', { timeout: 30_000 });
+      await readd.getByTestId('claim-go').click();
+      await expect(readd.getByTestId('claim-done')).toBeVisible({ timeout: 60_000 });
+      await shot(page, 'connexion');
+      await readd.getByTestId('claim-open').click();
+      // The space opens again on the server, by this computer's key now.
+      await expect(page.getByTestId('title-machine')).not.toContainText('Ce poste', { timeout: 60_000 });
+      await expect(page.getByTestId('server-screen')).toHaveCount(0);
+    } finally {
+      await server.stop();
+    }
   });
 });
 

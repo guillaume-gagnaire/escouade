@@ -344,14 +344,20 @@ async fn without_escouade_owner_the_log_s_claim_line_carries_the_fingerprint_and
     let (_dir, data) = empty("ex5-code");
     let server = Server::start(&data, port(9), None);
     let fingerprint = certificate_of(&data);
-    let log = server.log();
-    says_fingerprint(&log, &fingerprint);
-    // One line: the claim code, then the short fingerprint.
-    let line = log
-        .lines()
-        .find(|l| (l.contains("Code de prise") || l.contains("Claim code")) && l.contains('·'))
-        .unwrap_or_else(|| panic!("no claim line:\n{log}"))
-        .to_string();
+    says_fingerprint(&server.log(), &fingerprint);
+    // One line, written just after the server says it is ready: the claim code, then the short fingerprint.
+    let deadline = Instant::now() + Duration::from_secs(30);
+    let line = loop {
+        let log = server.log();
+        let said = log
+            .lines()
+            .find(|l| (l.contains("Code de prise") || l.contains("Claim code")) && l.contains('·'));
+        if let Some(line) = said {
+            break line.to_string();
+        }
+        assert!(Instant::now() < deadline, "no claim line:\n{log}");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    };
     assert!(line.contains(&fingerprint.short()), "{line}");
 
     let (pins, public) = way_parts();
