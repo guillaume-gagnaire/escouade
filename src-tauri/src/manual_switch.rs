@@ -111,7 +111,13 @@ impl Core {
         }
         self.emit_agent(&h);
         self.request_save();
-        Ok(if self.apply_pending_account(id, false).await {
+        let moved = self.apply_pending_account(id, false).await;
+        // A reading of its quota may have moved it meanwhile, by `switch_if_over`.
+        let there = {
+            let rt = h.lock();
+            rt.meta.account == to.id && rt.meta.pending_account.is_none()
+        };
+        Ok(if moved || there {
             Switch::Done
         } else {
             Switch::Pending
