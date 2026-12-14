@@ -2268,6 +2268,8 @@ pub struct Shared {
     /// write. True by default, for the tickets saved before.
     #[serde(default = "crate::model::yes")]
     pub here: bool,
+    /// « Accepter »: the user read another one's text, the autopilot may start it. Off again once that text changes.
+    pub accepted: bool,
     /// The fingerprint of its file as last read or written: one that differs was changed outside
     /// Escouade (a pull, a checkout, a hand).
     pub seen: String,

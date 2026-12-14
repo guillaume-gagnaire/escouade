@@ -22,6 +22,8 @@ additive ESC-864 : team_code et team_code_change, du poste seulement
 additive ESC-866 : team_create, le jeton devient facultatif (MT-7, le serveur décide si le compte peut créer)
 additive ESC-867 : les appareils du compte (team_account_*), et me dans team_server_account
 additive durcissements : les champs facultatifs here d’un ticket partagé, poured et pouredFrom d’un ticket d’équipe
+additive un ticket partagé par fichier s’accepte
+additive un ticket partagé par fichier s’accepte
 command account_add_machine computer served e79224ec433547ee
 command account_create computer served b7dd6b68b1d1d571
 command account_key computer served beadf2a621e906e8
@@ -275,7 +277,7 @@ command integrate_base computer served 1f5fa784f46ac30a
 command integration_connect computer served b52322db183352b0
 command integration_containers computer served cfa6c6c2d44ca82f
 command integration_disconnect computer served 11d963a1fc6c0f30
-command integration_import computer served 579319615671a047
+command integration_import computer served e54cee1f11b3f273
 command integration_issues computer served cda8a0975c8f54f5
 command integration_resync computer served b727a3dd34ba0bd9
 command integration_states computer served 4e00c0d2461b84ae
@@ -405,7 +407,7 @@ command push_web_subscribe phone served f033aac5c6ebb9ec
 command push_web_unsubscribe phone served 19b5f368321110e4
 command quit_app computer desk
 command read_logo computer not-served-yet
-command receive_board computer served 93084a2a8a9c58fd
+command receive_board computer served 9ceae96806647ca8
 command receive_bundle computer served 5b584a77a0f96c5c
 command receive_file computer served ce074027fec0e8ef
 command receive_probe computer served 7bc50f4555b7fb4d
@@ -453,7 +455,7 @@ command search_spec_docs computer served 766416533d53d66d
 command secrets_file computer served fdc831d9e73b0617
 command secrets_file_remove computer served db1606296176975a
 command send_bundle computer served 6874589c54b6fc32
-command send_export computer served b1e052f0c0d3a510
+command send_export computer served fc3039d5bc9fca17
 command send_file computer served 90410f97cd1fe35b
 command send_mark computer served cdab9dbd9e28e822
 command send_message phone served 8218f57d07081b34
@@ -509,7 +511,7 @@ command set_ui computer served dd790a5d8554662d
 command set_unsaved computer desk
 command set_workflow_removed computer served 1dc503dbbab45d49
 command shared_preview computer served 4c3d5e55b49fc9f8
-command shared_resolve computer served 2dbb70c8026d8d1c
+command shared_resolve computer served cbf82129a14d73d4
 command shared_trust computer served 8ab7f43bd9918e0e
 command shared_unkeep computer served fe259f3ed8ecba71
 command shared_write computer served ed1a201a2f8de027
@@ -540,7 +542,7 @@ command store_refresh computer served aaed63f072e38850
 command store_suggestions computer served 608e1edc9ae42bc2
 command store_view computer served 5aa6058f2d810e01
 command subagent_transcript phone served 73299a1fbbda95fd
-command subscribe phone served 2feae6cbceac7bc9
+command subscribe phone served 39086a5ef28b030d
 command suggest_run_commands computer served 3c82badeb93dbce9
 command suggest_run_commands_at computer served bdf53b0091b39a62
 command suggest_worktree_steps computer served 08210841b4adacf1
@@ -656,11 +658,11 @@ command term_write computer served d08b906ae7fc2bbe
 command test_recipe_approve computer served 3aa7b683762be226
 command test_run_start computer served d71d23454c279163
 command ticket_approve phone served c44ee7375d661852
-command ticket_create phone served 98430b2f1cb20b6b
+command ticket_create phone served 3bebf5234d232ca5
 command ticket_delete computer served c44ee7375d661852
 command ticket_dismiss computer served 630b6c048d651ba5
 command ticket_finish_anyway computer served 630b6c048d651ba5
-command ticket_hide computer served 2da7a4f77bae3598
+command ticket_hide computer served 74272fb14431c4e5
 command ticket_images phone served 8312162d654f34de
 command ticket_pr_back_to_todo computer served c44ee7375d661852
 command ticket_pr_fix_ci computer served c44ee7375d661852
@@ -673,22 +675,22 @@ command ticket_prs_refresh computer served 6e7d5eba62bdbd6e
 command ticket_reject phone served 1a0b9e1fa30ce649
 command ticket_resolve_conflict phone served c44ee7375d661852
 command ticket_resume phone served c44ee7375d661852
-command ticket_set_target computer served 6e315e8d90e2165c
-command ticket_share computer served 959f6a64d3a67027
+command ticket_set_target computer served 4ea81e3eda566515
+command ticket_share computer served 207fd9a7dd9142e1
 command ticket_spec computer served 1cc8d3fee8cac15d
 command ticket_start phone served 630b6c048d651ba5
-command ticket_take_back computer served a7a4aa14a652c58c
-command ticket_team_accept computer served c6cb717753b50979
-command ticket_team_assign computer served 1f8d93989ba9aa15
+command ticket_take_back computer served cca66936a560ccb6
+command ticket_team_accept computer served 76608a4d1d82fd6c
+command ticket_team_assign computer served 8569ac9fa06a6bc4
 command ticket_team_handoff computer served 2ae0477253f9efae
 command ticket_team_handoff_cancel computer served c44ee7375d661852
 command ticket_team_handoff_engines computer served 5b37717dd5e69e56
 command ticket_team_handoff_plan computer served 83799d2a5c4cee19
 command ticket_team_handoff_take computer served 8561714f28453fe8
-command ticket_team_local computer served 4f858491cce2bf38
-command ticket_team_resume computer served a7a4aa14a652c58c
-command ticket_team_settle computer served 90ab6310efd487ff
-command ticket_update computer served 126b25a587e28373
+command ticket_team_local computer served 61619ca4fa4f67cf
+command ticket_team_resume computer served cca66936a560ccb6
+command ticket_team_settle computer served 6be28645fd4f1218
+command ticket_update computer served 9358ea5b94bfdb28
 command tui_asks_trust computer served 49c94b964b0fc287
 command update_check computer desk
 command update_close computer desk

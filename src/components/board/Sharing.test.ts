@@ -70,10 +70,21 @@ describe('a shared ticket on the board (ESC-190)', () => {
     const who = container.querySelector('.who')!;
     expect(who).toHaveTextContent('Alice Martin');
     expect(who).toHaveAccessibleName('Ajouté par Alice Martin');
-    expect(screen.getByText('Ajouté par Alice Martin · le pilote auto ne le lance pas')).toBeInTheDocument();
+    expect(screen.getByText('Ajouté par Alice Martin · le pilote auto attend ton accord')).toBeInTheDocument();
     // The autopilot is on: « Lancer » all the same, for this one.
     await userEvent.click(screen.getByRole('button', { name: 'Lancer' }));
     expect(backend.called('ticket_start')).toEqual([{ cmd: 'ticket_start', args: { id: 't12' } }]);
+  });
+
+  it('lets the autopilot start another one’s ticket once « Accepter » is clicked', async () => {
+    const backend = fakeBackend();
+    show(hers({}, { seen: 'f1' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Accepter' }));
+    expect(backend.called('ticket_team_accept')).toEqual([{ cmd: 'ticket_team_accept', args: { id: 't12', seen: ['f1'] } }]);
+    cleanup();
+    show(hers({}, { accepted: true }));
+    expect(screen.queryByRole('button', { name: 'Accepter' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Lancer' })).toBeNull();
   });
 
   it('marks a ticket shared by its own user, and says who has the others', () => {

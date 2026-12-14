@@ -359,6 +359,15 @@ struct Outcome {
     claims_read: bool,
 }
 
+/// Why « Accepter » is refused: what its card showed is not its text any more.
+fn text_changed(key: &str) -> String {
+    tr!(
+        "Le texte de {key} vient de changer : relis-le, puis accepte-le.",
+        "The text of {key} just changed: read it again, then accept it.",
+        key = key
+    )
+}
+
 impl Core {
     /// The teams of this data folder, for the Kanban of their projects (set at the start).
     pub(crate) fn set_teams(self: &Arc<Self>, teams: Arc<Teams>) {
@@ -1048,9 +1057,18 @@ impl Core {
     /// « Accepter » a ticket of the team assigned to this machine's member whose text another member wrote (ESC-645,
     /// SR3-02): the writes `seen` (those its card showed, `TeamTicket::foreign`) are accepted, and the autopilot, the
     /// Overseer, the MCP server and « Lancer » may start it. Refused when its text changed meanwhile: read again first.
+    /// Also another one's ticket shared by a file (ESC-190): `seen` is then that file's fingerprint (`Shared::seen`).
     pub(crate) fn team_accept(self: &Arc<Self>, id: &str, seen: &[String]) -> Result<Ticket> {
         let t = self.edit_ticket(id, |t| {
             let key = t.key.clone();
+            // Shared by a file of the repository: what was read is the file's fingerprint.
+            if let Some(s) = t.shared.as_mut().filter(|_| t.team.is_none()) {
+                if s.problem.is_some() || seen != std::slice::from_ref(&s.seen) {
+                    bail!(text_changed(&key));
+                }
+                s.accepted = true;
+                return Ok(t.clone());
+            }
             let Some(tt) = t.team.as_mut() else {
                 bail!(tr!(
                     "Ce ticket n’est pas de l’équipe.",
@@ -1060,11 +1078,7 @@ impl Core {
             let same =
                 tt.foreign.len() == seen.len() && seen.iter().all(|s| tt.foreign.contains(s));
             if !same {
-                bail!(tr!(
-                    "Le texte de {key} vient de changer : relis-le, puis accepte-le.",
-                    "The text of {key} just changed: read it again, then accept it.",
-                    key = key
-                ));
+                bail!(text_changed(&key));
             }
             for s in seen {
                 if !tt.accepted.contains(s) {

@@ -370,6 +370,37 @@ fn another_ones_ticket_comes_in_todo_with_its_author_never_started_by_the_autopi
 }
 
 #[test]
+fn an_accepted_ticket_starts_until_its_text_changes() {
+    let mut files = BTreeMap::new();
+    let mut f = doc();
+    f.author = alice();
+    f.images.clear();
+    files.insert("q4w7c2na".into(), sh::write(&f));
+    let mut his = Vec::new();
+    sync(&mut his, &mut files, &bob());
+    let board = BoardSettings {
+        autopilot: true,
+        max_parallel: 3,
+        ..Default::default()
+    };
+    let starts = |t: &[Ticket]| !board::to_start(t, P, &board, |_| false).is_empty();
+    his[0].after.clear();
+    assert!(sh::to_accept(&his[0]) && !starts(&his));
+    his[0].shared.as_mut().unwrap().accepted = true;
+    assert!(starts(&his) && sh::start_refusal(Lang::Fr, &his[0]).is_none());
+    // Its file changes without its text: still accepted.
+    f.updated = "2026-10-27T09:00:00+01:00".into();
+    files.insert("q4w7c2na".into(), sh::write(&f));
+    sync(&mut his, &mut files, &bob());
+    assert!(!sh::to_accept(&his[0]));
+    // Another description: to accept again.
+    f.description = "Autre chose".into();
+    files.insert("q4w7c2na".into(), sh::write(&f));
+    sync(&mut his, &mut files, &bob());
+    assert!(sh::to_accept(&his[0]) && !starts(&his));
+}
+
+#[test]
 fn bob_starts_alices_ticket_and_its_status_comes_back_to_her() {
     let mut hers = vec![ticket("DEM-12", "Export PDF")];
     shared_by(&mut hers[0], &alice(), "h8m2v6kd");

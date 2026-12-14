@@ -425,7 +425,7 @@ pub fn to_start(
         .map(|t| t.id.as_str())
         .collect();
     let waits = |t: &Ticket| t.after.iter().any(|a| unfinished.contains(a.as_str()));
-    let theirs = crate::sharing::theirs;
+    let to_accept = crate::sharing::to_accept;
     // A ticket of the team (TS-6, C11-A): the autopilot takes it when it is given it alone (assigned to this machine's
     // member, or « À faire » taken by this board), never one a teammate holds or held (« interrompu »), nor one assigned
     // with a teammate's text the user has not accepted (ESC-645, SR3-02).
@@ -439,7 +439,7 @@ pub fn to_start(
     let mut todo: Vec<&Ticket> = mine()
         .filter(|t| {
             t.column == Column::Todo
-                && (t.forced || (s.autopilot && !waits(t) && !theirs(t) && given(t)))
+                && (t.forced || (s.autopilot && !waits(t) && !to_accept(t) && given(t)))
         })
         // Sent to a server (« Déplacer », ESC-8): that server launches it, never this board.
         .filter(|t| t.sent_to.is_none())

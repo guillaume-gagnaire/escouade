@@ -1014,6 +1014,7 @@ pub fn apply(
     s.after = f.after.clone();
     s.external = f.external.clone();
     s.here = s.here && same_text;
+    s.accepted = s.accepted && same_text;
     s.mine = s.here && !me.id.is_empty() && f.author.id == me.id;
     s.problem = None;
     s.conflict = false;
@@ -1223,6 +1224,8 @@ pub fn reconcile(
                         .iter()
                         .map(|m| &m.file)
                         .ne(was.files.iter().map(|i| &i.file));
+                // Its agent reads them too: accepted again with them.
+                sh.accepted = sh.accepted && !media_changed;
                 if media_changed && !sh.mine {
                     out.media.push((t.id.clone(), s.id.clone()));
                 }
@@ -1272,9 +1275,14 @@ pub fn theirs(t: &Ticket) -> bool {
     t.shared.as_ref().is_some_and(|s| !s.mine)
 }
 
-/// What refuses an agent the start of another one's shared ticket (choice 130).
+/// Another one's shared ticket whose text the user has not accepted: only their « Lancer » starts it.
+pub fn to_accept(t: &Ticket) -> bool {
+    theirs(t) && t.shared.as_ref().is_some_and(|s| !s.accepted)
+}
+
+/// What refuses an agent the start of another one's shared ticket (choice 130), until the user accepts its text.
 pub fn start_refusal(lang: Lang, t: &Ticket) -> Option<String> {
-    let s = t.shared.as_ref().filter(|s| !s.mine)?;
+    let s = t.shared.as_ref().filter(|_| to_accept(t))?;
     let who = if s.author.name.is_empty() {
         tr_in!(lang, "quelqu’un d’autre", "someone else")
     } else {

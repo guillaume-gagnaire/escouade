@@ -7,7 +7,8 @@ export default {
   card: {
     mark: 'Partagé avec l’équipe · {file}',
     by: 'Ajouté par {name}',
-    theirsTodo: 'Ajouté par {name} · le pilote auto ne le lance pas',
+    theirsTodo: 'Ajouté par {name} · le pilote auto attend ton accord',
+    acceptHint: 'Accepter le texte de {name} : le pilote auto peut lancer ce ticket, jusqu’à ce que son texte change',
     takenBy: 'Pris par {name}',
     reviewAt: 'À tester chez {name}',
     prAt: 'En revue chez {name}',

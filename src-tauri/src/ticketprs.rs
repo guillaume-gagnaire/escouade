@@ -409,11 +409,11 @@ pub fn fixable(t: &Ticket) -> bool {
 }
 
 /// The autopilot gives it by itself: fixable, not given already since it last failed, within the
-/// ticket's loops, and not a teammate's.
+/// ticket's loops, and not a teammate's the user has not accepted.
 pub fn auto_fixable(t: &Ticket) -> bool {
     fixable(t)
         && t.blocked.is_none()
-        && !crate::sharing::theirs(t)
+        && !crate::sharing::to_accept(t)
         && t.pr
             .as_ref()
             .is_some_and(|p| !p.awaiting_ci && p.fixes < t.max_loops)

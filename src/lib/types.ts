@@ -1861,6 +1861,8 @@ export interface Shared {
   external: { source: string; key: string; url: string } | null;
   /** Its author is this machine's user: only then does the autopilot start it. */
   mine: boolean;
+  /** « Accepter » : its text was read here, the autopilot may start it. */
+  accepted?: boolean;
   seen: string;
   /** Why its file is not read (a git conflict, a file that cannot be read). */
   problem: string | null;

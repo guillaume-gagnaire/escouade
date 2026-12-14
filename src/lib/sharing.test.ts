@@ -59,7 +59,7 @@ describe('the shared Kanban (ESC-190)', () => {
 
   it('says who has another one’s ticket in each column, nothing for ours or one held here', () => {
     setLang('fr');
-    expect(theirsLine(hers())).toBe('Ajouté par Alice Martin · le pilote auto ne le lance pas');
+    expect(theirsLine(hers())).toBe('Ajouté par Alice Martin · le pilote auto attend ton accord');
     expect(theirsLine(hers({ column: 'doing' }, { takenBy: bob }))).toBe('Pris par Bob Durand');
     expect(theirsLine(hers({ column: 'review' }, { takenBy: alice }))).toBe('À tester chez Alice Martin');
     expect(theirsLine(hers({ column: 'done' }))).toBe('Fait par Alice Martin');
@@ -72,7 +72,7 @@ describe('the shared Kanban (ESC-190)', () => {
     expect(theirsLine(hers({ column: 'todo' }, { mine: true, author: bob }))).toBeNull();
     expect(theirsLine(hers({ column: 'done', startedAt: 5 }, { takenBy: bob }))).toBeNull();
     setLang('en');
-    expect(theirsLine(hers())).toBe('Added by Alice Martin · the autopilot never starts it');
+    expect(theirsLine(hers())).toBe('Added by Alice Martin · the autopilot waits for your approval');
     setLang('fr');
   });
 
@@ -91,7 +91,7 @@ describe('the shared Kanban (ESC-190)', () => {
     expect(canStart(hers({}, { problem: 'Ligne 3 : …' }), board({ autopilot: false }), 0, null)).toBe(false);
     expect(canStart(hers(), on, 2, null)).toBe(false);
     // Its wait line is who added it, not the autopilot's queue.
-    expect(waitLabel(hers(), 0, on, 0)).toBe('Ajouté par Alice Martin · le pilote auto ne le lance pas');
+    expect(waitLabel(hers(), 0, on, 0)).toBe('Ajouté par Alice Martin · le pilote auto attend ton accord');
   });
 
   it('draws a person the same way everywhere', () => {

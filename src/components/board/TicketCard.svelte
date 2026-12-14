@@ -39,7 +39,7 @@
   import { tip } from '../../lib/tip';
   import { harnessHeld } from '../../lib/engines';
   import { isMulti, repoLabel, touchedRepos } from '../../lib/repos';
-  import { alsoOn, authorName, hueOf, initialOf, isMine, isTheirs, sharedFile, theirsLine } from '../../lib/sharing';
+  import { alsoOn, authorName, awaitsAccept, hueOf, initialOf, isMine, isTheirs, sharedFile, theirsLine } from '../../lib/sharing';
   import { handoffOffered, heldElsewhere, isTeamBoard, teamBoardApi, teamElsewhere } from '../../lib/teamboard';
   import TeamTicketBand from './TeamTicketBand.svelte';
   import { shareTicket } from '../../lib/share-actions';
@@ -933,6 +933,16 @@
       >
         {why}
       </span>
+      {#if awaitsAccept(ticket) && !ticket.shared?.problem && !ticket.forced}
+        <button
+          class="btn small"
+          data-testid="shared-accept"
+          use:tip={t('share.card.acceptHint', { name: authorName(ticket) })}
+          onclick={(e) => act(e, () => app.run(teamBoardApi.accept(ticket.id, [ticket.shared?.seen ?? ''])))}
+        >
+          {t('teamBoard.accept.button')}
+        </button>
+      {/if}
       {#if canStart(ticket, s, busyCount, quota, issue, pause, redTarget) && !heldElsewhere(ticket)}
         <button class="btn small" onclick={(e) => act(e, launch)}><Icon name="play" size={14} />{t('board.card.launch')}</button>
       {/if}
