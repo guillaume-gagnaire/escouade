@@ -26,7 +26,7 @@ use escouade_team_crypto::{DeviceId, HeadCheck, MemberId, ObjectId, Processed, P
 
 use super::{project_link_prefix, random, Team, TRIES};
 use crate::client::ClientError;
-use crate::replica::{Fence, ProjectMeta, Replica};
+use crate::replica::{Fence, ProjectMeta, Replica, SignedState, State};
 use crate::wire::{self, Entry, Kind, TeamMessage};
 use crate::{CryptoError, Error};
 
@@ -95,6 +95,28 @@ const MAX_SNAPSHOTS_TRIED: usize = 16;
 
 fn behind(e: &Error) -> bool {
     matches!(e, Error::Crypto(CryptoError::Behind(_)))
+}
+
+/// A snapshot opened and checked ([`Team::open_snapshot`]).
+struct Opened {
+    snap: Snapshot,
+    scope: Scope,
+    signed: SignedState,
+    /// The state its operations make.
+    state: State,
+}
+
+impl Opened {
+    /// Its operations as signed, kept by the copy `r`.
+    fn prove(&self, r: &Replica) -> Result<(), Error> {
+        r.atomically(|r| {
+            for op in &self.signed.operations {
+                let o = Operation::from_bytes(op.body.as_bytes())?;
+                r.prove(&o.author.device, o.dseq, op)?;
+            }
+            Ok(())
+        })
+    }
 }
 
 impl Team {
@@ -1087,14 +1109,14 @@ impl Team {
             Err(e @ CryptoError::Behind(_)) => return Err(e.into()),
             Err(_) => return Err(Error::NoAccess),
         };
-        let (op, bytes) = sealed
-            .open_operation_bytes(record, &project)
+        let (op, signed) = sealed
+            .open_signed_operation(record, &project)
             .map_err(|_| Error::Forged { seq })?;
         match self.device.check_head(op.team_epoch, &op.team_head)? {
             HeadCheck::Same | HeadCheck::Unknown => {}
             HeadCheck::Behind => return Err(CryptoError::Behind(op.team_epoch).into()),
         }
-        let digest = Operation::digest_of(&bytes);
+        let digest = signed.digest();
         let device = op.author.device;
         let mut meta = meta;
         let own = device == self.device.identity().device;
@@ -1134,8 +1156,11 @@ impl Team {
         }
         let r = self.open_replica(&project)?;
         r.atomically(|r| {
-            if fresh && r.apply(&op, &digest, Some(seq))? {
-                report.applied += 1;
+            if fresh {
+                r.prove(&device, op.dseq, &signed)?;
+                if r.apply(&op, &digest, Some(seq))? {
+                    report.applied += 1;
+                }
             }
             r.set_meta(&meta)
         })
@@ -1155,7 +1180,7 @@ impl Team {
         info: &wire::SnapshotInfo,
         past: bool,
         team_read: bool,
-    ) -> Result<(Snapshot, Scope), Error> {
+    ) -> Result<Opened, Error> {
         let forged = || Error::Forged { seq: info.upto };
         let sealed: Sealed = wire::decode(&info.payload).map_err(|_| forged())?;
         let known = self.scope_of(&project)?;
@@ -1209,18 +1234,25 @@ impl Team {
                     return Err(forged());
                 }
             }
-            // No write under this device's stamp that it did not make (the stamps of a snapshot are not signed). A copy
-            // that read nothing yet (a new one, or one whose file was lost) cannot tell: its own writes come from there.
-            if meta.cursor > 0
-                && self
-                    .open_replica(&project)?
-                    .lends_writes_to(&snap.state, &own)
-                    .unwrap_or(true)
-            {
-                return Err(forged());
-            }
         }
-        Ok((snap, sealed.scope))
+        // What each device wrote, as it signed it: the one that made the snapshot writes nothing in another's name.
+        let signed = SignedState::from_bytes(&snap.state).map_err(|_| forged())?;
+        let state = signed.checked(&snap.chains, |op| {
+            let record = self.device.record_for(&project, sealed.scope, op.epoch)?;
+            Ok(op.open(record, &project)?)
+        });
+        let state = match state {
+            Ok(state) => state,
+            Err(Error::Crypto(CryptoError::UnknownEpoch(_))) => return Err(Error::NoAccess),
+            Err(e @ Error::Crypto(CryptoError::Behind(_))) if !team_read => return Err(e),
+            Err(_) => return Err(forged()),
+        };
+        Ok(Opened {
+            snap,
+            scope: sealed.scope,
+            signed,
+            state,
+        })
     }
 
     /// Opens a snapshot (see [`Team::open_snapshot`]), the team read again first when this device is behind the
@@ -1231,7 +1263,7 @@ impl Team {
         info: &wire::SnapshotInfo,
         past: bool,
         report: &mut ProjectSynced,
-    ) -> Result<Option<(Snapshot, Scope)>, Error> {
+    ) -> Result<Option<Opened>, Error> {
         let mut opened = self.open_snapshot(project, info, past, false);
         if behind(opened.as_ref().err().unwrap_or(&Error::NoKeys)) {
             self.sync().await?;
@@ -1313,12 +1345,13 @@ impl Team {
             if meta.discarded.contains(&info.upto) {
                 continue;
             }
-            let Some((snap, scope)) = self
+            let Some(opened) = self
                 .open_or_put_aside(project, &info, false, report)
                 .await?
             else {
                 continue;
             };
+            let Opened { snap, scope, .. } = &opened;
             let r = self.open_replica(&project)?;
             let mut meta = r.meta()?;
             for seq in meta.sent.clone().range(..=snap.upto).map(|(s, _)| *s) {
@@ -1329,9 +1362,10 @@ impl Team {
             }
             meta.snapshot = Some(snap.upto);
             if meta.scope.is_none() {
-                meta.scope = Some(scope);
+                meta.scope = Some(*scope);
             }
-            r.load_snapshot(&snap.state, snap.upto)?;
+            opened.prove(&r)?;
+            r.load_snapshot(&opened.state, snap.upto)?;
             r.set_meta(&meta)?;
             return Ok(true);
         }
@@ -1357,8 +1391,10 @@ impl Team {
             return Ok(());
         }
         match self.open_or_put_aside(project, &info, true, report).await {
-            Ok(Some(_)) => {
+            Ok(Some(opened)) => {
                 let r = self.open_replica(&project)?;
+                // A copy made before 2.3 takes the operations as signed it did not keep.
+                opened.prove(&r)?;
                 let mut meta = r.meta()?;
                 meta.snapshot = Some(info.upto);
                 r.set_meta(&meta)
@@ -1393,6 +1429,9 @@ impl Team {
         if meta.cursor == 0 {
             return Ok(false);
         }
+        let Some(state) = r.signed_state(&meta.chains)? else {
+            return Ok(false);
+        };
         let snap = Snapshot {
             project,
             author,
@@ -1400,7 +1439,7 @@ impl Team {
             team_epoch: checkpoint.epoch,
             team_head: checkpoint.head,
             chains: meta.chains.clone(),
-            state: r.dump()?,
+            state: state.to_bytes()?,
         };
         let sealed = self
             .device

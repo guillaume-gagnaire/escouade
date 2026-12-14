@@ -11,7 +11,8 @@
 //!   members (`project.rs`). The server sees the epoch, the size, the hour and the device that sent it (§3.8): never
 //!   the project's content, the object, the author's leaf, the chain or the stamp.
 //! - **A snapshot** of a project's state is sealed and signed the same way, under another label: it takes the place
-//!   of the start of the journal.
+//!   of the start of the journal. It carries the operations themselves with their authors' signatures
+//!   ([`SignedOperation`]): the device that makes it writes nothing in another's name.
 //!
 //! What a copy does with the operations (the last writer wins, field by field) is the client's (`escouade-team`,
 //! `replica.rs`): the format is here, so that the fuzzing and the audit read it in one place.
@@ -144,6 +145,20 @@ impl Operation {
         serde_json::from_slice(bytes).map_err(|e| Error::Encoding(format!("operation: {e}")))
     }
 
+    /// Of this project, its stamp its device's, its chain from 1.
+    fn check(&self, project: &ProjectId) -> Result<(), Error> {
+        if self.project != *project {
+            return Err(Error::Encoding("an operation of another project".into()));
+        }
+        if self.hlc.device != self.author.device {
+            return Err(Error::Encoding("a stamp of another device".into()));
+        }
+        if self.dseq == 0 || (self.dseq == 1) != (self.prev == [0u8; 32]) {
+            return Err(Error::Encoding("a chain that does not start at 1".into()));
+        }
+        Ok(())
+    }
+
     /// What the next operation of the same device cites.
     pub fn digest_of(bytes: &[u8]) -> [u8; 32] {
         let mut h = Sha256::new();
@@ -166,7 +181,7 @@ pub struct Snapshot {
     pub team_head: [u8; 32],
     /// Each device's chain at `upto`: its last `dseq` and that operation's digest.
     pub chains: BTreeMap<DeviceId, Chain>,
-    #[serde(with = "hex::serde")]
+    #[serde(with = "base64_text")]
     pub state: Vec<u8>,
 }
 
@@ -214,7 +229,9 @@ impl What {
     fn label(self) -> &'static [u8] {
         match self {
             What::Operation => b"op",
-            What::Snapshot => b"snapshot",
+            // Not « snapshot », whose state said what each device wrote without proof (before 2.3): neither opens as the
+            // other, both put aside.
+            What::Snapshot => b"signed-snapshot",
         }
     }
 }
@@ -228,6 +245,78 @@ pub struct Sealed {
     pub nonce: [u8; 24],
     #[serde(with = "hex::serde")]
     pub ciphertext: Vec<u8>,
+}
+
+/// An operation out of its envelope, as its author signed it: what a snapshot carries, for a device that did not read the
+/// journal to check who wrote what.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SignedOperation {
+    /// The epoch it was sealed at: its author is a leaf of it.
+    pub epoch: u64,
+    /// The operation's JSON, as signed.
+    pub body: String,
+    #[serde(with = "base64_text")]
+    pub signature: Vec<u8>,
+}
+
+impl SignedOperation {
+    /// The operation, its signature and its author checked as [`Sealed::open_operation`] does. The chain is the caller's.
+    pub fn open(&self, record: &EpochRecord, project: &ProjectId) -> Result<Operation, Error> {
+        if self.epoch != record.epoch {
+            return Err(Error::UnknownEpoch(self.epoch));
+        }
+        let op = Operation::from_bytes(self.body.as_bytes())?;
+        check_signed(
+            What::Operation,
+            record,
+            project,
+            &op.author,
+            self.body.as_bytes(),
+            &self.signature,
+        )?;
+        op.check(project)?;
+        Ok(op)
+    }
+
+    /// What the next operation of the same device cites.
+    pub fn digest(&self) -> [u8; 32] {
+        Operation::digest_of(self.body.as_bytes())
+    }
+}
+
+/// Bytes in JSON as base64: a third more, where hexadecimal doubles them.
+mod base64_text {
+    use base64::{engine::general_purpose::STANDARD, Engine as _};
+    use serde::{de::Error as _, Deserialize as _, Deserializer, Serializer};
+
+    pub fn serialize<S: Serializer>(bytes: &[u8], s: S) -> Result<S::Ok, S::Error> {
+        s.serialize_str(&STANDARD.encode(bytes))
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<u8>, D::Error> {
+        let text = std::borrow::Cow::<'de, str>::deserialize(d)?;
+        STANDARD.decode(text.as_bytes()).map_err(D::Error::custom)
+    }
+}
+
+/// `author` a leaf of the epoch with that key, and its signature of `body`.
+fn check_signed(
+    what: What,
+    record: &EpochRecord,
+    project: &ProjectId,
+    author: &Author,
+    body: &[u8],
+    signature: &[u8],
+) -> Result<(), Error> {
+    let identity = author.identity().to_bytes();
+    if !record
+        .members
+        .iter()
+        .any(|m| m.identity == identity && m.signature_key == author.key)
+    {
+        return Err(Error::BadSignature);
+    }
+    verify_ed25519(&author.key, &signed_bytes(what, project, body), signature)
 }
 
 /// What is inside: the body (an operation or a snapshot, JSON) and its author's signature.
@@ -302,14 +391,14 @@ impl Sealed {
     }
 
     /// Decrypts under `record` (the epoch's of its scope), and checks the signature by `author_of(body)`, which must
-    /// be a leaf of that epoch with that key. Gives the body.
-    pub fn open(
+    /// be a leaf of that epoch with that key.
+    fn open(
         &self,
         what: What,
         record: &EpochRecord,
         project: &ProjectId,
         author_of: impl FnOnce(&[u8]) -> Result<Author, Error>,
-    ) -> Result<Vec<u8>, Error> {
+    ) -> Result<Signed, Error> {
         if self.epoch != record.epoch {
             return Err(Error::UnknownEpoch(self.epoch));
         }
@@ -322,20 +411,15 @@ impl Sealed {
         let signed: Signed =
             serde_json::from_slice(&plain).map_err(|e| Error::Encoding(format!("sealed: {e}")))?;
         let author = author_of(&signed.body)?;
-        let identity = author.identity().to_bytes();
-        if !record
-            .members
-            .iter()
-            .any(|m| m.identity == identity && m.signature_key == author.key)
-        {
-            return Err(Error::BadSignature);
-        }
-        verify_ed25519(
-            &author.key,
-            &signed_bytes(what, project, &signed.body),
+        check_signed(
+            what,
+            record,
+            project,
+            &author,
+            &signed.body,
             &signed.signature,
         )?;
-        Ok(signed.body)
+        Ok(signed)
     }
 
     /// Opens an operation: its author a leaf of the epoch, its signature good, of this project, its stamp its
@@ -345,33 +429,33 @@ impl Sealed {
         record: &EpochRecord,
         project: &ProjectId,
     ) -> Result<Operation, Error> {
-        Ok(self.open_operation_bytes(record, project)?.0)
+        Ok(self.open_signed_operation(record, project)?.0)
     }
 
-    /// [`Self::open_operation`], with the bytes its author signed (its digest is theirs).
-    pub fn open_operation_bytes(
+    /// [`Self::open_operation`], with the operation as its author signed it.
+    pub fn open_signed_operation(
         &self,
         record: &EpochRecord,
         project: &ProjectId,
-    ) -> Result<(Operation, Vec<u8>), Error> {
+    ) -> Result<(Operation, SignedOperation), Error> {
         let mut op = None;
-        let bytes = self.open(What::Operation, record, project, |body| {
+        let signed = self.open(What::Operation, record, project, |body| {
             let o = Operation::from_bytes(body)?;
             let author = o.author.clone();
             op = Some(o);
             Ok(author)
         })?;
         let op = op.expect("set when opened");
-        if op.project != *project {
-            return Err(Error::Encoding("an operation of another project".into()));
-        }
-        if op.hlc.device != op.author.device {
-            return Err(Error::Encoding("a stamp of another device".into()));
-        }
-        if op.dseq == 0 || (op.dseq == 1) != (op.prev == [0u8; 32]) {
-            return Err(Error::Encoding("a chain that does not start at 1".into()));
-        }
-        Ok((op, bytes))
+        op.check(project)?;
+        Ok((
+            op,
+            SignedOperation {
+                epoch: self.epoch,
+                body: String::from_utf8(signed.body)
+                    .map_err(|e| Error::Encoding(format!("operation: {e}")))?,
+                signature: signed.signature,
+            },
+        ))
     }
 
     pub fn open_snapshot(

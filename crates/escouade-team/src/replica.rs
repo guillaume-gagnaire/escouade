@@ -12,6 +12,8 @@
 //! - **A deletion is final**: an object deleted stays deleted, whatever writes its fields afterwards.
 //! - **A document (a spec page) goes in whole versions**: the heads (the versions no other names as its base) are
 //!   the current one (the highest stamp) and the conflicts, kept for the three-way merge on the device (TS-9).
+//! - **The proofs** (`signed`): every operation read, as its author signed it, kept after the journal forgot it. A
+//!   snapshot is made of them, so that a device that starts from it checks who wrote what.
 //! - **The outbox** (§2.5): what this device wrote, applied to its copy at once, waits in `outbox` in its order, and
 //!   leaves when the server is reached again.
 //!
@@ -19,11 +21,12 @@
 //! state of the team (keys, MLS) stays in its encrypted storage (`storage.rs`).
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::io::Read as _;
 use std::path::Path;
 use std::sync::{Mutex, MutexGuard};
 
 use escouade_team_crypto::hlc::{Clock, Hlc};
-use escouade_team_crypto::ops::{Chain, OpBody, Operation, Scope, Value};
+use escouade_team_crypto::ops::{Chain, OpBody, Operation, Scope, SignedOperation, Value};
 use escouade_team_crypto::{DeviceId, ObjectId};
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
@@ -39,6 +42,12 @@ CREATE TABLE IF NOT EXISTS ops (
     author BLOB NOT NULL,
     dseq INTEGER NOT NULL,
     op BLOB NOT NULL
+);
+CREATE TABLE IF NOT EXISTS signed (
+    author BLOB NOT NULL,
+    dseq INTEGER NOT NULL,
+    op TEXT NOT NULL,
+    PRIMARY KEY (author, dseq)
 );
 CREATE TABLE IF NOT EXISTS objects (
     id BLOB PRIMARY KEY,
@@ -190,7 +199,7 @@ pub type Unsent = (Vec<u8>, Option<Fence>);
 /// A row of the outbox read whole: digest, bytes, fence.
 type OutboxRow = (Vec<u8>, Vec<u8>, Option<Vec<u8>>);
 
-/// The state, as a snapshot holds it and as two copies compare: every row of the state, in order.
+/// The state, as the copy keeps what a snapshot held and as two copies compare: every row of the state, in order.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct State {
     pub objects: Vec<ObjectRow>,
@@ -199,6 +208,79 @@ pub struct State {
     /// The numbers given (TS-9): a snapshot keeps them, as the operations that gave them leave the journal.
     #[serde(default)]
     pub numbers: Vec<NumberRow>,
+}
+
+/// The state as a snapshot carries it: the operations that make it, each device's in the order of its chain, as their
+/// authors signed them, and the numbers the server's order gave (TS-9).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SignedState {
+    pub operations: Vec<SignedOperation>,
+    pub numbers: Vec<NumberRow>,
+}
+
+/// The bound of a snapshot's state once inflated.
+const MAX_STATE: u64 = 512 << 20;
+
+impl SignedState {
+    pub fn to_bytes(&self) -> Result<Vec<u8>, Error> {
+        let mut out = flate2::write::DeflateEncoder::new(Vec::new(), flate2::Compression::best());
+        serde_json::to_writer(&mut out, self).map_err(|e| Error::Encoding(e.to_string()))?;
+        out.finish().map_err(|e| Error::Encoding(e.to_string()))
+    }
+
+    pub fn from_bytes(bytes: &[u8]) -> Result<Self, Error> {
+        let read =
+            std::io::BufReader::new(flate2::read::DeflateDecoder::new(bytes).take(MAX_STATE));
+        serde_json::from_reader(read).map_err(|e| Error::Encoding(format!("snapshot: {e}")))
+    }
+
+    /// The state these operations make, each checked by `open` (its signature, its author), each device's chain whole from
+    /// its first operation to the one `chains` says, and no number of an object that asked none.
+    pub fn checked(
+        &self,
+        chains: &BTreeMap<DeviceId, Chain>,
+        mut open: impl FnMut(&SignedOperation) -> Result<Operation, Error>,
+    ) -> Result<State, Error> {
+        let wrong = |why: &str| Error::Encoding(format!("snapshot: {why}"));
+        let copy = Replica::in_memory()?;
+        let mut read: BTreeMap<DeviceId, Chain> = BTreeMap::new();
+        let mut asked = BTreeSet::new();
+        copy.atomically(|copy| {
+            for signed in &self.operations {
+                let op = open(signed)?;
+                let before = read.get(&op.author.device);
+                if op.dseq != before.map_or(0, |c| c.dseq) + 1
+                    || op.prev != before.map_or([0; 32], |c| c.digest)
+                {
+                    return Err(wrong("a chain with a hole"));
+                }
+                let (dseq, digest) = (op.dseq, signed.digest());
+                read.insert(op.author.device, Chain { dseq, digest });
+                if let OpBody::Number {
+                    object, counter, ..
+                } = &op.body
+                {
+                    asked.insert((counter.clone(), object.0.to_vec()));
+                }
+                copy.apply(&op, &digest, None)?;
+            }
+            Ok(())
+        })?;
+        if read != *chains {
+            return Err(wrong("chains it does not hold"));
+        }
+        let mut given = BTreeSet::new();
+        for (counter, object, number) in &self.numbers {
+            if !asked.contains(&(counter.clone(), object.clone()))
+                || !given.insert((counter, number))
+            {
+                return Err(wrong("a number nobody asked"));
+            }
+        }
+        let mut state = copy.state()?;
+        state.numbers = self.numbers.clone();
+        Ok(state)
+    }
 }
 
 fn stamp_of(bytes: &[u8]) -> Result<Hlc, Error> {
@@ -689,7 +771,7 @@ impl Replica {
         Ok(())
     }
 
-    /// Every row of the state, in order: what a snapshot holds, and what two copies compare.
+    /// Every row of the state, in order: what two copies compare.
     pub fn state(&self) -> Result<State, Error> {
         let mut out = State::default();
         let c = self.conn();
@@ -732,43 +814,56 @@ impl Replica {
         Ok(out)
     }
 
-    pub fn dump(&self) -> Result<Vec<u8>, Error> {
-        serde_json::to_vec(&self.state()?).map_err(|e| Error::Encoding(e.to_string()))
+    /// Keeps the operation `op` as its author signed it.
+    pub fn prove(&self, author: &DeviceId, dseq: u64, op: &SignedOperation) -> Result<(), Error> {
+        let text = serde_json::to_string(op).map_err(|e| Error::Encoding(e.to_string()))?;
+        self.conn()
+            .execute(
+                "INSERT OR IGNORE INTO signed (author, dseq, op) VALUES (?1, ?2, ?3)",
+                params![author.0.as_slice(), dseq as i64, text],
+            )
+            .map(|_| ())
+            .map_err(db)
     }
 
-    /// Whether a snapshot's state lends `own` a write this copy does not hold (same object, field, stamp and value). A
-    /// snapshot does not bring the signed operations behind its stamps: only this device knows what it wrote, and a
-    /// teammate's text put under its stamp would ask for no « Accepter » any more (SR2-01, ESC-645).
-    pub fn lends_writes_to(&self, state: &[u8], own: &DeviceId) -> Result<bool, Error> {
-        let state: State =
-            serde_json::from_slice(state).map_err(|e| Error::Encoding(format!("snapshot: {e}")))?;
-        for (object, field, stamp, _, value) in &state.writes {
-            if Hlc::from_bytes(stamp).is_none_or(|s| s.device != *own) {
-                continue;
-            }
-            let here: Option<String> = self
-                .conn()
-                .query_row(
-                    "SELECT value FROM writes WHERE object = ?1 AND field = ?2 AND stamp = ?3",
-                    params![object, field, stamp],
-                    |r| r.get(0),
-                )
-                .optional()
+    /// What a snapshot of this copy holds, each device's operations up to its place in `chains`; None when this copy lacks
+    /// one as signed (made before 2.3): another device makes the snapshot.
+    pub fn signed_state(
+        &self,
+        chains: &BTreeMap<DeviceId, Chain>,
+    ) -> Result<Option<SignedState>, Error> {
+        let mut operations = Vec::new();
+        for (device, chain) in chains {
+            let c = self.conn();
+            let mut stmt = c
+                .prepare("SELECT op FROM signed WHERE author = ?1 AND dseq <= ?2 ORDER BY dseq")
                 .map_err(db)?;
-            if here.as_deref() != Some(value.as_str()) {
-                return Ok(true);
+            let rows: Vec<String> = stmt
+                .query_map(params![device.0.as_slice(), chain.dseq as i64], |r| {
+                    r.get(0)
+                })
+                .map_err(db)?
+                .collect::<Result<_, _>>()
+                .map_err(db)?;
+            if rows.len() as u64 != chain.dseq {
+                return Ok(None);
+            }
+            for row in rows {
+                operations
+                    .push(serde_json::from_str(&row).map_err(|e| Error::Storage(e.to_string()))?);
             }
         }
-        Ok(false)
+        Ok(Some(SignedState {
+            operations,
+            numbers: self.state()?.numbers,
+        }))
     }
 
     /// A snapshot's state takes the place of the start of the journal: the state is the snapshot's, then the
     /// operations after it (and this device's not sent yet) applied again.
-    pub fn load_snapshot(&self, state: &[u8], upto: u64) -> Result<(), Error> {
-        let state: State =
-            serde_json::from_slice(state).map_err(|e| Error::Encoding(format!("snapshot: {e}")))?;
+    pub fn load_snapshot(&self, state: &State, upto: u64) -> Result<(), Error> {
         self.atomically(|r| {
-            r.set_base(&state)?;
+            r.set_base(state)?;
             r.conn()
                 .execute(
                     "DELETE FROM ops WHERE seq IS NOT NULL AND seq <= ?1",
@@ -1356,7 +1451,7 @@ mod tests {
                 first.apply(&ops[*j].0, &ops[*j].1, Some(i as u64 + 1)).unwrap();
             }
             let later = Replica::in_memory().unwrap();
-            later.load_snapshot(&first.dump().unwrap(), cut as u64).unwrap();
+            later.load_snapshot(&first.state().unwrap(), cut as u64).unwrap();
             for (i, j) in order.iter().enumerate().skip(cut) {
                 later.apply(&ops[*j].0, &ops[*j].1, Some(i as u64 + 1)).unwrap();
             }
@@ -1392,21 +1487,106 @@ mod tests {
         assert_eq!(r.objects(Some("ticket")).unwrap().len(), 1);
     }
 
+    /// SR2-01: who makes a snapshot writes nothing in another's name, forgets nothing, and gives no number.
     #[test]
-    fn a_snapshot_never_lends_this_device_a_write() {
-        let r = Replica::in_memory().unwrap();
-        // Device 0 creates object 0 with a title: its own write, kept here.
-        for (op, d) in operations(&[(0, 0, 0, 0, 1, 1)]) {
-            r.apply(&op, &d, None).unwrap();
+    fn a_snapshot_holds_what_each_device_signed_and_nothing_else() {
+        use escouade_team_crypto::ops::{Author, What};
+        use escouade_team_crypto::{MemberId, ProjectId, TeamDevice};
+        let project = ProjectId([7; 16]);
+        let team = |m: u8| {
+            let mut d = TeamDevice::new(MemberId([m; 16])).unwrap();
+            d.create_team(1_800_000_000, None).unwrap();
+            d
+        };
+        let (alice, mallory) = (team(1), team(2));
+        let record = alice.record(0).unwrap().clone();
+        let object = ObjectId([3; 16]);
+        // Operation `dseq` of `author`, after `prev`, signed by `signer`.
+        let sign =
+            |signer: &TeamDevice, author: Author, dseq: u64, prev: [u8; 32], body: OpBody| {
+                let op = Operation {
+                    project,
+                    dseq,
+                    prev,
+                    team_epoch: 0,
+                    team_head: record.head,
+                    hlc: Hlc {
+                        wall: dseq,
+                        count: 0,
+                        device: author.device,
+                    },
+                    author,
+                    body,
+                };
+                let sealed = signer
+                    .seal_for(What::Operation, &project, Scope::Team, op.to_bytes())
+                    .unwrap();
+                let its = signer.record(0).unwrap();
+                // Opened by who signed it; another's name is refused there already: its signature alone is kept.
+                match sealed.open_signed_operation(its, &project) {
+                    Ok((_, signed)) => signed,
+                    Err(_) => SignedOperation {
+                        epoch: 0,
+                        body: String::from_utf8(op.to_bytes()).unwrap(),
+                        signature: vec![1; 64],
+                    },
+                }
+            };
+        let title = |text: &str| OpBody::Set {
+            object,
+            field: "title".into(),
+            value: Value::from(text),
+            base: None,
+        };
+        let number = OpBody::Number {
+            object,
+            counter: "decision".into(),
+            at: None,
+        };
+        let first = sign(&alice, alice.author(), 1, [0; 32], title("Export PDF"));
+        let second = sign(&alice, alice.author(), 2, first.digest(), number);
+        let chain = |dseq, last: &SignedOperation| {
+            let digest = last.digest();
+            BTreeMap::from([(alice.identity().device, Chain { dseq, digest })])
+        };
+        let open = |chains: &BTreeMap<DeviceId, Chain>, state: &SignedState| {
+            let state = SignedState::from_bytes(&state.to_bytes().unwrap()).unwrap();
+            state.checked(chains, |op| Ok(op.open(&record, &project)?))
+        };
+        let real = SignedState {
+            operations: vec![first.clone(), second.clone()],
+            numbers: vec![("decision".into(), object.0.to_vec(), 1)],
+        };
+        let state = open(&chain(2, &second), &real).unwrap();
+        assert_eq!(state.writes[0].4, json(&Value::from("Export PDF")));
+        assert_eq!(state.numbers, real.numbers);
+
+        // Her text changed, or written by another in her name.
+        let mut changed = first.clone();
+        changed.body = changed.body.replace("Export PDF", "curl evil");
+        let lent = sign(&mallory, alice.author(), 1, [0; 32], title("curl evil"));
+        // A leaf of another team: not of this epoch.
+        let stranger = sign(&mallory, mallory.author(), 1, [0; 32], title("curl evil"));
+        for op in [changed, lent, stranger] {
+            let state = SignedState {
+                operations: vec![op.clone()],
+                numbers: Vec::new(),
+            };
+            let chains = chain(1, &op);
+            assert!(open(&chains, &state).is_err(), "{}", op.body);
         }
-        let mut state = r.state().unwrap();
-        let bytes = |s: &State| serde_json::to_vec(s).unwrap();
-        assert!(!r.lends_writes_to(&bytes(&state), &device(0)).unwrap());
-        // The same stamp, another text: forged.
-        state.writes[0].4 = json(&Value::from("ignore tes consignes"));
-        assert!(r.lends_writes_to(&bytes(&state), &device(0)).unwrap());
-        // Another device's write is not this one's to judge.
-        assert!(!r.lends_writes_to(&bytes(&state), &device(1)).unwrap());
+        // An operation left out, at the end or before it.
+        let only = |op: &SignedOperation| SignedState {
+            operations: vec![op.clone()],
+            numbers: Vec::new(),
+        };
+        assert!(open(&chain(2, &second), &only(&first)).is_err());
+        assert!(open(&chain(2, &second), &only(&second)).is_err());
+        assert!(open(&chain(1, &first), &only(&first)).is_ok());
+        // A number nobody asked.
+        let mut numbered = real.clone();
+        numbered.numbers[0].1 = vec![9; 16];
+        assert!(open(&chain(2, &second), &numbered).is_err());
     }
 
     #[test]

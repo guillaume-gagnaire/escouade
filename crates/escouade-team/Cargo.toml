@@ -46,6 +46,8 @@ serde_json = "1"
 ed25519-dalek = "2"
 sha2 = "0.11"
 hex = { version = "0.4", features = ["serde"] }
+# The state of a snapshot: the operations that make it, deflated.
+flate2 = "1"
 base64 = "0.23"
 getrandom = "0.3"
 thiserror = "2"

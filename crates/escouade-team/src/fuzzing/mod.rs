@@ -416,7 +416,7 @@ pub fn roster(data: &[u8]) {
 
 /// A team of one in memory, made once: an epoch's record and an operation sealed under it, to mutate.
 fn sealed_fixture() -> &'static (escouade_team_crypto::keys::EpochRecord, Vec<u8>, Vec<u8>) {
-    use escouade_team_crypto::ops::{OpBody, Operation, Scope, What};
+    use escouade_team_crypto::ops::{Scope, What};
     static FIXTURE: std::sync::OnceLock<(
         escouade_team_crypto::keys::EpochRecord,
         Vec<u8>,
@@ -426,30 +426,36 @@ fn sealed_fixture() -> &'static (escouade_team_crypto::keys::EpochRecord, Vec<u8
         let mut alice = TeamDevice::new(member(1)).expect("a device");
         alice.create_team(NOW, None).expect("a team");
         let record = alice.record(0).expect("epoch 0").clone();
-        let op = Operation {
-            project: PROJECT,
-            author: alice.author(),
-            dseq: 1,
-            prev: [0; 32],
-            team_epoch: 0,
-            team_head: record.head,
-            hlc: escouade_team_crypto::hlc::Hlc {
-                wall: NOW * 1000,
-                count: 0,
-                device: alice.identity().device,
-            },
-            body: OpBody::Set {
-                object: escouade_team_crypto::ObjectId([2; 16]),
-                field: "title".into(),
-                value: serde_json::json!("Un titre"),
-                base: None,
-            },
-        };
+        let op = title_operation(&alice);
         let sealed = alice
             .seal_for(What::Operation, &PROJECT, Scope::Team, op.to_bytes())
             .expect("sealed");
         (record, wire::encode(&sealed), op.to_bytes())
     })
+}
+
+/// The first operation of `alice` in her team: a title.
+fn title_operation(alice: &TeamDevice) -> escouade_team_crypto::ops::Operation {
+    use escouade_team_crypto::ops::{OpBody, Operation};
+    Operation {
+        project: PROJECT,
+        author: alice.author(),
+        dseq: 1,
+        prev: [0; 32],
+        team_epoch: 0,
+        team_head: alice.record(0).expect("epoch 0").head,
+        hlc: escouade_team_crypto::hlc::Hlc {
+            wall: NOW * 1000,
+            count: 0,
+            device: alice.identity().device,
+        },
+        body: OpBody::Set {
+            object: escouade_team_crypto::ObjectId([2; 16]),
+            field: "title".into(),
+            value: serde_json::json!("Un titre"),
+            base: None,
+        },
+    }
 }
 
 const PROJECT: escouade_team_crypto::ProjectId = escouade_team_crypto::ProjectId([7; 16]);
@@ -467,25 +473,26 @@ fn sealed_snapshot() -> &'static (escouade_team_crypto::keys::EpochRecord, Vec<u
         let mut alice = TeamDevice::new(member(1)).expect("a device");
         alice.create_team(NOW, None).expect("a team");
         let record = alice.record(0).expect("epoch 0").clone();
-        let copy = crate::replica::Replica::in_memory().expect("a copy");
-        let (op, digest) = &convergence::operations(&[[0, 0, 0, 0, 1, 1]])[0];
-        copy.apply(op, digest, Some(1)).expect("applied");
+        let op = title_operation(&alice);
+        let (_, signed) = alice
+            .seal_for(What::Operation, &PROJECT, Scope::Team, op.to_bytes())
+            .and_then(|s| s.open_signed_operation(&record, &PROJECT))
+            .expect("signed");
+        let digest = signed.digest();
+        let state = crate::replica::SignedState {
+            operations: vec![signed],
+            numbers: Vec::new(),
+        };
         let snapshot = Snapshot {
             project: PROJECT,
             author: alice.author(),
             upto: 1,
             team_epoch: 0,
             team_head: record.head,
-            chains: [(
-                op.author.device,
-                Chain {
-                    dseq: 1,
-                    digest: *digest,
-                },
-            )]
-            .into_iter()
-            .collect(),
-            state: copy.dump().expect("a dump"),
+            chains: [(op.author.device, Chain { dseq: 1, digest })]
+                .into_iter()
+                .collect(),
+            state: state.to_bytes().expect("its bytes"),
         };
         let sealed = alice
             .seal_for(What::Snapshot, &PROJECT, Scope::Team, snapshot.to_bytes())
@@ -733,15 +740,10 @@ mod tests {
         // snapshot: a copy's state, the sealed snapshot.
         write("snapshot", "sealed", &super::sealed_snapshot().1);
         write("snapshot", "state", &{
-            let c = crate::replica::Replica::in_memory().unwrap();
-            for (op, d) in super::convergence::operations(&[
-                [0, 0, 0, 0, 1, 1],
-                [1, 3, 0, 2, 4, 1],
-                [2, 5, 1, 0, 2, 2],
-            ]) {
-                c.apply(&op, &d, None).unwrap();
-            }
-            c.dump().unwrap()
+            let (_, _, plain) = super::sealed_snapshot();
+            escouade_team_crypto::ops::Snapshot::from_bytes(plain)
+                .unwrap()
+                .state
         });
         // envelope: the recovery wrap of the vectors, the escrow key's texts.
         write("envelope", "vector-recovery-wrap", &wire::encode(&wrap));
