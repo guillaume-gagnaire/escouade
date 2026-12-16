@@ -81,10 +81,8 @@ test.describe('an agent on Copilot CLI', () => {
     await expect(card.locator('.patch, .patch-view, pre').first()).toContainText('note de Copilot');
     await card.getByRole('button', { name: 'Pour cette session' }).click();
     await expect(page.getByText('J’ai modifié copilot-dehors.txt.')).toBeVisible();
-    expect(sent(app, 'session.permissions.handlePendingPermissionRequest').at(-1).result).toEqual({
-      kind: 'approve-for-session',
-      approval: { kind: 'write' },
-    });
+    // Kept by the plugin, never given to Copilot, whose approval would cover `.git` and the agents’ configuration too.
+    expect(sent(app, 'session.permissions.handlePendingPermissionRequest').at(-1).result).toEqual({ kind: 'approve-once' });
 
     // An address, refused.
     await send(page, 'web');

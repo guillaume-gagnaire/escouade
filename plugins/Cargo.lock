@@ -168,7 +168,7 @@ dependencies = [
 
 [[package]]
 name = "escouade-plugin-agy"
-version = "2.2.9"
+version = "2.2.10"
 dependencies = [
  "escouade-acp",
  "escouade-plugin-protocol",
@@ -229,7 +229,7 @@ dependencies = [
 
 [[package]]
 name = "escouade-plugin-copilot"
-version = "2.2.11"
+version = "2.2.12"
 dependencies = [
  "chrono",
  "escouade-acp",

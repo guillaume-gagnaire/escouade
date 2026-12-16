@@ -140,6 +140,9 @@ pub struct Agent {
     /// The paths its tools are refused (« Projet privé »), as it names them: a permission it asks that names one is
     /// refused by Escouade at once (`words::fenced`).
     fence: Vec<String>,
+    /// The user allowed its writes « Pour cette session », kept here and not given to Copilot, whose approval would cover
+    /// `.git` and the agents' configuration too (`words::kept`). Lost with the plugin: asked again.
+    writes_allowed: bool,
     /// A discussion of the Docs tab.
     read_only: bool,
     /// Its account has a folder of its own (`COPILOT_HOME`): not its Principal.
@@ -192,6 +195,7 @@ impl Agent {
             instructions: None,
             escouade: false,
             fence: a.fence.clone(),
+            writes_allowed: false,
             read_only: a.read_only,
             own_home: false,
             auth_type: Value::Null,
@@ -400,6 +404,7 @@ impl Agent {
             active: self.active,
             discussion: self.read_only,
             fenced: !self.fence.is_empty(),
+            writes_allowed: self.writes_allowed,
             process: true,
             lang: &self.lang,
             resumed: self.resumed.as_deref(),
@@ -891,6 +896,14 @@ impl Agent {
         }
         // A rule of the session would take the next requests away from `words::fenced`.
         let result = if a.allow && a.always && self.fence.is_empty() {
+            let r = &asked.data["permissionRequest"];
+            let paths = words::paths_of(r);
+            if r["kind"] == "write"
+                && !paths.is_empty()
+                && !paths.iter().any(|p| words::kept(p, &self.cwd))
+            {
+                self.writes_allowed = true;
+            }
             words::session_approval(&asked.data)
         } else if a.allow {
             json!({ "kind": "approve-once" })
@@ -919,8 +932,9 @@ impl Agent {
     fn answer_plan(&mut self, a: &AnswerPermission, asked: &Asked) -> Vec<String> {
         let (response, mode) = if a.allow && a.always {
             (
-                // Fenced, each edit is asked: `words::fenced` sees it.
-                json!({ "approved": true, "selectedAction": "interactive", "autoApproveEdits": self.fence.is_empty() }),
+                // Its edits are asked all the same and accepted by the rules of « Édits auto »: Copilot accepting them by
+                // itself would let through those of a fence, of `.git` and of the agents' configuration.
+                json!({ "approved": true, "selectedAction": "interactive", "autoApproveEdits": false }),
                 Some("acceptEdits".to_string()),
             )
         } else if a.allow {

@@ -43,6 +43,8 @@ pub struct Ctx<'a> {
     pub discussion: bool,
     /// A private project's fence is set: `words::fenced` must keep seeing what it asks.
     pub fenced: bool,
+    /// The user allowed the writes « Pour cette session »: those out of its folder too, never those of `words::kept`.
+    pub writes_allowed: bool,
     /// A process answers its permissions: else (a recorded stream, its interface's log) each has its card.
     pub process: bool,
     /// The language of the app.
@@ -544,8 +546,8 @@ impl Translator {
     }
 
     /// Whether Escouade's rules answer the permission `r` (its `permissionRequest`) without a card: a read in the
-    /// agent's folder; a write there, but in the mode Plan, in `.git` and in Copilot's settings (`.copilot`,
-    /// `.github/copilot`, `.github/hooks`: `words::in_its_settings`); `git add` and `git commit` of its worktree in
+    /// agent's folder; a write there, but in the mode Plan, in `.git`, in Copilot's settings and in
+    /// the configuration of any agent (`words::kept`); any other write once allowed « Pour cette session »; `git add` and `git commit` of its worktree in
     /// « Accepter les modifications » and « Auto », its text read as its shell reads it. Each path as asked and as Copilot
     /// resolved it, links followed. Never what Copilot's policy keeps for a human, or a way out of its sandbox.
     pub fn safe(r: &Value, c: &Ctx) -> bool {
@@ -560,11 +562,9 @@ impl Translator {
             "read" => inside,
             _ if c.discussion => false,
             "write" => {
-                c.mode != "plan"
-                    && inside
-                    && !paths.iter().any(|p| {
-                        escouade_acp::in_git_folder(p, c.cwd) || words::in_its_settings(p, c.cwd)
-                    })
+                !paths.is_empty()
+                    && (inside && c.mode != "plan" || c.writes_allowed && !c.fenced)
+                    && !paths.iter().any(|p| words::kept(p, c.cwd))
             }
             "shell" => {
                 let ids: Vec<&str> = r["commands"]
@@ -607,6 +607,7 @@ impl Translator {
             return;
         }
         let (tool, input, description, hunks) = permission_card(r, c.cwd, c.lang);
+        let kept = r["kind"] == "write" && words::paths_of(r).iter().any(|p| words::kept(p, c.cwd));
         out.push(Item::PermissionCard {
             request: rid,
             call,
@@ -616,7 +617,8 @@ impl Translator {
             reason: r["intention"].as_str().map(str::to_string),
             hunks,
             // Fenced, no rule of the session: what it covers is never asked again, so `words::fenced` never sees it.
-            can_always: r["canOfferSessionApproval"] != false && !c.fenced,
+            // Nor for a write that always asks.
+            can_always: r["canOfferSessionApproval"] != false && !c.fenced && !kept,
             always_scope: Some("session".into()),
             parent,
         });

@@ -480,6 +480,7 @@ fn safe(r: &Value, mode: &str, discussion: bool) -> bool {
         active: true,
         discussion,
         fenced: false,
+        writes_allowed: false,
         process: true,
         lang: "fr",
         resumed: None,

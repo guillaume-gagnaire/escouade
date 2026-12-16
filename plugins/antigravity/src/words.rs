@@ -352,10 +352,24 @@ pub fn path_of(args: &Value) -> Option<&str> {
     .find_map(|k| args[*k].as_str())
 }
 
-/// The folders a write in is no work of the agent's: what git runs (`.git`, the hooks of `.husky` and `.githooks`) and
-/// what `agy` reads (`.agents/mcp_config.json` and `hooks.json` of the project, `.gemini`). Always a card, never
-/// « Toujours ».
-pub const KEPT: [&str; 5] = [".git", ".husky", ".githooks", ".agents", ".gemini"];
+/// The folders and files a write in is no work of the agent's: what git runs (`.git`, the hooks of `.husky` and
+/// `.githooks`), what `agy` reads (`.agents/mcp_config.json` and `hooks.json` of the project, `.gemini`) and what any other
+/// agent runs at its next start there (its hooks, its MCP servers: the names of `escouade_acp::in_config_folder`,
+/// ESC-895). Always a card, never « Toujours ».
+pub const KEPT: [&str; 12] = [
+    ".git",
+    ".husky",
+    ".githooks",
+    ".agents",
+    ".gemini",
+    ".claude",
+    ".cursor",
+    ".vibe",
+    ".opencode",
+    ".mcp.json",
+    ".goose",
+    ".goosehints",
+];
 
 /// The tools of `agy` that write a file.
 pub fn writes(tool: &str) -> bool {
@@ -417,7 +431,7 @@ fn parts(path: &str) -> Option<Vec<String>> {
 /// it), whatever its case and the names Windows takes for it (`.git.`, `.git::$INDEX_ALLOCATION`, a short name like
 /// `GIT~1` or `HUSKY~1`: any `~` or `:` counts). What cannot be placed is in it.
 pub fn kept(path: &str, cwd: &str) -> bool {
-    if escouade_acp::in_git_folder(path, cwd) {
+    if escouade_acp::in_git_folder(path, cwd) || escouade_acp::in_config_folder(path, cwd) {
         return true;
     }
     let (Some(p), Some(d)) = (parts(path), parts(cwd)) else {

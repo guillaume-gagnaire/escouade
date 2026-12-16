@@ -8,6 +8,7 @@ Pour écrire une entrée : une ou deux phrases courtes, pour un lecteur humain. 
 
 - Sécurité : avant un `git add` ou un `git commit` accepté d’office, un hook git nouveau ou modifié (husky, pre-commit, `core.fsmonitor`…) demande une fois, puis passe jusqu’à sa prochaine modification. Un dépôt glissé dans le worktree demande aussi. Merci à @OshOEz (#71).
 - Sécurité : Gemini CLI, Vibe, Grok Build, Cursor et les agents ACP demandent toujours avant d’écrire dans un dossier de réglages d’agent (`.gemini`, `.vibe`, `.claude`, `.husky`…), même en « Édits auto ». Merci à @OshOEz (#71).
+- Sécurité : Copilot CLI et Antigravity CLI demandent eux aussi avant d’écrire dans un dossier de réglages d’agent, même en « Édits auto » et, pour Copilot, après « Pour cette session ».
 - Sécurité : un ticket arrivé par un fichier du dépôt, ou dont le texte a changé hors d’Escouade, attend « Accepter » avant que le pilote auto ne le lance. Merci à @OshOEz (#71).
 - Sécurité : un agent sur la PR d’un fork démarre sans setup ni fichiers `.env`. « Lancer le setup (code de …) » les lance quand tu le décides. Merci à @OshOEz (#71).
 - Projet privé sous Windows : Codex ne demande plus chaque commande. Celles de la liste du projet (tests, build, lectures de git) passent, et « Toujours autoriser » y ajoute le début d’une autre. Merci à @OshOEz (#71).

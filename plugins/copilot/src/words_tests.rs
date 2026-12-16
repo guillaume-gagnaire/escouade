@@ -132,7 +132,11 @@ fn for_this_session_remembers_each_kind_and_never_writes_a_rule_of_copilots() {
     let shell = of(json!({ "kind": "shell", "commands": [{ "identifier": "npm test" }] }));
     assert_eq!(shell["kind"], "approve-for-session");
     assert_eq!(shell["approval"]["commandIdentifiers"], json!(["npm test"]));
-    assert_eq!(of(json!({ "kind": "write" }))["approval"]["kind"], "write");
+    // Copilot's approval of the writes would cover `.git` and the agents' configuration: never given (ESC-895).
+    assert_eq!(
+        of(json!({ "kind": "write" })),
+        json!({ "kind": "approve-once" })
+    );
     assert_eq!(of(json!({ "kind": "read" }))["approval"]["kind"], "read");
     let mcp = of(json!({ "kind": "mcp", "serverName": "essai", "toolName": "ping" }));
     assert_eq!(mcp["approval"]["serverName"], "essai");

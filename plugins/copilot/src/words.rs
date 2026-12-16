@@ -57,6 +57,14 @@ pub fn in_its_settings(path: &str, dir: &str) -> bool {
             .any(|w| named(&w[0], ".github", "github~1") && (w[1] == "copilot" || w[1] == "hooks"))
 }
 
+/// Whether a write of `path` always has a card, in the agent's folder `dir`: in `.git`, in Copilot's settings, and in what
+/// any agent runs at its next start there (`.claude`, `.gemini`, `.husky`, `.mcp.json`…, ESC-895).
+pub fn kept(path: &str, dir: &str) -> bool {
+    escouade_acp::in_git_folder(path, dir)
+        || escouade_acp::in_config_folder(path, dir)
+        || in_its_settings(path, dir)
+}
+
 /// The variable the entry of Escouade 2.2.0-beta.1 to beta.11 named (`${ESCOUADE_MCP_TOKEN}`): set by no launch since
 /// the core's private file holds the token (ESC-433), and among `SECRETS`, so that no command of Copilot's has it.
 pub const TOKEN_VAR: &str = "ESCOUADE_MCP_TOKEN";
@@ -261,7 +269,8 @@ pub fn fence_refusal(lang: &str) -> String {
 
 /// The answer « Pour cette session » to the permission `data` (`permission.requested`): what it is remembered for, by
 /// its kind. Never `approve-permanently` nor `approve-for-location`, which write a rule of their own in Copilot's
-/// config (decided by the user on 2026-10-18).
+/// config (decided by the user on 2026-10-18). A write goes for once: Copilot's own approval would cover every path, those
+/// of `kept` too, so the client remembers it (`Agent::writes_allowed`).
 pub fn session_approval(data: &Value) -> Value {
     let r = &data["permissionRequest"];
     let approval = match r["kind"].as_str().unwrap_or_default() {
@@ -275,7 +284,6 @@ pub fn session_approval(data: &Value) -> Value {
             json!({ "kind": "commands", "commandIdentifiers": ids })
         }
         "read" => json!({ "kind": "read" }),
-        "write" => json!({ "kind": "write" }),
         "mcp" => json!({ "kind": "mcp", "serverName": r["serverName"], "toolName": r["toolName"] }),
         "url" => {
             let host = r["url"].as_str().and_then(host_of);

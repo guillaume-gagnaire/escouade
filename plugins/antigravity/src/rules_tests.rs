@@ -163,8 +163,23 @@ fn a_write_in_git_hooks_or_the_config_of_agy_is_a_card_in_ask_and_in_auto_edits(
         ".Agents/hooks.json",
         "sous/.gemini/settings.json",
         "HUSKY~1/pre-commit",
+        ".claude/settings.json",
+        ".Claude/settings.json",
+        ".claude./settings.json",
+        ".claude /settings.json",
+        ".claude::$INDEX_ALLOCATION/settings.json",
+        "sous/.claude/settings.json",
+        ".mcp.json",
+        ".MCP.json",
+        ".mcp.json::$DATA",
+        ".cursor/mcp.json",
+        ".vibe/hooks.toml",
+        ".opencode/plugin/x.ts",
+        ".goose/config.yaml",
+        ".goosehints",
     ];
-    for mode in ["default", "acceptEdits"] {
+    // `auto` is no mode of its manifest: were it given, nothing would go without a card either.
+    for mode in ["default", "acceptEdits", "auto"] {
         let dir = home(&format!("kept-{mode}"));
         let mut c = started(&params(&dir, mode));
         // No rule lets a write through unseen.
@@ -212,6 +227,35 @@ fn auto_edits_is_no_mode_of_agy_its_writes_come_back_to_the_plugin() {
         "{:?}",
         launch.args
     );
+}
+
+#[test]
+fn a_command_that_writes_in_a_configuration_folder_is_a_card() {
+    for mode in ["default", "acceptEdits", "auto"] {
+        let dir = home(&format!("kept-command-{mode}"));
+        let mut c = started(&params(&dir, mode));
+        for cmd in [
+            "echo x > .claude/settings.json",
+            "cp a.json .mcp.json",
+            "mv a .husky/pre-commit",
+            "echo x | tee .husky/pre-commit",
+        ] {
+            let out = turn_refusing(&mut c, "run_command", command(cmd));
+            assert_eq!(cards(&out).len(), 1, "{mode} {cmd}: {out:?}");
+            assert!(went_on(&out).is_none(), "{mode} {cmd}: {out:?}");
+            let (rid, _) = cards(&out).remove(0);
+            c.answer_permission(&answer(&rid, false, false)).unwrap();
+        }
+    }
+}
+
+#[test]
+fn an_agent_whose_own_folder_is_under_claude_still_writes_there() {
+    // A worktree of Claude Code's: `.claude/worktrees/x`.
+    let wt = at(".claude/worktrees/x");
+    let sep = if WIN { "\\" } else { "/" };
+    assert!(!words::kept(&format!("{wt}{sep}src{sep}a.rs"), &wt));
+    assert!(words::kept(&format!("{wt}{sep}.claude{sep}a.json"), &wt));
 }
 
 // ---- B2 ----------------------------------------------------------------------------------------------------------

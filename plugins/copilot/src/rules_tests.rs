@@ -344,6 +344,163 @@ fn a_write_in_copilots_settings_has_a_card_whatever_its_name() {
     }
 }
 
+/// The configuration of an agent, by its names and those Windows takes for them (ESC-895).
+const CONFIGURATION: [&str; 16] = [
+    "C:\\wt\\.claude\\settings.json",
+    "C:\\wt\\.husky\\pre-commit",
+    "C:\\wt\\.mcp.json",
+    "C:\\wt\\.gemini\\settings.json",
+    "C:\\wt\\.vibe\\hooks.toml",
+    "C:\\wt\\.cursor\\mcp.json",
+    "C:\\wt\\.opencode\\plugin\\x.ts",
+    "C:\\wt\\.agents\\hooks.json",
+    "C:\\wt\\.githooks\\pre-push",
+    "C:\\wt\\.goosehints",
+    "c:/wt/.Claude/settings.json",
+    "C:\\wt\\.claude.\\settings.json",
+    "C:\\wt\\.claude \\settings.json",
+    "C:\\wt\\.mcp.json::$DATA",
+    "C:\\wt\\sous\\.HUSKY\\pre-commit",
+    "C:\\wt\\src\\..\\.claude\\settings.json",
+];
+
+/// What the card of the permission `r` offers for good, or None when there is no card.
+fn offered_always(p: &mut crate::Plugin, rid: &str, r: Value) -> Option<bool> {
+    told(p, &[asks(rid, r)]).iter().find_map(|i| match i {
+        Item::PermissionCard { can_always, .. } => Some(*can_always),
+        _ => None,
+    })
+}
+
+#[test]
+fn a_write_in_a_configuration_folder_has_a_card_without_always() {
+    for mode in ["default", "acceptEdits", "auto"] {
+        let (mut p, _) = launched(LaunchParams {
+            mode: mode.into(),
+            ..params()
+        });
+        for (i, path) in CONFIGURATION.iter().enumerate() {
+            let got = offered_always(&mut p, &format!("c{i}"), write_of(path));
+            assert_eq!(got, Some(false), "{mode}: {path}");
+        }
+        // By the path Copilot resolved, and by one end of a move.
+        let mut link = write_of("C:\\wt\\lien.json");
+        link["resolvedPath"] = json!("C:\\wt\\.claude\\settings.json");
+        assert_eq!(offered_always(&mut p, "l1", link), Some(false), "{mode}");
+        let mut moved = write_of("C:\\wt\\a.json");
+        moved["fileEdits"] = json!([{
+            "before": { "path": "C:\\wt\\a.json" }, "after": { "path": "C:\\wt\\.mcp.json" },
+        }]);
+        assert_eq!(offered_always(&mut p, "l2", moved), Some(false), "{mode}");
+        for (i, path) in ["C:\\wt\\src\\a.rs", "C:\\wt\\claude\\a.md"]
+            .iter()
+            .enumerate()
+        {
+            let got = asked(&mut p, &format!("k{i}"), write_of(path));
+            assert_eq!(got.as_deref(), Some("approve-once"), "{mode}: {path}");
+        }
+    }
+    // An agent whose own folder is a worktree under `.claude` writes there, not in its own `.claude`.
+    let (mut p, _) = launched(LaunchParams {
+        cwd: "C:\\p\\.claude\\worktrees\\x".into(),
+        mode: "acceptEdits".into(),
+        ..params()
+    });
+    let src = write_of("C:\\p\\.claude\\worktrees\\x\\src\\a.rs");
+    assert_eq!(asked(&mut p, "w1", src).as_deref(), Some("approve-once"));
+    let own = write_of("C:\\p\\.claude\\worktrees\\x\\.claude\\settings.json");
+    assert_eq!(asked(&mut p, "w2", own), None);
+}
+
+#[test]
+fn a_command_that_writes_in_a_configuration_folder_has_a_card() {
+    let cwd = repository("config-command");
+    for mode in ["acceptEdits", "auto"] {
+        let (mut p, _) = launched(LaunchParams {
+            cwd: cwd.clone(),
+            mode: mode.into(),
+            ..params()
+        });
+        for shell in ["powershell", "bash"] {
+            for (i, text) in [
+                "echo x > .claude/settings.json",
+                "cp a.json .mcp.json",
+                "mv a .husky/pre-commit",
+                "echo x | tee .husky/pre-commit",
+                "git add . && cp a .claude/settings.json",
+                "git add . > .claude/settings.json",
+            ]
+            .iter()
+            .enumerate()
+            {
+                let got = asked(&mut p, &format!("{shell}{i}"), shell_of(text, shell));
+                assert_eq!(got, None, "{mode} {shell}: {text}");
+            }
+        }
+        // What was accepted still is.
+        let add = asked(&mut p, "add", shell_of("git add x", "powershell"));
+        assert_eq!(add.as_deref(), Some("approve-once"), "{mode}");
+    }
+}
+
+#[test]
+fn writes_allowed_for_the_session_never_cover_what_always_asks() {
+    for mode in ["acceptEdits", "auto"] {
+        let (mut p, _) = launched(LaunchParams {
+            mode: mode.into(),
+            ..params()
+        });
+        let beside = || write_of("C:\\ailleurs\\a.txt");
+        assert_eq!(offered_always(&mut p, "s1", beside()), Some(true), "{mode}");
+        let lines = call(&mut p, method::ANSWER_PERMISSION, always("s1"));
+        let line = parsed(lines["writes"][0].as_str().unwrap());
+        // Copilot keeps no approval of the writes: it goes on asking for each.
+        assert_eq!(line["params"]["result"], json!({ "kind": "approve-once" }));
+        assert_eq!(
+            asked(&mut p, "s2", beside()).as_deref(),
+            Some("approve-once"),
+            "{mode}"
+        );
+        for (i, path) in CONFIGURATION
+            .iter()
+            .chain(&["C:\\wt\\.git\\config", "C:\\ailleurs\\.claude\\x"])
+            .enumerate()
+        {
+            let got = asked(&mut p, &format!("n{i}"), write_of(path));
+            assert_eq!(got, None, "{mode}: {path}");
+        }
+    }
+    // « Pour cette session » said all the same of a write that always asks: for this once.
+    let (mut p, _) = launched(params());
+    let settings = || write_of("C:\\wt\\.claude\\settings.json");
+    assert_eq!(asked(&mut p, "t1", settings()), None);
+    call(&mut p, method::ANSWER_PERMISSION, always("t1"));
+    assert_eq!(asked(&mut p, "t2", settings()), None);
+    assert_eq!(asked(&mut p, "t3", write_of("C:\\ailleurs\\a")), None);
+}
+
+#[test]
+fn a_plan_approved_with_its_edits_leaves_them_to_the_rules() {
+    let (mut p, _) = launched(LaunchParams {
+        mode: "plan".into(),
+        ..params()
+    });
+    let plan = json!({ "method": "session.event", "params": { "sessionId": "s1", "event": {
+        "id": "e1", "type": "exit_plan_mode.requested",
+        "data": { "requestId": "p1", "planContent": "le plan", "summary": "s" },
+    } } })
+    .to_string();
+    told(&mut p, &[plan]);
+    let lines = call(&mut p, method::ANSWER_PERMISSION, always("p1"));
+    let line = parsed(lines["writes"][0].as_str().unwrap());
+    assert_eq!(line["params"]["response"]["approved"], true);
+    assert_eq!(line["params"]["response"]["autoApproveEdits"], false);
+    let src = asked(&mut p, "p2", write_of("C:\\wt\\src\\a.rs"));
+    assert_eq!(src.as_deref(), Some("approve-once"));
+    let settings = write_of("C:\\wt\\.claude\\settings.json");
+    assert_eq!(asked(&mut p, "p3", settings), None);
+}
+
 #[test]
 fn a_real_path_out_of_its_folder_has_a_card() {
     let (mut p, _) = launched(params());

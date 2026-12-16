@@ -63,6 +63,7 @@ impl View {
             active: p.active,
             discussion: p.discussion,
             fenced: false,
+            writes_allowed: false,
             process: false,
             lang: &p.lang,
             resumed: p.session.as_deref().filter(|_| !p.copy),

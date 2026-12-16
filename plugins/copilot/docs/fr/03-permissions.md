@@ -23,7 +23,8 @@ C’est le cœur d’Escouade qui trouve `copilot` et lance `copilot --server --
 Le plugin répond sans carte, pour le process de l’agent (pas pour la vue Copilot CLI), à ces demandes seules :
 
 - **une lecture** dont tous les chemins sont dans le dossier de l’agent, dans tous les modes, discussion comprise ;
-- **une écriture** dont tous les chemins sont dans le dossier de l’agent, aucun dans `.git` ni dans la configuration de Copilot (`.copilot`, `.github/copilot`, `.github/hooks`), quelle que soit leur casse ou leur nom Windows, sauf en Plan et dans une discussion ;
+- **une écriture** dont tous les chemins sont dans le dossier de l’agent, aucun dans `.git` ni dans la configuration de Copilot (`.copilot`, `.github/copilot`, `.github/hooks`), ni dans celle d’un autre agent (`.claude`, `.gemini`, `.vibe`, `.cursor`, `.opencode`, `.agents`, `.husky`, `.githooks`, `.mcp.json`, `.goose*`), qui lancerait des hooks ou des serveurs MCP à son prochain démarrage, quelle que soit leur casse ou leur nom Windows, sauf en Plan et dans une discussion ;
+- **une autre écriture**, une fois « Pour cette session » répondu sur une écriture : le plugin le retient tant qu’il tourne et ne le donne pas à Copilot, dont l’accord couvrirait tout. Les dossiers ci-dessus gardent leur carte, sans ce choix, et de même après « Approuver et accepter les édits » sur un plan ;
 - **`git add` et `git commit`**, en Édits auto et en Auto, quand la commande tourne dans le worktree de l’agent, n’écrit dans aucun fichier par redirection, et n’est que cela, lue comme son shell (PowerShell ou un shell POSIX) la lit : `;`, `|`, un `&` seul, une redirection, `$`, un accent grave ou un saut de ligne vont à la carte. La configuration du dépôt doit être protégée, et pour un commit ses hooks ceux de son `.git` ; pour un agent clôturé, un commit qui lit un fichier (`-F`, `--file`) va à la carte.
 
 Chaque chemin est pris tel que demandé et tel que Copilot l’a résolu, liens suivis. Ce que la politique de Copilot réserve à un humain (`managedApprovalRequired`) et une sortie de son bac à sable (`requestSandboxBypass`) ont toujours leur carte.
@@ -32,7 +33,7 @@ Tout le reste est une carte : les autres commandes, le web, les outils MCP, les 
 
 | Mode | Sans carte |
 |---|---|
-| Demander | Les lectures et les écritures du dossier de l’agent, hors `.git` et la configuration de Copilot. |
+| Demander | Les lectures et les écritures du dossier de l’agent, hors `.git` et la configuration des agents. |
 | Édits auto | Pareil, et `git add` et `git commit` du worktree. |
 | Plan | Les lectures du dossier de l’agent. |
 | Auto | Comme Édits auto ; Copilot enchaîne seul les étapes de sa tâche. |

@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.2.12
+
+- A write in a folder of an agent’s configuration (`.claude`, `.gemini`, `.vibe`, `.cursor`, `.opencode`, `.agents`, `.husky`, `.githooks`, `.mcp.json`, `.goose*`) always has its card, but in Bypass: it would run at the next start of an agent. “For this session” is not offered there.
+- “For this session” on a write, and “Approve and accept edits” on a plan, no longer let Copilot accept every write by itself: the plugin does, and still asks for `.git`, Copilot’s settings and these folders. Built on `escouade-acp` 0.1.10 (ESC-895).
+
 ## 2.2.11
 
 - The 2.2 and 2.3 lines of Escouade ship the same plugin again: protocols 3 and 4 of Copilot CLI (2.2.9) and each turn’s spend by model, its subagents’ on the model each ran on (`turnModels`, 2.2.10 and ESC-662), still written in JSON on the published protocol crate (ESC-701).

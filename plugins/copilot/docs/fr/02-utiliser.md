@@ -14,13 +14,13 @@ Copilot n’a pas de bac à sable quand Escouade le pilote : il demande, et ce s
 
 | Mode | Chez Copilot CLI |
 |---|---|
-| Demander | Les lectures et les écritures du dossier de l’agent passent (sauf une écriture dans `.git` ou dans la configuration de Copilot : `.copilot`, `.github/copilot`, `.github/hooks`) ; les commandes, `git add` et `git commit` compris, le web, les outils MCP et les chemins hors du dossier demandent. |
+| Demander | Les lectures et les écritures du dossier de l’agent passent (sauf une écriture dans `.git` ou dans la configuration de Copilot : `.copilot`, `.github/copilot`, `.github/hooks` ou d’un autre agent : `.claude`, `.gemini`, `.husky`, `.mcp.json`…) ; les commandes, `git add` et `git commit` compris, le web, les outils MCP et les chemins hors du dossier demandent. |
 | Édits auto | Pareil, et `git add` et `git commit` du worktree passent quand la commande n’est que cela. |
 | Plan | Copilot étudie et propose un plan sans rien modifier : ses lectures du dossier passent, une écriture demande. |
 | Auto | Copilot enchaîne seul jusqu’au bout de sa tâche (son mode autopilot), avec les règles d’Édits auto. |
 | Bypass | Copilot ne demande rien (son mode `allow-all`). |
 
-Une carte de Copilot a « Autoriser », « Pour cette session » et « Refuser » ; pas de « Toujours », qui écrirait une règle durable dans la config de Copilot. Un formulaire d’un serveur MCP devient une carte à champs. Un plafond de crédits de la session atteint devient une carte qui propose d’en ajouter, de le lever ou d’arrêter.
+Une carte de Copilot a « Autoriser », « Pour cette session » et « Refuser » ; pas de « Toujours », qui écrirait une règle durable dans la config de Copilot. « Pour cette session » sur une écriture est gardé par le plugin tant qu’il tourne, et ne couvre jamais les dossiers ci-dessus : la carte n’y propose pas ce choix. Un formulaire d’un serveur MCP devient une carte à champs. Un plafond de crédits de la session atteint devient une carte qui propose d’en ajouter, de le lever ou d’arrêter.
 
 ## La vue Copilot CLI
 

@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.2.10
+
+- A write in `.claude`, `.cursor`, `.vibe`, `.opencode`, `.mcp.json` or `.goose*` always has its card, as in `.git`, `.husky`, `.githooks`, `.agents` and `.gemini`, but in Bypass: it would run at the next start of an agent. They are refused too while a turn goes on with a write allowed. Built on `escouade-acp` 0.1.10 (ESC-895).
+
 ## 2.2.9
 
 - Under Windows, its view puts the folder of `escouade-hook` first on the `PATH` only when it is whole (a drive and its root, or a share, with no `;` nor `"`): an `escouade-hook` at a drive’s root no longer makes it `C:`, the drive’s current folder (ESC-433).

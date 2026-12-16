@@ -23,7 +23,8 @@ Escouade’s core finds `copilot` and launches `copilot --server --stdio`. The p
 The plugin answers without a card, for the agent’s process (not for the Copilot CLI view), these requests alone:
 
 - **a read** whose paths are all in the agent’s folder, in every mode, discussions included;
-- **a write** whose paths are all in the agent’s folder, none in `.git` nor in Copilot’s settings (`.copilot`, `.github/copilot`, `.github/hooks`), whatever their case or their Windows name, but in Plan and in a discussion;
+- **a write** whose paths are all in the agent’s folder, none in `.git` nor in Copilot’s settings (`.copilot`, `.github/copilot`, `.github/hooks`), nor in another agent’s (`.claude`, `.gemini`, `.vibe`, `.cursor`, `.opencode`, `.agents`, `.husky`, `.githooks`, `.mcp.json`, `.goose*`), which would run hooks or MCP servers at its next start, whatever their case or their Windows name, but in Plan and in a discussion;
+- **any other write**, once “For this session” was answered on a write: the plugin remembers it while it runs and doesn’t give it to Copilot, whose approval would cover everything. The folders above keep their card, without that choice, and so they do after “Approve and accept edits” on a plan;
 - **`git add` and `git commit`**, in Accept edits and Auto, when the command runs in the agent’s worktree, writes no file by a redirection, and is nothing more, read as its shell (PowerShell or a POSIX shell) reads it: `;`, `|`, a lone `&`, a redirection, `$`, a backquote or a line break go to a card. The repository’s configuration must be protected, and for a commit its hooks those of its `.git`; for a fenced agent, a commit that reads a file (`-F`, `--file`) goes to a card.
 
 Each path is taken as asked and as Copilot resolved it, links followed. What Copilot’s policy keeps for a human (`managedApprovalRequired`) and a way out of its sandbox (`requestSandboxBypass`) always get their card.
@@ -32,7 +33,7 @@ Everything else is a card: the other commands, the web, MCP tools, paths outside
 
 | Mode | Without a card |
 |---|---|
-| Ask | The reads and writes of the agent’s folder, but `.git` and Copilot’s settings. |
+| Ask | The reads and writes of the agent’s folder, but `.git` and the agents’ settings. |
 | Accept edits | The same, and `git add` and `git commit` of the worktree. |
 | Plan | Reads in the agent’s folder. |
 | Auto | As Accept edits; Copilot goes through the steps of its task by itself. |
