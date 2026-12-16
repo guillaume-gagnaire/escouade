@@ -92,6 +92,20 @@ impl Server {
         String::from_utf8_lossy(&all[self.from as usize..]).into_owned()
     }
 
+    /// The first line of its log that `said` recognises, waited for: how the server is claimed is written just after it
+    /// says it is ready, which is all `start` waits for.
+    async fn line(&self, what: &str, said: impl Fn(&str) -> bool) -> String {
+        let deadline = Instant::now() + Duration::from_secs(30);
+        loop {
+            let log = self.log();
+            if let Some(line) = log.lines().find(|l| said(l)) {
+                return line.to_string();
+            }
+            assert!(Instant::now() < deadline, "no {what} in the log:\n{log}");
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    }
+
     fn url(&self) -> String {
         format!("https://127.0.0.1:{}", self.port)
     }
@@ -247,9 +261,11 @@ async fn an_empty_folder_draws_its_certificate_says_it_in_the_log_and_is_claimed
     // The certificate, drawn at the first start in the data folder; the log says its fingerprint, and waits for its
     // owner (no claim code: ESCOUADE_OWNER is set).
     let fingerprint = certificate_of(&data);
+    server
+        .line("owner awaited", |l| l.contains("ESCOUADE_OWNER"))
+        .await;
     let log = server.log();
     says_fingerprint(&log, &fingerprint);
-    assert!(log.contains("ESCOUADE_OWNER"), "{log}");
     assert!(
         !log.contains("Code de prise") && !log.contains("Claim code"),
         "{log}"
@@ -346,18 +362,11 @@ async fn without_escouade_owner_the_log_s_claim_line_carries_the_fingerprint_and
     let fingerprint = certificate_of(&data);
     says_fingerprint(&server.log(), &fingerprint);
     // One line, written just after the server says it is ready: the claim code, then the short fingerprint.
-    let deadline = Instant::now() + Duration::from_secs(30);
-    let line = loop {
-        let log = server.log();
-        let said = log
-            .lines()
-            .find(|l| (l.contains("Code de prise") || l.contains("Claim code")) && l.contains('·'));
-        if let Some(line) = said {
-            break line.to_string();
-        }
-        assert!(Instant::now() < deadline, "no claim line:\n{log}");
-        tokio::time::sleep(Duration::from_millis(50)).await;
-    };
+    let line = server
+        .line("claim line", |l| {
+            (l.contains("Code de prise") || l.contains("Claim code")) && l.contains('·')
+        })
+        .await;
     assert!(line.contains(&fingerprint.short()), "{line}");
 
     let (pins, public) = way_parts();
