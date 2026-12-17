@@ -683,7 +683,7 @@ jobs:
         run: sh scripts/plugins-wasm.sh
 
       # The test binaries, with what they run beside them (escouade-hook, examples/fake_codex): built once, run by
-      # the two windows-rust runners.
+      # the three windows-rust runners.
       - name: Rust tests, built once (nextest archive)
         working-directory: src-tauri
         # The app's own crates without debug information (ESC-409, docs/CRATES.md § 8): less work and ≈ 0.5 GB less memory
@@ -746,15 +746,16 @@ jobs:
             src-tauri/target/plugins-wasm/
           retention-days: 1
 
+  # Three parts, not two: on 2026-12-17 the two took 28 min 49 and more than 30, cut by the job's limit.
   windows-rust:
-    name: Windows (Rust tests ${{ matrix.part }}/2)
+    name: Windows (Rust tests ${{ matrix.part }}/3)
     needs: windows-build
     runs-on: windows-latest
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2]
+        part: [1, 2, 3]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -794,7 +795,7 @@ jobs:
         run: |
           set +e
           cargo nextest run --archive-file ../nextest-windows.tar.zst --workspace-remap . --extract-to . --extract-overwrite \
-            --profile ci --partition count:${{ matrix.part }}/2 2>&1 | tee nextest.log
+            --profile ci --partition count:${{ matrix.part }}/3 2>&1 | tee nextest.log
           status=${PIPESTATUS[0]}
           node ../scripts/nextest-annotations.mjs nextest.log target/nextest/ci/junit.xml $status
           exit $status
