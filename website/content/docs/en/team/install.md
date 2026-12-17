@@ -223,7 +223,7 @@ In Settings › Servers, under your server: “Create a team”. No token: the s
 
 **Who may create one.** At first, you alone. In “Manage the server”, “Who creates teams” is “Allowed accounts” (you, your operators and the accounts you add) or “Everyone”. An account creates three teams at most, unless you set otherwise.
 
-Owning the server puts you in no team: you only read those you are a member of.
+Owning the server gives you the key to no team: you only read those you are a member of. This role and the operator’s do hold the access to the server, though: see [Who administers the server](team/security#who-administers-the-server).
 
 ## Manage the server
 
@@ -269,7 +269,7 @@ Only turn on `--trust-proxy` behind a proxy that is the only one to reach the se
 - It is drawn at the first start, in `<data>/tls/`, and is valid for 20 years. Its private key never leaves the server.
 - **Escouade doesn’t trust it on first sight.** It asks for a proof: `ESCOUADE_CLAIM_KEY`, the claim code line, or the fingerprint written in the log. It then pins that certificate, and refuses any other at that address. Nothing secret leaves before the proof.
 - **Your teammates have nothing to check**: the fingerprint is in the team’s card, which their code opens.
-- **Renewing it**: “Manage the server” › “Renew the certificate”. The old key signs the new one, and each device follows without asking anything.
+- **Renewing it**: “Manage the server” › “Renew the certificate”. The old key signs the new one, and each device usually follows without asking anything. Don’t stop the server meanwhile, and renew only when needed: after a cut at the wrong moment, or more than 64 renewals, the devices no longer recognize the certificate and stop. An administrator then proves it as after a reinstallation.
 - **The server is installed again?** Its certificate is new, and the devices stop. An administrator of the team proves it on their computer: they claim the new server, or paste the fingerprint from the log under “This server presents another certificate”. The other members then follow by themselves.
 
 ## The defenses in place
@@ -290,6 +290,8 @@ Only turn on `--trust-proxy` behind a proxy that is the only one to reach the se
 
 To restore: run a new server, claim it, then “Restore a backup…” while it has no team. You stay its owner. The members find it again by themselves, once an administrator of their team is back on it.
 
+Escouade checks the file’s form, not who wrote it: a backup that was changed can bring an operator or an administrator nobody named. Keep it where you alone write, restore only your own, then read “Operators and allowed accounts” again before you open the server back to the teams.
+
 **By hand**, back up the database and the files together:
 
 - with SQLite and the disk: the whole `--data` folder (the compose file’s `team-data` volume, `/var/lib/escouade-team-server` with systemd);
@@ -304,13 +306,15 @@ The teams’ content is encrypted in it, and unreadable without the members’ k
 > Each device remembers what it already read of the team. A backup older than what the members read shows them a rollback: their app says “The server went back on what this device had already read.” and stops reading the team. So restore the most recent backup; best is to make it right before you stop the server. What members wrote since is lost for the server.
 >
 > If the alert is there, an administrator recovers the team from it (“Recover the team…”). An old backup also brings back the people who left since: Escouade shows the date of the state found and its members, and those taken out read nothing of what follows.
+>
+> **After a restore, redo the removals made since the backup.** Dismissed operators, revoked devices and invitations already used get their access to the server back, and Escouade doesn’t say so. Dismiss the operators again in “Manage the server”; each team removes its own again in Members. An invitation expires by itself, 7 days at most after it was made.
 
 ## Recover a team
 
 If every administrator of a team loses their devices, its recovery sheet brings it back, with your agreement:
 
 1. The person chooses “Recover a team” in Settings › Servers, and gives the team’s id.
-2. The request comes to “Your turn” and to “Manage the server” › To settle, with an eight-character code. **Compare it out loud** with the one the person sees, then “Grant”.
+2. The request comes to “Your turn” and to “Manage the server” › To settle, with an eight-character code. **Compare it out loud** with the one the person sees, then “Grant”. The server keeps only a limited number of waiting requests; beyond that, a new one doesn’t arrive, and the person isn’t told. If you don’t see theirs, refuse those nobody recognizes, then have them start again.
 3. They type the 24 words and the team’s six words, read from their sheet.
 4. They check the date of the state found and its members, tick who to remove, then recover the team. If they give up there, nothing is written, and your agreement still serves.
 

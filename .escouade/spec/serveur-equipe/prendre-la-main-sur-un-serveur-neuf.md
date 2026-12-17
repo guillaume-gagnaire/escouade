@@ -2,7 +2,7 @@
 title: "Prendre la main sur un serveur neuf"
 subject: "serveur-equipe"
 sources: ["docs/TEAM-MULTI.md §4.3, §4.4, §4.5, §5, §10.2, §17 (usages 5 à 8)","crates/escouade-cert (le certificat propre, les preuves, la rotation, le vérificateur du client)","crates/escouade-team-server/README.md (https : le certificat propre du serveur)","deploy/README.md (https: the server's own certificate)","src-tauri/src/servers/install.rs, src-tauri/src/servers/coolify.rs, src/components/settings/InstallServer.svelte (« Installer un serveur »)"]
-tickets: ["ESC-871","ESC-857","ESC-872","ESC-874","ESC-875","ESC-861","ESC-878","ESC-869"]
+tickets: ["ESC-871","ESC-857","ESC-872","ESC-874","ESC-875","ESC-861","ESC-878","ESC-869","ESC-918"]
 decisions: []
 compared: null
 ---
@@ -49,7 +49,7 @@ Devenir propriétaire d'un serveur qu'on vient de lancer, depuis Escouade seul, 
 ## La rotation signée
 
 - Le serveur tire une nouvelle paire, signe par l'ancienne clé `escouade/cert-rotation/v1 ‖ id ‖ ancienne empreinte ‖ nouvelle ‖ date`, efface l'ancienne et sert la nouvelle aussitôt. Demandée, sur le serveur d'équipe, par un propriétaire ou un opérateur du serveur (`POST /v2/server/certificate/rotate`, MT-2 : 403 à tout autre compte, car un administrateur d'une équipe ne tourne pas le certificat de tout le serveur) ou un poste appairé (`rotateCertificate` du serveur d'exécution, ou `prove` avec `rotate` par la clé du poste, jamais un téléphone). Le geste dans l'app : « Renouveler le certificat » de Réglages › Général de l'espace d'exécution (EX-3), et de « Gérer le serveur » pour le serveur d'équipe (MT-10).
-- Le client suit la chaîne publiée **sans rien demander** et remplace son épingle. Une chaîne fausse, ou un certificat changé sans elle : refusé, « Le certificat de {hôte} a changé sans être signé par l’ancien. Ce n’est peut-être pas ton serveur. S’il a été réinstallé, retire-le et ajoute-le de nouveau. »
+- Le client suit la chaîne publiée **sans rien demander** et remplace son épingle. Une chaîne fausse, ou un certificat changé sans elle : refusé, « Le certificat de {hôte} a changé sans être signé par l’ancien. Ce n’est peut-être pas ton serveur. S'il a été réinstallé, retire-le et ajoute-le de nouveau. » Deux cas mènent aussi à ce refus : un serveur coupé au mauvais moment du renouvellement, et plus de 64 renouvellements. On ne renouvelle donc que par besoin, sans couper le serveur ; sinon, le certificat se prouve comme celui d'un serveur réinstallé (plus bas).
 
 ## Un serveur réinstallé ou restauré (MT-10, ESC-869)
 

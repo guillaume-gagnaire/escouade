@@ -98,7 +98,7 @@ Le protocole du serveur d'exécution ne casse rien : la reconnaissance, la prise
   - répondent aux demandes de récupération et aux entrées bloquantes (§13) ;
   - mettent à jour et sauvegardent le serveur.
 
-  Le propriétaire **n'entre dans aucune équipe** par ce rôle : il n'en reçoit aucune clé. C'est la frontière de §3.1 de `TEAM-SERVER.md` (« le serveur piraté, ou son administrateur système »).
+  Le propriétaire **ne lit aucune équipe** par ce rôle : il n'en reçoit aucune clé. Côté serveur, lui ou un opérateur peut pourtant se donner un accès à une équipe : il en reçoit les octets chiffrés et peut en couper des appareils. On ne nomme donc opérateur que quelqu'un à qui on confierait la machine. C'est la frontière de §3.1 de `TEAM-SERVER.md` (« le serveur piraté, ou son administrateur système »).
 
 - **Les rôles par équipe** ne changent pas : administrateur, membre, machine de l'équipe (`service`), secours. Le « propriétaire » d'une équipe de §2.6 reste le premier administrateur, celui qui tient la clé de secours.
 - **Celui qui crée une équipe** en devient le premier administrateur.
@@ -241,7 +241,7 @@ La marque ne prouve rien : elle choisit seulement le parcours et le message. La 
 
   Puis il efface l'ancienne clé. `/.well-known/escouade` porte la chaîne des déclarations.
 
-- Un client qui voit un certificat inconnu sur un serveur épinglé lit cette chaîne, sans rien envoyer de secret. Il la vérifie depuis l'empreinte qu'il connaît. Si la dernière empreinte est celle du certificat présenté, il **suit sans rien demander**. Sinon il refuse, avec le message de §4.4.
+- Un client qui voit un certificat inconnu sur un serveur épinglé lit cette chaîne, sans rien envoyer de secret. Il la vérifie depuis l'empreinte qu'il connaît. Si la dernière empreinte est celle du certificat présenté, il **suit sans rien demander**. Sinon il refuse, avec le message de §4.4. C'est aussi ce qui arrive si le serveur est coupé au mauvais moment d'une rotation, ou après la 64e : la chaîne ne mène plus au certificat présenté, et un administrateur le prouve comme après une réinstallation (plus bas). On ne renouvelle donc que par besoin, sans couper le serveur.
 - La même déclaration permet de passer d'un certificat propre à un certificat public (« passe au certificat public de team.acme.fr ») : le client cesse alors d'épingler.
 - **Un serveur d'équipe réinstallé ou restauré** a un nouveau certificat, puisque la sauvegarde n'en garde pas la clé. Un administrateur de chaque équipe publie la nouvelle empreinte dans le flux de l'équipe, authentifié par MLS, et la carte du code la reprend. Les membres suivent. Pour un serveur d'exécution réinstallé, on le retire puis on l'ajoute de nouveau.
 - **Fait (MT-10, ESC-869)** : un membre ne peut pas lire le flux de l'équipe tant qu'il ne se fie pas au certificat. La déclaration est donc un objet à part, `(équipe, id du serveur, empreinte, date)`, signé par la clé de la feuille MLS d'un appareil administrateur, gardé dans un flux propre que seul un administrateur écrit. `GET /v2/passages/{team}` rend les huit dernières sans session (4 Kio au plus chacune, ESC-904), sur une connexion qui n'envoie rien de secret. Le client vérifie la signature contre son propre registre, puis que l'empreinte est celle du certificat présenté.
@@ -929,6 +929,7 @@ S'y ajoute ECDSA P-256, déjà employé par TLS (rustls), pour le certificat pro
 12. **Les six mots du compte** (MT-8) : le SHA-256 des empreintes des demandes d'entrée de toutes ses équipes, montré en six mots sur les deux appareils (§3.3).
 13. **La chaîne des administrateurs** (ESC-907) : chaque administrateur, et la clé de secours, est nommé par une signature Ed25519 de la feuille d'un administrateur en place, sous son étiquette (`escouade/admin-link/v1`), et sa fin de même ; un SHA-256 enchaîne ces signatures (`escouade/admin-chain/v1`). La carte du code en porte la lignée, la tête et l'heure, et le nouveau venu les vérifie (§7.6). C'est un usage d'authentification : il ne chiffre rien.
 14. **L'empreinte du fondateur dans le lien du code** (ESC-910) : 80 bits du SHA-256 de sa clé publique, sous son étiquette (`escouade/team-founder/v1`), comparés à ceux de la carte (§7.1). Un usage d'authentification, lui aussi.
+15. **Les six mots d'une arrivée par le code** (« Vérifier chaque arrivée », §7.3) : un SHA-256 de l'id de la demande, du KeyPackage et de l'empreinte de la présentation scellée, sous son étiquette (`escouade/arrival-code/v1`), montré en six mots. Le poste du nouveau venu et celui de l'administrateur le calculent chacun de leur côté. Un usage d'authentification, comme le point 12 : il ne chiffre rien.
 
 La mise à jour signée du serveur d'équipe reprend la vérification minisign (Ed25519) de `escouade-server update`. La sauvegarde n'ajoute aucun chiffrement.
 

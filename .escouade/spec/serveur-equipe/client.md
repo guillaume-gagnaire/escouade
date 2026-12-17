@@ -2,7 +2,7 @@
 title: "Le client de l'équipe"
 subject: "serveur-equipe"
 sources: ["docs/TEAM-SERVER.md","crates/escouade-team/README.md","crates/escouade-team-crypto/README.md","crates/escouade-team-server/README.md"]
-tickets: ["ESC-908","ESC-871","ESC-458","ESC-461","ESC-466","ESC-471","ESC-632","ESC-635","ESC-862","ESC-867"]
+tickets: ["ESC-908","ESC-871","ESC-458","ESC-461","ESC-466","ESC-471","ESC-632","ESC-635","ESC-862","ESC-867","ESC-918"]
 decisions: [168,173,178,288,330]
 compared: null
 ---
@@ -82,7 +82,8 @@ Ce que fait Escouade, sur chaque appareil, pour être dans une équipe d'un serv
 
 ## Le serveur qui ment
 
-- **Retour en arrière** : l'appareil relit la dernière entrée lue avant de lire plus loin. Si elle a disparu, il refuse ; si elle a changé, il refuse aussi.
+- **Retour en arrière** : l'appareil relit la dernière entrée lue avant de lire plus loin. Si elle a changé, il refuse ; si elle a disparu, il refuse aussi, sauf si le serveur la déclare retirée par son opérateur (voir « Le serveur d'équipe »). Cette déclaration n'est signée par personne de l'équipe : un serveur malveillant peut donc taire l'alerte.
+- **Un changement récent caché** : un serveur malveillant peut ne pas montrer à un appareil les derniers changements, le retrait d'un membre compris. L'appareil n'en est pas averti et continue sous l'ancienne époque. Après un départ sensible, on compare Membres d'un poste à l'autre.
 - **Le dernier état connu** reste dans le dossier de données de l'app quand l'équipe est retirée de l'appareil : l'époque et sa tête, la date de la dernière entrée lue, l'identifiant de cet appareil dans l'équipe, et ceux des membres et des appareils qu'il a vus partir. Ni clé, ni nom, ni contenu ; il part avec les données de l'app. Une récupération y compare l'état retrouvé.
 - **Ce qu'un appareil ne peut pas voir seul** : un appareil qui n'a jamais lu l'équipe n'a rien à quoi comparer l'état qu'on lui montre. C'est pourquoi la récupération en montre la date et les membres à une personne.
 - **Fourche** : le serveur montre deux versions de l'équipe à deux membres. Elle se voit :

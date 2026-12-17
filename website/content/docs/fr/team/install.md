@@ -223,7 +223,7 @@ Dans Réglages › Serveurs, sous ton serveur : « Créer une équipe ». Aucu
 
 **Qui peut en créer.** Au début, toi seul. Dans « Gérer le serveur », « Qui crée des équipes » vaut « Comptes autorisés » (toi, tes opérateurs et les comptes que tu ajoutes) ou « Tout le monde ». Un compte crée trois équipes au plus, sauf réglage contraire.
 
-Être propriétaire du serveur ne te fait entrer dans aucune équipe : tu ne lis que celles dont tu es membre.
+Être propriétaire du serveur ne te donne la clé d’aucune équipe : tu ne lis que celles dont tu es membre. Ce rôle et celui d’opérateur tiennent en revanche l’accès au serveur : voir [Qui administre le serveur](team/security#qui-administre-le-serveur).
 
 ## Gérer le serveur
 
@@ -269,7 +269,7 @@ N’active `--trust-proxy` que derrière un proxy qui est le seul à joindre le 
 - Il est tiré au premier démarrage, dans `<data>/tls/`, et vaut 20 ans. Sa clé privée ne quitte pas le serveur.
 - **Escouade ne s’y fie pas à la première vue.** Il demande une preuve : `ESCOUADE_CLAIM_KEY`, la ligne du code de prise, ou l’empreinte écrite dans le journal. Il épingle alors ce certificat, et refuse tout autre à cette adresse. Rien de secret ne part avant la preuve.
 - **Tes collègues n’ont rien à vérifier** : l’empreinte est dans la carte de l’équipe, que leur code ouvre.
-- **Le renouveler** : « Gérer le serveur » › « Renouveler le certificat ». L’ancienne clé signe la nouvelle, et chaque appareil suit sans rien demander.
+- **Le renouveler** : « Gérer le serveur » › « Renouveler le certificat ». L’ancienne clé signe la nouvelle, et chaque appareil suit d’ordinaire sans rien demander. Ne coupe pas le serveur pendant ce temps, et ne renouvelle que par besoin : après une coupure au mauvais moment, ou plus de 64 renouvellements, les appareils ne reconnaissent plus le certificat et s’arrêtent. Un administrateur le prouve alors comme après une réinstallation.
 - **Le serveur est réinstallé ?** Son certificat est neuf, et les appareils s’arrêtent. Un administrateur de l’équipe le prouve sur son poste : il prend le serveur neuf, ou colle l’empreinte du journal sous « Ce serveur présente un autre certificat ». Les autres membres suivent alors d’eux-mêmes.
 
 ## Les défenses en place
@@ -290,6 +290,8 @@ N’active `--trust-proxy` que derrière un proxy qui est le seul à joindre le 
 
 Pour restaurer : lance un serveur neuf, prends-le, puis « Restaurer une sauvegarde… » tant qu’il n’a aucune équipe. Tu en restes le propriétaire. Les membres le retrouvent d’eux-mêmes, une fois qu’un administrateur de leur équipe y est revenu.
 
+Escouade vérifie la forme du fichier, pas qui l’a écrit : une sauvegarde modifiée peut apporter un opérateur ou un administrateur que personne n’a nommé. Garde-la là où toi seul écris, ne restaure que la tienne, puis relis « Opérateurs et comptes autorisés » avant de rouvrir le serveur aux équipes.
+
 **À la main**, sauvegarde ensemble la base et les fichiers :
 
 - avec SQLite et le disque : le dossier `--data` entier (le volume `team-data` du compose, `/var/lib/escouade-team-server` avec systemd) ;
@@ -304,13 +306,15 @@ Le contenu des équipes y est chiffré, et illisible sans les clés des membres.
 > Chaque appareil retient ce qu’il a déjà lu de l’équipe. Une sauvegarde plus ancienne que ce qu’ont lu les membres leur montre un retour en arrière : leur app le dit (« Le serveur est revenu en arrière sur ce que cet appareil avait déjà lu. ») et cesse de lire l’équipe. Restaure donc la sauvegarde la plus récente ; le mieux est de la faire juste avant d’arrêter le serveur. Ce que les membres ont écrit depuis est perdu pour le serveur.
 >
 > Si l’alerte est là, un administrateur récupère l’équipe depuis celle-ci (« Récupérer l’équipe… »). Une sauvegarde ancienne ramène aussi les personnes parties depuis : Escouade montre la date de l’état retrouvé et ses membres, et ceux qu’on retire ne lisent rien de la suite.
+>
+> **Après une restauration, refais les retraits faits depuis la sauvegarde.** Les opérateurs écartés, les appareils révoqués et les invitations déjà servies retrouvent leur accès au serveur, sans qu’Escouade le signale. Écarte de nouveau les opérateurs dans « Gérer le serveur » ; chaque équipe retire de nouveau les siens dans Membres. Une invitation, elle, expire seule, 7 jours au plus après sa création.
 
 ## Récupérer une équipe
 
 Si tous les administrateurs d’une équipe perdent leurs appareils, sa feuille de secours la ramène, avec ton accord :
 
 1. La personne choisit « Récupérer une équipe » dans Réglages › Serveurs, et donne l’identifiant de l’équipe.
-2. La demande arrive dans « À toi » et dans « Gérer le serveur » › À traiter, avec un code de huit caractères. **Compare-le de vive voix** avec celui que voit la personne, puis « Accorder ».
+2. La demande arrive dans « À toi » et dans « Gérer le serveur » › À traiter, avec un code de huit caractères. **Compare-le de vive voix** avec celui que voit la personne, puis « Accorder ». Le serveur ne garde qu’un nombre limité de demandes en attente ; au-delà, une nouvelle n’arrive pas, et la personne n’en est pas avertie. Si tu ne vois pas la sienne, refuse celles que personne ne reconnaît, puis fais-la recommencer.
 3. Elle tape les 24 mots et les six mots de l’équipe, lus sur sa feuille.
 4. Elle vérifie la date de l’état retrouvé et ses membres, coche qui retirer, puis récupère l’équipe. Annuler n’écrit rien, et ton accord sert encore.
 

@@ -2,7 +2,7 @@
 title: "Le .escouade.yml d'équipe"
 subject: "serveur-equipe"
 sources: ["docs/TEAM-SERVER.md §6.1, §6.2, §6.5, §6.6, §15.2 (C12-B), §16 (TS-13)","crates/escouade-team/src/settings.rs","src-tauri/src/team_settings.rs, src-tauri/src/teams_settings.rs","Revue de sécurité de la 2.3 (ESC-626), constats SR3-05 et SR3-07 : corrigés par ESC-649"]
-tickets: ["ESC-471","ESC-480","ESC-493","ESC-547","ESC-532","ESC-649","ESC-616"]
+tickets: ["ESC-471","ESC-480","ESC-493","ESC-547","ESC-532","ESC-649","ESC-616","ESC-918"]
 decisions: [183,186,194,225]
 compared: null
 ---
@@ -51,7 +51,7 @@ signers: []            # facultatif : les membres qui signent ; vide, tout admin
   - **qui recule** (un numéro déjà pris, une version qui cite une version plus récente) ;
   - qui ne suit pas la version en vigueur, ou dont le numéro est pris par une autre passée avant.
 - L'appareil garde la chaîne qu'il a choisie et ne la défait jamais. Les administrateurs encore là **cosignent d'eux-mêmes** les versions de la chaîne dont le signataire est parti : un appareil qui arrive après lit toute la chaîne.
-- **Un serveur menteur** : l'appareil relit la dernière entrée lue avant de lire plus loin. Disparue (le serveur sert une vieille version), c'est un retour en arrière ; changée, une entrée réécrite ; une numérotation qui recule, une anomalie. La lecture s'arrête, l'écran le dit, « Réessayer » relit. Ce qui s'appliquait reste en vigueur.
+- **Un serveur menteur** : l'appareil relit la dernière entrée lue avant de lire plus loin. Disparue (le serveur sert une vieille version), c'est un retour en arrière, sauf si le serveur la déclare retirée par son opérateur, ce que personne de l'équipe ne signe ; changée, une entrée réécrite ; une numérotation qui recule, une anomalie. La lecture s'arrête, l'écran le dit, « Réessayer » relit. Ce qui s'appliquait reste en vigueur.
 - Limite : un serveur qui **cache** une version à un appareil qui ne l'a jamais vue ne se voit pas de cet appareil seul.
 - Le flux du fichier d'équipe reste à toute l'équipe : personne n'en restreint l'accès sur le serveur (TS-7).
 

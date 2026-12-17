@@ -47,11 +47,12 @@ The server’s roles are separate from those of the teams:
 
 | Role | What it can do | What it can’t |
 |---|---|---|
-| **Owner**: the computer that claimed the server | name the operators, back up, restore, and all an operator can | join a team or read its content |
+| **Owner**: the computer that claimed the server | name the operators, back up, restore, and all an operator can | read a team’s content: this role gives no key to it |
 | **Operator** | set who creates teams and the quotas, suspend or erase a team, grant a recovery, update the server, renew its certificate | the same, nor name an operator |
 | **Allowed account** | create teams | everything else |
 
 - They see the teams by their id, their date, their numbers of accounts and devices and their size. Never their name.
+- **They hold the access to the server, not the keys.** A malicious owner or operator can give themselves, on the server’s side, an access to a team: they receive its encrypted bytes and metadata, and can cut devices off from it, without being able to decrypt anything. Only name as operator someone you would trust with the machine.
 - **A new server is claimed only once**, by the computer whose key is inscribed in its configuration (`ESCOUADE_OWNER`) or with the code written in its log (50 bits, one try a minute). See [the lines of the claim](team/install#the-lines-of-the-claim).
 - **Whoever has access to the machine** can always take that role back, by changing that key. They gain no content from it.
 
@@ -66,22 +67,22 @@ The server’s roles are separate from those of the teams:
 
 | Threat | What it gets |
 |---|---|
-| The server taken over, or its curious system administrator | The encrypted bytes and the metadata above. It can neither read, nor write on behalf of a member, nor slip its own key into the team. It can deny service, delay, or show an old state, which the devices see. |
-| A malicious owner or operator of the server | The same: they can suspend or erase a team, not read it nor join it. |
+| The server taken over, or its curious system administrator | The encrypted bytes and the metadata above. It can neither read, nor write on behalf of a member, nor slip its own key into the team. It can deny service, delay, show an old state or hide recent changes, and the devices don’t always see it (see below). |
+| A malicious owner or operator of the server | The same: they can suspend or erase a team, or give themselves an access to it on the server’s side. They can’t read it: they have no key to it. |
 | A member of another team of the same server | Nothing: the server answers as if the team did not exist. |
-| A leaked backup of the server | The same encrypted bytes and metadata. |
+| A leaked backup of the server | The same encrypted bytes and metadata. A backup that was **changed** and then restored can, however, bring an operator or an administrator nobody named, without any content key: keep it where nobody else writes. |
 | **A leaked team code** | The team’s name and its administrators’ names, and the right to ask to join. **Not the entry**: an administrator gives it, request by request. The risk is that they let in a stranger who uses a known name (see below). |
 | The server making up a request to join, or changing one | Nothing: each request is tied to the code, which the server doesn’t have. The administrator’s computer checks it and drops it without showing it. |
 | A leaked invitation link | A request, which the person inviting refuses: its six words are not those on the invitee’s screen. The rightful invitee sees that the invitation was already used. The link carries no key. |
-| A member who leaves | Nothing written after they leave. They keep what they already read. |
-| A stolen device | Nothing after its revocation. Before: what the system keychain, the locked session and disk encryption protect. |
+| A member who leaves | Nothing written by the devices that learned they left. A malicious server can hide the departure from some, and the person who left can then still read what those write: after a sensitive departure, check on the other computers that the person is no longer in Members. They keep what they already read. |
+| A stolen device | Nothing after its revocation, with the same limit. Before: what the system keychain, the locked session and disk encryption protect. |
 | A member’s compromised machine | Everything this member reads. It is out of scope: their agents run on this machine and already read the code and the docs. |
 
 ### How the server is held in check
 
 - **It can’t slip in a key.** The team is an MLS group; each device checks each change of members against the team’s rules (an administrator adds and removes, a member adds only their own devices), and wraps a key only for a device of that verified group.
 - **It can’t forge a write.** Each operation is signed by the device that writes it, chained to the earlier ones of the same device, and encrypted with its project and its epoch as associated data: the server can neither move it, replay it, reorder it nor drop one without it showing.
-- **If it rolls back, the devices that had read further see it.** Each keeps, in the keychain, the highest epoch it saw and its head, and refuses an older state, from the server as from a backup put back on the disk. A device that never read the team can’t know: that is why a recovery first shows the date of the state found and its members, to keep or to remove.
+- **If it rolls back, a device that had read further usually sees it.** Each keeps, in the keychain, the highest epoch it saw and its head, and refuses an older state, from the server as from a backup put back on the disk. But the alert depends in part on what the server declares: a malicious server can silence it, or hide recent changes, a departure included. Have the server run by someone you trust and, after a sensitive departure, compare Members from one computer to another. A device that never read the team can’t know: that is why a recovery first shows the date of the state found and its members, to keep or to remove.
 - **A fork shows.** If it shows two versions of the team to two members, the first write that passes from one version to the other reveals it. The app then says “The server shows two versions of the team: contact an administrator.”, stops reading the team and writing to it, and shows the six words of the team’s head to compare out loud.
 
 ### What it doesn’t protect against
@@ -117,7 +118,7 @@ The server’s roles are separate from those of the teams:
 - The old content is not re-encrypted: the departed member already had it, and re-encrypting it would take nothing away from them. The server no longer serves it to them.
 - **Leaving on one’s own**: “Leave” takes all the account’s devices out of the team. The server cuts them off at once, and the computer of an administrator online then changes the keys.
 - **A stolen device** is removed from another device of the same account (Settings › Servers › “Account devices”): it leaves all its teams at once.
-- In the app, an administrator doesn’t remove another member yet, nor change the keys on demand: it is coming. “Remove from this device” only erases that computer’s copies and keys.
+- In the app, an administrator removes another member from Members (see [Remove someone](team/join#remove-someone)). Changing the keys on demand, without removing anyone, is coming. “Remove from this device” only erases that computer’s copies and keys.
 
 ## What a team can impose
 

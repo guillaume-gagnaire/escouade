@@ -47,11 +47,12 @@ Les rôles du serveur sont séparés de ceux des équipes :
 
 | Rôle | Ce qu’il peut | Ce qu’il ne peut pas |
 |---|---|---|
-| **Propriétaire** : le poste qui a pris le serveur | nommer les opérateurs, sauvegarder, restaurer, et tout ce que peut un opérateur | entrer dans une équipe ou en lire le contenu |
+| **Propriétaire** : le poste qui a pris le serveur | nommer les opérateurs, sauvegarder, restaurer, et tout ce que peut un opérateur | lire le contenu d’une équipe : ce rôle n’en donne aucune clé |
 | **Opérateur** | fixer qui crée des équipes et les quotas, suspendre ou effacer une équipe, accorder une récupération, mettre le serveur à jour, renouveler son certificat | la même chose, ni nommer un opérateur |
 | **Compte autorisé** | créer des équipes | tout le reste |
 
 - Ils voient les équipes par leur identifiant, leur date, leurs nombres de comptes et d’appareils et leur taille. Jamais leur nom.
+- **Ils tiennent l’accès au serveur, pas les clés.** Un propriétaire ou un opérateur malveillant peut se donner, côté serveur, un accès à une équipe : il en reçoit les octets chiffrés et les métadonnées, et peut en couper des appareils, sans rien pouvoir déchiffrer. Ne nomme opérateur que quelqu’un à qui tu confierais la machine.
 - **Un serveur neuf ne se prend qu’une fois**, par le poste dont la clé est inscrite dans sa configuration (`ESCOUADE_OWNER`) ou par le code écrit dans son journal (50 bits, un essai par minute). Voir [les lignes de la prise](team/install#les-lignes-de-la-prise).
 - **Qui a la main sur la machine** peut toujours reprendre ce rôle, en changeant cette clé. Il n’y gagne aucun contenu.
 
@@ -66,22 +67,22 @@ Les rôles du serveur sont séparés de ceux des équipes :
 
 | Menace | Ce qu’elle obtient |
 |---|---|
-| Le serveur pris, ou son administrateur système curieux | Les octets chiffrés et les métadonnées ci-dessus. Il ne peut ni lire, ni écrire au nom d’un membre, ni glisser sa propre clé dans l’équipe. Il peut refuser le service, retarder, ou montrer un état ancien, ce que les appareils voient. |
-| Le propriétaire ou un opérateur du serveur malveillant | La même chose : il peut suspendre ou effacer une équipe, pas la lire ni y entrer. |
+| Le serveur pris, ou son administrateur système curieux | Les octets chiffrés et les métadonnées ci-dessus. Il ne peut ni lire, ni écrire au nom d’un membre, ni glisser sa propre clé dans l’équipe. Il peut refuser le service, retarder, montrer un état ancien ou cacher des changements récents, et les appareils ne le voient pas toujours (voir plus bas). |
+| Le propriétaire ou un opérateur du serveur malveillant | La même chose : il peut suspendre ou effacer une équipe, ou s’y donner un accès côté serveur. Il ne peut pas la lire : il n’en a aucune clé. |
 | Un membre d’une autre équipe du même serveur | Rien : le serveur lui répond comme si l’équipe n’existait pas. |
-| Une sauvegarde du serveur qui fuit | Les mêmes octets chiffrés et métadonnées. |
+| Une sauvegarde du serveur qui fuit | Les mêmes octets chiffrés et métadonnées. Une sauvegarde **modifiée** puis restaurée peut, elle, apporter un opérateur ou un administrateur que personne n’a nommé, sans clé de contenu : garde-la là où personne d’autre n’écrit. |
 | **Un code d’équipe qui fuit** | Le nom de l’équipe et ceux de ses administrateurs, et le droit de demander à entrer. **Pas l’entrée** : un administrateur la donne, demande par demande. Le risque est qu’il fasse entrer un inconnu qui se présente sous un nom connu (voir plus bas). |
 | Le serveur qui fabriquerait une demande d’entrée, ou en changerait une | Rien : chaque demande est liée au code, que le serveur n’a pas. Le poste de l’administrateur la vérifie et l’écarte sans la montrer. |
 | Un lien d’invitation qui fuit | Une demande, que la personne qui invite refuse : ses six mots ne sont pas ceux de l’écran de l’invité. L’invité légitime voit que l’invitation a déjà servi. Le lien ne porte aucune clé. |
-| Un membre qui part | Rien de ce qui s’écrit après son départ. Il garde ce qu’il a déjà lu. |
-| Un appareil volé | Rien après sa révocation. Avant : ce que protègent le trousseau du système, la session verrouillée et le chiffrement du disque. |
+| Un membre qui part | Rien de ce qu’écrivent les appareils qui ont appris son départ. Un serveur malveillant peut cacher ce départ à certains, et la personne partie peut alors encore lire ce qu’ils écrivent : après un départ sensible, vérifie sur les autres postes que la personne n’est plus dans Membres. Il garde ce qu’il a déjà lu. |
+| Un appareil volé | Rien après sa révocation, avec la même limite. Avant : ce que protègent le trousseau du système, la session verrouillée et le chiffrement du disque. |
 | Le poste d’un membre compromis | Tout ce que ce membre lit. C’est hors du champ : ses agents tournent sur ce poste et lisent déjà le code et les docs. |
 
 ### Comment le serveur est tenu
 
 - **Il ne peut pas glisser une clé.** L’équipe est un groupe MLS ; chaque appareil vérifie chaque changement des membres contre les règles de l’équipe (un administrateur ajoute et retire, un membre n’ajoute que ses propres appareils), et n’enveloppe une clé que pour un appareil de ce groupe vérifié.
 - **Il ne peut pas forger une écriture.** Chaque opération est signée par l’appareil qui l’écrit, chaînée aux précédentes du même appareil, et chiffrée avec, en données associées, son projet et son époque : le serveur ne peut ni la déplacer, ni la rejouer, ni la réordonner, ni en retirer une sans que ça se voie.
-- **S’il revient en arrière, les appareils qui avaient lu plus loin le voient.** Chacun garde, dans le trousseau, la plus haute époque vue et sa tête, et refuse un état plus ancien, du serveur comme d’une sauvegarde remise sur le disque. Un appareil qui n’a jamais lu l’équipe ne peut pas le savoir : c’est pourquoi une récupération montre d’abord la date de l’état retrouvé et ses membres, à garder ou à retirer.
+- **S’il revient en arrière, un appareil qui avait lu plus loin le voit d’ordinaire.** Chacun garde, dans le trousseau, la plus haute époque vue et sa tête, et refuse un état plus ancien, du serveur comme d’une sauvegarde remise sur le disque. Mais l’alerte dépend en partie de ce que le serveur déclare : un serveur malveillant peut la taire, ou cacher des changements récents, un départ compris. Fais tenir le serveur par quelqu’un de confiance et, après un départ sensible, compare Membres d’un poste à l’autre. Un appareil qui n’a jamais lu l’équipe ne peut pas le savoir : c’est pourquoi une récupération montre d’abord la date de l’état retrouvé et ses membres, à garder ou à retirer.
 - **Une fourche se voit.** S’il montre deux versions de l’équipe à deux membres, la première écriture qui passe d’une version à l’autre le révèle. L’app dit alors « Le serveur montre deux versions de l’équipe : contacte un administrateur. », cesse de lire l’équipe et de lui écrire, et montre les six mots de la tête de l’équipe à comparer de vive voix.
 
 ### Ce contre quoi il ne protège pas
@@ -117,7 +118,7 @@ Les rôles du serveur sont séparés de ceux des équipes :
 - L’ancien contenu n’est pas rechiffré : le membre parti l’a déjà eu, et le rechiffrer ne lui retirerait rien. Le serveur ne le lui sert plus.
 - **Partir de soi-même** : « Quitter » sort tous les appareils du compte de l’équipe. Le serveur les coupe aussitôt, et le poste d’un administrateur en ligne change ensuite les clés.
 - **Un appareil volé** se retire depuis un autre appareil du même compte (Réglages › Serveurs › « Appareils du compte ») : il sort de toutes ses équipes d’un coup.
-- Dans l’app, un administrateur ne retire pas encore un autre membre, et ne change pas les clés à la demande : c’est à venir. « Retirer de cet appareil » n’efface que les copies et les clés du poste.
+- Dans l’app, un administrateur retire un autre membre depuis Membres (voir [Retirer quelqu’un](team/join#retirer-quelqu-un)). Changer les clés à la demande, sans retirer personne, est à venir. « Retirer de cet appareil » n’efface que les copies et les clés du poste.
 
 ## Ce qu’une équipe peut imposer
 

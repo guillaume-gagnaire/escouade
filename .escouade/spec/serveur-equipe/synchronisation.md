@@ -2,7 +2,7 @@
 title: "La synchronisation des projets"
 subject: "serveur-equipe"
 sources: ["docs/TEAM-SERVER.md","crates/escouade-team/README.md","crates/escouade-team-crypto/README.md","crates/escouade-team-server/README.md"]
-tickets: ["ESC-466","ESC-479","ESC-482","ESC-519","ESC-637"]
+tickets: ["ESC-466","ESC-479","ESC-482","ESC-519","ESC-637","ESC-918"]
 decisions: [168,173,178,199,371]
 compared: null
 ---
@@ -53,7 +53,7 @@ Chaque projet d'une équipe est un **journal d'opérations** : « créer le tick
 - **Rejouer** une opération déjà lue, **en réordonner** deux d'un même appareil, **en retirer** une : la chaîne de l'appareil le montre.
 - **Taire** une opération que l'appareil a envoyée : l'appareil attend chacune des siennes à son numéro.
 - **Forger** une opération, ou **changer sa signature** : elle ne s'ouvre pas, ou n'est signée par aucune feuille de son époque.
-- **Revenir en arrière**, ou **changer une entrée déjà lue** : l'appareil relit la dernière entrée lue avant de lire plus loin.
+- **Revenir en arrière**, ou **changer une entrée déjà lue** : l'appareil relit la dernière entrée lue avant de lire plus loin. Une entrée que le serveur déclare retirée par son opérateur ne l'arrête pas, et cette déclaration n'est signée par personne de l'équipe : un serveur malveillant peut donc taire l'alerte.
 - **Une opération qui cite une autre tête** du journal des membres : c'est la fourche (voir « Le client de l'équipe »).
 
 Dans tous ces cas, l'appareil s'arrête et le dit, comme pour la fourche : « Le serveur a rejoué, réordonné, retiré ou forgé une opération d'un projet de l'équipe », et il n'envoie plus rien à l'équipe tant qu'une lecture n'a pas réussi. Un **instantané** qui ne s'ouvre pas n'arrête pas l'appareil : il est écarté (voir plus bas).
