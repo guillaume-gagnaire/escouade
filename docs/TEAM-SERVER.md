@@ -247,6 +247,8 @@ Un serveur porte **autant d'équipes qu'on veut**, et une personne y a **un seul
 | Une sauvegarde du serveur qui fuit                       | des données chiffrées                                                                                                                                                                                                       |
 | Un poste de membre compromis                             | **tout ce que ce membre lit**, ce qui est hors champ : ses agents tournent sur ce poste et lisent déjà le code et les docs                                                                                                  |
 
+**Un état ancien, ce qui se voit et ce qui ne se voit pas** (ESC-908). Un appareil qui avait lu plus loin s'arrête et le dit. Un appareil qui n'a jamais lu l'équipe n'a rien à quoi comparer : l'ancre prouve que l'état est bien celui de l'équipe, pas que c'est le dernier. Un serveur restauré de bonne foi et un serveur qui montre un vieil état se ressemblent donc, et l'équipe de ce jour-là compte des personnes parties depuis. Le chiffrement ne tranche pas ; une personne, si : la récupération montre la date de l'état retrouvé et ses membres avant d'écrire (§3.5). Pour perdre le moins possible, sauvegarder juste avant d'arrêter le serveur.
+
 ### 3.2 Les clés
 
 - **Une paire de clés par appareil**, créée sur l'appareil et jamais exportée :
@@ -332,6 +334,14 @@ Le vrai risque : **tous les administrateurs perdent leurs appareils**. Il n'y a 
 
 **Le geste, sans console** (MT-10) : « Récupérer une équipe » envoie une demande au serveur et montre un code de huit caractères. Le propriétaire ou un opérateur voit le même code dans « Gérer le serveur » et choisit « Accorder ». Cet accord redonne une place sur le serveur, aucune clé : les 24 mots et les six mots de l'équipe restent nécessaires pour lire.
 
+**En deux temps** (ESC-908) : l'état d'abord, l'équipe ensuite.
+
+- **L'état retrouvé** se lit par un transport qui refuse toute écriture. L'écran en montre la date (la dernière balise signée d'un appareil ; l'heure du serveur si elle s'accorde avec elle, ou seule et dite comme telle), les membres et leurs appareils, à garder ou à retirer. Annuler n'écrit rien.
+- **Les retraits avant le contenu.** La feuille de secours entre par son commit externe, puis chaque retrait part dans les commits qui suivent. Quiconque n'est pas gardé sort, même entré entre-temps. Le registre garde toujours un administrateur : le dernier, s'il doit partir, sort dès que le nouvel appareil a pris sa place, avant toute donnée de l'équipe.
+- **Le choix est lié à l'état montré** : si le serveur en montre un autre au moment d'écrire, rien ne part.
+- **Le dernier état connu** (époque, tête, date, identifiants des membres et appareils vus partir ; ni clé ni contenu) reste dans le dossier de données quand l'équipe est retirée de l'appareil. Plus récent que l'état retrouvé, il est dit à l'écran, et ceux qu'il savait partis sont cochés d'office.
+- **Le jeton** sert une fois au serveur ; la place qu'il donne est gardée au trousseau jusqu'au retour de l'équipe, pour reprendre après une annulation ou une coupure. Retirer la demande rend cette place.
+
 **L'enveloppe de secours est ancrée sur l'équipe** (ESC-632, constat SR2-09 de la revue de la 2.3). Tout appareil inscrit écrit dans le flux d'équipe, et HPKE en mode Base ne dit pas qui a scellé : sans plus, un membre (ou le serveur) pourrait sceller à la clé de secours, publique au registre, l'enveloppe d'un groupe MLS à lui, et le propriétaire qui tape ses 24 mots entrerait dans ce groupe. L'empreinte seule ne suffit pas : elle est faite de l'id du groupe et de la genèse, qu'un membre connaît et peut recopier dans un groupe à lui, où il se fait administrateur. Donc :
 
 - **Une ancre tirée des 24 mots** (HKDF, son propre libellé) : une clé de signature que seuls les appareils administrateurs tiennent. L'appareil qui fait les mots la garde (jamais les mots) et la donne à chaque autre appareil administrateur, scellée (HPKE) à la forme X25519 de sa clé de feuille, dans le flux d'équipe. Un membre ne la reçoit jamais ; sa moitié publique est au registre.
@@ -385,7 +395,7 @@ Le point faible de tout système de ce genre : un serveur qui **glisse sa propre
 - **On n'enveloppe une clé que pour un appareil inscrit au journal vérifié.** Sans la clé d'un administrateur, le serveur ne peut rien y inscrire.
 - **La fourche.** Le serveur ne peut pas forger d'entrée, mais il peut montrer deux journaux différents à deux membres. Chaque opération signée (§2.4) porte la tête du journal que son auteur connaissait. Un client qui reçoit une opération citant une tête qu'il ne connaît pas, et qui n'est pas dans sa chaîne, le dit : « Le serveur montre deux versions de l'équipe : contacte un administrateur. »
 - **L'empreinte de l'équipe** : l'empreinte de la genèse, en six mots, à comparer de vive voix si on veut. Elle est aussi dans chaque invitation (§3.3).
-- **Un retour en arrière** (le serveur qui cache les dernières entrées) se voit : chaque client garde la plus haute tête vue et refuse de reculer, comme le `serial` de la liste de révocation du store.
+- **Un retour en arrière** (le serveur qui cache les dernières entrées) se voit : chaque client garde la plus haute tête vue et refuse de reculer, comme le `serial` de la liste de révocation du store. Un appareil sans passé avec l'équipe ne peut pas le voir (§3.1).
 - Coût : environ 4 j dans le socle (TS-2), plus du fuzzing du vérificateur.
 
 C'est le principe des chaînes de signatures de Keybase pour ses équipes, et de la transparence des clés. Ce n'est pas une invention.

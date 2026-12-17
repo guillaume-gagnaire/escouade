@@ -37,6 +37,8 @@ Pour écrire une entrée : une ou deux phrases courtes, pour un lecteur humain. 
 - Serveur d’équipe : des connexions lentes ou muettes n’épuisent plus sa mémoire, et un appareil en retard relit ce qu’il a manqué, sans rien perdre.
 - Équipe : les métriques d’un serveur d’équipe gardent une taille bornée, même quand un inconnu lui envoie des requêtes aux méthodes inventées. Avant, chacune y ajoutait une ligne.
 - Comptes : la puce « Compte » change le compte d’un agent en pleine conversation, tout de suite au repos, sinon à la fin du tour. Un compte choisi à la main n’est plus quitté par « Changer de compte à » avant la remise à zéro de sa fenêtre de 5 h, et un agent peut le faire par l’outil `switch_agent_account`. Merci à @OshOEz (#72).
+- Équipe : récupérer une équipe montre d’abord la date de l’état retrouvé, ses membres et leurs appareils. Ceux que tu retires sortent avant toute nouvelle écriture, et ceux que ce poste savait partis sont déjà cochés ; annuler n’écrit rien.
+- Équipe : quand un serveur revient sur un état plus ancien, l’alerte demande s’il a été restauré et mène à la récupération, sans retirer l’équipe du poste.
 - Sécurité : un serveur d’équipe garde sa mémoire et sa vitesse quand une équipe a beaucoup écrit. Lire un long journal ne ralentit plus les autres équipes du serveur.
 
 ## [2.3.0-beta.24] — 2026-12-13

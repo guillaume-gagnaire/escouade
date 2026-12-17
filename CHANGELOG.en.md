@@ -37,6 +37,8 @@ To write an entry: one or two short sentences, for a human reader. What they can
 - Breaking, for a team created with 2.3.0-beta.24 or earlier: it keeps its members and its invitation links, but nobody joins it with a code any more. To have one, create a new team; update all its devices together.
 - Team: a team server’s metrics stay bounded in size, even when a stranger sends requests with made-up methods. Before, each one added a line.
 - Accounts: the “Account” chip changes an agent’s account in the middle of a conversation, at once when it is at rest, else at the end of its turn. An account chosen by hand is no longer left by “Change accounts at” before its 5-hour window resets, and an agent can do it with the `switch_agent_account` tool. Thanks to @OshOEz (#72).
+- Team: recovering a team first shows the date of the state found, its members and their devices. Those you remove leave before anything new is written, and those this computer knew had left are already ticked; canceling writes nothing.
+- Team: when a server goes back to an older state, the alert asks whether it was restored and leads to the recovery, without removing the team from the computer.
 - Security: a team server keeps its memory and its speed when a team has written a lot. Reading a long journal no longer slows down the server’s other teams.
 
 ## [2.3.0-beta.24] — 2026-12-13

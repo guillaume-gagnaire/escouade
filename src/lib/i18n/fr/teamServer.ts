@@ -124,7 +124,7 @@ export default {
     restoreTitle: 'Restaurer {file} ?',
     restoreText: 'Ce serveur neuf reprend les équipes, les comptes et les réglages de la sauvegarde. Tu en restes propriétaire.',
     restoreLoss:
-      'Prends la sauvegarde la plus récente : ce qui a été écrit depuis est perdu, et les appareils qui l’avaient lu s’arrêtent sur une alerte. Pour en sortir, un administrateur retire l’équipe de son appareil, la récupère avec les 24 mots, puis réinvite les membres.',
+      'Prends la sauvegarde la plus récente : ce qui a été écrit depuis est perdu, et les appareils qui l’avaient lu s’arrêtent sur une alerte. Pour en sortir, un administrateur récupère l’équipe depuis cette alerte, avec les 24 mots, vérifie la date et les personnes de l’état retrouvé, puis réinvite les membres.',
     restoreGo: 'Restaurer',
     server: 'Le serveur prépare la sauvegarde…',
     applying: 'Le serveur restaure…',

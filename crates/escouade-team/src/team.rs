@@ -35,14 +35,13 @@ use escouade_team_crypto::invite::{
     AdmissionCode, InvitationError, InviteLink, JoinRequest, WelcomeDelivery, DEFAULT_LIFETIME,
 };
 use escouade_team_crypto::keys::EpochRecord;
-use escouade_team_crypto::recovery::RecoveryWrap;
 use escouade_team_crypto::roster::EscrowPublic;
+use escouade_team_crypto::EscrowTeamHalf;
 use escouade_team_crypto::{
     Admission, Change, Checkpoint, DeviceId, DeviceKind, Identity, MemberId, ObjectId, Processed,
     ProjectId, Publication, Purpose, RecoveryKey, Role, Roster, SavedState, TeamDevice, Void,
     CIPHERSUITE,
 };
-use escouade_team_crypto::{EscrowTeamHalf, TeamFingerprint};
 use openmls_basic_credential::SignatureKeyPair;
 use openmls_traits::OpenMlsProvider;
 use serde::{Deserialize, Serialize};
@@ -60,6 +59,7 @@ use crate::{CryptoError, Error};
 pub mod bycode;
 pub(crate) mod claims;
 mod people;
+pub mod recovery;
 mod sync;
 
 pub use people::{DeviceType, Person, PersonDevice};
@@ -358,6 +358,14 @@ struct Meta {
     anchor_holders: Option<(Vec<u8>, BTreeSet<MemberId>)>,
     /// This device's request to enter by the team code, until it is in (MT-6).
     asking: Option<bycode::Asking>,
+    /// When the server took the last entry of the team's stream this device read (seconds): the date of the state this
+    /// device knows, for a recovery to be compared to (`recovery::LastKnown`).
+    #[serde(default)]
+    read_at: Option<u64>,
+    /// The commit a recovery leaf came in by, its epoch and its digest (`recovery.rs`): a recovery cut short reads in
+    /// the stream whether the server took it.
+    #[serde(default)]
+    entered: Option<(u64, [u8; 32])>,
 }
 
 fn digest(bytes: &[u8]) -> [u8; 32] {
@@ -552,7 +560,7 @@ impl Team {
             Ok(recovery) => Ok((team, recovery)),
             Err(e) => {
                 let e = cut_short(e).await;
-                if let Err(left) = team.forget() {
+                if let Err(left) = team.discard() {
                     log::warn!("team: a team cut short left on this device: {left}");
                 }
                 Err(e)
@@ -721,133 +729,6 @@ impl Team {
         t.stored = stored;
         t.project_stored = project_stored;
         Ok(t)
-    }
-
-    /// The holder of the recovery key comes back, the day every administrator lost their devices (§3.5, C7-B): with
-    /// the operator's token (`escouade-team-server recovery-token`) and the 24 words. This device enrols, reads the
-    /// stream for the last recovery wrap, opens it with the words, and joins the group by an external commit, as the
-    /// recovery leaf: an administrator. It then invites the new devices ([`Team::recover_onto`] does the rest).
-    ///
-    /// `team_words` are the six words of the team's fingerprint, typed from the rescue sheet: the wrap must be signed
-    /// by the anchor the 24 words give, for that team, by an administrator's leaf of its epoch (SR2-09). A wrap anyone
-    /// else wrote is passed over; none left is [`Error::NoRecoveryWrap`].
-    pub async fn recover(
-        setup: Setup,
-        token: &str,
-        words: &str,
-        team_words: &str,
-    ) -> Result<Team, Error> {
-        // The words first: a typo does not spend the token.
-        let key = RecoveryKey::from_words(words)?;
-        if team_words.split_whitespace().count() != 6 {
-            return Err(Error::Crypto(CryptoError::OtherTeam));
-        }
-        let auth = SigningKey::from_bytes(&random::<32>());
-        let enrolled = ServerSession::enroll(&*setup.transport, token, &auth)
-            .await
-            .map_err(enrolment_error)?;
-        let identity = key.identity();
-        let keys = DeviceKeys {
-            team: enrolled.team,
-            member: identity.member.0,
-            device: enrolled.device,
-            auth: auth.to_bytes(),
-            mls: *key.signing_seed(),
-            state_key: random::<32>(),
-            recovery_leaf: Some(identity.device.0),
-            protocol: KEYS_PROTOCOL,
-        };
-        let client = setup
-            .servers
-            .session(
-                &setup.server,
-                setup.transport.clone(),
-                keys.device,
-                SigningKey::from_bytes(&keys.auth),
-            )
-            .team(keys.team);
-        let (group, wrap) = recovery_wrap(&client, &key, words, team_words).await?;
-        let dir = setup.folder.join(hex::encode(keys.team));
-        if dir.join(STATE_FILE).exists() {
-            return Err(Error::Refused("this device already holds this team".into()));
-        }
-        std::fs::create_dir_all(&dir).map_err(|e| Error::Storage(e.to_string()))?;
-        let attempt = async {
-            let provider = TeamProvider::new(open_storage(&dir, &keys)?);
-            let (device, publication) =
-                TeamDevice::recover_with(provider, words, team_words, &wrap, &group)?;
-            let (from_epoch, commit) = publication.commit.clone().ok_or_else(|| {
-                Error::Crypto(CryptoError::Mls("a recovery without its commit".into()))
-            })?;
-            client.append_commit(from_epoch, &commit, false).await?;
-            Ok::<_, Error>((device, publication, from_epoch, commit))
-        };
-        let (device, publication, from_epoch, commit) = match attempt.await {
-            Ok(done) => done,
-            Err(e) => {
-                let _ = std::fs::remove_dir_all(&dir);
-                return Err(match e {
-                    Error::Client(ClientError::EpochTaken(_)) => Error::Refused(
-                        "the team moved on since its last recovery wrap: try again".into(),
-                    ),
-                    e => e,
-                });
-            }
-        };
-        let place = setup.vault.put_keys(&keys)?;
-        let mut team = Self::assemble(setup, keys, place, device, Meta::default(), None);
-        team.step(|t| {
-            t.meta.commits.insert(from_epoch, digest(&commit));
-            t.queue(Publication {
-                commit: None,
-                ..publication
-            });
-            Ok(())
-        })?;
-        team.flush().await?;
-        Ok(team)
-    }
-
-    /// The whole recovery on this machine: the recovery leaf comes back ([`Team::recover`], with `rescue`, a folder and
-    /// a keychain of its own), invites a new administrator device (`setup`, this machine's) and admits it, puts it
-    /// administrator on the server too; the new device then replaces the recovery key (the leaf of the old one leaves
-    /// the group in the same commit), and the old one's server device is revoked and forgotten. Gives the new device
-    /// and the new recovery key, whose 24 words are to show once.
-    pub async fn recover_onto(
-        rescue: Setup,
-        setup: Setup,
-        token: &str,
-        words: &str,
-        team_words: &str,
-        now: u64,
-    ) -> Result<(Team, RecoveryKey), Error> {
-        let mut leaf = Self::recover(rescue, token, words, team_words).await?;
-        leaf.sync_at(now).await?;
-        let invited = leaf
-            .invite_for(Purpose::NewMember(Role::Admin), now, OWN_DEVICE_LIFETIME)
-            .await?;
-        let mut device = Self::join_link(setup, &invited.link).await?;
-        leaf.sync_at(now).await?;
-        // Both screens are this one: the six words are the new device's own, read here, not compared by a person.
-        let words = device
-            .join_words()
-            .ok_or_else(|| Error::Server("the new device made no request".into()))?
-            .join(" ");
-        leaf.admit_invitation(invited.link.id, &words, now).await?;
-        let synced = device.sync_at(now).await?;
-        if !synced.joined {
-            return Err(Error::Server(
-                "the new device did not get its Welcome".into(),
-            ));
-        }
-        // The new device administrator on the server too, before the leaf goes.
-        leaf.sync_at(now).await?;
-        leaf.serve(now).await?;
-        let recovery = device.replace_recovery().await?;
-        let _ = leaf.client.revoke(&leaf.keys.device).await;
-        leaf.forget()?;
-        device.sync_at(now).await?;
-        Ok((device, recovery))
     }
 
     fn assemble(
@@ -1094,9 +975,9 @@ impl Team {
         out
     }
 
-    /// Forgets the team on this device: its folder and its secrets (the keychain's). Nothing is said to the server
-    /// nor to the group: an administrator removes the device (TS-4).
-    pub fn forget(self) -> Result<(), Error> {
+    /// Takes the folder and the secrets of the team away, and keeps nothing of it: a team that never was (cut short),
+    /// the leaf of a recovery. A team the user removes goes by [`Team::forget`].
+    fn discard(self) -> Result<(), Error> {
         let dir = self.dir.clone();
         let vault = self.setup.vault.clone();
         let id = self.id;
@@ -1407,6 +1288,7 @@ impl Team {
             )));
         }
         report.entries += 1;
+        self.meta.read_at = u64::try_from(entry.at).ok().or(self.meta.read_at);
         match entry.kind {
             Kind::Commit => {
                 let epoch = entry
@@ -3071,65 +2953,6 @@ fn identity(keys: &DeviceKeys) -> Identity {
             kind: DeviceKind::Device,
         },
     }
-}
-
-/// The recovery wrap to follow (SR2-09): of those in the team's stream that the anchor of these words signed, the
-/// newest that passes every check of [`TeamDevice::recover_with`] (tried in memory first, nothing sent), and the
-/// group's id it is sealed for. A wrap anyone else wrote is passed over; one that the anchor signed but that fails a
-/// check (a former administrator's) does not hide an older good one.
-async fn recovery_wrap(
-    client: &ServerClient,
-    key: &RecoveryKey,
-    words: &str,
-    team_words: &str,
-) -> Result<(Vec<u8>, RecoveryWrap), Error> {
-    let mut anchored = anchored_recovery_wraps(client, key).await?;
-    // The newest epoch first, and in an epoch the last written first (the sort keeps that order).
-    anchored.reverse();
-    anchored.sort_by_key(|(_, w)| std::cmp::Reverse(w.epoch));
-    let mut first_error = None;
-    for (group, wrap) in anchored {
-        match TeamDevice::recover(words, team_words, &wrap, &group) {
-            Ok(_) => return Ok((group, wrap)),
-            Err(e) => {
-                first_error.get_or_insert(e);
-            }
-        }
-    }
-    Err(first_error.map_or(Error::NoRecoveryWrap, Error::Crypto))
-}
-
-/// The recovery wraps of the team's stream signed by the anchor of these words, in the stream's order (the latest
-/// last), with the group's id each is sealed for.
-async fn anchored_recovery_wraps(
-    client: &ServerClient,
-    key: &RecoveryKey,
-) -> Result<Vec<(Vec<u8>, RecoveryWrap)>, Error> {
-    let anchor = key.anchor().public();
-    let mut since = 0;
-    let mut found: Vec<(Vec<u8>, RecoveryWrap)> = Vec::new();
-    loop {
-        let page = client.read_team(since, None).await?;
-        for e in page.entries {
-            since = e.seq;
-            if e.kind != Kind::Message {
-                continue;
-            }
-            if let Ok(TeamMessage::Recovery { group, wrap }) =
-                wire::decode::<TeamMessage>(&e.payload)
-            {
-                let anchored =
-                    wrap.is_anchored(&group, &TeamFingerprint(wrap.signed.team), &anchor);
-                if anchored {
-                    found.push((group, wrap));
-                }
-            }
-        }
-        if !page.more {
-            break;
-        }
-    }
-    Ok(found)
 }
 
 fn signer(keys: &DeviceKeys) -> SignatureKeyPair {

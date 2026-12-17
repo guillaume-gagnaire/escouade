@@ -81,7 +81,7 @@ The server’s roles are separate from those of the teams:
 
 - **It can’t slip in a key.** The team is an MLS group; each device checks each change of members against the team’s rules (an administrator adds and removes, a member adds only their own devices), and wraps a key only for a device of that verified group.
 - **It can’t forge a write.** Each operation is signed by the device that writes it, chained to the earlier ones of the same device, and encrypted with its project and its epoch as associated data: the server can neither move it, replay it, reorder it nor drop one without it showing.
-- **It can’t roll back.** Each device keeps, in the keychain, the highest epoch it saw and its head, and refuses an older state, from the server as from a backup put back on the disk.
+- **If it rolls back, the devices that had read further see it.** Each keeps, in the keychain, the highest epoch it saw and its head, and refuses an older state, from the server as from a backup put back on the disk. A device that never read the team can’t know: that is why a recovery first shows the date of the state found and its members, to keep or to remove.
 - **A fork shows.** If it shows two versions of the team to two members, the first write that passes from one version to the other reveals it. The app then says “The server shows two versions of the team: contact an administrator.”, stops reading the team and writing to it, and shows the six words of the team’s head to compare out loud.
 
 ### What it doesn’t protect against

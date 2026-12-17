@@ -137,12 +137,17 @@ La plus haute époque vue et sa tête vont dans leur propre entrée du trousseau
 
 **L'ancre** (SR2-09, `escouade_team_crypto::anchor`) : `Team::create` et `Team::replace_recovery` gardent l'ancre des mots sur l'appareil (dans son état chiffré, jamais les mots) ; `Team::serve` d'un appareil administrateur la donne aux autres appareils administrateurs (`TeamMessage::Anchor`, scellée à leur feuille ; `Meta::anchors_given` retient ce qui est donné) et écrit les enveloppes de l'époque quand le commit d'un membre n'en a pas fait (`Meta::recovery_wrapped`, `escrow_wrapped`). Le commit d'un membre ne fait jamais d'enveloppe. Tests : `tests/onboarding.rs` (une enveloppe d'un groupe de membre écartée, l'ancre jusqu'au second administrateur, l'enveloppe après le commit d'un membre) et `escouade-team-crypto/src/tests.rs`.
 
-`Team::recover_onto` : le jour où plus aucun administrateur n'a d'appareil, l'hébergeur donne un jeton (`escouade-team-server recovery-token --team <id>`). Avec lui et les 24 mots :
-1. la feuille de récupération s'inscrit (administrateur du serveur), lit la dernière enveloppe de récupération du flux (`TeamMessage::Recovery {group, wrap}`) **signée par l'ancre de ces mots** (les autres sont écartées), vérifie les six mots de l'équipe tapés depuis la feuille de secours et la GroupInfo (empreinte, clé de secours, feuille administrateur qui a signé), puis entre dans le groupe par un commit externe ;
+Le jour où plus aucun administrateur n'a d'appareil, ou quand le serveur est revenu sur une vieille sauvegarde, l'hébergeur donne un jeton (`escouade-team-server recovery-token --team <id>`). Avec lui et les 24 mots, en deux temps (`team/recovery.rs`, `tests/recovery.rs`) :
+
+- **`Team::look_back`** lit l'état retrouvé (`Found` : sa date, ses membres, leurs appareils) par un transport qui ne sait que lire, et le compare au dernier état connu de cette machine (`LastKnown`, que `Team::forget` laisse dans `last-known/`, sans clé ni contenu) ;
+- **`Team::recover`** ramène l'équipe sur le choix fait (`Choice`, lié à cet état : `Error::StateMoved` sinon) et sort d'abord qui n'est pas gardé ; **`Rescued::hand_over`** passe l'équipe à l'appareil de la machine. `Team::recover_onto` fait les deux.
+
+Le détail :
+1. la feuille de récupération s'inscrit (administrateur du serveur), lit la dernière enveloppe de récupération du flux (`TeamMessage::Recovery {group, wrap}`) **signée par l'ancre de ces mots** (les autres sont écartées), vérifie les six mots de l'équipe tapés depuis la feuille de secours et la GroupInfo (empreinte, clé de secours, feuille administrateur qui a signé), puis entre dans le groupe par un commit externe et retire, un commit chacun, les membres et appareils qui ne restent pas ;
 2. elle invite un nouvel appareil administrateur, celui de la machine, et l'admet avec les six mots qu'elle lit elle-même sur le nouvel appareil (les deux écrans sont la même machine) ; puis elle le met administrateur du serveur ;
 3. le nouvel appareil remplace la clé de secours (la feuille de l'ancienne quitte le groupe dans le même commit) ; l'appareil serveur de la feuille est révoqué, ses clés oubliées.
 
-Les mots sont vérifiés avant d'utiliser le jeton : une faute ne le gâche pas. Les anciens mots n'ouvrent plus rien ensuite.
+Les mots sont vérifiés avant d'utiliser le jeton : une faute ne le gâche pas. La place qu'il donne est gardée au trousseau des récupérations : le même jeton reprend après une annulation ou une coupure (`Team::give_up_recovery` la rend). Les anciens mots n'ouvrent plus rien ensuite.
 
 ### Le code d'équipe (MT-5, `teamcode.rs`)
 

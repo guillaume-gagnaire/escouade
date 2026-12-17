@@ -10,7 +10,7 @@ use escouade_team::Team;
 use serde::{Deserialize, Serialize};
 
 use super::team_server::told;
-use super::{hex_id, now, say, Created, DropAsked, TeamView, Teams};
+use super::{hex_id, now, say, Created, DropAsked, FoundTeamView, RecoverChoice, TeamView, Teams};
 use crate::servertrust;
 
 /// How long a recovery asked is kept here: as long as the server keeps it.
@@ -152,7 +152,11 @@ impl Teams {
             .into_iter()
             .partition(|r| r.asked_at + RECOVERY_KEPT > now());
         for r in over {
-            let _ = self.vault().delete(&token_name(&r.id));
+            let name = token_name(&r.id);
+            if let Ok(Some((token, _))) = self.vault().get(&name) {
+                let _ = Team::drop_seat(&self.rescue_vault(), &token);
+            }
+            let _ = self.vault().delete(&name);
         }
         kept
     }
@@ -278,14 +282,8 @@ impl Teams {
         all.iter().map(PendingRecovery::view).collect()
     }
 
-    /// The recovery `id`, granted: the 24 words and the team's six words bring the team back on this device.
-    pub async fn recover_asked(
-        &self,
-        id: &str,
-        words: &str,
-        team_words: &str,
-        name: &str,
-    ) -> Result<Created, String> {
+    /// The recovery `id` this device asked for, and its token.
+    fn asked(&self, id: &str) -> Result<(PendingRecovery, RecoveryToken), String> {
         let gone = || {
             tr!(
                 "Cette récupération n’est plus demandée ici : demande-la de nouveau.",
@@ -294,32 +292,68 @@ impl Teams {
         };
         let asked = self.pending_recoveries().into_iter().find(|r| r.id == id);
         let asked = asked.ok_or_else(gone)?;
-        // Refused before the token leaves: it enrols once, and a team still here would refuse the one recovered.
-        if self.known(&asked.team).is_ok() {
-            return Err(tr!(
-                "Cette équipe est encore sur cet appareil : choisis « Retirer de cet appareil », puis récupère-la.",
-                "This team is still on this device: choose “Remove from this device”, then recover it."
-            ));
-        }
+        // Refused before the token leaves: it enrols once.
+        self.may_recover(&asked.team)?;
         let (token, _) = self
             .vault()
             .get(&token_name(id))
             .map_err(|e| say(&e))?
             .ok_or_else(gone)?;
+        Ok((asked, RecoveryToken::kept(&token)))
+    }
+
+    /// The recovery `id`, granted: the state of the team the words open on its server, nothing written to it. Read as
+    /// many times as wanted: the request serves until the team is back, or until it is forgotten.
+    pub async fn recover_look_asked(
+        &self,
+        id: &str,
+        words: &str,
+        team_words: &str,
+    ) -> Result<FoundTeamView, String> {
+        let (asked, token) = self.asked(id)?;
+        self.recover_look(&asked.base, token.secret(), words, team_words)
+            .await
+    }
+
+    /// The recovery `id`, granted, its state seen: the 24 words and the team's six words bring the team back on this
+    /// device, without those `choice` takes out.
+    pub async fn recover_asked(
+        &self,
+        id: &str,
+        words: &str,
+        team_words: &str,
+        name: &str,
+        choice: &RecoverChoice,
+    ) -> Result<Created, String> {
+        let (asked, token) = self.asked(id)?;
         let made = self
-            .recover(&asked.base, &token, words, team_words, name)
+            .recover(&asked.base, token.secret(), words, team_words, name, choice)
             .await?;
-        self.recovery_forget(id)?;
+        self.recovery_forget(id).await?;
         Ok(made)
     }
 
-    /// The request taken away from this device: its token is forgotten, the server's copy dies of itself.
-    pub fn recovery_forget(&self, id: &str) -> Result<(), String> {
+    /// The request taken away from this device: its token is forgotten, the server's copy dies of itself, and the place
+    /// its reading took on the server is given back.
+    pub async fn recovery_forget(&self, id: &str) -> Result<(), String> {
         let mut all = self.pending_recoveries();
+        let gone = all.iter().find(|r| r.id == id).cloned();
+        let token = self.vault().get(&token_name(id)).ok().flatten();
         all.retain(|r| r.id != id);
         self.save_recoveries(&all)?;
         self.vault().delete(&token_name(id)).map_err(|e| say(&e))?;
         (self.changed)();
+        if let (Some(r), Some((token, _))) = (gone, token) {
+            let given_up = match self.rescue_setup(&r.base, &r.host) {
+                Ok(rescue) => Team::give_up_recovery(&rescue, &token)
+                    .await
+                    .map_err(|e| say(&e)),
+                Err(e) => Err(e),
+            };
+            if let Err(e) = given_up {
+                log::info!("teams: the place of a recovery stays on its server: {e}");
+            }
+        }
         Ok(())
     }
 }

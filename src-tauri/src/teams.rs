@@ -326,6 +326,7 @@ pub fn say(e: &TeamError) -> String {
         TeamError::WrongCode => "Le code ne correspond pas. Un code ne sert qu’à un essai : demandes-en un nouveau sur l’autre appareil.".into(),
         TeamError::CodeTried => "Ce code a déjà eu son essai : demandes-en un nouveau sur l’autre appareil.".into(),
         TeamError::CodeGone => "Ce code n’existe plus (10 minutes passées, ou il a servi) : demandes-en un nouveau.".into(),
+        TeamError::StateMoved => "Le serveur montre maintenant un autre état de l’équipe : relis sa date et ses membres avant de la récupérer. Rien n’a été écrit.".into(),
         TeamError::NoRecoveryWrap => "Le serveur ne garde aucune enveloppe de secours signée par un administrateur de l’équipe pour ces mots. Une feuille de secours d’avant les six mots de l’équipe ne sert plus : imprimes-en une neuve depuis un appareil administrateur.".into(),
         TeamError::Crypto(CryptoError::OtherTeam) => "Ces six mots ne sont pas ceux de l’équipe : recopie-les depuis la feuille de secours, sous les 24 mots.".into(),
         TeamError::Crypto(CryptoError::Unanchored) => "Cette enveloppe de secours n’est pas signée par un administrateur de l’équipe : elle est écartée.".into(),
@@ -899,6 +900,8 @@ pub struct Teams {
     /// The recovery words of a team, held until the owner typed three of them back (or the app stops: then a new
     /// key is offered).
     words: Mutex<BTreeMap<String, RecoveryKey>>,
+    /// The states of a team found by a recovery and shown since the launch, each with its team (`teams_recover.rs`).
+    looked: Mutex<BTreeMap<String, String>>,
     pairings: Mutex<BTreeMap<String, Arc<tokio::sync::Mutex<Pairing>>>>,
     /// « Ajouter un appareil à mon compte » under way (MT-8), by the server's host.
     account_pairings: team_account::AccountPairings,
@@ -1001,6 +1004,9 @@ pub use team_server::{
 #[path = "teams_asks.rs"]
 mod team_asks;
 pub use team_asks::RecoveryPendingView;
+#[path = "teams_recover.rs"]
+mod team_recover;
+pub use team_recover::{FoundTeamView, RecoverChoice};
 #[path = "teams_transfer.rs"]
 mod team_transfer;
 pub use team_transfer::TeamServerTransfer;
@@ -1062,6 +1068,7 @@ impl Teams {
             known: Mutex::new(known),
             open: Mutex::default(),
             words: Mutex::default(),
+            looked: Mutex::default(),
             pairings: Mutex::default(),
             account_pairings: Default::default(),
             live: Mutex::default(),
@@ -1140,10 +1147,7 @@ impl Teams {
     fn rescue_setup(&self, base: &str, host: &str) -> Result<Setup, String> {
         Ok(Setup {
             folder: self.root.join("rescue"),
-            vault: Vault::new(
-                self.rescue_keychain.clone(),
-                self.root.join("rescue").join("secrets"),
-            ),
+            vault: self.rescue_vault(),
             transport: self.transport(base)?,
             server: host.to_string(),
             options: Options::default(),
@@ -1917,50 +1921,6 @@ impl Teams {
         self.join_by(&link, name).await
     }
 
-    // === Recovery ===
-
-    /// The holder of the recovery key brings the team back on this device (every administrator lost theirs): the
-    /// server's address, the operator's token (`escouade-team-server recovery-token`), the 24 words and the six words
-    /// of the team, both from the rescue sheet (SR2-09: the team's anchor is the words' and the six words', never the
-    /// server's). This device becomes an administrator, and the team gets a new recovery key, whose 24 words are
-    /// shown once.
-    pub async fn recover(
-        &self,
-        server: &str,
-        token: &str,
-        words: &str,
-        team_words: &str,
-        name: &str,
-    ) -> Result<Created, String> {
-        let (base, host) = address(server)?;
-        let rescue = self.rescue_setup(&base, &host)?;
-        let setup = self.setup(&base, &host)?;
-        let (team, key) = Team::recover_onto(rescue, setup, token.trim(), words, team_words, now())
-            .await
-            .map_err(|e| say(&e))?;
-        let id = hex::encode(team.id());
-        let new_words: Vec<String> = key.words().iter().map(|w| w.to_string()).collect();
-        self.words.lock().insert(id.clone(), key);
-        let known = Known {
-            id: id.clone(),
-            name: clean_name(name, &host),
-            base,
-            host,
-            fingerprint: team
-                .fingerprint()
-                .map(|f| words_of(f.words()))
-                .unwrap_or_default(),
-            protocol: TEAM_PROTOCOL,
-            ..Known::default()
-        };
-        let view = self.view_of(&known, Some(&team));
-        self.add(known, team);
-        Ok(Created {
-            team: view,
-            words: new_words,
-        })
-    }
-
     // === Reading, the alarm, forgetting ===
 
     /// What an error does to the team: an alarm stops it on this device; any other is kept to show.
@@ -2256,7 +2216,8 @@ impl Teams {
         self.view(id).await
     }
 
-    /// Forgets the team on this device: its state and its keys. The group keeps its leaf until an administrator
+    /// Forgets the team on this device: its state and its keys; what it knew of the team's last state stays, to compare a
+    /// recovery to (`escouade_team::recovery::LastKnown`). The group keeps its leaf until an administrator
     /// removes it (TS-4).
     pub async fn forget(&self, id: &str) -> Result<(), String> {
         self.pairings.lock().remove(id);
@@ -2290,11 +2251,18 @@ impl Teams {
         // A team that never opened here (one of protocol 1, its keys gone): its folder and its secrets go all the same.
         if !opened {
             if let Ok(team) = hex_id(id) {
-                let dir = self.root.join(id);
-                if dir.exists() {
-                    std::fs::remove_dir_all(&dir).map_err(|e| e.to_string())?;
+                let known = self.known(id).ok();
+                let closed = known.and_then(|k| self.setup(&k.base, &k.host).ok());
+                match closed {
+                    Some(setup) => Team::forget_closed(&setup, &team).map_err(|e| say(&e))?,
+                    None => {
+                        let dir = self.root.join(id);
+                        if dir.exists() {
+                            std::fs::remove_dir_all(&dir).map_err(|e| e.to_string())?;
+                        }
+                        self.vault().forget_team(&team).map_err(|e| say(&e))?;
+                    }
                 }
-                self.vault().forget_team(&team).map_err(|e| say(&e))?;
             }
         }
         self.forget_settings(id);
@@ -2417,6 +2385,14 @@ impl Teams {
             fingerprint: taken.fingerprint.map(|f| f.display()),
             used_claim_key: taken.used_claim_key,
         })
+    }
+
+    /// The keychain the recoveries have of their own.
+    fn rescue_vault(&self) -> Vault {
+        Vault::new(
+            self.rescue_keychain.clone(),
+            self.root.join("rescue").join("secrets"),
+        )
     }
 
     fn vault(&self) -> Vault {

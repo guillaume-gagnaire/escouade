@@ -930,6 +930,33 @@ fn the_recovery_key_recovers_the_team() {
     assert!(bob.process_commit(&fresh.commit.unwrap().1).is_ok());
 }
 
+/// A recovery cut short right after its commit: the only wrap of the epoch is the one its leaf signed, and the same words
+/// open the team again from it, their new leaf in place of the old one.
+#[test]
+fn the_words_open_the_team_again_from_the_wrap_of_a_recovery_cut_short() {
+    let (mut relay, mut alice, recovery) = new_team(None);
+    let words = recovery.words().join(" ");
+    let mut bob = join(
+        &mut relay,
+        &mut alice,
+        Purpose::NewMember(Role::Member),
+        member(2),
+    );
+    let group_id = alice.group_id().unwrap();
+    let six = alice.fingerprint().unwrap().words().join(" ");
+    drop(alice);
+    for _ in 0..2 {
+        let (rescue, publication) =
+            TeamDevice::recover(&words, &six, relay.latest_recovery().unwrap(), &group_id).unwrap();
+        publish(&mut relay, publication);
+        sync(&relay, &mut [&mut bob]);
+        assert_eq!(bob.epoch().unwrap(), rescue.epoch().unwrap());
+        let leaves = bob.leaves().unwrap();
+        let rescues = leaves.iter().filter(|l| l.kind == DeviceKind::Recovery);
+        assert_eq!(rescues.count(), 1, "one recovery leaf at a time");
+    }
+}
+
 #[test]
 fn the_escrow_key_reads_everything_and_every_member_sees_it() {
     let crypto_provider = OpenMlsRustCrypto::default();

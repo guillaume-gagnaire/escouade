@@ -2,7 +2,7 @@
 title: "Le serveur d'équipe"
 subject: "serveur-equipe"
 sources: ["docs/TEAM-SERVER.md","crates/escouade-team-server/README.md","crates/escouade-team-crypto/README.md","crates/escouade-team/README.md","crates/escouade-team-server/Dockerfile","crates/escouade-team-server/deploy/coolify.yml",".github/workflows/release.yml","website/content/docs/fr/team/install.md","Revue de sécurité de la 2.3 (ESC-625), SR2-05, SR2-06, SR2-07 : le serveur d'équipe borné","Revue de sécurité de la 2.3 (ESC-625), SR2-04, SR2-10 à SR2-13 : quotas, journaux, le jeton de création d'avant, révoqués, dernier administrateur","docs/TEAM-AUDIT.md §3.1, §4.4 (AU-2, ESC-609 : les options du serveur et sa clé d'audit)","docs/TEAM-MULTI.md §3, §8, §10.1 (MT-1, ESC-859 : plusieurs équipes par serveur, protocole 2)","docs/TEAM-MULTI.md §3.2, §5, §9, §14 (MT-2, ESC-861 : le propriétaire, les opérateurs, la politique et les quotas)","docs/TEAM-MULTI.md §4.5, §13 (MT-10, ESC-869 : gérer le serveur depuis l'app)"]
-tickets: ["ESC-906","ESC-871","ESC-456","ESC-458","ESC-461","ESC-466","ESC-586","ESC-637","ESC-633","ESC-636","ESC-635","ESC-639","ESC-638","ESC-642","ESC-609","ESC-856","ESC-859","ESC-872","ESC-862","ESC-861","ESC-867","ESC-869","ESC-897","ESC-868","ESC-904"]
+tickets: ["ESC-906","ESC-871","ESC-456","ESC-458","ESC-461","ESC-466","ESC-586","ESC-637","ESC-633","ESC-636","ESC-635","ESC-639","ESC-638","ESC-642","ESC-609","ESC-856","ESC-859","ESC-872","ESC-862","ESC-861","ESC-867","ESC-869","ESC-897","ESC-868","ESC-904","ESC-908"]
 decisions: [167,168,173,178,369,371,286,314,330,332,340,344,360]
 compared: null
 ---
@@ -79,7 +79,7 @@ Réglages › Serveurs montre « Propriétaire » ou « Opérateur » sur un ser
 
 - Son appareil tire le jeton et n'envoie que son empreinte. Personne ne voit jamais de jeton, ni l'opérateur ni le demandeur.
 - Les deux écrans montrent le même code de huit caractères (« 7F3A-91C2 »), à comparer de vive voix ; deux demandes en attente n'ont jamais le même. L'opérateur voit l'équipe et l'heure, puis « Accorder » ou « Refuser ».
-- Accordée, les 24 mots et les six mots de l'équipe la rendent sur l'appareil. Sans eux, l'accord n'ouvre rien. Une demande vit 7 jours.
+- Accordée, les 24 mots et les six mots de l'équipe montrent d'abord **l'état retrouvé** (sa date, ses membres et leurs appareils), puis rendent l'équipe sur l'appareil, sans ceux qu'on retire (voir « Entrer dans une équipe », *Récupérer une équipe*). Sans eux, l'accord n'ouvre rien. Une demande vit 7 jours ; annuler devant l'état retrouvé n'écrit rien et ne la consomme pas.
 - Le serveur ne dit pas au demandeur s'il a cette équipe. Sur un serveur au certificat propre que l'appareil ne connaît pas, son empreinte est demandée avant tout envoi.
 - « J'ai déjà un jeton » garde la voie de la console.
 
@@ -91,7 +91,9 @@ Réglages › Serveurs montre « Propriétaire » ou « Opérateur » sur un ser
 
 **La restauration** se fait sur un serveur neuf, pris, sans équipe. Les comptes, les équipes, les opérateurs et la politique reviennent, avec les demandes d'entrée en attente ; un compte bloqué le reste ; qui a pris ce serveur en reste propriétaire. Une restauration qui échoue laisse le serveur vide. L'ancien compte du propriétaire n'est pas fondu avec le nouveau.
 
-La sauvegarde à restaurer est **la plus récente** : ce qui a été écrit depuis est perdu, et les appareils qui l'avaient lu s'arrêtent sur l'alerte du retour en arrière. Pour en sortir, un administrateur retire l'équipe de son appareil et la récupère avec les 24 mots ; les membres arrêtés retirent l'équipe et reviennent par une invitation.
+La sauvegarde à restaurer est **la plus récente** : ce qui a été écrit depuis est perdu, et les appareils qui l'avaient lu s'arrêtent sur l'alerte du retour en arrière. Le mieux est de sauvegarder **juste avant d'arrêter l'ancien serveur**. Pour en sortir, un administrateur suit « Récupérer l'équipe… » depuis cette alerte, avec sa feuille de secours ; l'équipe n'a pas à être retirée de son appareil.
+
+**Une sauvegarde ancienne ramène l'équipe de ce jour-là**, avec les personnes et les appareils retirés depuis. Escouade ne peut pas toujours le savoir seul : il montre donc la date de l'état retrouvé et qui s'y trouve, et une personne décide qui reste. Les retraits choisis partent avant tout nouveau contenu : une personne retirée là ne lit rien de ce qui s'écrit ensuite. Elle garde ce qu'elle avait déjà lu. Les membres arrêtés par l'alerte retirent ensuite l'ancienne équipe de leur appareil et reviennent par une invitation.
 
 **Le certificat** : « Renouveler le certificat », au propriétaire et aux opérateurs ; après une réinstallation, les membres suivent la parole d'un administrateur. Voir « Prendre la main sur un serveur neuf », *La rotation signée* et *Un serveur réinstallé ou restauré*.
 

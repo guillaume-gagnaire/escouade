@@ -3,7 +3,7 @@
 //! session: a recovery asked, and the new certificate of a server installed again.
 //!
 //! - **The recovery asked** ([`RecoveryToken`]): this device draws the token, and sends its SHA-256 alone; once the
-//!   operator granted it, the same token enrols this device (`Team::recover_onto`). Nobody else ever sees it. The
+//!   operator granted it, the same token enrols this device (`Team::look_back`, then `Team::recover`). Nobody else ever sees it. The
 //!   [`RecoveryToken::check`] is what the two people compare, out of Escouade.
 //! - **The new certificate** ([`publish_cert`], [`Team::server_cert_in`]): a server installed again or restored has
 //!   another certificate (§4.5). An administrator who proved it signs its fingerprint in the team's stream

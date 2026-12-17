@@ -4,7 +4,7 @@
 
 import { invoke, local } from './transport';
 import type { MachineView } from './team-audit';
-import type { Created, TeamView } from './teams.svelte';
+import type { Created, FoundTeam, RecoverChoice, TeamView } from './teams.svelte';
 
 export interface RecoveryAsked {
   id: string;
@@ -154,8 +154,10 @@ export const serverManageApi = {
   recoveryAsk: (server: string, team: string, pasted: string | null) =>
     invoke<RecoveryPending>('team_recovery_ask', { server, team, pasted }),
   recoveries: () => invoke<RecoveryPending[]>('team_recoveries'),
-  recoverAsked: (id: string, words: string, teamWords: string, name: string) =>
-    invoke<Created>('team_recover_asked', { id, words, teamWords, name }),
+  recoverLookAsked: (id: string, words: string, teamWords: string) =>
+    invoke<FoundTeam>('team_recover_look_asked', { id, words, teamWords }),
+  recoverAsked: (id: string, words: string, teamWords: string, name: string, choice: RecoverChoice) =>
+    invoke<Created>('team_recover_asked', { id, words, teamWords, name, choice }),
   recoveryForget: (id: string) => invoke<void>('team_recovery_forget', { id }),
   askDrop: (team: string, project: string | null, seq: number) => invoke<TeamView>('team_ask_drop', { team, project, seq }),
   inscribeServer: (team: string) => invoke<MachineView>('team_audit_inscribe_server', { team }),

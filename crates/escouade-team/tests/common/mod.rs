@@ -12,10 +12,11 @@ use std::time::Duration;
 use async_trait::async_trait;
 use escouade_team::client::{Call, LiveSocket, Method, Reply};
 use escouade_team::crypto::invite::InviteLink;
-use escouade_team::crypto::{MemberId, Purpose, Role};
+use escouade_team::crypto::{MemberId, Purpose, RecoveryKey, Role};
+use escouade_team::recovery::{Choice, Rescued};
 use escouade_team::wire::{self, Entries, Kind};
 use escouade_team::{
-    ClientError, HttpTransport, MemoryKeychain, Options, Setup, Team, Transport, Vault,
+    ClientError, Error, HttpTransport, MemoryKeychain, Options, Setup, Team, Transport, Vault,
 };
 use escouade_team_server::config::{Config, DatabaseConfig};
 use escouade_team_server::Server;
@@ -674,4 +675,32 @@ impl World {
         assert!(synced.joined, "the device joins by its Welcome");
         device
     }
+}
+
+/// A recovery by the words that keeps everyone of the state found: its leaf back in the team.
+pub async fn rescue_all(
+    rescue: &Place,
+    token: &str,
+    words: &str,
+    six: &str,
+) -> Result<Rescued, Error> {
+    let setup = rescue.setup();
+    let found = Team::look_back(&setup, &setup, token, words, six, NOW).await?;
+    Team::recover(&setup, token, words, six, &Choice::everyone(&found)).await
+}
+
+/// The same, to the end: the team on the device of `onto`, and its new recovery key.
+pub async fn rescue_onto(
+    rescue: &Place,
+    onto: &Place,
+    token: &str,
+    words: &str,
+    six: &str,
+) -> (Team, RecoveryKey) {
+    rescue_all(rescue, token, words, six)
+        .await
+        .expect("the leaf is back")
+        .hand_over(onto.setup(), NOW)
+        .await
+        .expect("the team is recovered")
 }

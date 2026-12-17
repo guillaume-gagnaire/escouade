@@ -1940,7 +1940,8 @@ impl<P: OpenMlsProvider> TeamDevice<P> {
     /// Before anything joins (SR2-09): the wrap must be signed by the anchor the words give, for the team whose six
     /// words `team_words` are (typed from the rescue sheet, never read from the server); its GroupInfo must be of the
     /// same group and epoch, its roster must give that fingerprint and hold this recovery key and its anchor, and the
-    /// leaf that signed the wrap must be an administrator's in it.
+    /// leaf that signed the wrap must be an administrator's in it, or the recovery leaf of these words (a recovery cut
+    /// short goes on from its own wrap).
     pub fn recover_with(
         provider: P,
         words: &str,
@@ -2005,7 +2006,11 @@ impl<P: OpenMlsProvider> TeamDevice<P> {
             })
             .filter(|(i, _)| *i != device.identity)
             .collect();
-        admin_signed(&roster, &leaves, &wrap.signed.signer)?;
+        // A recovery cut short after its commit: the wrap of its epoch is signed by the leaf these very words hold,
+        // which this commit replaces.
+        if wrap.signed.signer != roster.recovery.signature_key {
+            admin_signed(&roster, &leaves, &wrap.signed.signer)?;
+        }
         let commit = encode(bundle.commit())?;
         device.group = Some(group);
         device

@@ -6,6 +6,7 @@ import { invoke } from './transport';
 import { teamSettingsApi, type TeamSettingsView } from './team-settings';
 import { teamBreakersApi, type BreakersView } from './team-breakers';
 import { teamCostsApi } from './team-costs';
+import type { TeamDeviceView, TeamMemberView } from './team-window';
 import type { AskingView, EntryRequestView } from './team-entry';
 import { app } from './state.svelte';
 import { inboxViews } from './inbox/views.svelte';
@@ -183,6 +184,34 @@ export interface MachineView {
   me: boolean;
 }
 
+/** A member of the state a recovery found (ESC-908, `teams::FoundMemberView`). */
+export interface FoundMember extends TeamMemberView {
+  devices: (TeamDeviceView & { knownGone: boolean })[];
+  /** This device had seen them leave the team since: ticked to go. */
+  knownGone: boolean;
+}
+
+/** The state of the team a recovery would start from, read before anything is written. */
+export interface FoundTeam {
+  team: string;
+  /** What the choice is made on: the recovery is refused if the server shows another meanwhile. */
+  state: string;
+  /** Seconds. Signed by the team's devices, else the server's word alone. */
+  at: number | null;
+  signed: boolean;
+  /** This device knew a later state, or another version of this one. */
+  against: 'earlier' | 'other' | null;
+  knownAt: number | null;
+  members: FoundMember[];
+}
+
+/** Who leaves the team as it comes back, chosen on `state`. */
+export interface RecoverChoice {
+  state: string;
+  members: string[];
+  devices: string[];
+}
+
 export interface Created {
   team: TeamView;
   words: string[];
@@ -260,8 +289,11 @@ export const teamsApi = {
   pairStep: (team: string) => invoke<PairView>('team_pair_step', { team }),
   pairCancel: (team: string) => invoke<void>('team_pair_cancel', { team }),
   pairJoin: (server: string, code: string, name: string) => invoke<TeamView>('team_pair_join', { server, code, name }),
-  recover: (server: string, token: string, words: string, teamWords: string, name: string) =>
-    invoke<Created>('team_recover', { server, token, words, teamWords, name }),
+  /** The state a recovery would bring back (ESC-908): read, nothing written. */
+  recoverLook: (server: string, token: string, words: string, teamWords: string) =>
+    invoke<FoundTeam>('team_recover_look', { server, token, words, teamWords }),
+  recover: (server: string, token: string, words: string, teamWords: string, name: string, choice: RecoverChoice) =>
+    invoke<Created>('team_recover', { server, token, words, teamWords, name, choice }),
   sync: (team: string) => invoke<TeamView>('team_sync', { team }),
   /** « Quitter l'équipe » (MT-4): every device of this account goes out of it. The desktop's only. */
   leave: (team: string) => invoke<TeamView>('team_leave', { team }),

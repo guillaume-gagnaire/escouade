@@ -107,6 +107,28 @@ describe('the screens of the team server (TS-3)', () => {
     expect(backend.called('team_forget')[0].args).toEqual({ team: team().id });
   });
 
+  it('says a server that went back, asks whether it was restored, and leads to the recovery of that team (ESC-908)', async () => {
+    const backend = fakeBackend({
+      team_list: () => [team({ alarm: { kind: 'rollback', epoch: null, at: 1 } })],
+      team_recoveries: () => [],
+      team_forget: () => null,
+    });
+    render(TeamModal);
+    const alarm = await screen.findByRole('alert');
+    expect(alarm).toHaveTextContent('Le serveur montre un état plus ancien de l’équipe.');
+    expect(alarm).toHaveTextContent('Ce serveur a-t-il été restauré depuis une sauvegarde ?');
+    expect(alarm).toHaveTextContent('ne récupère rien, et demande à la personne qui gère le serveur');
+    // The removal is not among its gestures: only for who was invited again, folded.
+    const forget = within(alarm).getByText('Retirer l’équipe de cet appareil');
+    expect(forget.closest('details')).not.toBeNull();
+    expect(forget.closest('details')).not.toHaveAttribute('open');
+    await userEvent.click(within(alarm).getByRole('button', { name: 'Récupérer l’équipe…' }));
+    expect(backend.called('team_forget')).toHaveLength(0);
+    // The recovery of this very team, on its server.
+    expect(await screen.findByLabelText('Adresse du serveur')).toHaveValue(team().server);
+    expect(screen.getByLabelText(/Identifiant de l’équipe/)).toHaveValue(team().id);
+  });
+
   it('says a snapshot put aside, who posted it, and lets an administrator remove it (SR2-01)', async () => {
     const alert = {
       project: 'aa'.repeat(16),
@@ -349,12 +371,21 @@ describe('the screens of the team server (TS-3)', () => {
   it('recovers a team by its 24 words, its six words and the operator’s token, then shows the new key', async () => {
     const backend = fakeBackend({
       team_list: () => [],
+      team_recover_look: () => ({
+        team: 'aa'.repeat(16),
+        state: '5e'.repeat(32),
+        at: 1_800_000_000,
+        signed: true,
+        against: null,
+        knownAt: null,
+        members: [],
+      }),
       team_recover: () => ({ team: team({ members: 3, admins: 2 }), words: WORDS }),
     });
     render(TeamModal, { props: { step: 'recover' } });
     // A token of the host's console, for who has one already (MT-10: else the operator grants, RecoverAsk).
     await userEvent.click(screen.getByTestId('recover-have-token'));
-    const submit = screen.getByRole('button', { name: 'Récupérer l’équipe' });
+    const submit = screen.getByRole('button', { name: 'Voir l’état retrouvé' });
     await userEvent.type(screen.getByLabelText('Adresse du serveur'), 'team.acme.fr');
     await userEvent.type(screen.getByLabelText(/Jeton de récupération/), 'jeton-de-l-hebergeur');
     // The words are pasted, as from a password manager.
@@ -370,12 +401,21 @@ describe('the screens of the team server (TS-3)', () => {
     expect(submit).toBeDisabled();
     await fill(six, 'Alpha  bravo charlie delta echo FOXTROT');
     await userEvent.click(submit);
-    expect(backend.called('team_recover')[0].args).toEqual({
+    const typed = {
       server: 'team.acme.fr',
       token: 'jeton-de-l-hebergeur',
       words: [...WORDS.slice(0, 23), 'mot24'].join(' '),
       teamWords: SIX.join(' '),
+    };
+    expect(backend.called('team_recover_look')[0].args).toEqual(typed);
+    // The state is shown first: nothing is recovered yet.
+    await screen.findByTestId('team-found');
+    expect(backend.called('team_recover')).toHaveLength(0);
+    await userEvent.click(screen.getByRole('button', { name: 'Récupérer l’équipe' }));
+    expect(backend.called('team_recover')[0].args).toEqual({
+      ...typed,
       name: '',
+      choice: { state: '5e'.repeat(32), members: [], devices: [] },
     });
     expect(await screen.findByRole('list', { name: 'La clé de secours' })).toBeInTheDocument();
   });
@@ -390,8 +430,8 @@ describe('the screens of the team server (TS-3)', () => {
     await userEvent.click(screen.getByLabelText('Ma feuille n’a pas ces six mots'));
     expect(screen.getByRole('note')).toHaveTextContent(/crée une nouvelle clé de secours/);
     expect(screen.getByLabelText(/Les six mots de l’équipe/)).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Récupérer l’équipe' })).toBeDisabled();
-    expect(backend.called('team_recover')).toHaveLength(0);
+    expect(screen.getByRole('button', { name: 'Voir l’état retrouvé' })).toBeDisabled();
+    expect(backend.called('team_recover_look')).toHaveLength(0);
   });
 
   it('asks an administrator for a new rescue sheet when the recovery key predates the six words', async () => {

@@ -56,6 +56,7 @@ pub use lease::{LeaseError, LeaseKeeper, LeaseState};
 pub use pairing::{PairCode, PairState};
 pub use storage::{SqliteStorage, StorageError, TeamProvider};
 pub use team::bycode;
+pub use team::recovery;
 pub use team::{
     Applied, DropAlert, Invited, NullAlert, Options, RefusalAlert, Served, Setup, SnapshotAlert,
     Synced, Team,
@@ -123,6 +124,9 @@ pub enum Error {
     WordsNeeded,
     #[error("the server holds no recovery wrap of this team")]
     NoRecoveryWrap,
+    /// A recovery is confirmed on the state a person looked at: the server now shows another one.
+    #[error("the server now shows another state of the team than the one looked at: nothing was written")]
+    StateMoved,
     // === A project's journal (TS-5) ===
     #[error("the server plays again an operation of this project (entry {seq}): refused")]
     Replayed { seq: u64 },

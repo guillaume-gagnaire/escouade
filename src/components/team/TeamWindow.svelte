@@ -137,7 +137,7 @@
   </section>
 {:else if team.alarm}
   <section class="pane" aria-label={team.name} data-testid="team-window">
-    <ForkAlarm {team} {busy} onretry={sync} onforget={() => (forgetting = true)} />
+    <ForkAlarm {team} {busy} onretry={sync} onforget={() => (forgetting = true)} onrecover={() => onstep('recover', team.id)} />
     {@render forgetConfirm()}
   </section>
 {:else if isAsking(team)}

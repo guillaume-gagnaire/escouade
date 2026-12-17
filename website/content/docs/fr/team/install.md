@@ -301,7 +301,9 @@ Pour une copie cohérente de SQLite, arrête le serveur, copie le dossier (avec 
 Le contenu des équipes y est chiffré, et illisible sans les clés des membres. Les métadonnées listées dans [le guide du RSSI](team/security#ce-que-voit-le-serveur) y sont en clair : garde la sauvegarde comme la base elle-même. Une copie du dossier `--data` entier contient aussi la clé privée du certificat propre (`tls/`) et la clé de l’audit ; le fichier d’Escouade, jamais.
 
 > [!WARNING]
-> Chaque appareil retient ce qu’il a déjà lu de l’équipe. Une sauvegarde plus ancienne que ce qu’ont lu les membres leur montre un retour en arrière : leur app le dit (« Le serveur est revenu en arrière sur ce que cet appareil avait déjà lu. ») et cesse de lire l’équipe. Restaure donc la sauvegarde la plus récente, et ce que les membres ont écrit depuis est perdu pour le serveur.
+> Chaque appareil retient ce qu’il a déjà lu de l’équipe. Une sauvegarde plus ancienne que ce qu’ont lu les membres leur montre un retour en arrière : leur app le dit (« Le serveur est revenu en arrière sur ce que cet appareil avait déjà lu. ») et cesse de lire l’équipe. Restaure donc la sauvegarde la plus récente ; le mieux est de la faire juste avant d’arrêter le serveur. Ce que les membres ont écrit depuis est perdu pour le serveur.
+>
+> Si l’alerte est là, un administrateur récupère l’équipe depuis celle-ci (« Récupérer l’équipe… »). Une sauvegarde ancienne ramène aussi les personnes parties depuis : Escouade montre la date de l’état retrouvé et ses membres, et ceux qu’on retire ne lisent rien de la suite.
 
 ## Récupérer une équipe
 
@@ -310,6 +312,7 @@ Si tous les administrateurs d’une équipe perdent leurs appareils, sa feuille 
 1. La personne choisit « Récupérer une équipe » dans Réglages › Serveurs, et donne l’identifiant de l’équipe.
 2. La demande arrive dans « À toi » et dans « Gérer le serveur » › À traiter, avec un code de huit caractères. **Compare-le de vive voix** avec celui que voit la personne, puis « Accorder ».
 3. Elle tape les 24 mots et les six mots de l’équipe, lus sur sa feuille.
+4. Elle vérifie la date de l’état retrouvé et ses membres, coche qui retirer, puis récupère l’équipe. Annuler n’écrit rien, et ton accord sert encore.
 
 Ton accord ne donne aucune clé : sans les 24 mots, il n’ouvre rien. Une demande vit 7 jours.
 

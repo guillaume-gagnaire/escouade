@@ -167,16 +167,7 @@ async fn a_recovery_asked_by_a_device_is_granted_to_it_alone(b: Backend) {
 
     // The token kept by this device enrols it; the words alone give the keys.
     let kept = RecoveryToken::kept(token.secret());
-    let (carol, _) = Team::recover_onto(
-        rescue.setup(),
-        carol_place.setup(),
-        kept.secret(),
-        &words,
-        &six,
-        NOW,
-    )
-    .await
-    .expect("the team is recovered");
+    let (carol, _) = rescue_onto(&rescue, &carol_place, kept.secret(), &words, &six).await;
     assert_eq!(carol.id(), team);
     assert!(carol.is_admin().unwrap());
     w.finish().await;

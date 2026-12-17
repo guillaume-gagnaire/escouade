@@ -536,27 +536,19 @@ async fn the_recovery_key_brings_the_team_back_through_the_server() {
     let token = w.server.server.new_recovery_token(team).await.unwrap();
     let typo = words.replacen(recovery.words()[3], "zoo", 1);
     assert!(matches!(
-        Team::recover(rescue.setup(), &token, &typo, &six_words).await,
+        rescue_all(&rescue, &token, &typo, &six_words).await,
         Err(Error::Crypto(CryptoError::Words))
     ));
     // The six words of the team are asked too (a sheet printed without them cannot recover).
     assert!(matches!(
-        Team::recover(rescue.setup(), &token, &words, "").await,
+        rescue_all(&rescue, &token, &words, "").await,
         Err(Error::Crypto(CryptoError::OtherTeam))
     ));
 
     // The words, through the server: the recovery leaf comes back, lets Carol's new device in as an administrator,
     // which gives the team a new recovery key; the old one's leaf leaves.
-    let (mut carol, new_recovery) = Team::recover_onto(
-        rescue.setup(),
-        carol_place.setup(),
-        &token,
-        &words,
-        &six_words,
-        NOW,
-    )
-    .await
-    .unwrap();
+    let (mut carol, new_recovery) =
+        rescue_onto(&rescue, &carol_place, &token, &words, &six_words).await;
     assert_eq!(carol.id(), team);
     assert_eq!(carol.fingerprint().unwrap(), six, "the same team");
     assert!(carol.is_admin().unwrap());
@@ -587,7 +579,7 @@ async fn the_recovery_key_brings_the_team_back_through_the_server() {
 
     // The old words open nothing now.
     let token = w.server.server.new_recovery_token(team).await.unwrap();
-    assert!(Team::recover(other.setup(), &token, &words, &six_words)
+    assert!(rescue_all(&other, &token, &words, &six_words)
         .await
         .is_err());
 }
@@ -678,13 +670,17 @@ async fn the_recovery_passes_over_a_wrap_no_administrator_anchored() {
     drop(alice);
     let rtoken = w.server.server.new_recovery_token(bob.id()).await.unwrap();
     let words = recovery.words().join(" ");
-    let back = Team::recover(pr.setup(), &rtoken, &words, &six.words().join(" "))
+    let back = rescue_all(&pr, &rtoken, &words, &six.words().join(" "))
         .await
         .unwrap();
-    assert_eq!(back.device().group_id().unwrap(), real);
-    assert_eq!(back.fingerprint().unwrap(), six);
+    assert_eq!(back.leaf().device().group_id().unwrap(), real);
+    assert_eq!(back.leaf().fingerprint().unwrap(), six);
     bob.sync().await.unwrap();
-    assert_eq!(bob.epoch().unwrap(), back.epoch().unwrap(), "Bob follows");
+    assert_eq!(
+        bob.epoch().unwrap(),
+        back.leaf().epoch().unwrap(),
+        "Bob follows"
+    );
 }
 
 /// SR2-09: the anchor reaches a second administrator's device through the stream (never a member's), and when a
@@ -729,11 +725,11 @@ async fn the_anchor_reaches_the_administrators_and_the_wraps_follow_a_members_co
     let six = dave.fingerprint().unwrap().words().join(" ");
     drop(dave);
     let rtoken = w.server.server.new_recovery_token(bob.id()).await.unwrap();
-    let back = Team::recover(pr.setup(), &rtoken, &recovery.words().join(" "), &six)
+    let back = rescue_all(&pr, &rtoken, &recovery.words().join(" "), &six)
         .await
         .unwrap();
     bob.sync().await.unwrap();
-    assert_eq!(bob.epoch().unwrap(), back.epoch().unwrap());
+    assert_eq!(bob.epoch().unwrap(), back.leaf().epoch().unwrap());
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -835,15 +831,15 @@ async fn a_former_administrators_wrap_does_not_hide_the_teams_own() {
         .new_recovery_token(alice.id())
         .await
         .unwrap();
-    let back = Team::recover(
-        pr.setup(),
+    let back = rescue_all(
+        &pr,
         &rtoken,
         &recovery.words().join(" "),
         &team.words().join(" "),
     )
     .await
     .unwrap();
-    assert_eq!(back.device().group_id().unwrap(), real);
+    assert_eq!(back.leaf().device().group_id().unwrap(), real);
 
     // A new recovery key: nobody but the administrators holds its anchor.
     alice.sync_at(NOW).await.unwrap();

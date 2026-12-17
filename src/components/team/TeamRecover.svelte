@@ -1,17 +1,33 @@
 <script lang="ts">
   // « Récupérer une équipe » (TS-3, §3.5, C7-B): when no administrator has a device left, the operator of the server
   // grants the recovery asked here (MT-10, RecoverAsk), then the 24 words and the team's six words, both from the rescue
-  // sheet, bring the team back on this device, an administrator; the team then gets a new recovery key, shown once. The
+  // sheet, show the state of the team they open, its date and its members (ESC-908, TeamFound): nothing is written before
+  // it is confirmed, without those taken out; giving up keeps the request. The team comes back on this device, an
+  // administrator, and gets a new recovery key, shown once. The
   // six words come from the sheet, never from the server (SR2-09); a sheet without them is told as too old. A token
   // given by the console of the host (`escouade-team-server recovery-token`) is still taken.
   import { t } from '../../lib/i18n';
   import { serverManageApi, shortId, type RecoveryPending } from '../../lib/team-server-manage';
   import { SIX, wordCount, wordsTyped } from '../../lib/team-words';
   import { tip } from '../../lib/tip';
-  import { errorText, teamsApi, type Created } from '../../lib/teams.svelte';
+  import { errorText, teamsApi, type Created, type FoundTeam, type RecoverChoice } from '../../lib/teams.svelte';
   import RecoverAsk from './RecoverAsk.svelte';
+  import TeamFound from './TeamFound.svelte';
 
-  let { onmade, onback, server: given = '' }: { onmade: (c: Created) => void; onback: () => void; server?: string } = $props();
+  let {
+    onmade,
+    onback,
+    server: given = '',
+    team = '',
+    name: called = '',
+  }: {
+    onmade: (c: Created) => void;
+    onback: () => void;
+    server?: string;
+    /** The team to recover and its name here, from its alert. */
+    team?: string;
+    name?: string;
+  } = $props();
 
   /** The team server it opens under (Réglages › Serveurs, MT-7), else typed here. */
   // svelte-ignore state_referenced_locally
@@ -23,35 +39,75 @@
   let words = $state('');
   let teamWords = $state('');
   let noTeamWords = $state(false);
-  let name = $state('');
+  // svelte-ignore state_referenced_locally
+  let name = $state(called);
+  /** The state the words opened, shown before anything is written. */
+  let found = $state<FoundTeam | null>(null);
+  let givenUp = $state(false);
   let busy = $state(false);
   let failure = $state('');
 
   const count = $derived(wordCount(words));
   const teamCount = $derived(wordCount(teamWords));
 
-  async function go() {
+  const look = () =>
+    way === 'words' && granted
+      ? serverManageApi.recoverLookAsked(granted.id, wordsTyped(words), wordsTyped(teamWords))
+      : teamsApi.recoverLook(server, token, wordsTyped(words), wordsTyped(teamWords));
+  const recover = (choice: RecoverChoice) =>
+    way === 'words' && granted
+      ? serverManageApi.recoverAsked(granted.id, wordsTyped(words), wordsTyped(teamWords), name, choice)
+      : teamsApi.recover(server, token, wordsTyped(words), wordsTyped(teamWords), name, choice);
+
+  async function see() {
     busy = true;
     failure = '';
+    givenUp = false;
     try {
-      const made =
-        way === 'words' && granted
-          ? await serverManageApi.recoverAsked(granted.id, wordsTyped(words), wordsTyped(teamWords), name)
-          : await teamsApi.recover(server, token, wordsTyped(words), wordsTyped(teamWords), name);
-      words = '';
-      teamWords = '';
-      onmade(made);
+      found = await look();
     } catch (e) {
       failure = errorText(e);
     } finally {
       busy = false;
     }
   }
+
+  async function go(state: string, members: string[], devices: string[]) {
+    busy = true;
+    failure = '';
+    try {
+      const made = await recover({ state, members, devices });
+      words = '';
+      teamWords = '';
+      onmade(made);
+    } catch (e) {
+      failure = errorText(e);
+      // What the server shows now, under the refusal: the next try is made on it.
+      found = await look().catch(() => found);
+    } finally {
+      busy = false;
+    }
+  }
+
+  /** Given up before anything was written: the request (or the token) serves again. */
+  function cancel() {
+    found = null;
+    words = '';
+    teamWords = '';
+    failure = '';
+    givenUp = true;
+    if (way === 'words') way = 'ask';
+  }
 </script>
 
-{#if way === 'ask'}
+{#if givenUp && !found}<p class="hint" role="status">{t('team.found.givenUp')}</p>{/if}
+{#if found}
+  {@const shown = found}
+  <TeamFound found={shown} {busy} {failure} oncancel={cancel} onrecover={(members, devices) => void go(shown.state, members, devices)} />
+{:else if way === 'ask'}
   <RecoverAsk
     bind:server
+    {team}
     ongranted={(r) => {
       granted = r;
       way = 'words';
@@ -65,7 +121,7 @@
   </div>
 {:else}
   <p class="lead">{t('team.recover.lead')}</p>
-  <form class="form" onsubmit={(e) => (e.preventDefault(), void go())}>
+  <form class="form" onsubmit={(e) => (e.preventDefault(), void see())}>
     {#if way === 'words' && granted}
       <p class="hint" use:tip={granted.team}>
         {t('teamServer.recover.granted')} · <span class="mono">{shortId(granted.team)}</span> · {granted.server}
@@ -125,7 +181,7 @@
         class="btn primary"
         disabled={busy || (way === 'token' && (!server.trim() || !token.trim())) || count !== 24 || noTeamWords || teamCount !== SIX}
       >
-        {busy ? t('team.recover.working') : t('team.recover.submit')}
+        {busy ? t('team.found.looking') : t('team.found.look')}
       </button>
     </div>
   </form>

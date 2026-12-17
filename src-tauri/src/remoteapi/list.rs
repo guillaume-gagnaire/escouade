@@ -224,11 +224,13 @@ escouade_command::commands! {
         commands::team_account_pair_refuse,
         commands::team_account_join,
         commands::team_recover,
+        commands::team_recover_look,
         // « Récupérer une équipe » asked of who runs the server, the entry that blocks a team named to them, and the
         // server's audit key inscribed (MT-10): the team's, whichever machine the client is on.
         commands::team_recovery_ask,
         commands::team_recoveries,
         commands::team_recover_asked,
+        commands::team_recover_look_asked,
         commands::team_recovery_forget,
         commands::team_ask_drop,
         commands::team_audit_inscribe_server,

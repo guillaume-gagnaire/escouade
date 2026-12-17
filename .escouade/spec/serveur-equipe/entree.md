@@ -2,7 +2,7 @@
 title: "Entrer dans une équipe"
 subject: "serveur-equipe"
 sources: ["docs/TEAM-SERVER.md","crates/escouade-team/README.md","crates/escouade-team-server/README.md","crates/escouade-team-crypto/README.md","Revue de sécurité de la 2.3 (ESC-625), SR2-08 : la vérification hors bande à l'admission","Revue de sécurité de la 2.3 (ESC-625), SR2-05 : le relais d'appairage"]
-tickets: ["ESC-871","ESC-61","ESC-461","ESC-632","ESC-633","ESC-634","ESC-639","ESC-606","ESC-863","ESC-864","ESC-865","ESC-866","ESC-907"]
+tickets: ["ESC-871","ESC-61","ESC-461","ESC-632","ESC-633","ESC-634","ESC-639","ESC-606","ESC-863","ESC-864","ESC-865","ESC-866","ESC-907","ESC-908"]
 decisions: [173,286,288,329,332,342]
 compared: null
 ---
@@ -114,7 +114,14 @@ Le chemin ordinaire depuis MT-6 : un seul code pour toute l'équipe, que chacun 
 
 ## Récupérer une équipe
 
-- Quand plus aucun administrateur n'a d'appareil : « Récupérer une équipe », avec l'adresse du serveur et l'identifiant de l'équipe, demande l'accord de l'opérateur (sans jeton à recopier, voir « Le serveur d'équipe », *Gérer le serveur depuis l'app* ; « J'ai déjà un jeton » prend encore celui de `escouade-team-server recovery-token --team <identifiant>`). Accordée, elle demande les 24 mots et **les six mots de l'équipe**, tous lus sur la feuille de secours (jamais ceux qu'un autre dicte, jamais ceux du serveur). Le bouton attend les 24 et les 6.
+- Quand plus aucun administrateur n'a d'appareil : « Récupérer une équipe », avec l'adresse du serveur et l'identifiant de l'équipe, demande l'accord de l'opérateur (sans jeton à recopier, voir « Le serveur d'équipe », *Gérer le serveur depuis l'app* ; « J'ai déjà un jeton » prend encore celui de `escouade-team-server recovery-token --team <identifiant>`). Accordée, elle demande les 24 mots et **les six mots de l'équipe**, tous lus sur la feuille de secours (jamais ceux qu'un autre dicte, jamais ceux du serveur). « Voir l'état retrouvé » attend les 24 et les 6.
+- **L'état retrouvé, avant d'écrire quoi que ce soit** (ESC-908) : « État du 12 décembre à 14:03 », puis les membres avec leur rôle et leurs appareils, chacun avec « Retirer ».
+  - La date est celle que les appareils de l'équipe ont signée ; si aucun ne l'a fait, l'écran dit que c'est celle du serveur.
+  - Si cet appareil a connu un état plus récent, l'écran le dit avec sa date, et **ceux qu'il savait retirés sont déjà cochés**. C'est vrai même si l'équipe a été retirée de l'appareil entre-temps.
+  - « Annuler » n'écrit rien dans l'équipe ; la demande accordée (ou le jeton) sert encore, sur ce même appareil. Une coupure pendant la récupération se reprend de même.
+  - « Récupérer l'équipe » (« Récupérer sans 2 membres ») retire d'abord ceux qui sont cochés. Rien du contenu de l'équipe ne s'écrit avant leur départ.
+  - Si le serveur montre entre-temps un autre état que celui de l'écran, rien n'est écrit : l'écran montre le nouveau, avec les mêmes choix.
+  - Une équipe qui fonctionne encore sur cet appareil ne se récupère pas par-dessus ; une équipe arrêtée par l'alerte du retour en arrière, si.
 - **La récupération ne rejoint que l'équipe elle-même.** Elle ne suit qu'une enveloppe signée par un administrateur de l'équipe (par sa feuille, et par l'ancre que redonnent les 24 mots), pour l'équipe de ces six mots ; avant d'entrer, elle vérifie encore sur l'état du groupe de l'enveloppe qu'il est celui de ces six mots et de cette clé de secours, et que la feuille qui a signé y est administrateur. Une enveloppe écrite par un membre, par le serveur ou pour une autre équipe est écartée ; la récupération essaie les autres, de la plus récente à la plus ancienne, avant d'envoyer quoi que ce soit. Si aucune ne passe : « Le serveur ne garde aucune enveloppe de secours signée par un administrateur de l'équipe pour ces mots… ». Des six mots faux : « Ces six mots ne sont pas ceux de l'équipe : recopie-les depuis la feuille de secours, sous les 24 mots. »
 - **Une feuille sans les six mots** : « Ma feuille n'a pas ces six mots » dit qu'elle date d'avant eux, que sa clé ne ramène plus l'équipe, et qu'il faut en faire une nouvelle (« Nouvelle clé de secours ») sur un appareil administrateur s'il en reste un ; rien ne part. Sur un appareil administrateur, la carte d'une équipe dont la clé de secours date d'avant le dit aussi.
 - **Après le départ ou la rétrogradation d'un administrateur**, il gardait l'ancre de la clé en vigueur : Membres le dit à ses administrateurs (« Un administrateur a quitté son rôle depuis la clé de secours en vigueur : fais une nouvelle clé de secours et imprime la nouvelle feuille. »).
@@ -125,7 +132,11 @@ Le chemin ordinaire depuis MT-6 : un seul code pour toute l'équipe, que chacun 
 
 - Si le serveur montre deux versions de l'équipe (une fourche), revient en arrière sur ce que l'appareil avait lu, ou change une entrée lue, la fenêtre de l'équipe ne montre plus que l'alerte : « Le serveur montre deux versions de l'équipe : contacte un administrateur. », et pourquoi.
 - **Ce que l'app bloque** : elle ne lit plus le flux de l'équipe et n'y envoie plus rien depuis cet appareil : ni invitation, ni entrée d'un invité, ni nouvel appareil, ni nouvelle clé de secours.
-- **Ce que l'utilisateur peut faire** : comparer avec un administrateur les six mots de la tête de l'équipe (s'ils diffèrent, le serveur ment à l'un des deux) ; « Réessayer » (une lecture qui passe lève l'alerte) ; « Retirer l'équipe de cet appareil » (ses clés sont effacées ; un administrateur retire l'appareil du groupe).
+- **Un retour en arrière, ou une entrée changée**, peut venir d'une restauration. L'alerte dit « Le serveur montre un état plus ancien de l'équipe. » et demande : « Ce serveur a-t-il été restauré depuis une sauvegarde ? »
+  - Oui : « Récupérer l'équipe… » ouvre la récupération, adresse et identifiant déjà remplis.
+  - Non, ou on ne sait pas : ne rien récupérer, et demander à la personne qui gère le serveur.
+  - « Réessayer » reste. Le retrait de l'équipe n'est plus un geste ordinaire : il est replié sous « Un administrateur t'a réinvité ? ».
+- **Pour une fourche**, ce que l'utilisateur peut faire : comparer avec un administrateur les six mots de la tête de l'équipe (s'ils diffèrent, le serveur ment à l'un des deux) ; « Réessayer » (une lecture qui passe lève l'alerte) ; « Retirer l'équipe de cet appareil » (ses clés sont effacées ; un administrateur retire l'appareil du groupe).
 
 ## Les membres et leurs rôles (TU-2)
 
@@ -145,7 +156,7 @@ Le cœur donne la liste des membres de l'équipe (`team_members`), pour l'onglet
 
 ## Retirer une équipe de cet appareil
 
-Dans Membres, « Retirer de cet appareil », après confirmation : son état et ses clés sont effacés de cet appareil. Le groupe garde sa feuille jusqu'à ce qu'un administrateur la retire (TS-4) : ce geste ne quitte pas l'équipe. Pour la quitter avec tous ses appareils, ou l'effacer du serveur, voir « Plusieurs équipes sur un serveur ».
+Dans Membres, « Retirer de cet appareil », après confirmation : son état et ses clés sont effacés de cet appareil. Il n'en garde que le dernier état connu, sans clé, nom ni contenu, pour y comparer une récupération (voir « Le client d'équipe », *Le serveur qui ment*). Le groupe garde sa feuille jusqu'à ce qu'un administrateur la retire (TS-4) : ce geste ne quitte pas l'équipe. Pour la quitter avec tous ses appareils, ou l'effacer du serveur, voir « Plusieurs équipes sur un serveur ».
 
 ## Inscrire une machine de l'équipe (OE-1)
 

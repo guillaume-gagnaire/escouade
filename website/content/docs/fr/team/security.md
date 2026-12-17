@@ -81,7 +81,7 @@ Les rôles du serveur sont séparés de ceux des équipes :
 
 - **Il ne peut pas glisser une clé.** L’équipe est un groupe MLS ; chaque appareil vérifie chaque changement des membres contre les règles de l’équipe (un administrateur ajoute et retire, un membre n’ajoute que ses propres appareils), et n’enveloppe une clé que pour un appareil de ce groupe vérifié.
 - **Il ne peut pas forger une écriture.** Chaque opération est signée par l’appareil qui l’écrit, chaînée aux précédentes du même appareil, et chiffrée avec, en données associées, son projet et son époque : le serveur ne peut ni la déplacer, ni la rejouer, ni la réordonner, ni en retirer une sans que ça se voie.
-- **Il ne peut pas revenir en arrière.** Chaque appareil garde, dans le trousseau, la plus haute époque vue et sa tête, et refuse un état plus ancien, du serveur comme d’une sauvegarde remise sur le disque.
+- **S’il revient en arrière, les appareils qui avaient lu plus loin le voient.** Chacun garde, dans le trousseau, la plus haute époque vue et sa tête, et refuse un état plus ancien, du serveur comme d’une sauvegarde remise sur le disque. Un appareil qui n’a jamais lu l’équipe ne peut pas le savoir : c’est pourquoi une récupération montre d’abord la date de l’état retrouvé et ses membres, à garder ou à retirer.
 - **Une fourche se voit.** S’il montre deux versions de l’équipe à deux membres, la première écriture qui passe d’une version à l’autre le révèle. L’app dit alors « Le serveur montre deux versions de l’équipe : contacte un administrateur. », cesse de lire l’équipe et de lui écrire, et montre les six mots de la tête de l’équipe à comparer de vive voix.
 
 ### Ce contre quoi il ne protège pas

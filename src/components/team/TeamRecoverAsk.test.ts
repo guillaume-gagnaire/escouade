@@ -7,6 +7,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import InboxViewPane from '../inbox/InboxViewPane.svelte';
 import { viewTitle } from '../inbox/view-title';
+import { fDateTime } from '../../lib/format';
 import { setLang } from '../../lib/i18n';
 import { placeOf } from '../../lib/inbox/act';
 import { typeOfView } from '../../lib/inbox/filter';
@@ -14,7 +15,7 @@ import { gesturesOf, type InboxItem } from '../../lib/inbox/views';
 import { managing } from '../../lib/servers.svelte';
 import { app } from '../../lib/state.svelte';
 import type { RecoveryPending } from '../../lib/team-server-manage';
-import { teams } from '../../lib/teams.svelte';
+import { teams, type FoundTeam } from '../../lib/teams.svelte';
 import { fakeBackend, resetApp } from '../../test/ipc';
 import BlockingEntry from './BlockingEntry.svelte';
 import TeamRecover from './TeamRecover.svelte';
@@ -27,6 +28,43 @@ const ASKED: RecoveryPending = {
   check: '7F3A-91C2',
   askedAt: 1_790_000_000,
   state: 'waiting',
+};
+const FOUND: FoundTeam = {
+  team: TEAM,
+  state: '5e'.repeat(32),
+  at: Date.UTC(2026, 11, 12, 13, 3) / 1000,
+  signed: true,
+  against: 'earlier',
+  knownAt: Date.UTC(2026, 11, 15, 8, 0) / 1000,
+  members: [
+    {
+      id: 'a1',
+      name: 'Hugo Lefèvre',
+      role: 'admin',
+      me: true,
+      knownGone: false,
+      devices: [{ id: 'h1', kind: 'desktop', lastSeen: null, me: true, knownGone: false }],
+    },
+    {
+      id: 'b1',
+      name: 'Léa Moreau',
+      role: 'member',
+      me: false,
+      knownGone: false,
+      devices: [
+        { id: 'l1', kind: 'desktop', lastSeen: null, me: false, knownGone: false },
+        { id: 'l2', kind: 'phone', lastSeen: null, me: false, knownGone: false },
+      ],
+    },
+    {
+      id: 'c1',
+      name: 'Marc Petit',
+      role: 'member',
+      me: false,
+      knownGone: true,
+      devices: [{ id: 'm1', kind: 'desktop', lastSeen: null, me: false, knownGone: true }],
+    },
+  ],
 };
 const WORDS = Array.from({ length: 24 }, (_, i) => `mot${i + 1}`);
 
@@ -69,25 +107,98 @@ describe('« Récupérer une équipe »', () => {
     expect(screen.getByTestId('recovery-check')).toHaveTextContent('7F3A-91C2');
   });
 
-  it('granted, takes the 24 words and the six words, never a token', async () => {
-    let made: unknown = null;
-    const be = fakeBackend({
-      team_recoveries: () => [{ ...ASKED, state: 'granted' }],
-      team_recover_asked: () => ({ team: { id: TEAM }, words: WORDS }),
-    });
-    render(TeamRecover, { onmade: (c) => (made = c), onback: () => {} });
+  const SIX = 'alpha bravo charlie delta echo foxtrot';
+  async function look() {
     await userEvent.click(await screen.findByTestId('recovery-words'));
     expect(screen.queryByLabelText(/Jeton/)).toBeNull();
     await fill(screen.getByLabelText(/Les 24 mots/), WORDS.join(' '));
-    await fill(screen.getByLabelText(/Les six mots de l’équipe/), 'alpha bravo charlie delta echo foxtrot');
-    await userEvent.click(screen.getByRole('button', { name: 'Récupérer l’équipe' }));
+    await fill(screen.getByLabelText(/Les six mots de l’équipe/), SIX);
+    await userEvent.click(screen.getByRole('button', { name: 'Voir l’état retrouvé' }));
+    return screen.findByTestId('team-found');
+  }
+
+  it('granted, takes the 24 words and the six words, shows the state found, then recovers without who left since', async () => {
+    let made: unknown = null;
+    const be = fakeBackend({
+      team_recoveries: () => [{ ...ASKED, state: 'granted' }],
+      team_recover_look_asked: () => FOUND,
+      team_recover_asked: () => ({ team: { id: TEAM }, words: WORDS }),
+    });
+    render(TeamRecover, { onmade: (c) => (made = c), onback: () => {} });
+    await look();
+    expect(be.called('team_recover_look_asked')[0].args).toEqual({ id: ASKED.id, words: WORDS.join(' '), teamWords: SIX });
+    expect(screen.getByTestId('team-found-date')).toHaveTextContent(`État du ${fDateTime(FOUND.at! * 1000)}`);
+    expect(screen.getByTestId('team-found-older')).toHaveTextContent(fDateTime(FOUND.knownAt! * 1000));
+    expect(screen.getAllByTestId('team-found-member')).toHaveLength(3);
+    // Who this computer saw leave is ticked; the others stay unless told otherwise.
+    expect(screen.getByLabelText('Retirer Marc Petit')).toBeChecked();
+    expect(screen.getByLabelText('Retirer Hugo Lefèvre')).not.toBeChecked();
+    expect(screen.getByLabelText('Retirer Léa Moreau')).not.toBeChecked();
+    await userEvent.click(screen.getByLabelText('Retirer Téléphone de Léa Moreau'));
+    expect(screen.getByLabelText('Retirer Léa Moreau')).not.toBeChecked();
+    expect(be.called('team_recover_asked')).toHaveLength(0);
+    await userEvent.click(screen.getByRole('button', { name: 'Récupérer sans 1 membre' }));
     expect(be.called('team_recover_asked')[0].args).toEqual({
       id: ASKED.id,
       words: WORDS.join(' '),
-      teamWords: 'alpha bravo charlie delta echo foxtrot',
+      teamWords: SIX,
       name: '',
+      choice: { state: FOUND.state, members: ['c1'], devices: ['l2'] },
     });
     await waitFor(() => expect(made).toMatchObject({ team: { id: TEAM } }));
+  });
+
+  it('a member leaves when each of their devices does, and one ticked may stay', async () => {
+    const be = fakeBackend({
+      team_recoveries: () => [{ ...ASKED, state: 'granted' }],
+      team_recover_look_asked: () => FOUND,
+      team_recover_asked: () => ({ team: { id: TEAM }, words: WORDS }),
+    });
+    render(TeamRecover, { onmade: () => {}, onback: () => {} });
+    await look();
+    await userEvent.click(screen.getByLabelText('Retirer Marc Petit'));
+    await userEvent.click(screen.getByLabelText('Retirer Téléphone de Léa Moreau'));
+    await userEvent.click(screen.getByLabelText('Retirer Poste de Léa Moreau'));
+    expect(screen.getByLabelText('Retirer Léa Moreau')).toBeChecked();
+    await userEvent.click(screen.getByTestId('team-found-go'));
+    expect(be.called('team_recover_asked')[0].args).toMatchObject({ choice: { members: ['b1'], devices: [] } });
+  });
+
+  it('given up on the state found, writes nothing and keeps the request', async () => {
+    const be = fakeBackend({ team_recoveries: () => [{ ...ASKED, state: 'granted' }], team_recover_look_asked: () => FOUND });
+    render(TeamRecover, { onmade: () => {}, onback: () => {} });
+    await look();
+    await userEvent.click(screen.getByTestId('team-found-cancel'));
+    expect(screen.queryByTestId('team-found')).toBeNull();
+    expect(screen.getByRole('status')).toHaveTextContent('Rien n’a été écrit');
+    expect(await screen.findByTestId('recovery-words')).toBeInTheDocument();
+    expect(be.called('team_recover_asked')).toHaveLength(0);
+    expect(be.called('team_recovery_forget')).toHaveLength(0);
+    // The words of the sheet do not stay on the screen.
+    await userEvent.click(screen.getByTestId('recovery-words'));
+    expect(screen.getByLabelText(/Les 24 mots/)).toHaveValue('');
+  });
+
+  it('refused because the server shows another state, shows that one with the choice made', async () => {
+    let shown = FOUND;
+    const be = fakeBackend({
+      team_recoveries: () => [{ ...ASKED, state: 'granted' }],
+      team_recover_look_asked: () => shown,
+      team_recover_asked: () => {
+        throw 'Le serveur montre maintenant un autre état de l’équipe';
+      },
+    });
+    render(TeamRecover, { onmade: () => {}, onback: () => {} });
+    await look();
+    await userEvent.click(screen.getByLabelText('Retirer Léa Moreau'));
+    shown = { ...FOUND, state: '6f'.repeat(32), signed: false, at: FOUND.at! + 3600 };
+    await userEvent.click(screen.getByTestId('team-found-go'));
+    expect(await screen.findByRole('alert')).toHaveTextContent('un autre état');
+    expect(screen.getByTestId('team-found-date')).toHaveTextContent(fDateTime(shown.at! * 1000));
+    expect(screen.getByText(/Aucun appareil de l’équipe n’a signé cette date/)).toBeInTheDocument();
+    expect(screen.getByLabelText('Retirer Léa Moreau')).toBeChecked();
+    await userEvent.click(screen.getByTestId('team-found-go'));
+    expect(be.called('team_recover_asked')[1].args).toMatchObject({ choice: { state: shown.state, members: ['b1', 'c1'] } });
   });
 
   it('refused, says so; the request goes', async () => {

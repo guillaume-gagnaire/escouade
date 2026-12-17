@@ -123,7 +123,7 @@ export default defineZone('teamServer', {
     restoreTitle: 'Restore {file}?',
     restoreText: 'This new server takes over the teams, accounts and settings of the backup. You stay its owner.',
     restoreLoss:
-      'Take the most recent backup: what was written since is lost, and the devices that had read it stop on an alert. To get out of it, an administrator removes the team from their device, recovers it with the 24 words, then invites the members again.',
+      'Take the most recent backup: what was written since is lost, and the devices that had read it stop on an alert. To get out of it, an administrator recovers the team from that alert, with the 24 words, checks the date and the people of the state found, then invites the members again.',
     restoreGo: 'Restore',
     server: 'The server is preparing the backup…',
     applying: 'The server is restoring…',

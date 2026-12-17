@@ -6657,7 +6657,7 @@ pub async fn team_pair_join(
 }
 
 /// Brings a team back by its recovery key: the server's address, the operator's token, the 24 words and the six words
-/// of the team (both from the rescue sheet).
+/// of the team (both from the rescue sheet), without those `choice` takes out of the state `team_recover_look` showed.
 #[tauri::command]
 pub async fn team_recover(
     teams: TeamsState<'_>,
@@ -6666,10 +6666,24 @@ pub async fn team_recover(
     words: String,
     team_words: String,
     name: String,
+    choice: Option<crate::teams::RecoverChoice>,
 ) -> Res<crate::teams::Created> {
-    teams
-        .recover(&server, &token, &words, &team_words, &name)
-        .await
+    let choice = choice.unwrap_or_default();
+    let back = teams.recover(&server, &token, &words, &team_words, &name, &choice);
+    escouade_team::client::patiently(back).await
+}
+
+/// What a recovery would bring back: the date of the state found on the server, its members and their devices. Nothing is
+/// written.
+#[tauri::command]
+pub async fn team_recover_look(
+    teams: TeamsState<'_>,
+    server: String,
+    token: String,
+    words: String,
+    team_words: String,
+) -> Res<crate::teams::FoundTeamView> {
+    escouade_team::client::patiently(teams.recover_look(&server, &token, &words, &team_words)).await
 }
 
 /// Reads the team's stream now (« Réessayer » under an alarm).
@@ -6927,14 +6941,28 @@ pub async fn team_recover_asked(
     words: String,
     team_words: String,
     name: String,
+    choice: Option<crate::teams::RecoverChoice>,
 ) -> Res<crate::teams::Created> {
-    escouade_team::client::patiently(teams.recover_asked(&id, &words, &team_words, &name)).await
+    let choice = choice.unwrap_or_default();
+    let back = teams.recover_asked(&id, &words, &team_words, &name, &choice);
+    escouade_team::client::patiently(back).await
+}
+
+/// The state a recovery granted would bring back (`team_recover_look`).
+#[tauri::command]
+pub async fn team_recover_look_asked(
+    teams: TeamsState<'_>,
+    id: String,
+    words: String,
+    team_words: String,
+) -> Res<crate::teams::FoundTeamView> {
+    escouade_team::client::patiently(teams.recover_look_asked(&id, &words, &team_words)).await
 }
 
 /// A recovery asked, forgotten on this device.
 #[tauri::command]
 pub async fn team_recovery_forget(teams: TeamsState<'_>, id: String) -> Res<()> {
-    teams.recovery_forget(&id)
+    teams.recovery_forget(&id).await
 }
 
 /// « Demander à l'opérateur de la retirer »: the entry that blocks the team, by one of its administrators.

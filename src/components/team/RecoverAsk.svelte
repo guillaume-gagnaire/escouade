@@ -10,11 +10,16 @@
   import { tip } from '../../lib/tip';
   import { errorText } from '../../lib/teams.svelte';
 
-  let { server = $bindable(''), ongranted }: { server?: string; ongranted: (r: RecoveryPending) => void } = $props();
+  let {
+    server = $bindable(''),
+    team: given = '',
+    ongranted,
+  }: { server?: string; team?: string; ongranted: (r: RecoveryPending) => void } = $props();
 
   const EVERY_MS = 3000;
   let pending = $state<RecoveryPending[]>([]);
-  let team = $state('');
+  // svelte-ignore state_referenced_locally
+  let team = $state(given);
   let pasted = $state('');
   /** The server has its own certificate, that this device does not know: its fingerprint is to paste. */
   let proof = $state(false);

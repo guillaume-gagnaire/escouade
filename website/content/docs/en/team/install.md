@@ -301,7 +301,9 @@ For a consistent copy of SQLite, stop the server, copy the folder (with `team.db
 The teams’ content is encrypted in it, and unreadable without the members’ keys. The metadata listed in [the security officer’s guide](team/security#what-the-server-sees) is in clear: keep the backup as you keep the database itself. A copy of the whole `--data` folder also holds the private key of the server’s own certificate (`tls/`) and the audit key; Escouade’s file never does.
 
 > [!WARNING]
-> Each device remembers what it already read of the team. A backup older than what the members read shows them a rollback: their app says “The server went back on what this device had already read.” and stops reading the team. So restore the most recent backup, and what members wrote since is lost for the server.
+> Each device remembers what it already read of the team. A backup older than what the members read shows them a rollback: their app says “The server went back on what this device had already read.” and stops reading the team. So restore the most recent backup; best is to make it right before you stop the server. What members wrote since is lost for the server.
+>
+> If the alert is there, an administrator recovers the team from it (“Recover the team…”). An old backup also brings back the people who left since: Escouade shows the date of the state found and its members, and those taken out read nothing of what follows.
 
 ## Recover a team
 
@@ -310,6 +312,7 @@ If every administrator of a team loses their devices, its recovery sheet brings 
 1. The person chooses “Recover a team” in Settings › Servers, and gives the team’s id.
 2. The request comes to “Your turn” and to “Manage the server” › To settle, with an eight-character code. **Compare it out loud** with the one the person sees, then “Grant”.
 3. They type the 24 words and the team’s six words, read from their sheet.
+4. They check the date of the state found and its members, tick who to remove, then recover the team. If they give up there, nothing is written, and your agreement still serves.
 
 Your agreement gives no key: without the 24 words, it opens nothing. A request lives 7 days.
 

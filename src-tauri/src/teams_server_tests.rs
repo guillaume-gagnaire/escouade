@@ -472,8 +472,9 @@ async fn what_this_device_has_to_write_goes_before_the_backup() {
     assert_eq!(page_pin(dir.path(), "bob", &url), new.fingerprint);
 }
 
-/// The way out of a backup older than what the devices read: each stops on the alarm; the 24 words bring the team back on
-/// the administrator's device, the team removed from it first, and the members come back by an invitation.
+/// The way out of a backup older than what the devices read: each stops on the alarm; the administrator sees the state
+/// found, with Carol, removed since, ticked to go; the 24 words bring the team back on their device without her, in
+/// the place of the team that was stopped there, and the members come back by an invitation.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn after_a_backup_too_old_the_words_bring_the_team_back_then_its_members() {
     let dir = tempfile::tempdir().unwrap();
@@ -487,15 +488,20 @@ async fn after_a_backup_too_old_the_words_bring_the_team_back_then_its_members()
         six,
         ..
     } = acme(dir.path(), &first).await;
+    let carol = computer(dir.path(), "carol");
+    carol.reprove(&url, &first.fingerprint).await.unwrap();
+    let invite = alice.invite(&id, "member", None).await.unwrap();
+    carol.join(&invite.url, "ACME").await.unwrap();
+    let_in(&alice, &carol, &id).await;
+    let member = carol.team(&id).unwrap().lock().await.identity().member;
     let file = dir.path().join("acme.escouade-team");
     alice
         .server_backup(&host, file.to_str().unwrap())
         .await
         .unwrap();
-    // Written and read by both after the backup.
+    // Since the backup, and read by both: Carol is removed.
     let team = alice.team(&id).unwrap();
-    let rotate = escouade_team::crypto::Change::Rotate;
-    team.lock().await.apply(rotate).await.unwrap();
+    team.lock().await.remove_member(member).await.unwrap();
     drop(team);
     for _ in 0..2 {
         alice.sync(&id).await.unwrap();
@@ -515,22 +521,50 @@ async fn after_a_backup_too_old_the_words_bring_the_team_back_then_its_members()
         assert_eq!(alarm.expect("the alarm").kind, "rollback");
     }
 
-    // She owns the server: she grants her own recovery, and removes the team from her device first.
+    // She owns the server: she grants her own recovery, the team stopped still on her device.
     let (words, six) = (words.join(" "), six.join(" "));
     let asked = alice.recovery_ask(&url, &id, None).await.unwrap();
     alice.server_settle(&host, &asked.id, true).await.unwrap();
     assert_eq!(alice.recoveries().await[0].state, "granted");
-    // The team still here: refused before the token is spent, and the same request serves once it is removed.
-    let refused = alice
-        .recover_asked(&asked.id, &words, &six, "ACME")
-        .await
-        .unwrap_err();
-    assert!(refused.contains("encore sur cet appareil"), "{refused}");
-    alice.forget(&id).await.unwrap();
-    let back = alice
-        .recover_asked(&asked.id, &words, &six, "ACME")
+    // A state nobody was shown is not recovered.
+    let unseen = crate::teams::RecoverChoice {
+        state: "00".repeat(32),
+        ..Default::default()
+    };
+    for choice in [Default::default(), unseen] {
+        let refused = alice.recover_asked(&asked.id, &words, &six, "", &choice);
+        let refused = refused.await.unwrap_err();
+        assert!(refused.contains("Relis d’abord l’état"), "{refused}");
+    }
+    let found = alice
+        .recover_look_asked(&asked.id, &words, &six)
         .await
         .unwrap();
+    assert_eq!((found.team.as_str(), found.members.len()), (id.as_str(), 3));
+    assert_eq!(found.against.as_deref(), Some("earlier"));
+    assert!(found.at.is_some() && found.known_at >= found.at);
+    let gone: Vec<_> = found.members.iter().filter(|m| m.known_gone).collect();
+    assert_eq!(gone.len(), 1);
+    assert_eq!(gone[0].id, hex::encode(member.0));
+    assert_eq!(found.members.iter().filter(|m| m.me).count(), 1);
+    // Looked at and left: the team stopped here and the request are as they were.
+    assert!(alice.list().await[0].alarm.is_some());
+    assert_eq!(alice.recoveries().await[0].state, "granted");
+    let choice = crate::teams::RecoverChoice {
+        state: found.state.clone(),
+        members: vec![gone[0].id.clone()],
+        devices: vec![],
+    };
+    let back = alice
+        .recover_asked(&asked.id, &words, &six, "", &choice)
+        .await
+        .unwrap();
+    assert_eq!(back.team.name, "ACME", "the name it had here");
+    let team = alice.team(&id).unwrap();
+    assert_eq!(team.lock().await.roster().unwrap().role(&member), None);
+    drop(team);
+    let hers = carol.sync(&id).await;
+    assert!(hers.is_err() || hers.is_ok_and(|t| t.alarm.is_some() || t.last_error.is_some()));
     assert_eq!(
         (back.team.id.as_str(), back.team.role.as_str()),
         (id.as_str(), "admin")
@@ -544,6 +578,14 @@ async fn after_a_backup_too_old_the_words_bring_the_team_back_then_its_members()
         let read = who.sync(&id).await.unwrap();
         assert!(read.alarm.is_none() && read.last_error.is_none());
     }
+    // A team that works here is not recovered over.
+    let asked = alice.recovery_ask(&url, &id, None).await.unwrap();
+    alice.server_settle(&host, &asked.id, true).await.unwrap();
+    alice.recoveries().await;
+    let (words, six) = (back.words.join(" "), six.as_str());
+    let refused = alice.recover_look_asked(&asked.id, &words, six).await;
+    assert!(refused.unwrap_err().contains("rien à récupérer"));
+    alice.recovery_forget(&asked.id).await.unwrap();
 }
 
 /// A team that does not answer (held here by another reading) never keeps the backup of its server waiting.
@@ -615,7 +657,7 @@ async fn a_recovery_is_asked_granted_by_the_operator_and_refused() {
     assert_eq!(carol.recoveries().await[0].state, "waiting");
     // Too early: nothing to recover with.
     assert!(carol
-        .recover_asked(&asked.id, &words.join(" "), &six.join(" "), "ACME")
+        .recover_look_asked(&asked.id, &words.join(" "), &six.join(" "))
         .await
         .is_err());
 
@@ -640,8 +682,18 @@ async fn a_recovery_is_asked_granted_by_the_operator_and_refused() {
     assert!(alice.managed()[0].recoveries.is_empty());
 
     assert_eq!(carol.recoveries().await[0].state, "granted");
+    let found = carol
+        .recover_look_asked(&asked.id, &words.join(" "), &six.join(" "))
+        .await
+        .unwrap();
+    assert_eq!((found.against.as_ref(), found.known_at), (None, None));
+    let choice = crate::teams::RecoverChoice {
+        state: found.state,
+        ..Default::default()
+    };
+    let (words, six) = (words.join(" "), six.join(" "));
     let back = carol
-        .recover_asked(&asked.id, &words.join(" "), &six.join(" "), "ACME")
+        .recover_asked(&asked.id, &words, &six, "ACME", &choice)
         .await
         .unwrap();
     assert_eq!(back.team.id, id);
@@ -662,7 +714,7 @@ async fn a_recovery_is_asked_granted_by_the_operator_and_refused() {
     assert_eq!(dave.recoveries().await[0].state, "refused");
     let again = dave.recovery_ask(&p.url, &id, None).await.unwrap();
     assert_ne!(again.id, asked.id);
-    dave.recovery_forget(&again.id).unwrap();
+    dave.recovery_forget(&again.id).await.unwrap();
     assert!(dave.recoveries().await.is_empty());
 }
 

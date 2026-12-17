@@ -260,7 +260,7 @@ fn encoding(e: serde_json::Error) -> Error {
 
 /// A file only its owner reads (0600 on Unix; under the user's profile on Windows, as the app's), written whole
 /// then moved in place.
-fn write_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+pub(crate) fn write_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     use std::io::Write;
     let tmp = path.with_extension("tmp");
     let mut options = std::fs::OpenOptions::new();

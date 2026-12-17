@@ -101,7 +101,7 @@
     if (s === 'invite' && teamId && teams.byId(teamId)) return t('team.title.inviteIn', { team: teams.byId(teamId)!.name });
     return t(`team.title.${s as Titled}`);
   }
-  const wide = $derived(step === 'words' || step === 'device' || step === 'invite' || step === 'machine');
+  const wide = $derived(step === 'words' || step === 'device' || step === 'invite' || step === 'machine' || step === 'recover');
 </script>
 
 {#if shown}
@@ -132,7 +132,14 @@
 {:else}
   <Modal title={titleOf(step)} width={wide ? 640 : 520} onclose={close}>
     {#if step === 'recover'}
-      <TeamRecover {server} onmade={took} onback={() => go('teams')} />
+      <!-- From the alert of a team whose server went back: that team, on its server. -->
+      <TeamRecover
+        server={server || team?.server}
+        team={team?.alarm ? team.id : ''}
+        name={team?.alarm ? team.name : ''}
+        onmade={took}
+        onback={() => go('teams')}
+      />
     {:else if step === 'words' && teamId}
       <RecoveryWords
         {teamId}

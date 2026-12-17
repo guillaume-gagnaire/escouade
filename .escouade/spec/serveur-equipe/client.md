@@ -2,7 +2,7 @@
 title: "Le client de l'équipe"
 subject: "serveur-equipe"
 sources: ["docs/TEAM-SERVER.md","crates/escouade-team/README.md","crates/escouade-team-crypto/README.md","crates/escouade-team-server/README.md"]
-tickets: ["ESC-871","ESC-458","ESC-461","ESC-466","ESC-471","ESC-632","ESC-635","ESC-862","ESC-867"]
+tickets: ["ESC-908","ESC-871","ESC-458","ESC-461","ESC-466","ESC-471","ESC-632","ESC-635","ESC-862","ESC-867"]
 decisions: [168,173,178,288,330]
 compared: null
 ---
@@ -75,12 +75,14 @@ Ce que fait Escouade, sur chaque appareil, pour être dans une équipe d'un serv
 
 - **L'ancre** : une clé de signature tirée des 24 mots de la clé de secours, que seuls les appareils administrateurs tiennent. L'appareil qui fait les mots la garde dans son état chiffré, jamais les mots ; un appareil administrateur en ligne la donne à chaque autre appareil administrateur, scellée à la clé de sa feuille, dans le flux d'équipe. Un membre ne la reçoit jamais, le serveur ne voit qu'un chiffré. Sa moitié publique est au registre. Le séquestre a la sienne, tirée de sa moitié secrète, qui vient avec la moitié pour l'équipe.
 - **Les enveloppes** de secours et de séquestre de chaque époque portent l'empreinte de l'équipe et deux signatures : celle de la feuille de l'appareil administrateur qui les a faites, et celle de l'ancre. Le commit d'un membre n'en fait pas : un appareil administrateur en ligne écrit celles de l'époque. L'enveloppe de secours garde aussi l'ancre du séquestre, pour que l'équipe récupérée continue de lui sceller.
-- **La récupération** vérifie l'ancre (refaite depuis les mots) et les six mots tapés depuis la feuille de secours ; puis, sur l'état du groupe de l'enveloppe (même groupe, même époque), son empreinte, sa clé de secours, son ancre, et que la feuille qui a signé y est celle d'un administrateur. Seulement ensuite elle entre. Elle essaie les enveloppes ancrées de la plus récente à la plus ancienne : une qui ne passe pas ne cache pas une bonne. Voir « Entrer dans une équipe », Récupérer une équipe.
+- **La récupération** vérifie l'ancre (refaite depuis les mots) et les six mots tapés depuis la feuille de secours ; puis, sur l'état du groupe de l'enveloppe (même groupe, même époque), son empreinte, sa clé de secours, son ancre, et que la feuille qui a signé y est celle d'un administrateur. Elle montre alors l'état retrouvé, sans rien écrire ; seulement après le choix d'une personne, elle entre, et retire aussitôt ceux qui ne restent pas, avant tout contenu. Elle essaie les enveloppes ancrées de la plus récente à la plus ancienne : une qui ne passe pas ne cache pas une bonne. Voir « Entrer dans une équipe », Récupérer une équipe.
 - **Ce qui reste** : un ancien administrateur garde l'ancre des mots de son temps. Retiré, son appareil révoqué n'écrit plus dans le flux et il lui faudrait le serveur avec lui ; redevenu membre, il y écrit encore. Chaque appareil retient donc qui a été administrateur sous la clé de secours en vigueur, et l'onglet Membres le dit à ses administrateurs d'en faire une nouvelle dès que l'un d'eux a quitté son rôle. Et après le départ du dernier administrateur, le commit d'un membre (un appareil ajouté, « Changer les clés ») laisse l'équipe sans enveloppe de sa dernière époque : la récupération n'est alors plus possible.
 
 ## Le serveur qui ment
 
 - **Retour en arrière** : l'appareil relit la dernière entrée lue avant de lire plus loin. Si elle a disparu, il refuse ; si elle a changé, il refuse aussi.
+- **Le dernier état connu** reste dans le dossier de données de l'app quand l'équipe est retirée de l'appareil : l'époque et sa tête, la date de la dernière entrée lue, l'identifiant de cet appareil dans l'équipe, et ceux des membres et des appareils qu'il a vus partir. Ni clé, ni nom, ni contenu ; il part avec les données de l'app. Une récupération y compare l'état retrouvé.
+- **Ce qu'un appareil ne peut pas voir seul** : un appareil qui n'a jamais lu l'équipe n'a rien à quoi comparer l'état qu'on lui montre. C'est pourquoi la récupération en montre la date et les membres à une personne.
 - **Fourche** : le serveur montre deux versions de l'équipe à deux membres. Elle se voit :
   - au premier objet signé qui passe d'une branche à l'autre ;
   - à un autre commit pour une époque déjà vue ;

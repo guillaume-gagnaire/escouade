@@ -5,7 +5,9 @@
 // page, he brings the team back with his 24 words, without either seeing a token. She renews the certificate and Hugo's
 // computer follows it alone; she backs the server up (no private key of its certificate in the file). The server is lost,
 // another one new at its address: she takes it, restores the file, and Hugo's computer follows the new certificate on the
-// word her computer published, without a question. At both sizes (ESCOUADE_E2E_VIEWPORT=1024x728).
+// word her computer published, without a question. Then a server restored on a backup too old (ESC-908): the alert of the
+// team leads to its recovery, which shows the state found, its date and its members, Hugo who left since ticked to go;
+// given up, nothing is written; confirmed, the team comes back without him. At both sizes (ESCOUADE_E2E_VIEWPORT=1024x728).
 //
 // The team's token is `test-team`'s. Its port: the worktree's
 // `ESCOUADE_PORT_BASE` + 8, else a free one. With ESCOUADE_E2E_SHOTS=<folder>, the screens are captured, dark and light.
@@ -18,7 +20,7 @@ import { fileURLToPath } from 'node:url';
 import type { Locator, Page } from '@playwright/test';
 import { addProject, expect, openSettingsPage, test } from './fixture';
 import { hasTestTeam } from './team-server-bin';
-import { teamServer } from './team-window';
+import { openTeam, teamServer } from './team-window';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const TEAM_SERVER = path.join(ROOT, 'src-tauri', 'target', 'debug', `escouade-team-server${process.platform === 'win32' ? '.exe' : ''}`);
@@ -98,8 +100,10 @@ test.beforeAll(() => {
     });
 });
 
-test.afterAll(async () => {
-  await stop();
+// Each test its server: the next one may be given the same port.
+test.afterEach(stop);
+
+test.afterAll(() => {
   for (const dir of folders) fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
 });
 
@@ -193,12 +197,15 @@ async function kept(page: Page, host: string, team: string): Promise<number> {
 
 /**
  * A round where each computer reads the whole team and writes nothing: a device only answers what it reads, so nothing
- * is owed any more, and all that both read is on the server.
+ * is owed any more, and all that both read is on the server. Then a quiet stretch: what the server put off (429) goes with
+ * a later reading of the app itself, and the server must not have grown by then.
  */
 async function settled(pages: Page[], owner: Page, host: string, team: string): Promise<boolean> {
   try {
     const before = await kept(owner, host, team);
     for (const p of pages) await ipc(p, 'team_sync', { team });
+    if ((await kept(owner, host, team)) !== before) return false;
+    await owner.waitForTimeout(4000);
     return (await kept(owner, host, team)) === before;
   } catch {
     // The server asks to wait (429): not a round.
@@ -299,7 +306,14 @@ test('a team server run from its page: quota, recovery, certificate, backup, the
   await hugo.getByRole('textbox', { name: /^Les 24 mots/ }).fill(made.words.join(' '));
   await hugo.getByRole('textbox', { name: /^Les six mots/ }).fill(made.team.fingerprint.join(' '));
   await shot(hugo, 'recuperer-mots');
-  await hugo.getByRole('button', { name: 'Récupérer l’équipe' }).click();
+  await hugo.getByRole('button', { name: 'Voir l’état retrouvé' }).click();
+  // The state first: a computer that never was in Acme has nothing to compare it to, nobody is ticked.
+  const found = hugo.getByTestId('team-found');
+  await expect(found.getByTestId('team-found-member')).toHaveCount(1, { timeout: 60_000 });
+  await expect(found.getByTestId('team-found-date')).toContainText(/^\s*État du /);
+  await expect(found.getByTestId('team-found-older')).toHaveCount(0);
+  await expect(found.getByRole('checkbox').first()).not.toBeChecked();
+  await found.getByTestId('team-found-go').click();
   await expect
     .poll(async () => (await ipc<TeamRead[]>(hugo, 'team_list')).find((t) => t.id === made.team.id)?.joined, { timeout: 60_000 })
     .toBe(true);
@@ -354,6 +368,115 @@ test('a team server run from its page: quota, recovery, certificate, backup, the
   await expect(hugo.getByTestId('certificate-changed')).toHaveCount(0);
 
   // The keychain keeps nothing of the test.
+  for (const p of [page, hugo]) {
+    for (const t of await ipc<TeamRead[]>(p, 'team_list')) await ipc(p, 'team_forget', { team: t.id });
+    await ipc(p, 'team_forget_server', { server: host }).catch(() => {});
+  }
+});
+
+test('a server restored on an older backup: the alert leads to the recovery, which shows who it brings back', async ({ app }, testInfo) => {
+  test.setTimeout(480_000);
+  const { page } = app;
+  const host = `127.0.0.1:${await freePort()}`;
+  const first = newData();
+  const token = /^\s{4}(\S+)\s*$/m.exec(execFileSync(TEAM_SERVER, ['test-team', '--data', first], { encoding: 'utf8' }))![1];
+  const server = await start(first, host);
+  await addProject(page, app.repo, { firstAgent: false });
+  await take(page, host, server.line);
+  const made = await ipc<{ team: TeamRead & { fingerprint: string[] }; words: string[] }>(page, 'team_create', {
+    server: `https://${host}`,
+    token,
+    name: 'Acme',
+    escrowPublic: null,
+    escrowHolder: null,
+  });
+  const team = made.team.id;
+
+  // Hugo enters by the team code, under his name.
+  const hugoData = path.join(app.root, 'hugo-data');
+  fs.mkdirSync(hugoData);
+  const base = JSON.parse(fs.readFileSync(path.join(app.data, 'settings.json'), 'utf8'));
+  fs.writeFileSync(path.join(hugoData, 'settings.json'), JSON.stringify({ ...base, ...HUGO, mcpEnabled: false }));
+  const hugo = await app.second(hugoData);
+  const fingerprint = (await ipc<{ setup: { certificate: string } }>(page, 'team_server_manage', { server: host })).setup.certificate;
+  await ipc(hugo, 'team_server_reprove', { server: `https://${host}`, pasted: fingerprint });
+  await ipc(page, 'team_code_change', { team, gesture: 'new', role: 'member', expiry: null, on: null });
+  const { link } = await ipc<{ link: string }>(page, 'team_code', { team });
+  await ipc(hugo, 'team_ask_by_code', { server: `https://${host}`, code: link.split('/').at(-1), name: HUGO.userName, message: '' });
+  const listed = async (p: Page) =>
+    (await ipc<(TeamRead & { members: number; requests?: { id: string }[]; alarm: { kind: string } | null })[]>(p, 'team_list')).find(
+      (t) => t.id === team,
+    );
+  await expect.poll(async () => (await listed(page))?.requests?.length, { timeout: 60_000 }).toBe(1);
+  await ipc(page, 'team_request_admit', { team, request: (await listed(page))!.requests![0].id, words: null });
+  await expect.poll(async () => (await listed(hugo))?.joined, { timeout: 60_000 }).toBe(true);
+
+  // Backed up with Hugo in the team; then he leaves it.
+  await expect.poll(() => settled([hugo, page], page, host, team), { timeout: 60_000 }).toBe(true);
+  const file = testInfo.outputPath('acme-ancienne.escouade-team-backup');
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  await ipc(page, 'team_server_backup', { server: host, path: file });
+  await ipc(hugo, 'team_leave', { team });
+  await expect.poll(async () => (await listed(page))?.members, { timeout: 60_000 }).toBe(1);
+
+  // The server is lost; another one at its address comes back on that backup.
+  await page.keyboard.press('Escape');
+  await stop();
+  const again = await start(newData(), host);
+  await take(page, host, again.line);
+  await ipc(page, 'team_server_restore', { server: host, path: file });
+  await expect.poll(async () => (await listed(page))?.alarm?.kind, { timeout: 60_000 }).toMatch(/rollback|rewritten/);
+
+  // The alert asks whether the server was restored, and leads to the recovery; the removal is folded away.
+  await page.keyboard.press('Escape');
+  const window = await openTeam(page, { name: 'Acme' });
+  const alert = window.getByRole('alert');
+  await expect(alert).toContainText('Ce serveur a-t-il été restauré depuis une sauvegarde ?');
+  await expect(alert.getByRole('button', { name: 'Retirer l’équipe de cet appareil' })).toBeHidden();
+  await shot(page, 'alerte-retour-arriere');
+  await alert.getByTestId('alarm-recover').click();
+  const ask = page.getByTestId('recovery-ask');
+  await expect(ask.getByRole('textbox', { name: 'Identifiant de l’équipe' })).toHaveValue(team);
+  await ask.getByRole('button', { name: 'Demander la récupération' }).click();
+  // Léa runs the server: she answers her own request.
+  await expect.poll(async () => (await ipc<{ id: string }[]>(page, 'team_recoveries')).length, { timeout: 30_000 }).toBe(1);
+  const [{ id }] = await ipc<{ id: string }[]>(page, 'team_recoveries');
+  await ipc(page, 'team_server_settle', { server: host, id, grant: true });
+  const look = async () => {
+    await page.getByTestId('recovery-words').click({ timeout: 30_000 });
+    await page.getByRole('textbox', { name: /^Les 24 mots/ }).fill(made.words.join(' '));
+    await page.getByRole('textbox', { name: /^Les six mots/ }).fill(made.team.fingerprint.join(' '));
+    await page.getByRole('button', { name: 'Voir l’état retrouvé' }).click();
+  };
+  const before = await kept(page, host, team);
+  await look();
+  const found = page.getByTestId('team-found');
+  await expect(found.getByTestId('team-found-date')).toContainText('État du', { timeout: 60_000 });
+  await expect(found.getByTestId('team-found-older')).toContainText('Cet appareil a connu un état plus récent');
+  await expect(found.getByTestId('team-found-member')).toHaveCount(2);
+  await expect(found.getByRole('checkbox', { name: 'Retirer Hugo Lefèvre' })).toBeChecked();
+  await expect(found.getByRole('checkbox', { name: 'Retirer Léa Moreau' })).not.toBeChecked();
+  const box = page.getByRole('dialog').last();
+  expect(await box.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+  await shot(page, 'etat-retrouve');
+
+  // Given up: nothing was written, and the same request serves again.
+  await found.getByTestId('team-found-cancel').click();
+  await expect(page.getByText('Rien n’a été écrit.')).toBeVisible();
+  expect(await kept(page, host, team)).toBe(before);
+  expect((await listed(page))?.alarm).not.toBeNull();
+  await look();
+  await expect(found.getByRole('checkbox', { name: 'Retirer Hugo Lefèvre' })).toBeChecked({ timeout: 60_000 });
+  // Her former place goes too.
+  await found.getByRole('checkbox', { name: 'Retirer Léa Moreau' }).check();
+  await found.getByTestId('team-found-go').click();
+  await expect(page.getByRole('list', { name: 'La clé de secours' })).toBeVisible({ timeout: 90_000 });
+  const back = (await listed(page))!;
+  expect([back.name, back.joined, back.alarm, back.members]).toEqual(['Acme', true, null, 1]);
+  const members = await ipc<{ name: string; role: string; me: boolean }[]>(page, 'team_members', { team });
+  expect(members.map((m) => [m.role, m.me])).toEqual([['admin', true]]);
+  expect(await reaches(page, team)).toBe(true);
+
   for (const p of [page, hugo]) {
     for (const t of await ipc<TeamRead[]>(p, 'team_list')) await ipc(p, 'team_forget', { team: t.id });
     await ipc(p, 'team_forget_server', { server: host }).catch(() => {});

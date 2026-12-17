@@ -676,8 +676,10 @@ Elles agissent sur le cœur, quelle que soit la machine du client :
 - `team_project_remove`
 - `team_projects`
 - `team_projects_retry`
-- `team_recover`
+- `team_recover` : avec le choix de qui part, fait sur l’état montré (ESC-908)
 - `team_recover_asked` : une récupération accordée : les 24 mots et les six mots de l’équipe la rendent sur cet appareil (MT-10)
+- `team_recover_look` : l’état qu’une récupération ramènerait (sa date, ses membres, leurs appareils), sans rien écrire (ESC-908)
+- `team_recover_look_asked` : l’état que ramènerait une récupération accordée, sans rien écrire (ESC-908)
 - `team_recoveries` : les récupérations demandées par cet appareil et leur réponse (MT-10)
 - `team_recovery_ask` : « Récupérer une équipe » (MT-10) : demandée à qui tient le serveur ; le jeton tiré ici, seule son empreinte envoyée
 - `team_recovery_forget` : une demande de récupération retirée de cet appareil (MT-10)

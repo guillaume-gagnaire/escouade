@@ -12,6 +12,7 @@ use common::*;
 use escouade_team::bycode::{self, Answer, Demand, Entered};
 use escouade_team::crypto::teamcode::{request_mac, CardAdmin};
 use escouade_team::crypto::{Arrival, Change, CodeAdmission, Intro, RequestSecret, Role, TeamCode};
+use escouade_team::recovery::Choice;
 use escouade_team::teamcode::{self, Context, Gesture};
 use escouade_team::{wire, CryptoError, Error, LiveEvent, LiveFeed, Team};
 use sha2::{Digest, Sha256};
@@ -601,33 +602,48 @@ async fn own_device(admin: &mut Team, place: &Place, who: escouade_team::crypto:
     device
 }
 
-/// A team whose only device is lost, brought back by the 24 words: its new administrator lets in.
+/// A team whose only device is lost, brought back by the 24 words: its new administrator lets in, whether the founder,
+/// whose device it was, goes after the recovery or as the team comes back.
 async fn a_team_recovered_by_the_24_words_lets_in(backend: Backend) {
-    let w = World::on(&backend).await;
-    let (pa, rescue, pr) = (w.place(), w.place(), w.place());
-    let token = w.server.server.new_team_token().await.unwrap();
-    let (mut alice, recovery) = Team::create(pa.setup(), Some(&token), member(1), None, NOW)
-        .await
-        .unwrap();
-    new_code(&mut alice, Arrival::Member).await;
-    let six = alice.device().fingerprint().unwrap().words().join(" ");
-    let id = alice.id();
-    drop(alice);
-    let token = w.server.server.new_recovery_token(id).await.unwrap();
-    let words = recovery.words().join(" ");
-    let (mut back, _) = Team::recover_onto(rescue.setup(), pr.setup(), &token, &words, &six, NOW)
-        .await
-        .unwrap();
-    // The devices that were lost go, and the code drawn on them with them.
-    back.remove_member(member(1)).await.unwrap();
-    let code = new_code(&mut back, Arrival::Member).await;
-    let place = w.place();
-    let mut newcomer = ask(&place, &code).await;
-    let d = demands(&mut back).await.remove(0);
-    let done = bycode::admit(&mut back, &ctx(), d.id, None).await;
-    assert_eq!(done.unwrap(), Entered::In);
-    assert_eq!(newcomer.hear_answer(now()).await.unwrap(), Answer::In);
-    w.finish().await;
+    for with_it in [false, true] {
+        let w = World::on(&backend).await;
+        let (pa, rescue, pr) = (w.place(), w.place(), w.place());
+        let token = w.server.server.new_team_token().await.unwrap();
+        let (mut alice, recovery) = Team::create(pa.setup(), Some(&token), member(1), None, NOW)
+            .await
+            .unwrap();
+        new_code(&mut alice, Arrival::Member).await;
+        let six = alice.device().fingerprint().unwrap().words().join(" ");
+        let id = alice.id();
+        drop(alice);
+        let token = w.server.server.new_recovery_token(id).await.unwrap();
+        let words = recovery.words().join(" ");
+        // The devices that were lost go, and the code drawn on them with them.
+        let mut back = if with_it {
+            let (leaf, onto) = (rescue.setup(), pr.setup());
+            let found = Team::look_back(&leaf, &onto, &token, &words, &six, NOW)
+                .await
+                .unwrap();
+            let mut choice = Choice::everyone(&found);
+            choice.members.insert(member(1));
+            Team::recover_onto(leaf, onto, &token, &words, &six, &choice, NOW)
+                .await
+                .unwrap()
+                .0
+        } else {
+            let (mut back, _) = rescue_onto(&rescue, &pr, &token, &words, &six).await;
+            back.remove_member(member(1)).await.unwrap();
+            back
+        };
+        let code = new_code(&mut back, Arrival::Member).await;
+        let place = w.place();
+        let mut newcomer = ask(&place, &code).await;
+        let d = demands(&mut back).await.remove(0);
+        let done = bycode::admit(&mut back, &ctx(), d.id, None).await;
+        assert_eq!(done.unwrap(), Entered::In, "with the recovery: {with_it}");
+        assert_eq!(newcomer.hear_answer(now()).await.unwrap(), Answer::In);
+        w.finish().await;
+    }
 }
 
 /// The server serves again the card of an administrator made a member, or removed, since: the group the newcomer is let

@@ -30,6 +30,7 @@ additive ESC-863 : team_leave et team_delete, du poste seulement ; ended, facult
 additive ESC-865 : l'entrée par le code (MT-6) : team_code_card, team_ask_by_code et team_ask_cancel servies, team_request_admit, team_request_refuse et team_requests_refuse_old du poste seulement ; asking et requests sur la vue d'une équipe, asker sur un refus, teamRequest sur une ligne de « À toi »
 additive ESC-869 : gérer un serveur d'équipe, récupération et entrée bloquante demandées, clé d'audit du serveur inscrite
 additive l'agent porte pendingAccount, keptAccount et keptAt (changement de compte à la main) (PR 72)
+additive ESC-908 : team_recover_look et team_recover_look_asked, le choix facultatif des récupérations
 command account_add_machine computer served e79224ec433547ee
 command account_create computer served b7dd6b68b1d1d571
 command account_key computer served beadf2a621e906e8
@@ -647,8 +648,10 @@ command team_project_put computer served 8b6066ffccb26b80
 command team_project_remove computer served cd608ef67c09d534
 command team_projects computer served 371e30106d55040e
 command team_projects_retry computer served 371e30106d55040e
-command team_recover computer served 3e0eb6a90e3fe4a9
-command team_recover_asked computer served 428b10fb637cc816
+command team_recover computer served 98afa6b53340edf1
+command team_recover_asked computer served 89aa3eb32ea61151
+command team_recover_look computer served 8a8fae5c2e1dfd2b
+command team_recover_look_asked computer served db9b3d18e9973f9f
 command team_recoveries computer served 490061ffdbab8d35
 command team_recovery_ask computer served d47c4855188dd08f
 command team_recovery_forget computer served a3489aae720aca87
