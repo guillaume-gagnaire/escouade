@@ -36,8 +36,8 @@ use serde::{Deserialize, Serialize};
 use zeroize::{Zeroize, ZeroizeOnDrop, Zeroizing};
 
 use super::{
-    digest, load, open_storage, random, DeviceType, Meta, Setup, Synced, Team, KEYS_PROTOCOL,
-    OWN_DEVICE_LIFETIME,
+    digest, load, open_storage, random, sent::decides, DeviceType, Meta, Setup, Synced, Team,
+    KEYS_PROTOCOL, OWN_DEVICE_LIFETIME,
 };
 use crate::catalog;
 use crate::client::{
@@ -511,18 +511,20 @@ fn leaf_keys(seat: &Seat, key: &RecoveryKey) -> DeviceKeys {
 }
 
 /// A recovery cut short after its commit left its leaf on this device: it sends what it owes the team (the wrap of its
-/// epoch, without which no other recovery opens the team), then goes. One whose commit the server never took just goes.
-async fn settle_leaf(rescue: &Setup, seat: &Seat) -> Result<(), Error> {
+/// epoch, without which no other recovery opens the team), then goes. One whose commit the stream does not have is given
+/// back, kept on the disk: the commit may still arrive, and is to be sent again as it is, not made anew (SR7-01).
+async fn settle_leaf(rescue: &Setup, seat: &Seat) -> Result<Option<Team>, Error> {
     let dir = rescue.folder.join(hex::encode(seat.team));
     if !dir.join(STATE_FILE).exists() {
-        return Ok(());
+        return Ok(None);
     }
     let mut leaf = match Team::open(rescue.clone(), seat.team) {
         Ok(leaf) => leaf,
         Err(e) => {
             log::warn!("team: a recovery cut short does not open again: {e}");
             std::fs::remove_dir_all(&dir).map_err(|e| Error::Storage(e.to_string()))?;
-            return rescue.vault.forget_team(&seat.team);
+            rescue.vault.forget_team(&seat.team)?;
+            return Ok(None);
         }
     };
     if leaf.entered_is_there().await? {
@@ -531,8 +533,11 @@ async fn settle_leaf(rescue: &Setup, seat: &Seat) -> Result<(), Error> {
             Err(Error::Client(e @ ClientError::Net(_))) => return Err(e.into()),
             Err(e) => log::warn!("team: a recovery cut short is not finished: {e}"),
         }
+    } else if leaf.meta.entered_commit.is_some() {
+        return Ok(Some(leaf));
     }
-    leaf.discard()
+    leaf.discard()?;
+    Ok(None)
 }
 
 impl Team {
@@ -578,7 +583,8 @@ impl Team {
     ) -> Result<Found, Error> {
         let key = key_of(words, team_words)?;
         let seat = Seat::take(rescue, token).await?;
-        settle_leaf(rescue, &seat).await?;
+        // A commit still on its way stays as it is: looking sends nothing.
+        drop(settle_leaf(rescue, &seat).await?);
         let stream = Stream::read(&seat.reading(rescue), &key).await?;
         let opened = stream.newest(words, team_words)?;
         let known = LastKnown::of(setup, &seat.team);
@@ -740,7 +746,7 @@ impl Team {
     ) -> Result<Rescued, Error> {
         let key = key_of(words, team_words)?;
         let seat = Seat::take(rescue, token).await?;
-        settle_leaf(rescue, &seat).await?;
+        let waiting = settle_leaf(rescue, &seat).await?;
         let opened = Stream::read(&seat.reading(rescue), &key)
             .await?
             .newest(words, team_words)?;
@@ -753,43 +759,52 @@ impl Team {
             devices.retain(|d| !choice.devices.contains(d));
         }
 
-        let keys = leaf_keys(&seat, &key);
-        let dir = rescue.folder.join(hex::encode(seat.team));
-        std::fs::create_dir_all(&dir).map_err(|e| Error::Storage(e.to_string()))?;
-        let provider = TeamProvider::new(open_storage(&dir, &keys)?);
-        let (device, publication) =
-            TeamDevice::recover_with(provider, words, team_words, &opened.wrap, &opened.group)?;
-        let (from_epoch, commit) = publication.commit.clone().ok_or_else(|| {
-            Error::Crypto(CryptoError::Mls("a recovery without its commit".into()))
-        })?;
-        let place = rescue.vault.put_keys(&keys)?;
-        let mut leaf = Self::assemble(rescue.clone(), keys, place, device, Meta::default(), None);
-        // On the disk before it is sent: a cut leaves what the leaf owes the team (`settle_leaf`).
-        leaf.step(|t| {
-            let own = digest(&commit);
-            t.meta.commits.insert(from_epoch, own);
-            t.meta.entered = Some((from_epoch, own));
-            t.queue(Publication {
-                commit: None,
-                ..publication
-            });
-            Ok(())
-        })?;
+        // The commit of a recovery cut short, on this very state: sent again, the same bytes (SR7-01). One for another
+        // epoch lost it to the commit that brought the state there.
+        let waiting = match waiting {
+            Some(leaf)
+                if leaf
+                    .meta
+                    .entered
+                    .is_some_and(|(e, _)| e == opened.wrap.epoch) =>
+            {
+                Some(leaf)
+            }
+            Some(leaf) => {
+                leaf.discard()?;
+                None
+            }
+            None => None,
+        };
+        let mut leaf = match waiting {
+            Some(leaf) => leaf,
+            None => Self::new_leaf(rescue, &seat, &key, words, team_words, &opened)?,
+        };
+        let (Some((from_epoch, _)), Some(commit)) =
+            (leaf.meta.entered, leaf.meta.entered_commit.clone())
+        else {
+            return Err(CryptoError::Mls("a recovery without its commit".into()).into());
+        };
         let sent = seat
             .writing(rescue)
             .append_commit(from_epoch, &commit, false)
             .await;
         match sent {
             Ok(_) => {}
-            // Taken or not, nobody knows: the next try reads it in the stream.
+            // Taken or not, nobody knows: the next try sends it again.
             Err(e @ ClientError::Net(_)) => return Err(e.into()),
+            Err(_) if leaf.entered_is_there().await? => {}
             Err(e) => {
+                let e = Error::from(e);
+                if !decides(&e) {
+                    return Err(e);
+                }
                 leaf.discard()?;
                 return Err(match e {
-                    ClientError::EpochTaken(_) => Error::Refused(
+                    Error::Client(ClientError::EpochTaken(_)) => Error::Refused(
                         "the team moved on since its last recovery wrap: try again".into(),
                     ),
-                    e => e.into(),
+                    e => e,
                 });
             }
         }
@@ -800,6 +815,41 @@ impl Team {
             kept,
             seat: Seat::name(token),
         })
+    }
+
+    /// The recovery leaf on the state `opened`, its commit made, on the disk before it is sent: a cut leaves the commit
+    /// and what the leaf owes the team (`settle_leaf`).
+    fn new_leaf(
+        rescue: &Setup,
+        seat: &Seat,
+        key: &RecoveryKey,
+        words: &str,
+        team_words: &str,
+        opened: &Opened,
+    ) -> Result<Team, Error> {
+        let keys = leaf_keys(seat, key);
+        let dir = rescue.folder.join(hex::encode(seat.team));
+        std::fs::create_dir_all(&dir).map_err(|e| Error::Storage(e.to_string()))?;
+        let provider = TeamProvider::new(open_storage(&dir, &keys)?);
+        let (device, publication) =
+            TeamDevice::recover_with(provider, words, team_words, &opened.wrap, &opened.group)?;
+        let (from_epoch, commit) = publication.commit.clone().ok_or_else(|| {
+            Error::Crypto(CryptoError::Mls("a recovery without its commit".into()))
+        })?;
+        let place = rescue.vault.put_keys(&keys)?;
+        let mut leaf = Self::assemble(rescue.clone(), keys, place, device, Meta::default(), None);
+        leaf.step(|t| {
+            let own = digest(&commit);
+            t.meta.commits.insert(from_epoch, own);
+            t.meta.entered = Some((from_epoch, own));
+            t.meta.entered_commit = Some(commit);
+            t.queue(Publication {
+                commit: None,
+                ..publication
+            });
+            Ok(())
+        })?;
+        Ok(leaf)
     }
 
     /// The whole second step, on this machine ([`Team::recover`], [`Rescued::hand_over`]): the team on the device of
@@ -823,7 +873,10 @@ impl Team {
     /// device. Nothing was written to the team.
     pub async fn give_up_recovery(rescue: &Setup, token: &str) -> Result<(), Error> {
         if let Some(seat) = Seat::kept(rescue, token)? {
-            settle_leaf(rescue, &seat).await?;
+            if let Some(leaf) = settle_leaf(rescue, &seat).await? {
+                leaf.discard()?;
+            }
+            // A commit still on its way is refused with the device that sent it.
             seat.writing(rescue).revoke(&seat.device).await?;
         }
         rescue.vault.delete(&Seat::name(token))

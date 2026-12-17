@@ -22,6 +22,7 @@ both!(
     a_request_is_read_by_the_administrators_alone_and_told_to_its_device,
     an_account_has_one_request_a_team,
     the_entry_is_kept_whole_or_not_at_all,
+    an_entry_sent_again_is_answered_as_the_first_time,
     a_request_is_refused_taken_back_or_its_account_blocked,
     a_request_with_the_code_of_b_never_reaches_a,
     a_request_waits_seven_days_at_most,
@@ -286,6 +287,55 @@ async fn an_account_has_one_request_a_team(b: Backend) {
         ask(&newcomer, &admin.team, &bare).await.refused().0,
         StatusCode::BAD_REQUEST
     );
+    s.finish().await;
+}
+
+/// The answer of an entry was lost, and the device sends the same one again (SR7-01): the server says it is the one it
+/// took, and writes nothing more. Any other entry for that request is refused, as before.
+async fn an_entry_sent_again_is_answered_as_the_first_time(b: Backend) {
+    let s = TestServer::start(&b).await;
+    let (admin, lookup) = team_with_code(&s).await;
+    let newcomer = s.new_account().await;
+    let r = request(lookup);
+    ask(&newcomer, &admin.team, &r).await.ok();
+    let first = accept(&admin, &r.id, 0, b"add", Role::Member).await.ok();
+    let written = || async { admin.read_team(0).await.entries.len() };
+    assert_eq!(written().await, 2);
+    // At once, then once the team has moved on.
+    for _ in 0..2 {
+        let again = accept(&admin, &r.id, 0, b"add", Role::Member).await.ok();
+        assert_eq!((again.commit, again.welcome), (first.commit, first.welcome));
+        let before = written().await;
+        admin.message(b"another thing").await;
+        assert_eq!(written().await, before + 1);
+    }
+
+    let no_request = |a: Answer<RequestAccepted>| {
+        let (status, p) = a.refused();
+        assert_eq!(
+            (status, p.error.as_str()),
+            (StatusCode::CONFLICT, "no_request")
+        );
+    };
+    // Other bytes, another epoch, another request, another administrator's device.
+    no_request(accept(&admin, &r.id, 0, b"other", Role::Member).await);
+    no_request(accept(&admin, &r.id, 1, b"add", Role::Member).await);
+    no_request(accept(&admin, &random::<16>(), 0, b"add", Role::Member).await);
+    let second = s.new_account().await;
+    let r2 = request(lookup);
+    ask(&second, &admin.team, &r2).await.ok();
+    refuse(&admin, &r2.id, RequestRefuse::default()).await;
+    no_request(accept(&admin, &r2.id, 0, b"add", Role::Member).await);
+    let other = s.new_account().await;
+    let r3 = request(lookup);
+    ask(&other, &admin.team, &r3).await.ok();
+    accept(&admin, &r3.id, 1, b"add another", Role::Admin)
+        .await
+        .ok();
+    no_request(accept(&other.on(&admin.team), &r.id, 0, b"add", Role::Member).await);
+    // Declared null since: it is no longer the one that won.
+    admin.append_team(Kind::Void, Some(1), b"void").await.ok();
+    no_request(accept(&admin, &r3.id, 1, b"add another", Role::Admin).await);
     s.finish().await;
 }
 
@@ -644,9 +694,11 @@ async fn the_audit_says_the_requests_in_opaque_ids(b: Backend) {
     };
     refuse(&admin, &forged.id, false_link).await;
     ask(&newcomer, &admin.team, &entered).await.ok();
-    accept(&admin, &entered.id, 0, b"add", Role::Member)
-        .await
-        .ok();
+    for _ in 0..2 {
+        accept(&admin, &entered.id, 0, b"add", Role::Member)
+            .await
+            .ok();
+    }
     let other = s.new_account().await;
     ask(&other, &admin.team, &blocked).await.ok();
     let block = RequestRefuse {
@@ -676,6 +728,7 @@ async fn the_audit_says_the_requests_in_opaque_ids(b: Backend) {
     assert_eq!(failed.len(), 1);
     assert_eq!(failed[0]["target"]["request"], hex::encode(&forged.id));
     assert_eq!(failed[0]["actor"]["device"], admin.id_hex());
+    // The entry sent again is the one there: one entry in the audit.
     let accepted = of("join.accepted");
     assert_eq!(accepted.len(), 1);
     assert_eq!(accepted[0]["target"]["device"], newcomer.id_hex());

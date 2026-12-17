@@ -1900,7 +1900,7 @@ pub trait Store: Send + Sync {
     async fn requests_of(&self, device: Id, now: i64) -> Result<Vec<OwnRequest>>;
     /// Lets a request in: the commit, the Welcome and the membership, in one transaction. A commit whose epoch is
     /// taken, a request answered meanwhile ([`StoreError::NoRequest`]), a team full: nothing of the three is kept.
-    /// Gives the device let in, the entry of the commit, the entry of the Welcome.
+    /// The same entry sent again by its device, whose first answer was lost: [`Accepted::Already`], nothing written.
     async fn accept_request(
         &self,
         team: Id,
@@ -1909,7 +1909,7 @@ pub trait Store: Send + Sync {
         now: i64,
         quotas: Quotas,
         page: Page,
-    ) -> Result<(Id, Entry, Entry)>;
+    ) -> Result<Accepted>;
     /// Refuses a request that waits; `block`: its account asks this team no more. Gives its account and its device, None
     /// when no such request waits.
     async fn refuse_request(
@@ -2072,6 +2072,16 @@ pub struct Entrance {
     pub commit: Vec<u8>,
     pub welcome: Vec<u8>,
     pub role: Role,
+}
+
+/// What became of an [`Entrance`].
+#[derive(Clone, Debug)]
+pub enum Accepted {
+    /// Let in now: the device, the entry of the commit, the entry of the Welcome.
+    Now(Id, Entry, Entry),
+    /// This very entry is in the stream already, by the same device (SR7-01): the numbers of its commit and of its
+    /// Welcome.
+    Already { commit: u64, welcome: u64 },
 }
 
 impl Entrance {

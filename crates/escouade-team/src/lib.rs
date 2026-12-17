@@ -97,6 +97,10 @@ pub enum Error {
     Refused(String),
     #[error("other commits keep taking the epoch: try again later")]
     Busy,
+    /// A commit of the stream this very device made, then gave up so long ago that it no longer has what to take it with
+    /// (SR7-01): the others follow it, this device cannot. Removed from the team, it comes back by an invitation.
+    #[error("the team moved past epoch {epoch} by a commit this device made and gave up: it cannot follow its own commit, and comes back by a new invitation")]
+    OwnCommit { epoch: u64 },
     /// An administrator of the roster the server does not take for one yet (ESC-914): another administrator's device
     /// puts its role in step.
     #[error("this device is not an administrator on the server yet: try again in a moment")]

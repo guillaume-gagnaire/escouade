@@ -43,6 +43,7 @@ use crate::keys::{head, EpochMember, EpochRecord, CONTENT_LABEL, HISTORY_LABEL};
 use crate::ops::{Scope, Sealed, What};
 use crate::policy::CommitScope;
 use crate::roster::{Role, Roster, ROSTER_EXTENSION};
+use crate::sent::SetAside;
 use crate::{mls, Error, CIPHERSUITE};
 
 /// The project roster's extension type, in the private-use range, next to the team's.
@@ -146,6 +147,8 @@ pub struct ProjectGroup {
     pub(crate) group: Option<MlsGroup>,
     pub(crate) records: BTreeMap<u64, EpochRecord>,
     pub(crate) pending: Option<PendingCommit>,
+    /// The commits of this epoch sent then given up (`sent.rs`).
+    pub(crate) aside: Vec<SetAside>,
     /// A commit removed this device: it keeps its records (it read the content before), nothing new.
     pub(crate) removed: bool,
 }
@@ -158,6 +161,9 @@ pub struct SavedProject {
     pub group_id: Vec<u8>,
     pub removed: bool,
     pub pending: Option<PendingCommit>,
+    /// The commits of the current epoch this device sent then gave up (SR7-01, `sent.rs`).
+    #[serde(default)]
+    pub aside: Vec<SetAside>,
 }
 
 /// What goes out after a change of a project's group.
@@ -325,6 +331,7 @@ impl<P: OpenMlsProvider> TeamDevice<P> {
                 group_id: g.group_id.clone(),
                 removed: g.removed,
                 pending: g.pending.clone(),
+                aside: g.aside.clone(),
             })
             .collect()
     }
@@ -344,6 +351,7 @@ impl<P: OpenMlsProvider> TeamDevice<P> {
                     group,
                     records: BTreeMap::new(),
                     pending: s.pending.clone(),
+                    aside: s.aside.clone(),
                     removed: s.removed,
                 },
             );
@@ -388,7 +396,7 @@ impl<P: OpenMlsProvider> TeamDevice<P> {
             .is_some_and(|g| !g.removed && g.group.is_some())
     }
 
-    fn project_group(&self, project: &ProjectId) -> Result<&MlsGroup, Error> {
+    pub(crate) fn project_group(&self, project: &ProjectId) -> Result<&MlsGroup, Error> {
         self.projects
             .get(project)
             .filter(|g| !g.removed)
@@ -541,6 +549,7 @@ impl<P: OpenMlsProvider> TeamDevice<P> {
                 group: Some(group),
                 records: BTreeMap::new(),
                 pending: None,
+                aside: Vec::new(),
                 removed: false,
             },
         );
@@ -702,6 +711,7 @@ impl<P: OpenMlsProvider> TeamDevice<P> {
             invitation_id: None,
             invitation_secret: None,
             welcome_sent: false,
+            own: Some(scope == CommitScope::Own),
         });
         Ok(Some(ProjectPublication {
             commit: Some((from_epoch, commit)),
@@ -744,7 +754,8 @@ impl<P: OpenMlsProvider> TeamDevice<P> {
         })
     }
 
-    /// The server refused the project's pending commit (another holds its epoch): dropped.
+    /// Drops the project's pending commit, one that never went to the server: one that was sent is given up by
+    /// [`Self::project_set_aside`].
     pub fn project_abandon(&mut self, project: &ProjectId) -> Result<(), Error> {
         let storage = self.provider.storage();
         let Some(g) = self.projects.get_mut(project) else {
@@ -796,6 +807,7 @@ impl<P: OpenMlsProvider> TeamDevice<P> {
         if removed {
             g.removed = true;
             g.group = None;
+            g.aside.clear();
             return Ok(Processed::Removed);
         }
         Ok(Processed::Epoch(self.enter_project_epoch(project)?.epoch))
@@ -871,6 +883,7 @@ impl<P: OpenMlsProvider> TeamDevice<P> {
                 group: Some(group),
                 records,
                 pending: None,
+                aside: Vec::new(),
                 removed: false,
             },
         );
@@ -906,6 +919,7 @@ impl<P: OpenMlsProvider> TeamDevice<P> {
                 })
                 .collect(),
         };
+        g.aside.clear();
         g.records.insert(epoch, record.clone());
         Ok(record)
     }

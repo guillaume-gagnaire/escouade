@@ -364,6 +364,10 @@ pub fn say(e: &TeamError) -> String {
             "Ce serveur montre une autre équipe que celle de ton lien : rien n’a été envoyé. Préviens qui t’a donné le lien.",
             "This server shows another team than the one of your link: nothing was sent. Tell whoever gave you the link."
         ),
+        TeamError::OwnCommit { .. } => tr!(
+            "Cet appareil ne peut plus suivre l’équipe : elle a pris un changement qu’il avait envoyé puis abandonné. Demande à un administrateur de le retirer, puis reviens avec une nouvelle invitation.",
+            "This device can no longer follow the team: it took a change this device had sent, then given up. Ask an administrator to remove it, then come back with a new invitation."
+        ),
         TeamError::RoleNotInStep => tr!(
             "Le serveur ne te connaît pas encore comme administrateur : il l’apprend quand un autre administrateur ouvre Escouade. Réessaie dans un moment.",
             "The server does not know you as an administrator yet: it learns it when another administrator opens Escouade. Try again in a moment."

@@ -48,6 +48,7 @@ Pour écrire une entrée : une ou deux phrases courtes, pour un lecteur humain. 
 - Serveurs : si le fichier des empreintes est illisible, Escouade ne se connecte plus aux serveurs sans preuve et te propose de les prouver de nouveau, dans Réglages › Serveurs ou « Ajouter un serveur ».
 - Sécurité : « Installer un serveur » tire une clé de prise par installation, les réponses d’un serveur encore inconnu sont bornées. Récupérer une équipe et refaire sa clé de secours ne se font plus que sur le bureau.
 - Démarrage : si un antivirus ou une sauvegarde tient un instant tes réglages ou tes projets, Escouade attend au lieu de repartir de zéro. S’ils restent illisibles, elle ne démarre pas, n’écrit rien par-dessus, et te dit quels fichiers libérer.
+- Équipe : une coupure ou un proxy qui perd une réponse au mauvais moment ne met plus ton poste à l’écart de l’équipe, ni l’équipe à l’arrêt. Un retrait, un rôle ou une entrée resté sans réponse se termine tout seul, même après un redémarrage de l’app.
 
 ## [2.3.0-beta.24] — 2026-12-13
 

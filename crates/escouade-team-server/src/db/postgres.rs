@@ -3548,13 +3548,15 @@ impl Store for Postgres {
         now: i64,
         quotas: Quotas,
         page: Page,
-    ) -> Result<(Id, Entry, Entry)> {
+    ) -> Result<Accepted> {
         let mut client = self.client.lock().await;
         let tx = client.transaction().await?;
         lock_team(&tx, &team).await?;
-        let (device, _) = waiting(&tx, &team, &request, now)
-            .await?
-            .ok_or(StoreError::NoRequest)?;
+        let Some((device, _)) = waiting(&tx, &team, &request, now).await? else {
+            return entered_already(&tx, &team, &request, &entry)
+                .await?
+                .ok_or(StoreError::NoRequest);
+        };
         let (commit, welcome, role) = entry.entries(now);
         let (commit, _) = append_in(
             &tx,
@@ -3595,7 +3597,7 @@ impl Store for Postgres {
         .await?;
         end_request(&tx, &team, &request, RequestState::Accepted, now).await?;
         tx.commit().await?;
-        Ok((device, commit, welcome))
+        Ok(Accepted::Now(device, commit, welcome))
     }
 
     async fn refuse_request(
@@ -3770,6 +3772,41 @@ async fn waiting(
     .await?
     .map(|r| Ok((id_of(r.get(0))?, id_of(r.get(1))?)))
     .transpose()
+}
+
+/// Whether `entry` is the one that let this request in (SR7-01): its commit is the live one of its epoch, by the same
+/// device, the same bytes, and its Welcome the entry after it.
+async fn entered_already(
+    tx: &tokio_postgres::Transaction<'_>,
+    team: &Id,
+    request: &Id,
+    entry: &Entrance,
+) -> Result<Option<Accepted>> {
+    let found = tx
+        .query_opt(
+            "SELECT e.seq FROM team_entries e
+             JOIN team_entries w ON w.team_id = e.team_id AND w.seq = e.seq + 1
+             JOIN join_requests r ON r.team_id = e.team_id AND r.id = $2 AND r.state = $3
+             WHERE e.team_id = $1 AND e.kind = 1 AND e.epoch = $4 AND e.voided = 0 AND e.device_id = $5
+               AND e.payload = $6 AND w.kind = 0 AND w.device_id = $5 AND w.payload = $7",
+            &[
+                &team.as_slice(),
+                &request.as_slice(),
+                &RequestState::Accepted.code(),
+                &(entry.epoch as i64),
+                &entry.by.as_slice(),
+                &entry.commit.as_slice(),
+                &entry.welcome.as_slice(),
+            ],
+        )
+        .await?;
+    Ok(found.map(|r| {
+        let seq: i64 = r.get(0);
+        Accepted::Already {
+            commit: seq as u64,
+            welcome: seq as u64 + 1,
+        }
+    }))
 }
 
 /// A request answered: its bytes leave, its answer stays for the device that asked.

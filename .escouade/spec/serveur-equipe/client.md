@@ -55,8 +55,9 @@ Ce que fait Escouade, sur chaque appareil, pour être dans une équipe d'un serv
 ## Les commits concurrents
 
 - L'appareil n'applique son commit qu'une fois que le serveur l'a pris. Si un autre commit tient déjà l'époque (le premier gagne), il abandonne le sien, applique le gagnant, puis refait le sien si c'est encore à faire.
-- Un appareil n'a donc jamais deux époques qui divergent. Un commit envoyé sans réponse est retrouvé dans le flux à la lecture suivante.
-- Il en va de même des commits du groupe d'un projet, dans le flux du projet.
+- **Un commit envoyé sans réponse** (une coupure, un proxy qui répond 504, l'app qui s'arrête) reste en attente sur le disque (SR7-01, ESC-916). L'appareil ne l'abandonne pas parce que le flux ne le montre pas encore : il renvoie les mêmes octets, et la réponse du serveur décide. Il le fait de lui-même à son prochain travail de fond, après un redémarrage aussi. Seul un refus du serveur lui-même le fait abandonner ; une réponse 5xx ou qu'il ne comprend pas, non.
+- **Un commit abandonné que le serveur a pris quand même** est reconnu dans le flux à son empreinte : l'appareil le prend et se retrouve à la même époque que les autres. Il ne tient jamais pour nul, et n'annule jamais, un commit qu'il a fait lui-même. Il garde de quoi en reprendre 8 par époque ; au-delà, il dit « Cet appareil ne peut plus suivre l’équipe : elle a pris un changement qu’il avait envoyé puis abandonné. Demande à un administrateur de le retirer, puis reviens avec une nouvelle invitation. »
+- Il en va de même des commits du groupe d'un projet, dans le flux du projet, de l'entrée par le code et du commit d'une récupération.
 
 ## Retirer, révoquer, faire tourner les clés
 

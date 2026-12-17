@@ -12,7 +12,7 @@ use serde::Deserialize;
 use crate::api::wire::*;
 use crate::api::{path_id, store_problem};
 use crate::auth::{Authed, Signed};
-use crate::db::{Entrance, NewRequest, RequestBounds, Role, StoreError, REQUEST_SECS};
+use crate::db::{Accepted, Entrance, NewRequest, RequestBounds, Role, StoreError, REQUEST_SECS};
 use crate::live::Event;
 use crate::metrics::Metrics;
 use crate::transport::{Cbor, Problem};
@@ -225,7 +225,8 @@ pub async fn list(
 }
 
 /// `POST /v2/teams/{t}/requests/{r}/accept`, an administrator's: the commit, the Welcome and the membership in one
-/// transaction of the base (§6.6). An epoch taken, a request answered meanwhile: nothing of it stays.
+/// transaction of the base (§6.6). An epoch taken, a request answered meanwhile: nothing of it stays. The same entry
+/// again, by the device that sent it: answered as the first time (SR7-01), nothing written, published nor audited.
 pub async fn accept(
     State(app): State<Shared>,
     authed: Authed,
@@ -250,7 +251,7 @@ pub async fn accept(
     }
     let team = authed.device.team;
     let role = req.role;
-    let (device, commit, welcome) = app
+    let accepted = app
         .store
         .accept_request(
             team,
@@ -273,6 +274,13 @@ pub async fn accept(
             }
             store_problem(e)
         })?;
+    let (device, commit, welcome) = match accepted {
+        Accepted::Now(device, commit, welcome) => (device, commit, welcome),
+        // Its first answer was lost (SR7-01): all of it was done then.
+        Accepted::Already { commit, welcome } => {
+            return Ok(Cbor(RequestAccepted { commit, welcome }))
+        }
+    };
     app.audit
         .join_accepted(authed.by(), &request, &device, role);
     let epoch = commit.epoch.unwrap_or(req.epoch);

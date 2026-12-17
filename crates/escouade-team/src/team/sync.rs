@@ -24,7 +24,7 @@ use escouade_team_crypto::hlc::Hlc;
 use escouade_team_crypto::ops::{Chain, OpBody, Operation, Scope, Sealed, Snapshot, Value, What};
 use escouade_team_crypto::{DeviceId, HeadCheck, MemberId, ObjectId, Processed, ProjectId};
 
-use super::{project_link_prefix, random, Team, TRIES};
+use super::{digest, project_link_prefix, random, Sent, Team, TRIES};
 use crate::client::ClientError;
 use crate::replica::{Fence, ProjectMeta, Replica, SignedState, State};
 use crate::wire::{self, Entry, Kind, TeamMessage};
@@ -246,8 +246,13 @@ impl Team {
             }
             Some(members) => {
                 let publication = self.step(|t| {
-                    Ok(t.device
-                        .create_project(project, members, &t.meta.key_packages)?)
+                    let made = t
+                        .device
+                        .create_project(project, members, &t.meta.key_packages)?;
+                    if let Some((epoch, commit)) = &made.commit {
+                        t.note_sent(Some(project), *epoch, commit);
+                    }
+                    Ok(made)
                 })?;
                 let r = self.open_replica(&project)?;
                 let mut meta = r.meta()?;
@@ -256,8 +261,8 @@ impl Team {
                 // Kept to its members on the server before anything is written in it (TS-6): its first write would
                 // open it to the whole team.
                 self.sync_access(project).await?;
-                if let Some((epoch, commit)) = publication.commit {
-                    self.send_project_commit(project, epoch, commit).await?;
+                if publication.commit.is_some() {
+                    self.send_project_commit(project).await?;
                 }
             }
         }
@@ -297,17 +302,14 @@ impl Team {
         members: Option<BTreeSet<MemberId>>,
         force: bool,
     ) -> Result<bool, Error> {
+        let mut resumed = false;
         for _ in 0..TRIES {
             if !self.device.in_project(&project) {
                 return Err(Error::NoAccess);
             }
             if self.device.project_pending(&project).is_some() {
-                // Sent without an answer: the stream says how it went. Not in it once read to its end: the server never
-                // had it (ESC-914).
-                self.read_project(project).await?;
-                if self.device.project_pending(&project).is_some() {
-                    self.step(|t| Ok(t.device.project_abandon(&project)?))?;
-                }
+                // Sent without an answer (SR7-01): the same bytes again, the server's answer decides.
+                resumed |= self.resume_project_commit(project).await?;
                 continue;
             }
             let members = match &members {
@@ -315,25 +317,25 @@ impl Team {
                 None => self.members_gone_from(&project)?,
             };
             let staged = self.step(|t| {
-                if force && members.is_none() {
-                    return Ok(Some(
-                        t.device.project_rotate(&project, &t.meta.key_packages)?,
-                    ));
-                }
-                Ok(t.device
-                    .project_stage(&project, members.clone(), &t.meta.key_packages)?)
+                let staged = if force && !resumed && members.is_none() {
+                    Some(t.device.project_rotate(&project, &t.meta.key_packages)?)
+                } else {
+                    t.device
+                        .project_stage(&project, members.clone(), &t.meta.key_packages)?
+                };
+                let Some(publication) = staged else {
+                    return Ok(false);
+                };
+                let (epoch, commit) = publication
+                    .commit
+                    .ok_or_else(|| Error::Server("a staged commit without its commit".into()))?;
+                t.note_sent(Some(project), epoch, &commit);
+                Ok(true)
             })?;
-            let Some(publication) = staged else {
-                return Ok(false);
-            };
-            let (epoch, commit) = publication
-                .commit
-                .ok_or_else(|| Error::Server("a staged commit without its commit".into()))?;
-            if self.send_project_commit(project, epoch, commit).await? {
-                // Who has access on the server follows the group (TS-6): an administrator's device says it.
-                if self.device.is_admin().unwrap_or(false) {
-                    self.sync_access(project).await?;
-                }
+            if !staged {
+                return Ok(resumed);
+            }
+            if self.send_project_commit(project).await? {
                 return Ok(true);
             }
         }
@@ -358,40 +360,49 @@ impl Team {
     }
 
     /// Sends a project's staged commit: merged once the server took it (its Welcome and history link then go in the
-    /// team's stream); dropped on 409 (false), the winner then read.
-    async fn send_project_commit(
-        &mut self,
-        project: ProjectId,
-        epoch: u64,
-        commit: Vec<u8>,
-    ) -> Result<bool, Error> {
-        let own = !self.device.is_admin()?;
-        let sent = self
-            .client
-            .append_project_commit(&project.0, epoch, &commit, own)
-            .await;
-        match self.heard(sent) {
-            Ok(_) => {
-                self.step(|t| {
-                    let rest = t.device.project_confirm(&project)?;
-                    t.queue_project(project, rest);
-                    Ok(())
-                })?;
-                self.flush_what_fits().await?;
+    /// team's stream); given up on 409 (false), the winner read.
+    async fn send_project_commit(&mut self, project: ProjectId) -> Result<bool, Error> {
+        match self.send_project_pending(project).await? {
+            Sent::Taken(_) => {
+                // Who has access on the server follows the group (TS-6): an administrator's device says it.
+                if self.device.is_admin().unwrap_or(false) {
+                    self.sync_access(project).await?;
+                }
                 Ok(true)
             }
-            Err(Error::Client(ClientError::EpochTaken(_))) => {
-                self.step(|t| Ok(t.device.project_abandon(&project)?))?;
-                self.read_project(project).await?;
-                Ok(false)
-            }
+            Sent::Refused(Error::Client(ClientError::EpochTaken(_))) => Ok(false),
             // The commit that won was declared null: the epoch waits for an administrator's (SR2-02).
-            Err(Error::Client(e)) if e.code() == Some("epoch_reserved") => {
-                self.step(|t| Ok(t.device.project_abandon(&project)?))?;
+            Sent::Refused(Error::Client(e)) if e.code() == Some("epoch_reserved") => {
                 Err(Error::Busy)
             }
-            Err(e) => Err(e),
+            Sent::Refused(e) => Err(e),
         }
+    }
+
+    /// Takes up a project's commit sent without an answer (SR7-01): true once it is in the group. The others check it
+    /// against the team they see now: one the team has moved past is read for, then given up, for another to be made.
+    async fn resume_project_commit(&mut self, project: ProjectId) -> Result<bool, Error> {
+        if self.device.project_pending_holds(&project)? {
+            return match self.send_project_commit(project).await {
+                Ok(taken) => Ok(taken),
+                Err(e) if self.device.project_pending(&project).is_some() => Err(e),
+                // Refused, and said why: the change to be made again as the group is now.
+                Err(Error::Busy | Error::Client(_)) => Ok(false),
+                Err(e) => Err(e),
+            };
+        }
+        let Some(pending) = self.device.project_pending(&project).cloned() else {
+            return Ok(false);
+        };
+        self.step(|t| {
+            t.note_sent(Some(project), pending.from_epoch, &pending.commit);
+            Ok(())
+        })?;
+        self.read_project_and_team(project).await?;
+        if self.device.project_pending(&project).is_some() {
+            self.step(|t| Ok(t.device.project_set_aside(&project)?))?;
+        }
+        Ok(!self.is_own(Some(project), pending.from_epoch, &digest(&pending.commit)))
     }
 
     pub(super) fn queue_project(
@@ -845,13 +856,7 @@ impl Team {
     /// Reads a project's stream from the last number seen, then sends its outbox and writes a snapshot when one is
     /// due. A project that cites a later team epoch than this device's reads the team first, then again.
     pub async fn sync_project(&mut self, project: ProjectId) -> Result<ProjectSynced, Error> {
-        let mut report = match self.read_project(project).await {
-            Err(e) if behind(&e) => {
-                self.sync().await?;
-                self.read_project(project).await?
-            }
-            r => r?,
-        };
+        let mut report = self.read_project_and_team(project).await?;
         report.sent = self.flush_project(project).await?;
         if report.sent > 0 {
             // What was sent read back at once: the chain checked, the server's numbers too.
@@ -860,6 +865,20 @@ impl Team {
         }
         report.snapshot_made = self.snapshot_if_due(project).await?;
         Ok(report)
+    }
+
+    /// [`Team::read_project`], the team read first when the project cites a later epoch of it.
+    pub(super) async fn read_project_and_team(
+        &mut self,
+        project: ProjectId,
+    ) -> Result<ProjectSynced, Error> {
+        match self.read_project(project).await {
+            Err(e) if behind(&e) => {
+                self.sync().await?;
+                self.read_project(project).await
+            }
+            r => r,
+        }
     }
 
     /// Reads a project's stream from the last number seen (no sending).
@@ -922,6 +941,7 @@ impl Team {
             .filter(|n| {
                 n.project == Some(project) && n.epoch == current && !n.voided && !n.void_sent
             })
+            .filter(|n| !self.is_own(n.project, n.epoch, &n.digest))
             .map(|n| (n.seq, n.digest))
             .collect();
         for (seq, digest) in due {
@@ -1071,17 +1091,17 @@ impl Team {
             .epoch
             .ok_or_else(|| Error::Server("a commit without its epoch".into()))?;
         self.step(|t| {
-            if let Some(pending) = t.device.project_pending(&project) {
-                if pending.from_epoch == epoch && pending.commit == entry.payload {
-                    // This device's own, sent without hearing back: the server has it.
-                    let rest = t.device.project_confirm(&project)?;
-                    t.queue_project(project, rest);
-                    report.commits += 1;
-                    return Ok(());
-                }
-                t.device.project_abandon(&project)?;
-            }
             let current = t.device.project_epoch(&project)?;
+            if epoch < current {
+                // Before this device joined, or merged already.
+                return Ok(());
+            }
+            if epoch == current && t.take_own_of(project, epoch, &entry.payload)? {
+                // This device's own, sent without hearing back (SR7-01): the server has it.
+                report.commits += 1;
+                return Ok(());
+            }
+            t.device.project_set_aside(&project)?;
             if epoch > current && t.null_at(Some(project), current).is_some() {
                 // The commit this device found null, others took: two versions of the project's group.
                 return Err(CryptoError::Fork { epoch: current + 1 }.into());
@@ -1091,20 +1111,20 @@ impl Team {
                     report.commits += 1;
                     Ok(())
                 }
-                // Before this device joined, or its own merged already.
                 Err(CryptoError::Stale { .. }) => Ok(()),
                 Err(e @ CryptoError::Behind(_)) => Err(e.into()),
                 // Refused, the group still at its epoch: null, the reading goes on (SR2-02).
+                // Never this device's own (SR7-01).
                 Err(e)
-                    if super::is_null(&e)
-                        && epoch == current
+                    if epoch == current
                         && t.device.project_epoch(&project).ok() == Some(current) =>
                 {
+                    let why = t.null_or_own(Some(project), epoch, &entry.payload, e)?;
                     log::warn!(
-                        "team: the commit {} of a project's epoch {epoch} is null: {e}",
+                        "team: the commit {} of a project's epoch {epoch} is null: {why}",
                         entry.seq
                     );
-                    t.note_null(Some(project), epoch, entry, e.to_string());
+                    t.note_null(Some(project), epoch, entry, why);
                     report.nulls += 1;
                     Ok(())
                 }
@@ -1514,6 +1534,10 @@ impl Team {
             match self.project_in_step(project, Some(members)).await {
                 Ok(_) => {}
                 Err(e) if e.alarm().is_some() => return Err(e),
+                Err(e) if self.device.project_pending(&project).is_some() => {
+                    log::info!("team: access to a project waits for the server's answer: {e}");
+                    continue;
+                }
                 Err(e) => log::warn!("team: access to a project not given: {e}"),
             }
             self.step(|t| {

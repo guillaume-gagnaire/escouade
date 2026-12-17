@@ -2,7 +2,7 @@
 //!
 //! Every change of the group is **staged** first ([`TeamDevice::stage`]): its commit goes to the server, and the
 //! device merges it only once the server took it ([`TeamDevice::confirm_pending`]). A server that already holds a
-//! commit for that epoch refuses the second one; the device then drops its own ([`TeamDevice::abandon_pending`]),
+//! commit for that epoch refuses the second one; the device then gives its own up ([`TeamDevice::set_aside_pending`]),
 //! processes the commit that won, and stages again if the change is still to do: it never holds two epochs that
 //! diverge. The calls of the mock-up that commit and merge at once (`rotate`, `admit`…) stay, for the tests that play
 //! the server in memory (`relay.rs`).
@@ -48,6 +48,7 @@ use crate::recovery::{
 use crate::roster::{
     EscrowPublic, Genesis, RecoveryPublic, Role, Roster, TeamFingerprint, ROSTER_EXTENSION,
 };
+use crate::sent::SetAside;
 use crate::teamcode::{CodeKeys, OpenedCard};
 use crate::void::Void;
 use crate::{mls, Error, CIPHERSUITE};
@@ -151,6 +152,10 @@ pub struct PendingCommit {
     /// once the commit is merged.
     #[serde(default)]
     pub welcome_sent: bool,
+    /// A member's commit, of their own devices only (SR2-02, [`CommitScope::Own`]): said again to the server with the
+    /// same bytes. None in a commit staged before it was kept.
+    #[serde(default)]
+    pub own: Option<bool>,
 }
 
 /// What a device keeps beside the MLS group (which its provider's storage holds) and its records (kept one by one):
@@ -169,6 +174,9 @@ pub struct SavedState {
     pub arriving: Option<Arriving>,
     pub removed: bool,
     pub pending: Option<PendingCommit>,
+    /// The commits of the current epoch this device sent then gave up (SR7-01, `sent.rs`).
+    #[serde(default)]
+    pub aside: Vec<SetAside>,
     /// The MLS groups of the projects kept to some members, and their commits waiting (their records are kept
     /// apart, as the team's: [`TeamDevice::project_records`]).
     #[serde(default)]
@@ -240,14 +248,16 @@ pub struct TeamDevice<P: OpenMlsProvider = OpenMlsRustCrypto> {
     pub(crate) group: Option<MlsGroup>,
     pub(crate) records: BTreeMap<u64, EpochRecord>,
     pub(crate) checkpoint: Option<Checkpoint>,
-    invitations: BTreeMap<[u8; 16], Invitation>,
+    pub(crate) invitations: BTreeMap<[u8; 16], Invitation>,
     joining: Option<InviteLink>,
     /// The code of this device's join request, while it waits (SR2-08).
     join_code: Option<AdmissionCode>,
     /// The request by the team code it waits on (MT-6).
     arriving: Option<Arriving>,
     removed: bool,
-    pending: Option<PendingCommit>,
+    pub(crate) pending: Option<PendingCommit>,
+    /// The commits of this epoch sent then given up (`sent.rs`).
+    pub(crate) aside: Vec<SetAside>,
     /// The MLS groups of the projects kept to some members (`project.rs`).
     pub(crate) projects: BTreeMap<ProjectId, crate::project::ProjectGroup>,
     /// The anchors this device holds, by their public half (`anchor.rs`).
@@ -315,6 +325,7 @@ impl<P: OpenMlsProvider> TeamDevice<P> {
             arriving: None,
             removed: false,
             pending: None,
+            aside: Vec::new(),
             projects: BTreeMap::new(),
             anchors: BTreeMap::new(),
         }
@@ -345,6 +356,7 @@ impl<P: OpenMlsProvider> TeamDevice<P> {
         device.arriving = state.arriving.clone();
         device.removed = state.removed;
         device.pending = state.pending.clone();
+        device.aside = state.aside.clone();
         if let Some(id) = &state.group_id {
             let group = MlsGroup::load(device.provider.storage(), &GroupId::from_slice(id))
                 .map_err(mls)?
@@ -380,6 +392,7 @@ impl<P: OpenMlsProvider> TeamDevice<P> {
             arriving: self.arriving.clone(),
             removed: self.removed,
             pending: self.pending.clone(),
+            aside: self.aside.clone(),
             projects: self.saved_projects(),
             anchors: self
                 .anchors
@@ -707,6 +720,8 @@ impl<P: OpenMlsProvider> TeamDevice<P> {
                 })
                 .collect(),
         };
+        // The commits given up were of the epoch before: none can be taken any more.
+        self.aside.clear();
         self.records.insert(epoch, record.clone());
         self.checkpoint = Some(Checkpoint {
             epoch,
@@ -1118,6 +1133,7 @@ impl<P: OpenMlsProvider> TeamDevice<P> {
             invitation_id: invitation.map(|(id, _)| id),
             invitation_secret: invitation.map(|(_, s)| s),
             welcome_sent: false,
+            own: Some(scope == CommitScope::Own),
         });
         Ok(Publication {
             commit: Some((from_epoch, commit)),
@@ -1186,8 +1202,8 @@ impl<P: OpenMlsProvider> TeamDevice<P> {
         })
     }
 
-    /// The server refused the pending commit (another holds its epoch): drops it, and gives the invitation it used
-    /// back. The device then processes the commit that won, and stages again if the change is still to do.
+    /// Drops the pending commit, one that never went to the server, and gives the invitation it used back. One that was
+    /// sent is given up by [`Self::set_aside_pending`], which keeps what it takes to follow it.
     pub fn abandon_pending(&mut self) -> Result<(), Error> {
         let Some(pending) = self.pending.take() else {
             return Ok(());
@@ -1303,6 +1319,7 @@ impl<P: OpenMlsProvider> TeamDevice<P> {
         group.merge_staged_commit(provider, staged).map_err(mls)?;
         if removed {
             self.removed = true;
+            self.aside.clear();
             return Ok(Processed::Removed);
         }
         Ok(Processed::Epoch(self.enter_epoch()?.epoch))

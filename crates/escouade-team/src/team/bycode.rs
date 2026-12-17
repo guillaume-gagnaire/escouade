@@ -25,7 +25,7 @@ use escouade_team_crypto::{
 use openmls_traits::OpenMlsProvider;
 use serde::{Deserialize, Serialize};
 
-use super::{digest, random, Setup, Team, TEAM_OBJECTS, TRIES};
+use super::{digest, random, Sent, Setup, Team, TEAM_OBJECTS, TRIES};
 use crate::client::{open_account, ClientError};
 use crate::keychain::ServerKeys;
 use crate::teamcode::{self, Context, Judging};
@@ -578,11 +578,19 @@ pub async fn admit(
     id: [u8; 16],
     words: Option<&str>,
 ) -> Result<Entered, Error> {
+    // This very entry, sent without hearing back (SR7-01): the reading says the server has it, or it is sent again.
+    let waited = team.device.pending_entry().filter(|e| e.request == id);
+    team.sync().await?;
+    if waited.is_some_and(|e| team.meta.commits.get(&e.epoch) == Some(&digest(&e.commit))) {
+        return Ok(Entered::In);
+    }
     for _ in 0..TRIES {
-        team.sync().await?;
-        // A commit sent without hearing back, which the stream read to its end does not have: the server never had it.
         if team.device.pending().is_some() {
-            team.step(|t| Ok(t.device.abandon_pending()?))?;
+            let this = team.device.pending_entry().is_some_and(|e| e.request == id);
+            if matches!(team.send_pending().await?, Sent::Taken(_)) && this {
+                return Ok(Entered::In);
+            }
+            continue;
         }
         let Some(j) = judged(team, ctx)
             .await?
@@ -607,9 +615,9 @@ pub async fn admit(
 
 /// One try of the entry: false when another commit took the epoch.
 async fn enter(team: &mut Team, j: &Judged) -> Result<bool, Error> {
-    let (role, on_server) = match j.demand.role {
-        Arrival::Admin => (Role::Admin, wire::Role::Admin),
-        Arrival::Member => (Role::Member, wire::Role::Member),
+    let role = match j.demand.role {
+        Arrival::Admin => Role::Admin,
+        Arrival::Member => Role::Member,
     };
     let change = Change::AdmitByCode(CodeAdmission {
         request: j.request.clone(),
@@ -617,45 +625,43 @@ async fn enter(team: &mut Team, j: &Judged) -> Result<bool, Error> {
         role,
         secret: j.secret.clone(),
     });
-    let staged = team.step(|t| Ok(t.device.stage(&change)?))?;
-    let (Some((epoch, commit)), Some((invitation, delivery))) = (staged.commit, staged.welcome)
-    else {
-        team.step(|t| Ok(t.device.abandon_pending()?))?;
-        return Err(Error::Refused("an entry without its Welcome".into()));
-    };
-    let accept = wire::RequestAccept {
-        epoch,
-        welcome: wire::encode(&TeamMessage::Welcome {
-            invitation,
-            delivery,
-        }),
-        role: on_server,
-        commit,
-    };
-    let sent = team.client.accept_request(&j.demand.id, &accept).await;
-    match sent {
-        Ok(_) => {
-            team.step(|t| {
-                let rest = t.device.confirm_pending()?;
-                t.meta.commits.insert(epoch, digest(&accept.commit));
-                t.queue(rest);
-                Ok(())
-            })?;
-            team.flush().await?;
-            Ok(true)
-        }
-        // Sent or not, it stays pending: the next reading finds out which.
-        Err(e @ (ClientError::Net(_) | ClientError::Decode(_))) => Err(e.into()),
-        Err(e) => {
-            team.step(|t| Ok(t.device.abandon_pending()?))?;
-            match e {
-                ClientError::EpochTaken(_) => Ok(false),
-                e if e.code() == Some("epoch_reserved") => Err(Error::Busy),
-                e if e.code() == Some("no_request") => Err(Error::RequestGone),
-                e => Err(e.into()),
-            }
-        }
+    team.step(|t| {
+        let staged = t.device.stage(&change)?;
+        let (Some((epoch, commit)), Some(_)) = (staged.commit, staged.welcome) else {
+            return Err(Error::Refused("an entry without its Welcome".into()));
+        };
+        t.note_sent(None, epoch, &commit);
+        Ok(())
+    })?;
+    match team.send_pending().await? {
+        Sent::Taken(_) => Ok(true),
+        Sent::Refused(Error::Client(e)) => match e {
+            ClientError::EpochTaken(_) => Ok(false),
+            e if e.code() == Some("epoch_reserved") => Err(Error::Busy),
+            e if e.code() == Some("no_request") => Err(Error::RequestGone),
+            e => Err(e.into()),
+        },
+        Sent::Refused(e) => Err(e),
     }
+}
+
+/// The entry by the code this device waits on, as it goes to the server: the same bytes each time (SR7-01), so that the
+/// server, whose request is no longer there once it took them, says whether this very commit is the one it took.
+pub(super) fn entry_waiting(team: &Team) -> Option<([u8; 16], wire::RequestAccept)> {
+    let entry = team.device.pending_entry()?;
+    let accept = wire::RequestAccept {
+        epoch: entry.epoch,
+        welcome: wire::encode(&TeamMessage::Welcome {
+            invitation: entry.request,
+            delivery: entry.welcome,
+        }),
+        role: match entry.role {
+            Role::Admin => wire::Role::Admin,
+            _ => wire::Role::Member,
+        },
+        commit: entry.commit,
+    };
+    Some((entry.request, accept))
 }
 
 /// The suite chosen is not the newcomer's: the request is refused on the server, and the administrators are told by a

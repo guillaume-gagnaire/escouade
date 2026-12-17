@@ -60,9 +60,11 @@ pub mod bycode;
 pub(crate) mod claims;
 mod people;
 pub mod recovery;
+mod sent;
 mod sync;
 
 pub use people::{DeviceType, Person, PersonDevice};
+use sent::Sent;
 pub use sync::{ProjectSynced, Refused, SyncState};
 
 /// How many times a change is staged again after losing its epoch, before giving up for now.
@@ -366,6 +368,12 @@ struct Meta {
     /// the stream whether the server took it.
     #[serde(default)]
     entered: Option<(u64, [u8; 32])>,
+    /// That commit, until the server is known to have it: sent again, the same bytes (SR7-01).
+    #[serde(default)]
+    entered_commit: Option<Vec<u8>>,
+    /// The commits this device sent and does not have in its groups (SR7-01, `sent.rs`).
+    #[serde(default)]
+    sent: Vec<sent::SentCommit>,
 }
 
 fn digest(bytes: &[u8]) -> [u8; 32] {
@@ -1369,26 +1377,22 @@ impl Team {
                 "the server skipped the commits from epoch {current} to {epoch}"
             )));
         }
-        if let Some(pending) = self.device.pending() {
-            if pending.from_epoch == epoch && pending.commit == commit {
-                // This device's own, sent without hearing back: the server has it.
-                let rest = self.device.confirm_pending()?;
-                self.queue(rest);
-                self.meta.commits.insert(epoch, d);
-                report.commits += 1;
-                return Ok(());
-            }
-            self.device.abandon_pending()?;
+        if self.take_own(epoch, commit)? {
+            // This device's own, sent without hearing back (SR7-01): the server has it.
+            report.commits += 1;
+            return Ok(());
         }
+        self.device.set_aside_pending()?;
         let processed = match self.device.process_commit(commit) {
             Ok(p) => p,
-            // Refused, the group still at its epoch: null, the reading goes on (SR2-02).
-            Err(e) if is_null(&e) && self.device.epoch().ok() == Some(epoch) => {
+            // Refused, the group still at its epoch: null, the reading goes on (SR2-02). Never this device's own.
+            Err(e) if self.device.epoch().ok() == Some(epoch) => {
+                let why = self.null_or_own(None, epoch, commit, e)?;
                 log::warn!(
-                    "team: the commit {} of epoch {epoch} is null: {e}",
+                    "team: the commit {} of epoch {epoch} is null: {why}",
                     entry.seq
                 );
-                self.note_null(None, epoch, entry, e.to_string());
+                self.note_null(None, epoch, entry, why);
                 report.nulls += 1;
                 return Ok(());
             }
@@ -1527,6 +1531,7 @@ impl Team {
             .nulls
             .iter()
             .filter(|n| n.project.is_none() && n.epoch == current && !n.voided && !n.void_sent)
+            .filter(|n| !self.is_own(None, n.epoch, &n.digest))
             .map(|n| (n.seq, n.digest))
             .collect();
         for (seq, digest) in due {
@@ -1818,51 +1823,45 @@ impl Team {
 
     // === Changing the group ===
 
-    /// Applies a change: staged, sent, merged once the server took it; on 409 `epoch_taken`, dropped, the winner
-    /// read, and staged again if it is still to do.
+    /// Applies a change: staged, sent, merged once the server took it; on 409 `epoch_taken`, given up, the winner
+    /// read, and staged again if it is still to do. A commit sent before without hearing back goes first, the same
+    /// bytes again (SR7-01): it may be this very change, cut short.
     pub async fn apply(&mut self, change: Change) -> Result<Applied, Error> {
+        self.sync().await?;
+        let mut resumed = None;
         for _ in 0..TRIES {
-            self.sync().await?;
             if self.device.is_removed() {
                 return Err(CryptoError::NotInTeam.into());
             }
-            // A commit sent without hearing back, which the stream read to its end does not have: the server never had
-            // it (ESC-914).
             if self.device.pending().is_some() {
-                self.step(|t| Ok(t.device.abandon_pending()?))?;
+                if let Sent::Taken(epoch) = self.send_pending().await? {
+                    resumed = Some(epoch);
+                }
+                continue;
             }
             if self.device.is_done(&change)? {
-                return Ok(Applied::AlreadyDone);
+                return Ok(match resumed {
+                    Some(epoch) => Applied::Done { epoch },
+                    None => Applied::AlreadyDone,
+                });
             }
-            let (epoch, commit) = self.step(|t| {
+            self.step(|t| {
                 let staged = t.device.stage(&change)?;
-                staged.commit.ok_or_else(|| {
+                let (epoch, commit) = staged.commit.ok_or_else(|| {
                     Error::Crypto(CryptoError::Mls("a change without its commit".into()))
-                })
+                })?;
+                t.note_sent(None, epoch, &commit);
+                Ok(())
             })?;
-            let own = self.device.commit_scope()? == escouade_team_crypto::CommitScope::Own;
-            match self.client.append_commit(epoch, &commit, own).await {
-                Ok(_) => {
-                    self.step(|t| {
-                        let rest = t.device.confirm_pending()?;
-                        t.meta.commits.insert(epoch, digest(&commit));
-                        t.queue(rest);
-                        Ok(())
-                    })?;
-                    self.flush_what_fits().await?;
-                    return Ok(Applied::Done { epoch: epoch + 1 });
-                }
-                Err(ClientError::EpochTaken(_)) => {
-                    // The commit that won comes with the next reading.
-                    self.step(|t| Ok(t.device.abandon_pending()?))?;
-                }
+            match self.send_pending().await? {
+                Sent::Taken(epoch) => return Ok(Applied::Done { epoch }),
+                // The commit that won is read: staged again if the change is still to do.
+                Sent::Refused(Error::Client(ClientError::EpochTaken(_))) => {}
                 // The commit that won was declared null: the epoch waits for an administrator's (SR2-02).
-                Err(e) if e.code() == Some("epoch_reserved") => {
-                    self.step(|t| Ok(t.device.abandon_pending()?))?;
+                Sent::Refused(Error::Client(e)) if e.code() == Some("epoch_reserved") => {
                     return Err(Error::Busy);
                 }
-                // Sent or not, it stays pending: the next reading finds out which.
-                Err(e) => return Err(e.into()),
+                Sent::Refused(e) => return Err(e),
             }
         }
         Err(Error::Busy)
@@ -2168,6 +2167,7 @@ impl Team {
     }
 
     /// The work of a device online for the others, after a reading of the stream ([`Team::sync`]):
+    /// - sends again **what a cut left waiting** (SR7-01): a commit without its answer;
     /// - **lists** the requests of the invitations it made, for the person who invites to compare their six words
     ///   with the invitee's ([`Team::admissions`]): it admits none by itself (SR2-08); a request of an invitation
     ///   used, expired or cancelled, or that does not prove itself, is dropped;
@@ -2183,6 +2183,7 @@ impl Team {
         if self.device.group_id().is_err() || self.device.is_removed() {
             return Ok(served);
         }
+        self.send_what_waits().await?;
         self.tidy_requests(now, &mut served)?;
         self.grant_tokens(&mut served).await?;
         self.read_alerts(&mut served).await?;
