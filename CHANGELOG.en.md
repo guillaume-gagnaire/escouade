@@ -6,8 +6,11 @@ To write an entry: one or two short sentences, for a human reader. What they can
 
 ## [Unreleased]
 
-- Team: a project proposed by a member stays in “Your turn” while the team is being read, and “Accept” no longer answers “It was already settled elsewhere” when the server is slow.
+## [2.3.0-beta.25] — 2026-12-17
+
 - Breaking, for whoever hosts a team server installed before 2.3.0-beta.23: the app no longer opens it. Before updating the app, use “Bring back home” on each shared project, then install the server again on an empty volume, claim it from Settings › Servers and share again.
+- Breaking, for a team created with 2.3.0-beta.24 or earlier: it keeps its members and its invitation links, but nobody joins it with a code any more. To have one, create a new team; update all its devices together.
+- Team: a project proposed by a member stays in “Your turn” while the team is being read, and “Accept” no longer answers “It was already settled elsewhere” when the server is slow.
 - Team: a team server open to the Internet bounds the accounts, requests to join and teams a stranger can create, and the app says when to try again. Its host can raise these bounds, for instance for an office behind a single address.
 - Team: with the team code, you see the team, give your name and a word, and ask to enter. An administrator lets you in with one click from “Your turn” or Members; the server reads neither the name nor the word, and cannot forge a request.
 - Team: if “Verify each arrival” is on, the newcomer sends six words that the administrator finds among three suites. You can also refuse, block an account, or refuse at once every request made with the old code; the phone can only refuse.
@@ -37,7 +40,6 @@ To write an entry: one or two short sentences, for a human reader. What they can
 - Team: joining with a code checks that the administrator who lets you in was appointed, signature after signature, from the founder on, and the six words are always asked when the code gives the administrator role. Think of “New code” when an administrator leaves.
 - Team: the code’s link says which team it is for, and the app refuses any other before sending anything. If you type the code, it asks you to compare the team’s six words; a link copied from an earlier beta must be asked for again.
 - Team: an administrator can remove someone from Members, with all their devices and nobody else’s. The removal only shows as done once the server’s list has been read again, and the team code is replaced in the same gesture unless you untick it. A code that gives the administrator role now always expires.
-- Breaking, for a team created with 2.3.0-beta.24 or earlier: it keeps its members and its invitation links, but nobody joins it with a code any more. To have one, create a new team; update all its devices together.
 - Team: a team server’s metrics stay bounded in size, even when a stranger sends requests with made-up methods. Before, each one added a line.
 - Accounts: the “Account” chip changes an agent’s account in the middle of a conversation, at once when it is at rest, else at the end of its turn. An account chosen by hand is no longer left by “Change accounts at” before its 5-hour window resets, and an agent can do it with the `switch_agent_account` tool. Thanks to @OshOEz (#72).
 - Team: recovering a team first shows the date of the state found, its members and their devices. Those you remove leave before anything new is written, and those this computer knew had left are already ticked; canceling writes nothing.

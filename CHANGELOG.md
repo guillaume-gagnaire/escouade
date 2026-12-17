@@ -6,8 +6,11 @@ Pour écrire une entrée : une ou deux phrases courtes, pour un lecteur humain. 
 
 ## [Non publié]
 
-- Équipe : un projet proposé par un membre reste dans « À toi » pendant que l’équipe se lit, et « Accepter » ne répond plus « C’est déjà réglé ailleurs » quand le serveur est lent.
+## [2.3.0-beta.25] — 2026-12-17
+
 - Rupture, pour qui héberge un serveur d’équipe installé avant la 2.3.0-beta.23 : l’app ne l’ouvre plus. Avant de mettre l’app à jour, fais « Ramener en local » sur chaque projet partagé, puis réinstalle le serveur sur un volume vide, prends-le depuis Réglages › Serveurs et partage de nouveau.
+- Rupture, pour une équipe créée avec la 2.3.0-beta.24 ou plus tôt : elle garde ses membres et ses liens d’invitation, mais on n’y entre plus par un code. Pour en avoir un, crée une nouvelle équipe ; mets tous ses appareils à jour ensemble.
+- Équipe : un projet proposé par un membre reste dans « À toi » pendant que l’équipe se lit, et « Accepter » ne répond plus « C’est déjà réglé ailleurs » quand le serveur est lent.
 - Équipe : un serveur d’équipe ouvert sur Internet borne les comptes, les demandes d’entrée et les équipes qu’un inconnu peut créer, et l’app dit quand réessayer. Son hébergeur peut relever ces bornes, par exemple pour un bureau derrière une seule adresse.
 - Équipe : avec le code d’équipe, on voit l’équipe, on donne son nom et un mot, et on demande à entrer. Un administrateur fait entrer en un clic depuis « À toi » ou Membres ; le serveur ne lit ni le nom ni le mot, et ne peut pas fabriquer une demande.
 - Équipe : si « Vérifier chaque arrivée » est allumé, le nouveau venu envoie six mots que l’administrateur retrouve parmi trois suites. On peut aussi refuser, bloquer un compte, ou refuser d’un coup les demandes faites avec l’ancien code ; le téléphone, lui, ne peut que refuser.
@@ -36,7 +39,6 @@ Pour écrire une entrée : une ou deux phrases courtes, pour un lecteur humain. 
 - Équipe : l’entrée par code vérifie que l’administrateur qui fait entrer a été nommé, signature après signature, depuis le fondateur, et les six mots sont toujours demandés quand le code donne le rôle d’administrateur. Pense à « Nouveau code » quand un administrateur part.
 - Équipe : le lien du code dit de quelle équipe il est, et l’app refuse toute autre équipe avant d’envoyer quoi que ce soit. Si tu tapes le code, elle te demande de comparer les six mots de l’équipe ; un lien copié depuis une bêta d’avant est à redemander.
 - Équipe : un administrateur peut retirer quelqu’un depuis Membres, avec tous ses appareils et personne d’autre. Le retrait ne s’affiche fait qu’une fois le serveur relu, et le code d’équipe est remplacé du même geste, sauf si tu le décoches. Un code qui donne le rôle d’administrateur expire désormais toujours.
-- Rupture, pour une équipe créée avec la 2.3.0-beta.24 ou plus tôt : elle garde ses membres et ses liens d’invitation, mais on n’y entre plus par un code. Pour en avoir un, crée une nouvelle équipe ; mets tous ses appareils à jour ensemble.
 - Serveur d’équipe : des connexions lentes ou muettes n’épuisent plus sa mémoire, et un appareil en retard relit ce qu’il a manqué, sans rien perdre.
 - Équipe : les métriques d’un serveur d’équipe gardent une taille bornée, même quand un inconnu lui envoie des requêtes aux méthodes inventées. Avant, chacune y ajoutait une ligne.
 - Comptes : la puce « Compte » change le compte d’un agent en pleine conversation, tout de suite au repos, sinon à la fin du tour. Un compte choisi à la main n’est plus quitté par « Changer de compte à » avant la remise à zéro de sa fenêtre de 5 h, et un agent peut le faire par l’outil `switch_agent_account`. Merci à @OshOEz (#72).
