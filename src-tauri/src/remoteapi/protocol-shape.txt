@@ -29,6 +29,7 @@ additive ESC-878 : servers_install, servers_install_state, servers_install_close
 additive ESC-863 : team_leave et team_delete, du poste seulement ; ended, facultatif, sur la vue d'une équipe et une équipe connue
 additive ESC-865 : l'entrée par le code (MT-6) : team_code_card, team_ask_by_code et team_ask_cancel servies, team_request_admit, team_request_refuse et team_requests_refuse_old du poste seulement ; asking et requests sur la vue d'une équipe, asker sur un refus, teamRequest sur une ligne de « À toi »
 additive ESC-869 : gérer un serveur d'équipe, récupération et entrée bloquante demandées, clé d'audit du serveur inscrite
+additive l'agent porte pendingAccount, keptAccount et keptAt (changement de compte à la main) (PR 72)
 command account_add_machine computer served e79224ec433547ee
 command account_create computer served b7dd6b68b1d1d571
 command account_key computer served beadf2a621e906e8
@@ -50,7 +51,7 @@ command agent_folder_principal computer served a522e6479ce63741
 command agent_folder_rename computer served 680991ce3735857b
 command agent_git_sync computer served 50ca270ab258f867
 command agent_habits phone served 2d0e70904e360546
-command agent_launch phone served 08a6641f00d00358
+command agent_launch phone served 0147f60be3c78e59
 command agent_local_bytes computer served 0538743026f51410
 command agent_local_image computer served 2cd913659fee25fe
 command agent_local_open computer not-served-yet
@@ -163,9 +164,9 @@ command conversation_send computer served b291339d4adb11b5
 command conversation_start computer desk
 command conversation_stop computer desk
 command crash_resume phone served 79679112c707d64f
-command create_agent computer served 555d70b07c18280a
-command create_agent_on_branch computer served c079a19831adb2a9
-command create_agent_on_pr computer served 4a1a6c0a0c92225e
+command create_agent computer served 7a4c2be41e104015
+command create_agent_on_branch computer served 558c10754947ad25
+command create_agent_on_pr computer served 571b88c468871f18
 command create_project computer served 80d14088a557934f
 command data_dir computer served f59257fe85607780
 command deep_links_take computer desk
@@ -192,7 +193,7 @@ command discover_act computer served d7df8b7c551226e2
 command discover_view computer served 61115890a2c662f6
 command dismiss_crash phone served 241de1029e68b1a9
 command dismiss_recovery computer served 241de1029e68b1a9
-command duplicate_agent computer served 5244e3d64b93c4e0
+command duplicate_agent computer served 906cd03c1d55c336
 command effective_workflows computer served aa19fd6688284241
 command engine_order_set computer served bff8a7d13434e994
 command engines computer served 8b27141796a0728b
@@ -552,7 +553,7 @@ command store_refresh computer served aaed63f072e38850
 command store_suggestions computer served 608e1edc9ae42bc2
 command store_view computer served 5aa6058f2d810e01
 command subagent_transcript phone served 73299a1fbbda95fd
-command subscribe phone served c9749b893b23d726
+command subscribe phone served 2e33812b89bb2b6f
 command suggest_run_commands computer served 3c82badeb93dbce9
 command suggest_run_commands_at computer served bdf53b0091b39a62
 command suggest_worktree_steps computer served 08210841b4adacf1

@@ -2676,6 +2676,11 @@ impl Core {
         if !limited && end != TurnEnd::SignIn {
             self.switch_if_over(agent_id).await;
         }
+        // Stopped by the limit with an account asked for by hand: it goes on there, rather than
+        // where `switch_on_limit` or a handover would send it.
+        if limited && self.apply_pending_account(agent_id, true).await {
+            return;
+        }
         let Some(ticket_id) = ticket_id else {
             // Its harness spent, an agent goes on on another one, with the option (ESC-88).
             if limited && self.handover_on_limit(agent_id).await {

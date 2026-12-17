@@ -218,8 +218,12 @@ export default defineZone('accounts', {
 
   composer: {
     caption: 'Account',
-    auto: 'Automatic ({name})',
-    autoNone: 'Automatic (no account)',
+    auto: 'Auto ({name})',
+    autoNone: 'Auto (no account)',
+    autoShort: 'Auto',
+    pending: '{from} → {to}',
+    pendingTip: 'Goes on {to} at the end of the turn',
+    meter: '{pct}%',
     autoDetail:
       'The project’s, else the first account whose 5 hours is under the pause and switch thresholds and whose week keeps its pace.',
     inactive: '{name} (inactive)',

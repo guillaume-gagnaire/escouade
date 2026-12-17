@@ -9855,6 +9855,8 @@ impl Core {
                 let name = self.remote_name(&rt.meta);
                 linked = rt.end_remote().map(|link| (link, name));
                 rt.meta.resume_at = None;
+                // An account asked for by hand goes no more.
+                rt.meta.pending_account = None;
                 // Its test ports are free for others.
                 rt.meta.port_base = None;
                 stopped = rt.detach();

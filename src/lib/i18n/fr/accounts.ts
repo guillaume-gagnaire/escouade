@@ -251,8 +251,12 @@ export default {
   // The account chip of the Composer, before the agent's first message.
   composer: {
     caption: 'Compte',
-    auto: 'Automatique ({name})',
-    autoNone: 'Automatique (aucun compte)',
+    auto: 'Auto ({name})',
+    autoNone: 'Auto (aucun compte)',
+    autoShort: 'Auto',
+    pending: '{from} → {to}',
+    pendingTip: 'Passe sur {to} à la fin du tour',
+    meter: '{pct} %',
     autoDetail:
       'Celui du projet, sinon le premier compte dont la 5 h est sous les seuils de pause et de changement de compte et dont la semaine tient son rythme.',
     inactive: '{name} (inactif)',

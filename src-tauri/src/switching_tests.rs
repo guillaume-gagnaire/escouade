@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 
 /// Pro then Équipe, both Claude Code accounts with a folder of their own (Principal switched off:
 /// it has none in tests), « Changer de compte à » at 95 %.
-fn pro_and_team(h: &Harness) -> (Account, Account) {
+pub(crate) fn pro_and_team(h: &Harness) -> (Account, Account) {
     let pro = second_account(h);
     let team = extra_account(h, "equipe", "Équipe");
     let order = ["pro", "equipe", "principal"].map(String::from);
@@ -29,12 +29,12 @@ fn pro_and_team(h: &Harness) -> (Account, Account) {
 
 /// The fake CLI of `account` tells its 5-hour window used `pct` percent (`fake-pct`), or its
 /// weekly one (`fake-week-pct`), until a little later.
-fn uses(account: &Account, file: &str, pct: u32) {
+pub(crate) fn uses(account: &Account, file: &str, pct: u32) {
     std::fs::write(Path::new(&account.config_dir).join(file), pct.to_string()).unwrap();
 }
 
 /// `account` read as used `pct` percent of its 5-hour window, until in an hour.
-fn read_as(h: &Harness, account: &str, pct: f64) {
+pub(crate) fn read_as(h: &Harness, account: &str, pct: f64) {
     let window = RateWindow {
         pct,
         resets_at: Some(now_ms() + 3_600_000),
@@ -61,7 +61,7 @@ fn week_of(account: &Account, pct: u32, minutes: u32) {
 }
 
 /// What the agent's conversation says of itself (its notices), in order.
-fn notices(h: &Harness, id: &str) -> Vec<String> {
+pub(crate) fn notices(h: &Harness, id: &str) -> Vec<String> {
     h.items(id)
         .iter()
         .filter(|i| i["kind"] == "notice")
@@ -69,17 +69,17 @@ fn notices(h: &Harness, id: &str) -> Vec<String> {
         .collect()
 }
 
-fn cwd(h: &Harness, id: &str) -> PathBuf {
+pub(crate) fn cwd(h: &Harness, id: &str) -> PathBuf {
     PathBuf::from(h.agent(id).cwd)
 }
 
 /// How many turns of the agent are over.
-fn turns(h: &Harness, id: &str) -> usize {
+pub(crate) fn turns(h: &Harness, id: &str) -> usize {
     h.items(id).iter().filter(|i| i["kind"] == "turn").count()
 }
 
 /// Sends `text`, and waits for the turn it starts to be over.
-async fn turn_over(h: &Harness, id: &str, text: &str) {
+pub(crate) async fn turn_over(h: &Harness, id: &str, text: &str) {
     let before = turns(h, id);
     h.core
         .send_message(id, text.to_string(), vec![])

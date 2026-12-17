@@ -165,6 +165,7 @@ async fn the_acting_tools_say_what_they_take_and_that_they_change_things() {
     assert_eq!(required("create_agent"), ["message", "project"]);
     assert_eq!(required("send_message"), ["agent", "text"]);
     assert_eq!(required("stop_agent"), ["agent"]);
+    assert_eq!(required("switch_agent_account"), ["account", "agent"]);
     assert_eq!(required("create_folder"), ["name"]);
     assert_eq!(required("update_folder"), ["folder"]);
     assert_eq!(required("delete_folder"), ["folder"]);
@@ -6547,4 +6548,71 @@ async fn start_ticket_refuses_a_third_party_harness_while_a_private_project_exis
     assert!(h.core.project_agents(&p.id).is_empty());
     c.cancel().await.unwrap();
     h.core.mcp.stop();
+}
+
+#[tokio::test]
+async fn switch_agent_account_moves_an_agent_at_once_or_at_the_end_of_its_turn() {
+    let h = harness("mcp-switch-account");
+    let (p, _) = h.project(true).await;
+    crate::switching_tests::pro_and_team(&h);
+    let a = agent_on(&h, &p, "pro").await;
+    crate::switching_tests::turn_over(&h, &a.id, "Bonjour").await;
+    let c = external(&h).await;
+    // At rest: at once, the account named by its name.
+    let v = read(
+        &c,
+        "switch_agent_account",
+        json!({ "agent": a.id, "account": "Équipe" }),
+    )
+    .await;
+    assert_eq!(
+        (v["id"].as_str(), v["account"].as_str(), v["state"].as_str()),
+        (Some(a.id.as_str()), Some("equipe"), Some("done"))
+    );
+    assert_eq!(h.agent(&a.id).account, "equipe");
+    // An account there is none of: refused, saying so.
+    let nope = refused(
+        &c,
+        "switch_agent_account",
+        json!({ "agent": a.id, "account": "parti" }),
+    )
+    .await;
+    assert!(nope.contains("introuvable"), "{nope}");
+}
+
+#[tokio::test]
+async fn an_agent_switches_its_own_account_at_the_end_of_its_turn() {
+    let h = harness("mcp-switch-own-account");
+    let (p, _) = h.project(true).await;
+    crate::switching_tests::pro_and_team(&h);
+    let a = agent_on(&h, &p, "pro").await;
+    h.core
+        .send_message(&a.id, "Une question".into(), vec![])
+        .await
+        .unwrap();
+    h.wait("the question", |h| {
+        h.agent(&a.id).status == AgentStatus::Waiting
+    })
+    .await;
+    let me = as_agent(&h, &a.id).await;
+    let v = read(
+        &me,
+        "switch_agent_account",
+        json!({ "agent": a.id, "account": "equipe" }),
+    )
+    .await;
+    assert_eq!(v["state"].as_str(), Some("pending"));
+    assert_eq!(h.agent(&a.id).account, "pro");
+    h.core
+        .answer_question(
+            &a.id,
+            "req_question",
+            json!({"Quelle base de données ?": "SQLite"}),
+        )
+        .unwrap();
+    h.wait("on Équipe once its turn is over", |h| {
+        h.agent(&a.id).account == "equipe"
+    })
+    .await;
+    me.cancel().await.unwrap();
 }

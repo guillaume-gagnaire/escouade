@@ -938,6 +938,20 @@ pub struct StopAgentArgs {
 }
 
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
+pub struct SwitchAgentAccountArgs {
+    #[schemars(description = "The agent: its id, or its name in any case (yourself included).")]
+    pub agent: String,
+    #[schemars(
+        description = "The account to move it to, of its harness: its id or its name in any case, as get_usage gives them; auto for the account a new agent of its project would go to."
+    )]
+    pub account: String,
+    #[schemars(
+        description = "The project to look for its name in (two projects may each have an agent of that name): its id, or its name in any case."
+    )]
+    pub project: Option<String>,
+}
+
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
 pub struct DeleteAgentArgs {
     #[schemars(
         description = "The agent to delete, one you made with create_agent: its id, or its name in any case."

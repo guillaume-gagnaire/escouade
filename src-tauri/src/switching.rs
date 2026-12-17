@@ -142,6 +142,34 @@ impl Drop for Switching<'_> {
 }
 
 impl Core {
+    /// Whether the agent's session may go to another account now: a harness whose sessions go from
+    /// an account to another, its turn over, no question or permission waiting for the user,
+    /// nothing running in the background in its process nor a turn of Claude Code's own due, and
+    /// (unless `waiting_reset`) no reset of a usage limit waited for.
+    pub(crate) fn free_to_move(&self, id: &str, waiting_reset: bool) -> bool {
+        let Ok(h) = self.agent(id) else { return false };
+        let rt = h.lock();
+        // A harness whose sessions go from an account to another (Claude Code alone today).
+        let moves = crate::engine::by_id(rt.meta.engine)
+            .caps()
+            .resume_other_account;
+        moves
+            && !rt.meta.archived
+            // The Claude Code view's process is its interface: not moved under the user.
+            && !rt.meta.terminal
+            && !rt.meta.status.is_active()
+            && (waiting_reset || rt.meta.resume_at.is_none())
+            && rt.meta.session_id.is_some()
+            && rt.waiting_views().next().is_none()
+            && !rt
+                .meta
+                .plan
+                .as_ref()
+                .is_some_and(|p| p.holds_process(crate::model::now_ms()))
+            // Nor a task just ended whose turn Claude Code is about to start (ESC-522).
+            && !rt.owes_own_turn(crate::model::now_ms())
+    }
+
     /// `switch_if_over`, in the background: a reading of the quota of the agent's account just came.
     pub(crate) fn switch_soon(self: &Arc<Self>, id: &str) {
         let (c, id) = (self.clone(), id.to_string());
@@ -161,43 +189,25 @@ impl Core {
     /// is a choice again once reset. With none, it stays, and its conversation says why, once for that account. True when
     /// it moved.
     pub(crate) async fn switch_if_over(self: &Arc<Self>, id: &str) -> bool {
+        if !self.switching.lock().insert(id.to_string()) {
+            return false;
+        }
+        let _looking = Switching(self, id.to_string());
+        // An account asked for by hand comes first, whatever « Changer de compte à » says.
+        if self.apply_pending_account(id, false).await {
+            return true;
+        }
         let settings = self.settings.read().clone();
         let threshold = board::switch_threshold(&settings);
         // « À la limite »: nothing moves before it.
         if threshold >= 100 {
             return false;
         }
-        if !self.switching.lock().insert(id.to_string()) {
+        let Ok(h) = self.agent(id) else { return false };
+        if !self.free_to_move(id, false) {
             return false;
         }
-        let _looking = Switching(self, id.to_string());
-        let Ok(h) = self.agent(id) else { return false };
-        let account = {
-            let rt = h.lock();
-            // A harness whose sessions go from an account to another (Claude Code alone today).
-            let moves = crate::engine::by_id(rt.meta.engine)
-                .caps()
-                .resume_other_account;
-            let free = moves
-                && !rt.meta.archived
-                // The Claude Code view's process is its interface: not moved under the user.
-                && !rt.meta.terminal
-                && !rt.meta.status.is_active()
-                && rt.meta.resume_at.is_none()
-                && rt.meta.session_id.is_some()
-                && rt.waiting_views().next().is_none()
-                && !rt
-                    .meta
-                    .plan
-                    .as_ref()
-                    .is_some_and(|p| p.holds_process(crate::model::now_ms()))
-                // Nor a task just ended whose turn Claude Code is about to start (ESC-522).
-                && !rt.owes_own_turn(crate::model::now_ms());
-            if !free {
-                return false;
-            }
-            accounts::get(&settings, &rt.meta.account)
-        };
+        let account = accounts::get(&settings, &h.lock().meta.account);
         let usage = self.usage.lock().accounts.clone();
         // A model's own quota (ESC-312) counts for the agent's model alone.
         let family = self.agent_family(id);
@@ -211,8 +221,27 @@ impl Core {
         .leaving;
         let Some(meter) = leaving else {
             self.switch_told.lock().remove(id);
+            // Its window reset, as a reading after the choice tells: an account chosen by hand is
+            // the switch's again.
+            let kept_at = h.lock().meta.kept_at;
+            let read_after = |at: i64| {
+                usage
+                    .iter()
+                    .any(|u| u.id == account.id && !u.meters.is_empty() && u.updated_at > at)
+            };
+            if kept_at.is_some_and(read_after) {
+                let _ = self.with_agent(id, |rt, _| {
+                    rt.meta.kept_account = None;
+                    rt.meta.kept_at = None;
+                    Ok(())
+                });
+            }
             return false;
         };
+        // Chosen by hand: it stays until that window resets, saying nothing (the user knows).
+        if h.lock().meta.kept_account.as_deref() == Some(account.id.as_str()) {
+            return false;
+        }
         let lang = i18n::ui();
         let from = accounts::name_in(lang, &account);
         let target = match self.other_account(id, board::pick_threshold(&settings)) {
