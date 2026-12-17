@@ -1879,14 +1879,24 @@ pub async fn open(
 mod tests {
     use super::*;
 
-    /// MT-10: a table or a column added to the schema goes in the backup, or is named here as left out.
+    /// MT-10: a table or a column added to the schema goes in the backup, or is named here as left out: in a server's base,
+    /// and in the file the copy of a PostgreSQL one is written in (seen without PostgreSQL).
     #[tokio::test]
     async fn a_backup_carries_every_table_and_column_of_the_schema() {
         let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("team.db");
-        let store = sqlite::Sqlite::open(&path).unwrap();
+        let base = dir.path().join("team.db");
+        let store = sqlite::Sqlite::open(&base).unwrap();
         store.migrate().await.unwrap();
-        let c = rusqlite::Connection::open(&path).unwrap();
+        let copy = dir.path().join("copy.db");
+        drop(sqlite::new_copy(&copy).unwrap());
+        for path in [&base, &copy] {
+            carries_the_schema(path);
+        }
+    }
+
+    fn carries_the_schema(path: &std::path::Path) {
+        let file = path.file_name().unwrap().to_string_lossy();
+        let c = rusqlite::Connection::open(path).unwrap();
         let mut stmt = c
             .prepare(
                 "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'",
@@ -1899,11 +1909,12 @@ mod tests {
             .collect();
         // What waits for the operator is asked again on the server restored.
         let left = ["server_recoveries", "server_reports"];
+        assert_eq!(tables.len(), COPIED.len() + left.len(), "{file}");
         for table in tables.iter().filter(|t| !left.contains(&t.as_str())) {
             let copied = COPIED
                 .iter()
                 .find(|(t, _)| t == table)
-                .unwrap_or_else(|| panic!("{table} is not in COPIED"));
+                .unwrap_or_else(|| panic!("{table} is not in COPIED ({file})"));
             let mut stmt = c
                 .prepare(&format!("SELECT name FROM pragma_table_info('{table}')"))
                 .unwrap();
@@ -1915,7 +1926,7 @@ mod tests {
             let mut mine: Vec<String> = copied.1.iter().map(|(c, _)| c.to_string()).collect();
             columns.sort();
             mine.sort();
-            assert_eq!(mine, columns, "{table}");
+            assert_eq!(mine, columns, "{table} ({file})");
         }
     }
 

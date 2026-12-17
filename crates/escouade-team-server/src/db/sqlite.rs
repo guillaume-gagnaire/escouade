@@ -876,24 +876,8 @@ impl Store for Sqlite {
                     .replace("{BLOB}", "BLOB")
                     .replace("{INT}", "INTEGER"),
             )?;
-            // Added to a base of protocol 2 made before: a team suspended by the operator, and its own quota (MT-2);
-            // since when an account is empty, and the bytes of a code counted in the quota (MT-9).
             let tx = c.transaction_with_behavior(TransactionBehavior::Immediate)?;
-            for (table, column, kind) in [
-                ("teams", "suspended_at", "INTEGER"),
-                ("teams", "quota", "INTEGER"),
-                ("accounts", "idle_since", "INTEGER"),
-                ("team_codes", "bytes", "INTEGER NOT NULL DEFAULT 0"),
-            ] {
-                let has = tx
-                    .prepare(&format!(
-                        "SELECT 1 FROM pragma_table_info('{table}') WHERE name = '{column}'"
-                    ))?
-                    .exists([])?;
-                if !has {
-                    tx.execute_batch(&format!("ALTER TABLE {table} ADD COLUMN {column} {kind}"))?;
-                }
-            }
+            add_columns(&tx)?;
             tx.execute_batch(COUNT_CODES)?;
             tx.commit()?;
             Ok(())
@@ -3168,6 +3152,30 @@ pub(crate) fn check_copy(path: &Path) -> Result<()> {
     Ok(())
 }
 
+/// The columns added to a base of protocol 2 made before: a team suspended by the operator, and its own quota (MT-2);
+/// since when an account is empty, and the bytes of a code counted in the quota (MT-9). The one list: a server's base
+/// (`migrate`) and the copy of a PostgreSQL one (`new_copy`) get the same columns, those a backup carries (`COPIED`).
+const ADDED: &[(&str, &str, &str)] = &[
+    ("teams", "suspended_at", "INTEGER"),
+    ("teams", "quota", "INTEGER"),
+    ("accounts", "idle_since", "INTEGER"),
+    ("team_codes", "bytes", "INTEGER NOT NULL DEFAULT 0"),
+];
+
+fn add_columns(c: &Connection) -> Result<()> {
+    for (table, column, kind) in ADDED {
+        let has = c
+            .prepare(&format!(
+                "SELECT 1 FROM pragma_table_info('{table}') WHERE name = '{column}'"
+            ))?
+            .exists([])?;
+        if !has {
+            c.execute_batch(&format!("ALTER TABLE {table} ADD COLUMN {column} {kind}"))?;
+        }
+    }
+    Ok(())
+}
+
 /// A new SQLite file with the schema, empty: what the copy of a PostgreSQL base is written in.
 pub(crate) fn new_copy(path: &Path) -> Result<Connection> {
     let c = Connection::open(path)?;
@@ -3177,9 +3185,7 @@ pub(crate) fn new_copy(path: &Path) -> Result<Connection> {
             .replace("{BLOB}", "BLOB")
             .replace("{INT}", "INTEGER"),
     )?;
-    c.execute_batch(
-        "ALTER TABLE teams ADD COLUMN suspended_at INTEGER; ALTER TABLE teams ADD COLUMN quota INTEGER;",
-    )?;
+    add_columns(&c)?;
     Ok(c)
 }
 
