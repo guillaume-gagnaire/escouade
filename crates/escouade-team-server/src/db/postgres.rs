@@ -186,12 +186,14 @@ CREATE TABLE IF NOT EXISTS join_requests (
     PRIMARY KEY (team_id, id)
 );
 CREATE INDEX IF NOT EXISTS join_requests_device ON join_requests(device_id);
+CREATE INDEX IF NOT EXISTS join_requests_account ON join_requests(account_id);
 CREATE TABLE IF NOT EXISTS join_blocks (
     team_id BYTEA NOT NULL,
     account_id BYTEA NOT NULL,
     at BIGINT NOT NULL,
     PRIMARY KEY (team_id, account_id)
 );
+CREATE INDEX IF NOT EXISTS join_blocks_account ON join_blocks(account_id);
 CREATE INDEX IF NOT EXISTS dropped_team ON dropped_entries(team_id);
 ";
 
@@ -902,12 +904,16 @@ impl Store for Postgres {
                     .replace("{INT}", "BIGINT"),
             )
             .await?;
-        // A team suspended by the operator, and its own quota (MT-2): added to a base of protocol 2 made before.
+        // Added to a base of protocol 2 made before: a team suspended by the operator, and its own quota (MT-2); since
+        // when an account is empty, and the bytes of a code counted in the quota (MT-9). One batch, one transaction.
         client
-            .batch_execute(
+            .batch_execute(&format!(
                 "ALTER TABLE teams ADD COLUMN IF NOT EXISTS suspended_at BIGINT;
-                 ALTER TABLE teams ADD COLUMN IF NOT EXISTS quota BIGINT;",
-            )
+                 ALTER TABLE teams ADD COLUMN IF NOT EXISTS quota BIGINT;
+                 ALTER TABLE accounts ADD COLUMN IF NOT EXISTS idle_since BIGINT;
+                 ALTER TABLE team_codes ADD COLUMN IF NOT EXISTS bytes BIGINT NOT NULL DEFAULT 0;
+                 {COUNT_CODES}"
+            ))
             .await?;
         Ok(())
     }
@@ -2584,7 +2590,7 @@ impl Store for Postgres {
         Ok(leaving)
     }
 
-    async fn put_code(&self, team: Id, code: CodeRow, now: i64) -> Result<bool> {
+    async fn put_code(&self, team: Id, code: CodeRow, now: i64, quotas: Quotas) -> Result<bool> {
         let mut client = self.client.lock().await;
         let tx = client.transaction().await?;
         tx.query_opt(
@@ -2602,17 +2608,19 @@ impl Store for Postgres {
         if taken.is_some_and(|t| t != team.as_slice()) {
             return Err(StoreError::Exists);
         }
-        let replaced = tx
+        let before: Option<i64> = tx
             .query_opt(
-                "SELECT 1 FROM team_codes WHERE team_id = $1",
+                "SELECT bytes FROM team_codes WHERE team_id = $1",
                 &[&team.as_slice()],
             )
             .await?
-            .is_some();
+            .map(|r| r.get(0));
+        let bytes = code.bytes();
+        charge(&tx, &team, bytes - before.unwrap_or(0), &quotas).await?;
         tx.execute(
-            "INSERT INTO team_codes (team_id, lookup, card, role, expires_at, set_at) VALUES ($1, $2, $3, $4, $5, $6)
+            "INSERT INTO team_codes (team_id, lookup, card, role, expires_at, set_at, bytes) VALUES ($1, $2, $3, $4, $5, $6, $7)
              ON CONFLICT (team_id) DO UPDATE SET lookup = EXCLUDED.lookup, card = EXCLUDED.card,
-               role = EXCLUDED.role, expires_at = EXCLUDED.expires_at, set_at = EXCLUDED.set_at",
+               role = EXCLUDED.role, expires_at = EXCLUDED.expires_at, set_at = EXCLUDED.set_at, bytes = EXCLUDED.bytes",
             &[
                 &team.as_slice(),
                 &code.lookup.as_slice(),
@@ -2620,22 +2628,30 @@ impl Store for Postgres {
                 &code.role.as_str(),
                 &code.expires_at,
                 &now,
+                &bytes,
             ],
         )
         .await?;
         tx.commit().await?;
-        Ok(replaced)
+        Ok(before.is_some())
     }
 
     async fn remove_code(&self, team: Id) -> Result<bool> {
-        let client = self.client.lock().await;
-        Ok(client
-            .execute(
-                "DELETE FROM team_codes WHERE team_id = $1",
+        let mut client = self.client.lock().await;
+        let tx = client.transaction().await?;
+        lock_team(&tx, &team).await?;
+        let Some(r) = tx
+            .query_opt(
+                "DELETE FROM team_codes WHERE team_id = $1 RETURNING bytes",
                 &[&team.as_slice()],
             )
             .await?
-            > 0)
+        else {
+            return Ok(false);
+        };
+        charge(&tx, &team, -r.get::<_, i64>(0), &NO_QUOTA).await?;
+        tx.commit().await?;
+        Ok(true)
     }
 
     async fn code_by_lookup(&self, lookup: [u8; 16], now: i64) -> Result<Option<(Id, CodeRow)>> {
@@ -2671,7 +2687,7 @@ impl Store for Postgres {
         device: Id,
         request: NewRequest,
         now: i64,
-        quotas: Quotas,
+        bounds: RequestBounds,
     ) -> Result<i64> {
         let mut client = self.client.lock().await;
         let tx = client.transaction().await?;
@@ -2746,9 +2762,39 @@ impl Store for Postgres {
             &[&team.as_slice(), &account.as_slice(), &cut],
         )
         .await?;
-        charge(&tx, &team, -freed, &quotas).await?;
+        charge(&tx, &team, -freed, &bounds.quotas).await?;
+        let r = tx
+            .query_one(
+                "SELECT COUNT(*), MIN(at) FROM join_requests WHERE account_id = $1 AND state = 0 AND at > $2",
+                &[&account.as_slice(), &cut],
+            )
+            .await?;
+        if let Some(retry) = room(r.get(0), r.get(1), bounds.per_account, now) {
+            return Err(StoreError::AccountWaits(retry));
+        }
+        // Those an administrator sees, and may answer: not those of a device revoked since.
+        let r = tx
+            .query_one(
+                "SELECT COUNT(*), MIN(r.at) FROM join_requests r JOIN devices d ON d.id = r.device_id
+                 WHERE r.team_id = $1 AND r.state = 0 AND r.at > $2 AND d.revoked_at IS NULL",
+                &[&team.as_slice(), &cut],
+            )
+            .await?;
+        if let Some(retry) = room(r.get(0), r.get(1), bounds.per_team, now) {
+            return Err(StoreError::TeamWaits(retry));
+        }
+        // The account is not empty any more; erased at this moment, it asks for nothing.
+        let there = tx
+            .execute(
+                "UPDATE accounts SET idle_since = NULL WHERE id = $1",
+                &[&account.as_slice()],
+            )
+            .await?;
+        if there == 0 {
+            return Err(StoreError::BadToken);
+        }
         let size = request.key_package.len() + request.intro.len() + request.mac.len();
-        charge(&tx, &team, size as i64, &quotas).await?;
+        charge(&tx, &team, size as i64, &bounds.quotas).await?;
         tx.execute(
             "INSERT INTO join_requests (team_id, id, account_id, device_id, generation, key_package, intro, mac, at, state)
              VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 0)",
@@ -2915,6 +2961,68 @@ impl Store for Postgres {
         charge(&tx, &team, -size, &NO_QUOTA).await?;
         tx.commit().await?;
         Ok(true)
+    }
+
+    async fn sweep_requests(&self, now: i64) -> Result<u64> {
+        let mut client = self.client.lock().await;
+        let tx = client.transaction().await?;
+        let over = REQUESTS_OVER.replace("{cut}", "$1");
+        let cut = now - REQUEST_SECS;
+        let freed = tx
+            .query(
+                &format!(
+                    "SELECT team_id, SUM({REQUEST_BYTES})::BIGINT FROM join_requests WHERE {over}
+                     GROUP BY team_id ORDER BY team_id"
+                ),
+                &[&cut],
+            )
+            .await?;
+        if freed.is_empty() {
+            return Ok(0);
+        }
+        let n = tx
+            .execute(&format!("DELETE FROM join_requests WHERE {over}"), &[&cut])
+            .await?;
+        for r in freed {
+            charge(&tx, &id_of(r.get(0))?, -r.get::<_, i64>(1), &NO_QUOTA).await?;
+        }
+        tx.commit().await?;
+        Ok(n)
+    }
+
+    async fn sweep_accounts(&self, now: i64, empty: i64) -> Result<u64> {
+        let mut client = self.client.lock().await;
+        let tx = client.transaction().await?;
+        tx.execute(
+            &format!(
+                "UPDATE accounts AS a SET idle_since = NULL
+                 WHERE a.idle_since IS NOT NULL AND (NOT ({ACCOUNT_EMPTY}) OR {LEFT_SINCE})"
+            ),
+            &[],
+        )
+        .await?;
+        tx.execute(
+            &format!(
+                "UPDATE accounts AS a SET idle_since = $1 WHERE a.idle_since IS NULL AND {ACCOUNT_EMPTY}"
+            ),
+            &[&now],
+        )
+        .await?;
+        // What is noted now is empty: the two lines above left nothing else noted.
+        let gone = tx
+            .query(
+                "SELECT id FROM accounts WHERE idle_since <= $1",
+                &[&(now - empty)],
+            )
+            .await?;
+        for r in &gone {
+            let account: Vec<u8> = r.get(0);
+            for sql in ERASE_ACCOUNT {
+                tx.execute(&sql.replace("{id}", "$1"), &[&account]).await?;
+            }
+        }
+        tx.commit().await?;
+        Ok(gone.len() as u64)
     }
 }
 

@@ -42,7 +42,7 @@ use crate::config::{Config, Limits};
 use crate::db::{Store, TokenKind};
 use crate::files::Blobs;
 use crate::metrics::Metrics;
-use crate::transport::rate::{self, Limiter};
+use crate::transport::rate::{self, Limiter, Window};
 use crate::transport::{body, handshake, listen};
 use crate::util::Id;
 
@@ -79,6 +79,10 @@ pub struct App {
     pub device_rate: Limiter<Id>,
     /// The pairing relay's steps without a session, by address (SR2-05).
     pub pair_rate: Limiter<IpAddr>,
+    /// The accounts made without a token and the requests to enter, by address; the teams made, by account (MT-9, §9).
+    pub account_rate: Window<IpAddr>,
+    pub request_rate: Window<IpAddr>,
+    pub team_rate: Window<Id>,
     pub trust_proxy: bool,
     /// The server's own audit (AU-2): off unless an output is asked.
     pub audit: audit::Audit,
@@ -105,6 +109,9 @@ pub struct Tls {
 
 pub type Shared = Arc<App>;
 
+/// The empty accounts are looked for once in so many rounds of the sweeper (30 s each): every hour.
+const ACCOUNTS_EVERY: u64 = 120;
+
 /// Which device a request is of, once its session is read (`auth::Signed` fills it, `auth::Authed` adds the team once
 /// the membership is checked): what `observe` tells the audit of a refusal that comes after (a device over its rate, a
 /// body too large).
@@ -114,13 +121,20 @@ pub struct Who(pub std::sync::Mutex<Option<(Option<Id>, Id)>>);
 /// The address of a request's client, whole (the audit's, which `--audit-ip` cuts): the peer, or the last hop of
 /// `X-Forwarded-For` behind a trusted proxy.
 pub fn client_ip(app: &App, parts: &axum::http::request::Parts) -> Option<IpAddr> {
-    let peer = parts
-        .extensions
-        .get::<ConnectInfo<SocketAddr>>()
-        .map(|c| c.0);
-    let forwarded = parts
-        .headers
-        .get("x-forwarded-for")
+    address_of(app, &parts.extensions, &parts.headers)
+}
+
+/// The last hop is the proxy's word: the last header too, when a client sent one of its own before it.
+fn address_of(
+    app: &App,
+    extensions: &axum::http::Extensions,
+    headers: &axum::http::HeaderMap,
+) -> Option<IpAddr> {
+    let peer = extensions.get::<ConnectInfo<SocketAddr>>().map(|c| c.0);
+    let forwarded = headers
+        .get_all("x-forwarded-for")
+        .iter()
+        .next_back()
         .and_then(|v| v.to_str().ok());
     listen::client_address(peer, forwarded, app.trust_proxy)
 }
@@ -183,6 +197,9 @@ impl Server {
             address_rate: Limiter::new(config.rates.per_address),
             device_rate: Limiter::new(config.rates.per_device),
             pair_rate: Limiter::new(config.rates.pairing),
+            account_rate: Window::new(config.rates.accounts),
+            request_rate: Window::new(config.rates.requests),
+            team_rate: Window::new(config.rates.teams),
             trust_proxy: config.trust_proxy,
             audit: audit::Audit::start(&config.audit, &config.data).map_err(Error::Audit)?,
             tls: std::sync::RwLock::new(Tls {
@@ -562,18 +579,22 @@ impl Server {
             .with_state(self.app.clone())
     }
 
-    /// Forgets the expired challenges and sessions, the full buckets, the teams nobody listens to, the pairing codes and
-    /// the used tokens whose time is over, every 30 s.
+    /// Forgets the expired challenges and sessions, the full buckets, the teams nobody listens to, the pairing codes, the
+    /// used tokens and the requests to enter whose time is over, every 30 s; the empty accounts, every hour.
     pub fn spawn_sweeper(&self) -> tokio::task::JoinHandle<()> {
         let app = self.app.clone();
         tokio::spawn(async move {
             let mut tick = tokio::time::interval(Duration::from_secs(30));
+            let mut rounds = 0u64;
             loop {
                 tick.tick().await;
                 app.sessions.sweep();
                 app.address_rate.sweep();
                 app.device_rate.sweep();
                 app.pair_rate.sweep();
+                app.account_rate.sweep();
+                app.request_rate.sweep();
+                app.team_rate.sweep();
                 app.hub.sweep();
                 app.audit.sweep();
                 app.pairs.sweep();
@@ -581,6 +602,18 @@ impl Server {
                 if let Err(e) = app.store.sweep_tokens(util::now()).await {
                     tracing::warn!("tokens: {e}");
                 }
+                if let Err(e) = app.store.sweep_requests(util::now()).await {
+                    tracing::warn!("requests: {e}");
+                }
+                if rounds.is_multiple_of(ACCOUNTS_EVERY) {
+                    let empty = app.limits.empty_account.as_secs() as i64;
+                    match app.store.sweep_accounts(util::now(), empty).await {
+                        Ok(0) => {}
+                        Ok(n) => tracing::info!(accounts = n, "empty accounts erased"),
+                        Err(e) => tracing::warn!("accounts: {e}"),
+                    }
+                }
+                rounds += 1;
                 let cut = util::now() - app.limits.snapshot_retention.as_secs() as i64;
                 if let Err(e) = app.store.prune_snapshots(cut).await {
                     tracing::warn!("snapshots: {e}");
@@ -622,15 +655,73 @@ async fn render_metrics(State(app): State<Shared>) -> Response {
 
 /// The key of a request's client for a rate: its address (an IPv6 one by its /64).
 fn client_key(app: &App, req: &Request) -> Option<IpAddr> {
-    let peer = req
-        .extensions()
-        .get::<ConnectInfo<SocketAddr>>()
-        .map(|c| c.0);
-    let forwarded = req
-        .headers()
-        .get("x-forwarded-for")
-        .and_then(|v| v.to_str().ok());
-    listen::client_address(peer, forwarded, app.trust_proxy).map(rate::address_key)
+    address_of(app, req.extensions(), req.headers()).map(rate::address_key)
+}
+
+/// One more of what a window bounds, taken before it is made: given back ([`Taken::unused`]) when it was not.
+pub(crate) struct Taken<'a, K: Eq + std::hash::Hash + Clone>(Option<(&'a Window<K>, K)>);
+
+impl<K: Eq + std::hash::Hash + Clone> Taken<'_, K> {
+    pub(crate) fn unused(self) {
+        if let Some((window, key)) = self.0 {
+            window.give_back(&key);
+        }
+    }
+}
+
+impl App {
+    fn take<'a, K: Eq + std::hash::Hash + Clone>(
+        &self,
+        window: &'a Window<K>,
+        key: Option<K>,
+        error: &'static str,
+        message: &'static str,
+    ) -> Result<Taken<'a, K>, transport::Problem> {
+        let Some(key) = key else {
+            return Ok(Taken(None));
+        };
+        window.take(&key).map_err(|wait| {
+            Metrics::inc(&self.metrics.rate_limited);
+            rate::bounded(error, message, wait)
+        })?;
+        Ok(Taken(Some((window, key))))
+    }
+
+    /// An account more from this address (§9): 429 `accounts_rate` past the hour's.
+    pub(crate) fn one_account(
+        &self,
+        ip: Option<IpAddr>,
+    ) -> Result<Taken<'_, IpAddr>, transport::Problem> {
+        self.take(
+            &self.account_rate,
+            ip.map(rate::address_key),
+            "accounts_rate",
+            "too many accounts made from this address: wait, or ask the server's host to raise this bound",
+        )
+    }
+
+    /// A request to enter more from this address (§9): 429 `requests_rate` past the hour's.
+    pub(crate) fn one_request(
+        &self,
+        ip: Option<IpAddr>,
+    ) -> Result<Taken<'_, IpAddr>, transport::Problem> {
+        self.take(
+            &self.request_rate,
+            ip.map(rate::address_key),
+            "requests_rate",
+            "too many requests to enter from this address: wait, or ask the server's host to raise this bound",
+        )
+    }
+
+    /// A team more by this account (§9): 429 `teams_rate` past the day's.
+    pub(crate) fn one_team(&self, account: Id) -> Result<Taken<'_, Id>, transport::Problem> {
+        self.take(
+            &self.team_rate,
+            Some(account),
+            "teams_rate",
+            "this account made as many teams as a day allows",
+        )
+    }
 }
 
 async fn limit_by(app: &App, limiter: &Limiter<IpAddr>, req: Request, next: Next) -> Response {

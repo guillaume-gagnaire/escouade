@@ -70,6 +70,12 @@ pub struct Limits {
     /// (`trust_proxy`), only the bound in all holds: every connection comes from the proxy.
     pub max_connections: usize,
     pub max_connections_per_address: usize,
+    /// The requests to enter that wait (MT-9, `docs/TEAM-MULTI.md` §9): of one account, on every team of the server,
+    /// and of one team.
+    pub requests_per_account: u32,
+    pub requests_per_team: u32,
+    /// How long an account in no team, with no request, stays (§9): 30 days.
+    pub empty_account: Duration,
 }
 
 impl Default for Limits {
@@ -95,6 +101,9 @@ impl Default for Limits {
             idle_timeout: Duration::from_secs(60),
             max_connections: 8192,
             max_connections_per_address: 512,
+            requests_per_account: 3,
+            requests_per_team: 50,
+            empty_account: Duration::from_secs(30 * 24 * 3600),
         }
     }
 }
@@ -102,13 +111,47 @@ impl Default for Limits {
 /// A token bucket: so many requests a second on average, so many at once.
 pub use crate::transport::rate::Rate;
 
+/// So many in any window of that length.
+pub use crate::transport::rate::PerWindow;
+
 #[derive(Clone, Copy, Debug)]
 pub struct Rates {
     pub per_address: Rate,
     pub per_device: Rate,
     /// The steps of the pairing relay without a session (reading a slot's message, its try), by address (SR2-05):
-    /// a new device makes one of each.
+    /// a new device makes one of each. A team code's card too (§9).
     pub pairing: Rate,
+    /// The accounts made without a token, by address (MT-9, §9).
+    pub accounts: PerWindow,
+    /// The requests to enter a team, by address (§9).
+    pub requests: PerWindow,
+    /// The teams made, by account (§9).
+    pub teams: PerWindow,
+}
+
+const HOUR: Duration = Duration::from_secs(3600);
+const DAY: Duration = Duration::from_secs(24 * 3600);
+
+impl Rates {
+    /// **For the tests**: rates that let pass whatever several devices of one address ask at once.
+    pub fn unpaced() -> Self {
+        let free = Rate {
+            per_second: 1e9,
+            burst: 1e9,
+        };
+        let any = PerWindow {
+            count: u32::MAX,
+            window: HOUR,
+        };
+        Rates {
+            per_address: free,
+            per_device: free,
+            pairing: free,
+            accounts: any,
+            requests: any,
+            teams: any,
+        }
+    }
 }
 
 impl Default for Rates {
@@ -125,6 +168,18 @@ impl Default for Rates {
             pairing: Rate {
                 per_second: 0.2,
                 burst: 10.0,
+            },
+            accounts: PerWindow {
+                count: 5,
+                window: HOUR,
+            },
+            requests: PerWindow {
+                count: 10,
+                window: HOUR,
+            },
+            teams: PerWindow {
+                count: 3,
+                window: DAY,
             },
         }
     }

@@ -2,7 +2,7 @@
 title: "Plusieurs équipes sur un serveur"
 subject: "serveur-equipe"
 sources: ["docs/TEAM-MULTI.md §3, §6.2 à §6.7, §7, §9, §10.1, §17 (MT-1, MT-3, MT-4, MT-5, MT-6, MT-8)","crates/escouade-team-crypto/src/teamcode.rs, crates/escouade-team-crypto/vectors/team-code-v1.json","crates/escouade-team/src/teamcode.rs","crates/escouade-team-server/src/api.rs (les routes du code)","src-tauri/src/teams_code.rs, src/components/team/TeamCode.svelte","crates/escouade-team-crypto/src/codejoin.rs, crates/escouade-team/src/team/bycode.rs","crates/escouade-team-server/src/requests.rs, crates/escouade-team-server/tests/requests.rs","src-tauri/src/teams_requests.rs, src/components/settings/JoinWithCode.svelte, src/components/team/EntryWaiting.svelte, src/components/team/EntryRequest.svelte, tests/e2e/team-code.spec.ts","crates/escouade-team/src/account.rs","crates/escouade-team-server/src/pair.rs","crates/escouade-team-server/tests/accounts.rs","src-tauri/src/teams_account.rs, src/components/settings/TeamAccountDevices.svelte","crates/escouade-team-server/tests/teams.rs, crates/escouade-team/tests/departure.rs (créer, quitter, effacer)","src/components/settings/CreateTeam.svelte, src/components/team/TeamLeave.svelte"]
-tickets: ["ESC-859","ESC-863","ESC-864","ESC-865","ESC-867"]
+tickets: ["ESC-859","ESC-863","ESC-864","ESC-865","ESC-867","ESC-868"]
 decisions: []
 compared: null
 ---
@@ -87,7 +87,24 @@ Le code prouve que la demande vient de quelqu'un qui l'a reçu, et que le serveu
 - « Nouveau code » ou « Désactiver » dès qu'un code a circulé ;
 - « Vérifier chaque arrivée » pour une équipe sensible : l'identité tient alors au canal par lequel la personne envoie ses six mots.
 
-Qui a le code sans être entré voit le nom de l'équipe et ceux de ses administrateurs, rien de son contenu. Les plafonds de demandes par compte, par adresse et par équipe viennent avec MT-9.
+Qui a le code sans être entré voit le nom de l'équipe et ceux de ses administrateurs, rien de son contenu.
+
+### Les bornes d'un serveur ouvert sur Internet (MT-9)
+
+| Geste | Borne | Ce que dit l'app |
+| --- | --- | --- |
+| créer un compte avec un code | 5 par heure et par adresse | « Trop de nouveaux comptes depuis ton réseau sur ce serveur : réessaie dans 12 min. » |
+| demander à entrer | 10 par heure et par adresse | « Trop de demandes d'entrée depuis ton réseau sur ce serveur : réessaie dans 12 min. » |
+| | 3 en attente par compte | « Trop de tes demandes attendent déjà une réponse sur ce serveur : annules-en une pour faire celle-ci. » |
+| | 50 en attente par équipe | « Trop de demandes en attente pour cette équipe : préviens un de ses administrateurs, puis réessaie. » |
+| créer une équipe | 3 par jour et par compte, propriétaire du serveur compris | « Tu as créé trop d'équipes aujourd'hui sur ce serveur : réessaie dans 5 h. » |
+
+- **Le refus est dit tout de suite**, avec le temps qu'il reste : l'app n'attend pas d'elle-même, et ses autres équipes du même serveur continuent.
+- **L'hébergeur règle** les bornes par heure et par jour. Aux valeurs d'office, la sixième personne d'un même bureau qui entre dans la même heure attend.
+- Un geste refusé ne compte pas, ni une invitation à usage unique, ni un autre appareil d'un compte, ni la prise du serveur.
+- **Une carte (8 Kio) et une demande (16 Kio)** comptent dans le quota de l'équipe tant qu'elles sont là.
+- **Le balayage** : une demande part après sept jours. Un compte dans aucune équipe et sans demande est effacé après 30 jours ; s'il revient, l'app en refait un. Le propriétaire du serveur, un opérateur, un compte autorisé à créer des équipes et un compte bloqué par une équipe qui existe encore restent.
+- **L'audit** dit ces gestes par des ids opaques : jamais un code, son empreinte de recherche ni une présentation.
 
 ## Les appareils du compte
 

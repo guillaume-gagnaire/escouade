@@ -919,6 +919,12 @@ pub enum StoreError {
     /// An administrator of the team blocked the account (MT-6).
     #[error("this account may not ask this team")]
     Blocked,
+    /// The account has as many requests waiting as it may (MT-9): the seconds until the oldest is over.
+    #[error("this account has too many requests waiting")]
+    AccountWaits(u64),
+    /// As many requests wait for the team as it may have (MT-9): the seconds until the oldest is over.
+    #[error("too many requests wait for this team")]
+    TeamWaits(u64),
     /// This account makes no team here (MT-4): `not_allowed`, `teams_per_account` or `max_teams`.
     #[error("no team made: {0}")]
     NoTeam(&'static str),
@@ -1230,8 +1236,8 @@ pub trait Store: Send + Sync {
 
     /// Sets the team's code: its lookup, its card, the arrival role, its expiry (seconds). One code per team: a new one
     /// replaces the one before, whose lookup no longer finds anything. `Exists` when the lookup is another team's.
-    /// Whether it replaced one.
-    async fn put_code(&self, team: Id, code: CodeRow, now: i64) -> Result<bool>;
+    /// Whether it replaced one. Its lookup and its card count in the team's quota (§9).
+    async fn put_code(&self, team: Id, code: CodeRow, now: i64, quotas: Quotas) -> Result<bool>;
     /// Takes the team's code away; false when it had none.
     async fn remove_code(&self, team: Id) -> Result<bool>;
     /// The code found by its lookup, while it has not expired at `now`: None for a lookup nobody set, one replaced or
@@ -1246,7 +1252,8 @@ pub trait Store: Send + Sync {
     /// Keeps a request of `device` (of `account`) to enter `team`, while the lookup it names is the one of the team's
     /// code in force ([`StoreError::NoCode`] otherwise, and the request goes to no team). One per account and team: it
     /// takes the place of the one before. The same request again is answered as the first time. Its bytes count in the
-    /// team's quota until it is answered. Gives when it was first kept.
+    /// team's quota until it is answered. Refused past `bounds` ([`StoreError::AccountWaits`],
+    /// [`StoreError::TeamWaits`]), counted in its transaction. Gives when it was first kept.
     async fn put_request(
         &self,
         team: Id,
@@ -1254,7 +1261,7 @@ pub trait Store: Send + Sync {
         device: Id,
         request: NewRequest,
         now: i64,
-        quotas: Quotas,
+        bounds: RequestBounds,
     ) -> Result<i64>;
     /// The requests of a team that wait at `now`, the oldest first.
     async fn requests(&self, team: Id, now: i64) -> Result<Vec<RequestRow>>;
@@ -1283,7 +1290,66 @@ pub trait Store: Send + Sync {
     ) -> Result<Option<(Id, Id)>>;
     /// Takes back a request of `device` that waits: false when it has none of that id in the team.
     async fn cancel_request(&self, team: Id, request: Id, device: Id) -> Result<bool>;
+
+    // The sweep (MT-9, `docs/TEAM-MULTI.md` §9).
+
+    /// Forgets the requests whose seven days are over at `now`, the answers told for as long, and the requests of a
+    /// device revoked since, which no administrator sees: their bytes go back to the quota of their team. How many.
+    async fn sweep_requests(&self, now: i64) -> Result<u64>;
+    /// Erases the accounts that have been empty for `empty` seconds at `now`: in no team, with no request. Never one
+    /// that has a role on the server (its owner, an operator, a creator), nor one a team that still exists blocked.
+    /// An account is noted empty at the first sweep that finds it so; a request or a team ends that. Its devices go with
+    /// it, and their memberships over. How many.
+    async fn sweep_accounts(&self, now: i64, empty: i64) -> Result<u64>;
 }
+
+/// What bounds a request to enter (MT-9, §9): the quota of its team, and how many may wait.
+#[derive(Clone, Copy, Debug)]
+pub struct RequestBounds {
+    pub quotas: Quotas,
+    pub per_account: u32,
+    pub per_team: u32,
+}
+
+/// Whether `waiting` requests, the oldest kept at `oldest`, leave room for one more under `max`: else the seconds until
+/// the oldest is over.
+pub(crate) fn room(waiting: i64, oldest: Option<i64>, max: u32, now: i64) -> Option<u64> {
+    (waiting >= max as i64).then(|| (oldest.unwrap_or(now) + REQUEST_SECS - now).max(1) as u64)
+}
+
+/// The requests of which nothing is left to wait: seven days over, waiting or answered, or their device gone. `{cut}`:
+/// the parameter of the hour seven days ago. The same words on both bases.
+pub(crate) const REQUESTS_OVER: &str = "((state = 0 AND at <= {cut}) OR ended_at <= {cut}
+    OR (state = 0 AND NOT EXISTS (SELECT 1 FROM devices d WHERE d.id = join_requests.device_id AND d.revoked_at IS NULL)))";
+
+/// An account (`a`) nothing holds on the server: in no team, no request, no role on the server, blocked by no team.
+pub(crate) const ACCOUNT_EMPTY: &str =
+    "NOT EXISTS (SELECT 1 FROM memberships m JOIN devices d ON d.id = m.device_id
+        WHERE d.account_id = a.id AND m.revoked_at IS NULL)
+    AND NOT EXISTS (SELECT 1 FROM join_requests r WHERE r.account_id = a.id)
+    AND NOT EXISTS (SELECT 1 FROM server_roles s WHERE s.account_id = a.id)
+    AND NOT EXISTS (SELECT 1 FROM join_blocks b WHERE b.account_id = a.id)";
+
+/// Erases an account nothing holds (`{id}`), in order: the memberships over of its devices, its devices, itself. A team
+/// it made and left stays, made by no one.
+pub(crate) const ERASE_ACCOUNT: &[&str] = &[
+    "DELETE FROM memberships WHERE device_id IN (SELECT id FROM devices WHERE account_id = {id})",
+    "DELETE FROM devices WHERE account_id = {id}",
+    "UPDATE teams SET created_by = NULL WHERE created_by = {id}",
+    "DELETE FROM accounts WHERE id = {id}",
+];
+
+/// The codes set before their bytes counted in the quota (MT-9): counted once. The same words on both bases.
+pub(crate) const COUNT_CODES: &str = "
+UPDATE teams SET stored = stored + (SELECT LENGTH(c.lookup) + LENGTH(c.card) FROM team_codes c WHERE c.team_id = teams.id)
+    WHERE id IN (SELECT team_id FROM team_codes WHERE bytes = 0);
+UPDATE team_codes SET bytes = LENGTH(lookup) + LENGTH(card) WHERE bytes = 0;
+";
+
+/// An account (`a`) entered a team and left it since it was noted empty: its time starts again.
+pub(crate) const LEFT_SINCE: &str =
+    "EXISTS (SELECT 1 FROM memberships m JOIN devices d ON d.id = m.device_id
+    WHERE d.account_id = a.id AND m.revoked_at > a.idle_since)";
 
 /// How long a request waits for an administrator, and how long its answer is told to the device that asked: seven days
 /// (`docs/TEAM-MULTI.md` §6.4).
@@ -1390,6 +1456,13 @@ pub struct CodeRow {
     pub role: Role,
     pub expires_at: Option<i64>,
     pub set_at: i64,
+}
+
+impl CodeRow {
+    /// What it counts in the team's quota: its lookup and its card.
+    pub(crate) fn bytes(&self) -> i64 {
+        (self.lookup.len() + self.card.len()) as i64
+    }
 }
 
 /// The bound of a page of entries.

@@ -485,6 +485,8 @@ Le fuzzing gagne une cible : une suite de requêtes de deux comptes, avec l'inva
   | demande d'entrée                      | 3 en attente par compte, 10 par heure par adresse, **50 en attente par équipe** (au-delà, 429 « Trop de demandes en attente pour cette équipe ») |
   | création d'une équipe                 | 3 par jour par compte                                                                                                                            |
 
+  Fait par MT-9 (`tests/bounds.rs`). L'hébergeur règle les bornes par heure et par jour (`--accounts-per-hour`, `--requests-per-hour`, `--teams-per-day`) : un bureau partage une adresse. Les comptes par heure et par jour sont en mémoire (bornée, remise à zéro au redémarrage), les demandes en attente dans la base. Ne comptent pas comme « création d'un compte » : une invitation à usage unique, la prise du serveur, un autre appareil du compte.
+
 - **Le spam de demandes** : chaque demande attend sept jours au plus. « Refuser et bloquer » écarte un compte de l'équipe. « Nouveau code » coupe une vague. La pastille compte les demandes, pas une notification par demande.
 - **Les tailles** : une demande (KeyPackage, présentation et MAC) 16 Kio, une carte 8 Kio. Une carte, un code et une demande comptent dans le quota de l'équipe.
 - **L'audit** : `account.created`, `team.created`, `team.deleted`, `code.set`, `code.removed`, `join.requested`, `join.accepted`, `join.refused`, `join.mac_failed` (signalé par l'appareil de l'administrateur), `account.blocked`, `server.claimed`, `server.policy`. Seulement des ids opaques ; jamais un code, une empreinte de recherche ni une présentation.

@@ -11,6 +11,8 @@ use super::*;
 struct Scripted {
     replies: std::sync::Mutex<VecDeque<(u16, Option<u64>)>>,
     calls: AtomicUsize,
+    /// The code its 429s say (none: an empty body).
+    code: std::sync::Mutex<Option<&'static str>>,
 }
 
 impl Scripted {
@@ -18,6 +20,7 @@ impl Scripted {
         Arc::new(Scripted {
             replies: std::sync::Mutex::new(replies.iter().copied().collect()),
             calls: AtomicUsize::new(0),
+            code: Default::default(),
         })
     }
 
@@ -42,7 +45,13 @@ impl Transport for Scripted {
             .unwrap_or((200, None));
         Ok(Reply {
             status,
-            body: Vec::new(),
+            body: match *self.code.lock().unwrap() {
+                Some(code) if status == 429 => wire::encode(&std::collections::BTreeMap::from([
+                    ("error", code),
+                    ("message", "no"),
+                ])),
+                _ => Vec::new(),
+            },
             retry_after,
             protocol: Some(crate::wire::PROTOCOL),
         })
@@ -180,4 +189,29 @@ async fn a_gesture_says_it_failed_once_the_429s_last_past_its_patience() {
     let refused = patiently(c.send(write())).await.unwrap_err();
     assert_eq!(refused.code(), Some("rate_limited"));
     assert_eq!(server.calls(), 1);
+}
+
+/// A bound of the server (MT-9: so many requests an hour, so many waiting) is not waited out: the gesture says it at
+/// once with its hour, and the other calls of the device, its other teams' too, go on.
+#[tokio::test(start_paused = true)]
+async fn a_bound_of_the_server_is_said_at_once_and_holds_no_other_call_back() {
+    let server = Scripted::new(&[(429, Some(2)), (429, Some(720))]);
+    *server.code.lock().unwrap() = Some("requests_rate");
+    let c = client(&server);
+    let started = tokio::time::Instant::now();
+    for wait in [2, 720] {
+        let reply = patiently(c.send(write())).await.unwrap();
+        let refused = refusal(&reply);
+        assert_eq!(refused.code(), Some("requests_rate"));
+        assert_eq!(refused.retry_after(), Some(wait));
+        assert_eq!(c.rate_wait(), None);
+    }
+    assert_eq!(server.calls(), 2);
+    assert_eq!(c.send(read()).await.unwrap().status, 200);
+    assert_eq!(started.elapsed(), Duration::ZERO);
+    // The pace, said by its code, is waited out as before.
+    server.then(&[(429, Some(2))]);
+    *server.code.lock().unwrap() = Some("rate_limited");
+    assert_eq!(patiently(c.send(write())).await.unwrap().status, 200);
+    assert_eq!(server.calls(), 5);
 }

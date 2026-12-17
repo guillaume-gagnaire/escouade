@@ -301,6 +301,7 @@ fn an_unknown_or_misplaced_option_is_a_usage_error() {
         &["bogus"],
         &["audit-key", "--data"], // a value is missing
         &["init"],
+        &["recovery-token", "--teams-per-day", "3"],
     ];
     for args in cases {
         let dir = tempfile::tempdir().unwrap();
@@ -312,6 +313,23 @@ fn an_unknown_or_misplaced_option_is_a_usage_error() {
             text(&out.stderr)
         );
         assert!(out.stdout.is_empty(), "{args:?}: no output on stdout");
+        assert_nothing_created(&dir);
+    }
+}
+
+/// The bounds the host sets (MT-9): 1 to 10000, else the server says which and does not start.
+#[test]
+fn a_bound_out_of_its_range_stops_the_start_and_is_named() {
+    for (flag, value) in [
+        ("--accounts-per-hour", "0"),
+        ("--requests-per-hour", "10001"),
+        ("--teams-per-day", "many"),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let out = run(dir.path(), &["serve", flag, value]);
+        assert!(!out.status.success(), "{flag} {value}");
+        let said = text(&out.stderr);
+        assert!(said.contains(flag), "{said}");
         assert_nothing_created(&dir);
     }
 }

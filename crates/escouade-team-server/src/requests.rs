@@ -12,7 +12,7 @@ use serde::Deserialize;
 use crate::api::wire::*;
 use crate::api::{path_id, store_problem};
 use crate::auth::{Authed, Signed};
-use crate::db::{Entrance, NewRequest, Role, StoreError, REQUEST_SECS};
+use crate::db::{Entrance, NewRequest, RequestBounds, Role, StoreError, REQUEST_SECS};
 use crate::live::Event;
 use crate::metrics::Metrics;
 use crate::transport::{Cbor, Problem};
@@ -39,7 +39,7 @@ pub struct InTeamRequest {
 }
 
 /// `POST /v2/accounts` (M2-A): an account and its first device, for someone who holds a code in force. Another lookup:
-/// the same 404 as the card's, and nothing is made.
+/// the same 404 as the card's, and nothing is made. Five an hour by address (§9, 429 `accounts_rate`).
 pub async fn account_new(
     State(app): State<Shared>,
     ClientIp(ip): ClientIp,
@@ -67,11 +67,14 @@ pub async fn account_new(
     {
         return Err(Problem::not_found());
     }
-    let made = app
-        .store
-        .create_account(public_key, now)
-        .await
-        .map_err(store_problem)?;
+    let taken = app.one_account(ip)?;
+    let made = match app.store.create_account(public_key, now).await {
+        Ok(made) => made,
+        Err(e) => {
+            taken.unused();
+            return Err(store_problem(e));
+        }
+    };
     app.audit.account_created(&made.id, &made.account, ip);
     Ok(Cbor(AccountMade {
         account: made.account.to_vec(),
@@ -81,7 +84,8 @@ pub async fn account_new(
 
 /// `POST /v2/teams/{t}/requests`: a request to enter `{t}`, by a device that is not in it. The lookup must be the one
 /// of the code of `{t}` in force: that of another team's code, or of no code, is answered 404 as a team that does not
-/// exist. One per account: it takes the place of the one before.
+/// exist. One per account: it takes the place of the one before. Bounded (§9, 429): ten an hour by address
+/// (`requests_rate`), three waiting by account (`requests_waiting`), fifty waiting by team (`team_requests_full`).
 pub async fn ask(
     State(app): State<Shared>,
     signed: Signed,
@@ -126,7 +130,10 @@ pub async fn ask(
             "this team is suspended by the server's operator",
         ));
     }
-    let at = app
+    let quotas = app.quotas_for(&team).await?;
+    let taken = app.one_request(signed.ip)?;
+    let asked_at = now();
+    let kept = app
         .store
         .put_request(
             team,
@@ -140,11 +147,30 @@ pub async fn ask(
                 intro: req.intro,
                 mac: req.mac,
             },
-            now(),
-            app.quotas_for(&team).await?,
+            asked_at,
+            RequestBounds {
+                quotas,
+                per_account: app.limits.requests_per_account,
+                per_team: app.limits.requests_per_team,
+            },
         )
-        .await
-        .map_err(store_problem)?;
+        .await;
+    let at = match kept {
+        Ok(at) => {
+            // The same request again, its first answer lost: it counted already.
+            if at < asked_at {
+                taken.unused();
+            }
+            at
+        }
+        Err(e) => {
+            taken.unused();
+            if matches!(e, StoreError::AccountWaits(_) | StoreError::TeamWaits(_)) {
+                Metrics::inc(&app.metrics.rate_limited);
+            }
+            return Err(store_problem(e));
+        }
+    };
     app.audit.join_requested(
         crate::audit::By {
             team,

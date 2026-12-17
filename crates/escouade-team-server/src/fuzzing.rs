@@ -21,7 +21,7 @@ use tower::ServiceExt as _;
 
 use crate::api::wire::*;
 use crate::api::CATALOG_STREAM;
-use crate::config::{Config, Rate, Rates};
+use crate::config::{Config, Rates};
 use crate::transport::{cbor, handshake, listen};
 use crate::util::Id;
 use crate::Server;
@@ -242,15 +242,7 @@ impl Bench {
         config.limits.team_quota = 1 << 20;
         config.limits.page_bytes = 64 << 10;
         config.limits.session_ttl = std::time::Duration::from_secs(30 * 24 * 3600);
-        let fast = Rate {
-            per_second: 1e9,
-            burst: 1e9,
-        };
-        config.rates = Rates {
-            per_address: fast,
-            per_device: fast,
-            pairing: fast,
-        };
+        config.rates = Rates::unpaced();
         let (router, admin, member, revoked, project, team) = rt.block_on(async {
             let server = Server::open(config).await.expect("the server opens");
             let router = server.router();

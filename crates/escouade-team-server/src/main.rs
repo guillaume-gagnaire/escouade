@@ -46,6 +46,10 @@ macro_rules! serve_options {
     --behind-proxy            ESCOUADE_TEAM_BEHIND_PROXY=1  http on the deployment's network, for a TLS proxy alone
     --trust-proxy             ESCOUADE_TEAM_TRUST_PROXY=1   behind a proxy too: the client is the last hop of
                                                             X-Forwarded-For
+    --accounts-per-hour <N>   ESCOUADE_TEAM_ACCOUNTS_PER_HOUR  accounts made with a team code from one address (an
+                                                            office counts as one), 1 to 10000 [5]
+    --requests-per-hour <N>   ESCOUADE_TEAM_REQUESTS_PER_HOUR  requests to enter from one address [10]
+    --teams-per-day <N>       ESCOUADE_TEAM_TEAMS_PER_DAY   teams made by one account [3]
     --metrics-listen <ADDR>   ESCOUADE_TEAM_METRICS_LISTEN  Prometheus on /metrics, on its own address [off]
     --audit-file <PATH>       ESCOUADE_TEAM_AUDIT_FILE      the server's audit in JSON lines, <dir>/<name>.jsonl,
                                                             turned by size (100 MiB) and by day [off]
@@ -211,6 +215,9 @@ const SERVE: &[&str] = &[
     "--audit-syslog-ca",
     "--audit-ip",
     "--owner",
+    "--accounts-per-hour",
+    "--requests-per-hour",
+    "--teams-per-day",
 ];
 
 /// The hidden command of a binary built for the tests (feature `test-support`): a team and the token of its first
@@ -450,6 +457,32 @@ impl Args {
             config.limits.team_quota = n;
         }
         config.trust_proxy = self.has("--trust-proxy", "ESCOUADE_TEAM_TRUST_PROXY");
+        // Several people behind one address, the morning a team arrives (MT-9): the host widens these bounds.
+        let rates = &mut config.rates;
+        for (flag, env, bound) in [
+            (
+                "--accounts-per-hour",
+                "ESCOUADE_TEAM_ACCOUNTS_PER_HOUR",
+                &mut rates.accounts,
+            ),
+            (
+                "--requests-per-hour",
+                "ESCOUADE_TEAM_REQUESTS_PER_HOUR",
+                &mut rates.requests,
+            ),
+            (
+                "--teams-per-day",
+                "ESCOUADE_TEAM_TEAMS_PER_DAY",
+                &mut rates.teams,
+            ),
+        ] {
+            if let Some(n) = self.number(flag, env)? {
+                if !(1..=10_000).contains(&n) {
+                    return Err(format!("{flag}: 1 to 10000"));
+                }
+                bound.count = n as u32;
+            }
+        }
         Ok(config)
     }
 

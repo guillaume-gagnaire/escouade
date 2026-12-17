@@ -92,13 +92,8 @@ pub fn config(backend: &Backend, dir: &std::path::Path) -> (Config, Option<Strin
         };
         schema = Some(s);
     }
-    // The tests do many requests from one address.
-    config.rates.per_address.burst = 100_000.0;
-    config.rates.per_address.per_second = 100_000.0;
-    config.rates.per_device.burst = 100_000.0;
-    config.rates.per_device.per_second = 100_000.0;
-    config.rates.pairing.burst = 100_000.0;
-    config.rates.pairing.per_second = 100_000.0;
+    // The tests do many requests from one address: a test of a rate puts it back (`bounds.rs`).
+    config.rates = escouade_team_server::config::Rates::unpaced();
     (config, schema)
 }
 

@@ -822,6 +822,16 @@ pub(crate) fn store_problem(e: StoreError) -> Problem {
             "in_team",
             "this account is in the team already",
         ),
+        StoreError::AccountWaits(retry) => crate::transport::rate::bounded(
+            "requests_waiting",
+            "this account has as many requests waiting as this server allows one: take one back",
+            retry,
+        ),
+        StoreError::TeamWaits(retry) => crate::transport::rate::bounded(
+            "team_requests_full",
+            "too many requests wait for this team",
+            retry,
+        ),
         StoreError::Blocked => Problem::new(
             StatusCode::FORBIDDEN,
             "blocked",
@@ -988,6 +998,7 @@ pub async fn enroll(
 
 /// `POST /v2/teams` (MT-4): a team made from Escouade, without a token, its maker its first administrator, if the policy
 /// lets its account (M1-C) and under the ceilings (M8-C): else 403 `not_allowed`, `teams_per_account` or `max_teams`.
+/// Three a day by account (§9, 429 `teams_rate`).
 /// With a session, the account is the device's. Without one, `public_key` is a new device's: its account is born with
 /// the team (M2-A), which only a policy open to every account allows.
 pub async fn create_team(
@@ -1004,20 +1015,40 @@ pub async fn create_team(
         (None, Some(key)) => Enrollee::New(device_key(key)?),
         (None, None) => return Err(Problem::unauthorized()),
     };
-    let device = app
+    // What §9 bounds: the teams of an account in a day, and the accounts an address makes in an hour.
+    let (team, born) = match &signed {
+        Some(s) => (Some(app.one_team(s.device.account)?), None),
+        None => (None, Some(app.one_account(ip)?)),
+    };
+    let device = match app
         .store
         .make_team(crate::util::random(), who, app.server.policy(), now())
         .await
-        .map_err(store_problem)?;
+    {
+        Ok(device) => device,
+        Err(e) => {
+            if let Some(t) = team {
+                t.unused();
+            }
+            if let Some(b) = born {
+                b.unused();
+            }
+            return Err(store_problem(e));
+        }
+    };
     let account = match signed {
         Some(s) => s.device.account,
         None => {
-            app.store
+            let account = app
+                .store
                 .device(device.id)
                 .await
                 .map_err(store_problem)?
                 .ok_or_else(Problem::internal)?
-                .account
+                .account;
+            // The first of its day.
+            let _ = app.one_team(account);
+            account
         }
     };
     // Its live connection, open already, listens to its new team at once.
@@ -1361,6 +1392,7 @@ pub async fn put_code(
                 set_at: now,
             },
             now,
+            app.quotas_for(&authed.device.team).await?,
         )
         .await
         .map_err(store_problem)?;

@@ -105,16 +105,7 @@ pub(crate) async fn server() -> Served {
 
 /// A server whose rates let pass what several newcomers of one address ask in a few seconds.
 pub(crate) async fn server_unpaced() -> Served {
-    let free = escouade_team_server::config::Rate {
-        per_second: 1e9,
-        burst: 1e9,
-    };
-    server_at(escouade_team_server::config::Rates {
-        per_address: free,
-        per_device: free,
-        pairing: free,
-    })
-    .await
+    server_at(escouade_team_server::config::Rates::unpaced()).await
 }
 
 async fn server_at(rates: escouade_team_server::config::Rates) -> Served {
@@ -927,5 +918,70 @@ async fn the_new_device_gets_the_servers_pins_by_the_code_never_on_first_sight()
         }
         assert!(v.joined, "in {id}, over the pinned certificate");
     }
+    task.abort();
+}
+
+/// The bounds of a server open to the Internet (MT-9): each its words, in both languages, with when to try again.
+#[test]
+fn each_bound_of_the_server_says_what_it_stops_and_when_to_try_again() {
+    use crate::i18n::Lang;
+    use crate::teams::bound_refusal;
+    let said = |code: &str, secs, lang| bound_refusal(code, Some(secs), lang).unwrap();
+    for (code, fr, en) in [
+        ("accounts_rate", "nouveaux comptes", "new accounts"),
+        ("requests_rate", "demandes d’entrée", "requests to join"),
+        ("teams_rate", "trop d’équipes", "too many teams"),
+    ] {
+        let (f, e) = (said(code, 700, Lang::Fr), said(code, 700, Lang::En));
+        assert!(
+            f.contains(fr) && f.ends_with("réessaie dans 12 min."),
+            "{f}"
+        );
+        assert!(e.contains(en) && e.ends_with("try again in 12 min."), "{e}");
+    }
+    for (secs, fr, en) in [
+        (5, "dans moins d’une minute.", "in less than a minute."),
+        (60, "dans 1 min.", "in 1 min."),
+        (3600, "dans 1 h.", "in 1 h."),
+        (86_400, "dans 24 h.", "in 24 h."),
+        (604_800, "dans 7 j.", "in 7 d."),
+    ] {
+        assert!(said("teams_rate", secs, Lang::Fr).ends_with(fr));
+        assert!(said("teams_rate", secs, Lang::En).ends_with(en));
+    }
+    let full = said("team_requests_full", 604_800, Lang::Fr);
+    assert!(full.starts_with("Trop de demandes en attente pour cette équipe"));
+    assert!(said("requests_waiting", 604_800, Lang::En).contains("cancel one"));
+    // A server that says no hour; a code that is no bound.
+    let later = bound_refusal("accounts_rate", None, Lang::Fr).unwrap();
+    assert!(later.ends_with("réessaie plus tard."));
+    assert!(bound_refusal("rate_limited", Some(3), Lang::Fr).is_none());
+}
+
+/// A fourth team the same day, against the published bounds: the window says it at once, not after the 30 s a gesture
+/// waits out a pace.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_bound_reached_is_said_at_once_with_when_to_try_again() {
+    use escouade_team_server::db::Creators;
+    let (server, host, task, dir) = server().await;
+    let alice = teams(&dir.path().join("a"), Arc::new(MemoryStore::default()));
+    policy(&server, |p| {
+        p.creators = Creators::Anyone;
+        p.teams_per_account = 10;
+    })
+    .await;
+    for name in ["One", "Two", "Three"] {
+        alice.create(&host, "", name, None).await.unwrap();
+    }
+    let started = std::time::Instant::now();
+    let refused = escouade_team::client::patiently(alice.create(&host, "", "Four", None))
+        .await
+        .unwrap_err();
+    assert!(started.elapsed() < Duration::from_secs(10));
+    assert!(
+        refused.contains("24 h"),
+        "what stops it and when to try again: {refused}"
+    );
+    assert_eq!(alice.list().await.len(), 3);
     task.abort();
 }

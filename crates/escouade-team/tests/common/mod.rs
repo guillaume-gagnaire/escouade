@@ -37,12 +37,7 @@ pub struct TestServer {
 impl TestServer {
     pub async fn start(folder: PathBuf, change: impl FnOnce(&mut Config)) -> TestServer {
         let mut config = Config::in_folder(&folder);
-        config.rates.per_address.burst = 100_000.0;
-        config.rates.per_address.per_second = 100_000.0;
-        config.rates.per_device.burst = 100_000.0;
-        config.rates.per_device.per_second = 100_000.0;
-        config.rates.pairing.burst = 100_000.0;
-        config.rates.pairing.per_second = 100_000.0;
+        config.rates = escouade_team_server::config::Rates::unpaced();
         change(&mut config);
         let server = Arc::new(Server::open(config).await.expect("the server opens"));
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();

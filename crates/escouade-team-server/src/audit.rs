@@ -249,6 +249,28 @@ struct Mark {
 
 /// The most places remembered for the noise (sessions, refusals): past it, the oldest windows are forgotten.
 const MAX_MARKS: usize = 100_000;
+
+/// Before one more mark: full, the windows past go, then the oldest until half is free. Never more than `max`, and a
+/// flood of places walks the map once in so many.
+fn make_room(marks: &mut HashMap<String, Mark>, now: Instant, max: usize) {
+    if marks.len() < max {
+        return;
+    }
+    marks.retain(|_, m| now.duration_since(m.last) < m.window);
+    if marks.len() <= max / 2 {
+        return;
+    }
+    let mut lasts: Vec<Instant> = marks.values().map(|m| m.last).collect();
+    let cut = lasts.len() - max / 2;
+    let (_, oldest, _) = lasts.select_nth_unstable(cut - 1);
+    let (oldest, mut left) = (*oldest, cut);
+    marks.retain(|_, m| {
+        let goes = m.last <= oldest && left > 0;
+        left -= goes as usize;
+        !goes
+    });
+}
+
 const DAY: Duration = Duration::from_secs(24 * 3600);
 const MINUTE: Duration = Duration::from_secs(60);
 const HOUR: Duration = Duration::from_secs(3600);
@@ -454,9 +476,7 @@ impl Audit {
                 false
             }
             _ => {
-                if marks.len() >= MAX_MARKS {
-                    marks.retain(|_, m| now.duration_since(m.last) < m.window);
-                }
+                make_room(&mut marks, now, MAX_MARKS);
                 marks.insert(
                     key,
                     Mark {
@@ -1043,9 +1063,7 @@ impl Audit {
                         count
                     }
                     None => {
-                        if marks.len() >= MAX_MARKS {
-                            marks.retain(|_, m| now.duration_since(m.last) < m.window);
-                        }
+                        make_room(&mut marks, now, MAX_MARKS);
                         marks.insert(
                             key,
                             Mark {
@@ -1234,5 +1252,34 @@ fn send(emitter: &mut Emitter, outputs: &mut [Output], force: bool) {
             Time::now(),
             None,
         );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_flood_of_places_stays_within_the_bound_and_forgets_the_oldest() {
+        let mut marks = HashMap::new();
+        let start = Instant::now();
+        for n in 0..5000u64 {
+            let now = start + Duration::from_millis(n);
+            make_room(&mut marks, now, 1000);
+            let mark = Mark {
+                last: now,
+                window: HOUR,
+                pending: 0,
+                rate: None,
+            };
+            marks.insert(n.to_string(), mark);
+            assert!(marks.len() <= 1000);
+        }
+        assert!(marks.contains_key("4999") && !marks.contains_key("0"));
+        // All of the same instant: half of them go still.
+        marks.values_mut().for_each(|m| m.last = start);
+        let len = marks.len();
+        make_room(&mut marks, start, len);
+        assert_eq!(marks.len(), len / 2);
     }
 }

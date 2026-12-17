@@ -81,6 +81,8 @@ pub enum ClientError {
         status: u16,
         error: String,
         message: String,
+        /// The seconds until the server takes it again, when it says (the `Retry-After` of a 429).
+        retry_after: Option<u64>,
     },
     #[error("the server's answer is not understood: {0}")]
     Decode(String),
@@ -98,6 +100,14 @@ impl ClientError {
     pub fn status(&self) -> Option<u16> {
         match self {
             ClientError::Refused { status, .. } => Some(*status),
+            _ => None,
+        }
+    }
+
+    /// The seconds until the server takes it again, when it says.
+    pub fn retry_after(&self) -> Option<u64> {
+        match self {
+            ClientError::Refused { retry_after, .. } => *retry_after,
             _ => None,
         }
     }
@@ -400,6 +410,7 @@ impl Transport for HttpTransport {
                                 status,
                                 error: "live".into(),
                                 message: "the live connection was refused".into(),
+                                retry_after: None,
                             }
                         }
                     }
@@ -612,7 +623,14 @@ fn rate_limited(wait: Duration) -> ClientError {
             "too many requests: this device waits {} s before it asks again",
             wait.as_secs().max(1)
         ),
+        retry_after: Some(wait.as_secs().max(1)),
     }
+}
+
+/// A 429 that is not the pace of this device's requests (`rate_limited`) but a bound of the server (so many accounts an
+/// hour, so many requests waiting: MT-9): its wait is in hours, it says nothing of the next calls. Told at once.
+fn is_bound(reply: &Reply) -> bool {
+    wire::decode::<Problem>(&reply.body).is_ok_and(|p| p.error != "rate_limited")
 }
 
 fn id16(bytes: &[u8]) -> Result<[u8; 16], ClientError> {
@@ -701,11 +719,13 @@ fn refusal(reply: &Reply) -> ClientError {
             status,
             error: p.error,
             message: p.message,
+            retry_after: reply.retry_after,
         },
         (status, None) => ClientError::Refused {
             status,
             error: String::new(),
             message: String::from_utf8_lossy(&reply.body).into_owned(),
+            retry_after: reply.retry_after,
         },
     }
 }
@@ -1131,7 +1151,7 @@ impl ServerSession {
 
     /// Sends a call, minding the server's 429s: while it asks to wait, a reading in the background fails at once
     /// without a request; a write, or any call of a gesture (`patiently`), waits and sends again, [`RATE_PATIENCE`]
-    /// in all.
+    /// in all. A bound of the server ([`is_bound`]) is said at once, gesture or not, and holds no other call back.
     async fn send(&self, call: Call) -> Result<Reply, ClientError> {
         let patient = is_patient() || call.method != Method::Get;
         let mut waited = Duration::ZERO;
@@ -1145,7 +1165,7 @@ impl ServerSession {
                 continue;
             }
             let reply = self.transport.call(call.clone()).await?;
-            if reply.status != 429 {
+            if reply.status != 429 || is_bound(&reply) {
                 self.settle();
                 return Ok(reply);
             }

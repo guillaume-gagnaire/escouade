@@ -183,12 +183,14 @@ CREATE TABLE IF NOT EXISTS join_requests (
     PRIMARY KEY (team_id, id)
 );
 CREATE INDEX IF NOT EXISTS join_requests_device ON join_requests(device_id);
+CREATE INDEX IF NOT EXISTS join_requests_account ON join_requests(account_id);
 CREATE TABLE IF NOT EXISTS join_blocks (
     team_id BLOB NOT NULL,
     account_id BLOB NOT NULL,
     at INTEGER NOT NULL,
     PRIMARY KEY (team_id, account_id)
 );
+CREATE INDEX IF NOT EXISTS join_blocks_account ON join_blocks(account_id);
 CREATE INDEX IF NOT EXISTS dropped_team ON dropped_entries(team_id);
 CREATE UNIQUE INDEX IF NOT EXISTS team_live_commits ON team_entries(team_id, epoch)
     WHERE kind = 1 AND voided = 0;
@@ -870,17 +872,26 @@ impl Store for Sqlite {
                     .replace("{BLOB}", "BLOB")
                     .replace("{INT}", "INTEGER"),
             )?;
-            // A team suspended by the operator, and its own quota (MT-2): added to a base of protocol 2 made before.
-            for (column, kind) in [("suspended_at", "INTEGER"), ("quota", "INTEGER")] {
-                let has = c
+            // Added to a base of protocol 2 made before: a team suspended by the operator, and its own quota (MT-2);
+            // since when an account is empty, and the bytes of a code counted in the quota (MT-9).
+            let tx = c.transaction_with_behavior(TransactionBehavior::Immediate)?;
+            for (table, column, kind) in [
+                ("teams", "suspended_at", "INTEGER"),
+                ("teams", "quota", "INTEGER"),
+                ("accounts", "idle_since", "INTEGER"),
+                ("team_codes", "bytes", "INTEGER NOT NULL DEFAULT 0"),
+            ] {
+                let has = tx
                     .prepare(&format!(
-                        "SELECT 1 FROM pragma_table_info('teams') WHERE name = '{column}'"
+                        "SELECT 1 FROM pragma_table_info('{table}') WHERE name = '{column}'"
                     ))?
                     .exists([])?;
                 if !has {
-                    c.execute_batch(&format!("ALTER TABLE teams ADD COLUMN {column} {kind}"))?;
+                    tx.execute_batch(&format!("ALTER TABLE {table} ADD COLUMN {column} {kind}"))?;
                 }
             }
+            tx.execute_batch(COUNT_CODES)?;
+            tx.commit()?;
             Ok(())
         })
         .await
@@ -2433,7 +2444,7 @@ impl Store for Sqlite {
         .await
     }
 
-    async fn put_code(&self, team: Id, code: CodeRow, now: i64) -> Result<bool> {
+    async fn put_code(&self, team: Id, code: CodeRow, now: i64, quotas: Quotas) -> Result<bool> {
         self.run(move |c| {
             let tx = c.transaction_with_behavior(TransactionBehavior::Immediate)?;
             let taken: Option<Vec<u8>> = tx
@@ -2446,39 +2457,49 @@ impl Store for Sqlite {
             if taken.is_some_and(|t| t != team.as_slice()) {
                 return Err(StoreError::Exists);
             }
-            let replaced = tx
+            let before: Option<i64> = tx
                 .query_row(
-                    "SELECT 1 FROM team_codes WHERE team_id = ?1",
+                    "SELECT bytes FROM team_codes WHERE team_id = ?1",
                     params![team.as_slice()],
-                    |_| Ok(()),
+                    |r| r.get(0),
                 )
-                .optional()?
-                .is_some();
+                .optional()?;
+            let bytes = code.bytes();
+            charge(&tx, &team, bytes - before.unwrap_or(0), &quotas)?;
             tx.execute(
-                "INSERT INTO team_codes (team_id, lookup, card, role, expires_at, set_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+                "INSERT INTO team_codes (team_id, lookup, card, role, expires_at, set_at, bytes) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
                  ON CONFLICT (team_id) DO UPDATE SET lookup = excluded.lookup, card = excluded.card,
-                   role = excluded.role, expires_at = excluded.expires_at, set_at = excluded.set_at",
+                   role = excluded.role, expires_at = excluded.expires_at, set_at = excluded.set_at, bytes = excluded.bytes",
                 params![
                     team.as_slice(),
                     code.lookup.as_slice(),
                     code.card,
                     code.role.as_str(),
                     code.expires_at,
-                    now
+                    now,
+                    bytes
                 ],
             )?;
             tx.commit()?;
-            Ok(replaced)
+            Ok(before.is_some())
         })
         .await
     }
 
     async fn remove_code(&self, team: Id) -> Result<bool> {
         self.run(move |c| {
-            Ok(c.execute(
-                "DELETE FROM team_codes WHERE team_id = ?1",
-                params![team.as_slice()],
-            )? > 0)
+            let tx = c.transaction_with_behavior(TransactionBehavior::Immediate)?;
+            let bytes: Option<i64> = tx
+                .query_row(
+                    "DELETE FROM team_codes WHERE team_id = ?1 RETURNING bytes",
+                    params![team.as_slice()],
+                    |r| r.get(0),
+                )
+                .optional()?;
+            let Some(bytes) = bytes else { return Ok(false) };
+            charge(&tx, &team, -bytes, &NO_QUOTA)?;
+            tx.commit()?;
+            Ok(true)
         })
         .await
     }
@@ -2519,7 +2540,7 @@ impl Store for Sqlite {
         device: Id,
         request: NewRequest,
         now: i64,
-        quotas: Quotas,
+        bounds: RequestBounds,
     ) -> Result<i64> {
         self.run(move |c| {
             let tx = c.transaction_with_behavior(TransactionBehavior::Immediate)?;
@@ -2572,9 +2593,38 @@ impl Store for Sqlite {
                 &format!("DELETE FROM join_requests WHERE {gone}"),
                 params![t, account.as_slice(), cut],
             )?;
-            charge(&tx, &team, -freed, &quotas)?;
+            charge(&tx, &team, -freed, &bounds.quotas)?;
+            let count = |sql: &str, id: &[u8]| {
+                tx.query_row(sql, params![id, cut], |r| {
+                    Ok((r.get::<_, i64>(0)?, r.get::<_, Option<i64>>(1)?))
+                })
+            };
+            let (waiting, oldest) = count(
+                "SELECT COUNT(*), MIN(at) FROM join_requests WHERE account_id = ?1 AND state = 0 AND at > ?2",
+                &account,
+            )?;
+            if let Some(retry) = room(waiting, oldest, bounds.per_account, now) {
+                return Err(StoreError::AccountWaits(retry));
+            }
+            // Those an administrator sees, and may answer: not those of a device revoked since.
+            let (waiting, oldest) = count(
+                "SELECT COUNT(*), MIN(r.at) FROM join_requests r JOIN devices d ON d.id = r.device_id
+                 WHERE r.team_id = ?1 AND r.state = 0 AND r.at > ?2 AND d.revoked_at IS NULL",
+                t,
+            )?;
+            if let Some(retry) = room(waiting, oldest, bounds.per_team, now) {
+                return Err(StoreError::TeamWaits(retry));
+            }
+            // The account is not empty any more; erased at this moment, it asks for nothing.
+            let there = tx.execute(
+                "UPDATE accounts SET idle_since = NULL WHERE id = ?1",
+                [account.as_slice()],
+            )?;
+            if there == 0 {
+                return Err(StoreError::BadToken);
+            }
             let size = request.key_package.len() + request.intro.len() + request.mac.len();
-            charge(&tx, &team, size as i64, &quotas)?;
+            charge(&tx, &team, size as i64, &bounds.quotas)?;
             tx.execute(
                 "INSERT INTO join_requests (team_id, id, account_id, device_id, generation, key_package, intro, mac, at, state)
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, 0)",
@@ -2749,6 +2799,62 @@ impl Store for Sqlite {
             charge(&tx, &team, -size, &NO_QUOTA)?;
             tx.commit()?;
             Ok(true)
+        })
+        .await
+    }
+
+    async fn sweep_requests(&self, now: i64) -> Result<u64> {
+        self.run(move |c| {
+            let tx = c.transaction_with_behavior(TransactionBehavior::Immediate)?;
+            let over = REQUESTS_OVER.replace("{cut}", "?1");
+            let cut = now - REQUEST_SECS;
+            let freed: Vec<(Vec<u8>, i64)> = tx
+                .prepare(&format!(
+                    "SELECT team_id, SUM({REQUEST_BYTES}) FROM join_requests WHERE {over} GROUP BY team_id"
+                ))?
+                .query_map([cut], |r| Ok((r.get(0)?, r.get(1)?)))?
+                .collect::<rusqlite::Result<_>>()?;
+            if freed.is_empty() {
+                return Ok(0);
+            }
+            let n = tx.execute(&format!("DELETE FROM join_requests WHERE {over}"), [cut])?;
+            for (team, bytes) in freed {
+                charge(&tx, &id_of(team)?, -bytes, &NO_QUOTA)?;
+            }
+            tx.commit()?;
+            Ok(n as u64)
+        })
+        .await
+    }
+
+    async fn sweep_accounts(&self, now: i64, empty: i64) -> Result<u64> {
+        self.run(move |c| {
+            let tx = c.transaction_with_behavior(TransactionBehavior::Immediate)?;
+            tx.execute(
+                &format!(
+                    "UPDATE accounts AS a SET idle_since = NULL
+                     WHERE a.idle_since IS NOT NULL AND (NOT ({ACCOUNT_EMPTY}) OR {LEFT_SINCE})"
+                ),
+                [],
+            )?;
+            tx.execute(
+                &format!(
+                    "UPDATE accounts AS a SET idle_since = ?1 WHERE a.idle_since IS NULL AND {ACCOUNT_EMPTY}"
+                ),
+                [now],
+            )?;
+            // What is noted now is empty: the two lines above left nothing else noted.
+            let gone: Vec<Vec<u8>> = tx
+                .prepare("SELECT id FROM accounts WHERE idle_since <= ?1")?
+                .query_map([now - empty], |r| r.get(0))?
+                .collect::<rusqlite::Result<_>>()?;
+            for account in &gone {
+                for sql in ERASE_ACCOUNT {
+                    tx.execute(&sql.replace("{id}", "?1"), [account.as_slice()])?;
+                }
+            }
+            tx.commit()?;
+            Ok(gone.len() as u64)
         })
         .await
     }

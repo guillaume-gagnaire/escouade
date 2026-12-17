@@ -42,6 +42,7 @@ use escouade_team::{
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 
+use crate::i18n::Lang;
 use crate::integrations::secrets::SecretStore;
 use crate::model::Settings;
 
@@ -263,9 +264,68 @@ fn erase_refusal(e: &TeamError) -> String {
     }
 }
 
+/// When to try again: « dans 12 min ».
+fn in_time(secs: u64, lang: Lang) -> String {
+    let (n, unit) = match secs {
+        0..=59 => return tr_in!(lang, "dans moins d’une minute", "in less than a minute"),
+        60..=3599 => (secs.div_ceil(60), "min"),
+        3600..=172_799 => (secs.div_ceil(3600), "h"),
+        _ => {
+            let n = secs.div_ceil(86_400);
+            return tr_in!(lang, "dans {n} j", "in {n} d");
+        }
+    };
+    tr_in!(lang, "dans {n} {unit}", "in {n} {unit}")
+}
+
+/// A bound of the server (MT-9, `docs/TEAM-MULTI.md` §9), by its code: what it stops and when to try again. The host
+/// sets the numbers: none is said here.
+pub(crate) fn bound_refusal(code: &str, retry_after: Option<u64>, lang: Lang) -> Option<String> {
+    let when = match retry_after {
+        Some(s) => in_time(s, lang),
+        None => tr_in!(lang, "plus tard", "later"),
+    };
+    Some(match code {
+        "accounts_rate" => tr_in!(
+            lang,
+            "Trop de nouveaux comptes depuis ton réseau sur ce serveur : réessaie {when}.",
+            "Too many new accounts from your network on this server: try again {when}."
+        ),
+        "requests_rate" => tr_in!(
+            lang,
+            "Trop de demandes d’entrée depuis ton réseau sur ce serveur : réessaie {when}.",
+            "Too many requests to join from your network on this server: try again {when}."
+        ),
+        "teams_rate" => tr_in!(
+            lang,
+            "Tu as créé trop d’équipes aujourd’hui sur ce serveur : réessaie {when}.",
+            "You have created too many teams today on this server: try again {when}."
+        ),
+        "requests_waiting" => tr_in!(
+            lang,
+            "Trop de tes demandes attendent déjà une réponse sur ce serveur : annules-en une pour faire celle-ci.",
+            "Too many of your requests are already waiting on this server: cancel one to make this one."
+        ),
+        "team_requests_full" => tr_in!(
+            lang,
+            "Trop de demandes en attente pour cette équipe : préviens un de ses administrateurs, puis réessaie.",
+            "Too many requests are waiting for this team: tell one of its administrators, then try again."
+        ),
+        _ => return None,
+    })
+}
+
 pub fn say(e: &TeamError) -> String {
     if e.alarm().is_some() {
         return FORK.into();
+    }
+    if let TeamError::Client(c) = e {
+        let bound = c
+            .code()
+            .and_then(|code| bound_refusal(code, c.retry_after(), crate::i18n::ui()));
+        if let Some(said) = bound {
+            return said;
+        }
     }
     match e {
         TeamError::InvitationUsed => {
