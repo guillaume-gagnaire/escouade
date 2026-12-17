@@ -11479,6 +11479,43 @@ fn the_process_asked_for_a_quota_is_the_last_to_have_spoken() {
     assert_eq!(last["equipe"], "alone");
 }
 
+// ---------- a turn flagged an error whose text is the agent's reply (ESC-898) ----------
+
+/// As OshOEz's capture: the turn ends with its reply flagged an error, a subagent still at work. Through the plugin, as the
+/// harness writes it: a finished turn, its process alive, no error told.
+#[tokio::test]
+async fn a_conversation_whose_reply_is_flagged_an_error_is_finished_with_its_subagent_at_work() {
+    let h = harness("flagged-reply");
+    let (p, _) = h.project(false).await;
+    for (text, unchecked) in [
+        ("sous-agent long [fin-en-erreur]", Value::Null),
+        (
+            "sous-agent long [fin-non-verifiee]",
+            json!({"count": 1, "why": "autoMode", "tools": ["Bash"]}),
+        ),
+        (
+            "sous-agent long [fin-sans-accord]",
+            json!({"count": 1, "why": "nobody", "tools": ["Bash"]}),
+        ),
+    ] {
+        let id = h.core.create_agent(&p.id, None).await.unwrap().meta.id;
+        h.core.send_message(&id, text.into(), vec![]).await.unwrap();
+        let ended = |h: &Harness| h.items(&id).into_iter().find(|i| i["kind"] == "turn");
+        h.wait(text, |h| ended(h).is_some()).await;
+        let turn = ended(&h).unwrap();
+        assert_eq!(turn["isError"], false, "{turn}");
+        assert_eq!(turn["error"], Value::Null, "{turn}");
+        assert_eq!(turn["unchecked"], unchecked, "{turn}");
+        assert_ne!(h.agent(&id).status, AgentStatus::Error, "{text}");
+        assert!(h.alive(&id), "{text}");
+    }
+    assert!(
+        h.alerts().iter().all(|a| !a.contains("Erreur")),
+        "{:?}",
+        h.alerts()
+    );
+}
+
 // ---------- a turn a safeguard refused (ESC-416) ----------
 
 /// The last turn of the agent's conversation.

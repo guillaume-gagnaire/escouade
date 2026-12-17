@@ -6,6 +6,7 @@ Pour écrire une entrée : une ou deux phrases courtes, pour un lecteur humain. 
 
 ## [Non publié]
 
+- Claude Code : un tour qui finit normalement n’est plus pris pour une erreur, avec la réponse de l’agent pour cause, dans une conversation comme dans un ticket. Si des actions n’ont pas pu être vérifiées et n’ont pas tourné, un avertissement ambre dit combien et « Reprendre » demande de les refaire ; un ticket se bloque avec cette raison. Merci à @OshOEz.
 - Réglages › Tous les projets : à partir de six projets fermés, un champ de recherche retrouve celui à rouvrir par son nom ou son dossier. Merci à @mpweb01 (#70).
 
 ## [2.2.28] — 2026-12-11

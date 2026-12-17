@@ -1902,13 +1902,23 @@ describe('Conversation in English', () => {
     expect(screen.getByText('Claude is working…')).toBeInTheDocument();
   });
 
+  it('says that an agent in error stopped only when its process did', () => {
+    const failed = setup({ status: 'error', alive: true });
+    expect(screen.queryByText(/L'agent s'est arrêté/)).toBeNull();
+    expect(screen.getByText('Le dernier tour s’est terminé en erreur. Envoie un message pour faire repartir Claude.')).toBeInTheDocument();
+    failed.unmount();
+    setup({ status: 'error', alive: false });
+    expect(screen.getByText("L'agent s'est arrêté. Envoie un message pour relancer Claude sur la même session.")).toBeInTheDocument();
+    expect(screen.queryByText(/Le dernier tour s’est terminé en erreur/)).toBeNull();
+  });
+
   it('says in English that an agent is ready, archived or stopped', async () => {
     setLang('en');
     const ready = setup({ status: 'idle' });
     expect(await screen.findByText('Agent ready')).toBeInTheDocument();
     expect(screen.getByText(/^Describe the task to give to Claude\. The agent works in/)).toBeInTheDocument();
     ready.unmount();
-    const stopped = setup({ status: 'error' });
+    const stopped = setup({ status: 'error', alive: false });
     expect(screen.getByText('The agent stopped. Send a message to restart Claude on the same session.')).toBeInTheDocument();
     stopped.unmount();
     setup({ archived: true });

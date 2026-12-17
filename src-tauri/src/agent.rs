@@ -42,6 +42,7 @@ mod refusal;
 pub use escouade_engines::sidechain;
 mod subagents;
 mod transcript;
+pub(crate) mod turncause;
 mod vibe;
 mod vibe_tui;
 mod view;
@@ -211,6 +212,12 @@ pub struct AgentRt {
     /// The latest text of the running turn's main thread that no tool followed: its final reply,
     /// for the notification.
     final_text: String,
+    /// The end of the running turn as its harness told it (ESC-853), read from its own frames: why a turn it flags an
+    /// error is one. Taken by the turn's end.
+    turn_cause: Option<turncause::TurnCause>,
+    /// An error was told in the running turn (an API error's message, `Item::Notice` of level error): a cause of its
+    /// end in error. Taken by the turn's end.
+    turn_error_told: bool,
     /// The setup of its new worktree under way: the step running ("npm ci (1/2)").
     pub setup: Option<String>,
     /// What the step of that setup wrote, its last lines: sent to the window as it comes, apart
@@ -533,6 +540,8 @@ impl AgentRt {
             plan_memory: BgMemory::default(),
             turn_text: String::new(),
             final_text: String::new(),
+            turn_cause: None,
+            turn_error_told: false,
             setup: None,
             setup_output: None,
             setup_failure: None,
@@ -1485,6 +1494,13 @@ impl AgentRt {
                 format!("\n\n{}", truncate(stderr.trim(), 2000))
             };
             let code = code.map(|c| c.to_string()).unwrap_or_else(|| "?".into());
+            // Why it is taken in error (ESC-853): its process ended, never a word of what it said.
+            log::warn!(
+                "agent {}: turn in error by its harness {:?}: process ended, code={code} running={was_running} started={} resume_failed={resume_failed}",
+                self.meta.id,
+                self.meta.engine,
+                self.saw_init,
+            );
             let mut reason = stopped(i18n::ui(), harness.name(), &code);
             // A `claude` that stopped before it started: its installation may have been cut
             // half-way (ESC-133), which is said with its repair.
@@ -1526,6 +1542,15 @@ impl AgentRt {
 
     /// One frame of its process, translated into its conversation by its engine.
     pub fn handle_frame(&mut self, f: &Value, fx: &mut Effects) {
+        // The end of a turn as its harness told it (ESC-853): read by the core from its lines, ahead of their items.
+        if let Some(cause) = f.get("turnCause") {
+            self.turn_cause = serde_json::from_value(cause.clone()).ok();
+            return;
+        }
+        // A frame as its harness wrote it (a test's, a recorded stream).
+        if let Some(cause) = turncause::of_frame(f) {
+            self.turn_cause = Some(cause);
+        }
         engine::of(&self.meta).translate(self, f, fx);
         if self.meta.discussion.is_some() && !self.pending.is_empty() {
             self.discussion_answers(fx);
@@ -2644,6 +2669,169 @@ mod tests {
             fx.notify.map(|n| n.body),
             Some("Erreur : error_during_execution".to_string())
         );
+    }
+
+    /// The result of a turn Claude Code flagged an error, its `result` the agent's own reply (ESC-853), with `more`.
+    fn flagged(a: &mut AgentRt, reply: &str, more: Value) -> Effects {
+        let mut frame = json!({"type":"result","subtype":"success","is_error":true,"duration_ms":1,
+            "stop_reason":"end_turn","result":reply,"modelUsage":{}});
+        for (k, v) in more.as_object().cloned().unwrap_or_default() {
+            frame[k] = v;
+        }
+        let mut fx = Effects::default();
+        a.handle_frame(&frame, &mut fx);
+        fx
+    }
+
+    const DONE: &str = "Ticket terminé : tous les critères sont atteints, la PR est prête.";
+
+    #[test]
+    fn a_turn_flagged_an_error_with_no_cause_and_the_reply_for_text_ends_as_turns_do() {
+        let mut a = rt();
+        a.push_user("u1", "Travaille", 0, &[], &mut Effects::default());
+        says(&mut a, "m1", DONE);
+        let fx = flagged(&mut a, DONE, json!({}));
+        assert_eq!(fx.turn_end, Some(TurnEnd::Finished(DONE.into())));
+        assert_eq!(fx.notify, Some(AgentAlert::new(NotifyKind::Done, DONE)));
+        assert_eq!(a.meta.status, AgentStatus::Done);
+        let turn = a
+            .conv
+            .items()
+            .into_iter()
+            .rfind(|i| i["kind"] == "turn")
+            .unwrap();
+        assert_eq!(turn["isError"], false);
+    }
+
+    #[test]
+    fn a_turn_flagged_an_error_with_a_cause_stays_one_with_its_cause_for_reason() {
+        // An error subtype, `errors`, a stop that is not a reply's end: their cause, never the reply.
+        for (more, reason) in [
+            (
+                json!({"subtype":"error_max_turns"}),
+                "Claude Code a atteint sa limite de tours (error_max_turns)",
+            ),
+            (
+                json!({"errors":["hook failed"]}),
+                "Claude Code a signalé 1 erreur(s) en fin de tour",
+            ),
+            (
+                json!({"stop_reason":"max_tokens"}),
+                "Claude Code a arrêté le tour en erreur (stop_reason : max_tokens)",
+            ),
+        ] {
+            let mut a = rt();
+            a.push_user("u1", "Travaille", 0, &[], &mut Effects::default());
+            says(&mut a, "m1", DONE);
+            let fx = flagged(&mut a, DONE, more.clone());
+            assert_eq!(fx.turn_end, Some(TurnEnd::Error(reason.into())), "{more}");
+            assert_eq!(
+                fx.notify.map(|n| n.body),
+                Some(format!("Erreur : {reason}")),
+                "{more}"
+            );
+        }
+    }
+
+    /// ESC-898: the agent knew these actions were refused and finished its reply. A conversation is no error for them; a
+    /// ticket reads why it cannot go on.
+    #[test]
+    fn a_turn_whose_actions_were_not_checked_is_finished_and_says_so() {
+        let mut a = rt();
+        a.push_user("u1", "Travaille", 0, &[], &mut Effects::default());
+        says(&mut a, "m1", DONE);
+        let denial = |tool: &str| {
+            json!({"tool_name":tool,"tool_use_id":"t1","tool_input":{"command":"git push secret"},
+                "auto_mode_unchecked":"no_verdict"})
+        };
+        let fx = flagged(
+            &mut a,
+            DONE,
+            json!({"permission_denials":[denial("Bash"), denial("Write"), denial("Bash")]}),
+        );
+        assert_eq!(
+            fx.turn_end,
+            Some(TurnEnd::Unchecked {
+                text: DONE.into(),
+                reason: "Le mode Auto n’a pas pu vérifier 3 action(s) de l’agent : elles n’ont pas tourné. Reprends-le, ou passe-le dans un autre mode.".into(),
+            })
+        );
+        assert_eq!(fx.notify, Some(AgentAlert::new(NotifyKind::Done, DONE)));
+        assert_eq!(a.meta.status, AgentStatus::Done);
+        let turn = a
+            .conv
+            .items()
+            .into_iter()
+            .rfind(|i| i["kind"] == "turn")
+            .unwrap();
+        assert_eq!(turn["isError"], false);
+        assert_eq!(turn["error"], Value::Null);
+        // Their tools' names, never what they were to do.
+        assert_eq!(
+            turn["unchecked"],
+            json!({"count": 3, "why": "autoMode", "tools": ["Bash", "Write"]})
+        );
+        assert!(!turn.to_string().contains("secret"), "{turn}");
+    }
+
+    #[test]
+    fn an_api_error_after_the_agents_words_stays_an_error() {
+        let mut a = rt();
+        a.push_user("u1", "Travaille", 0, &[], &mut Effects::default());
+        says(&mut a, "m1", DONE);
+        a.handle_frame(
+            &json!({"type":"assistant","error":"server_error","message":{"id":"m2","model":"<synthetic>",
+                "content":[{"type":"text","text":"API Error: 500"}]},"parent_tool_use_id":null}),
+            &mut Effects::default(),
+        );
+        let fx = flagged(&mut a, "API Error: 500", json!({}));
+        assert_eq!(fx.turn_end, Some(TurnEnd::Error("API Error: 500".into())));
+        // Its words the agent's reply, it was still told an error in the turn: not taken for a turn that ended well.
+        let mut a = rt();
+        a.push_user("u1", "Travaille", 0, &[], &mut Effects::default());
+        a.handle_frame(
+            &json!({"type":"assistant","error":"server_error","message":{"id":"m2","model":"<synthetic>",
+                "content":[{"type":"text","text":"API Error: 500"}]},"parent_tool_use_id":null}),
+            &mut Effects::default(),
+        );
+        says(&mut a, "m3", DONE);
+        let fx = flagged(&mut a, DONE, json!({}));
+        assert!(
+            matches!(fx.turn_end, Some(TurnEnd::Error(_))),
+            "{:?}",
+            fx.turn_end
+        );
+    }
+
+    #[test]
+    fn an_acp_turn_answered_an_error_stays_one_with_its_harnesss_reason() {
+        let mut a = rt();
+        a.push_user("u1", "Travaille", 0, &[], &mut Effects::default());
+        // As the core reads it from the harness's lines, ahead of the items of its end (`plugins::harness`).
+        let cause = turncause::of_line(
+            r#"{"jsonrpc":"2.0","id":4,"error":{"code":-32603,"message":"Internal error"}}"#,
+        )
+        .unwrap();
+        a.handle_frame(&json!({ "turnCause": cause }), &mut Effects::default());
+        assert!(a.turn_cause.is_some());
+        let mut fx = Effects::default();
+        a.apply_items(
+            &[json!({ "op": "turn", "usage": {}, "error": "Cursor a répondu : Internal error" })],
+            &mut fx,
+        );
+        assert_eq!(
+            fx.turn_end,
+            Some(TurnEnd::Error("Cursor a répondu : Internal error".into()))
+        );
+        assert_eq!(
+            fx.notify,
+            Some(AgentAlert::new(
+                NotifyKind::Error,
+                "Erreur : Cursor a répondu : Internal error"
+            ))
+        );
+        // Taken by the turn's end: the next starts without it.
+        assert!(a.turn_cause.is_none());
     }
 
     #[test]

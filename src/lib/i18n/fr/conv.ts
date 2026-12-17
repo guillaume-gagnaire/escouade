@@ -119,6 +119,8 @@ export default {
   newMessages: 'Nouveaux messages',
   archived: { text: 'Agent archivé.', restore: 'Restaurer' },
   stopped: "L'agent s'est arrêté. Envoie un message pour relancer {engine} sur la même session.",
+  /** After a turn in error whose process still runs (ESC-898): it did not stop. */
+  failed: 'Le dernier tour s’est terminé en erreur. Envoie un message pour faire repartir {engine}.',
   /** After a turn a safeguard refused (ESC-416): its next start leaves that turn out. */
   stoppedRefused: 'Un safeguard d’Anthropic a refusé le dernier tour. Ton prochain message relance {engine} sans lui.',
 
@@ -281,6 +283,26 @@ export default {
       'Retiré de l’historique de l’agent : ton prochain message repart de la fin du tour d’avant. Si le contenu refusé venait d’un outil (un fichier lu, une page), l’agent peut le relire et être refusé à nouveau : reformule la demande ou évite ce contenu.',
     refusedView:
       'Tant qu’il reste dans l’historique, chaque tour est refusé à nouveau : dans le terminal de l’agent, double Échap pour revenir avant ce message.',
+    /** Actions of a finished turn that did not run for want of a check (ESC-898); `unsaid`: the harness does not say why. */
+    unchecked: {
+      title: { one: 'Action non vérifiée', other: 'Actions non vérifiées' },
+      autoMode: {
+        one: 'Le mode Auto n’a pas pu vérifier {count} action : elle n’a pas tourné.',
+        other: 'Le mode Auto n’a pas pu vérifier {count} actions : elles n’ont pas tourné.',
+      },
+      nobody: {
+        one: '{count} action demandait un accord que personne ne pouvait donner : elle n’a pas tourné.',
+        other: '{count} actions demandaient un accord que personne ne pouvait donner : elles n’ont pas tourné.',
+      },
+      unsaid: {
+        one: '{count} action n’a pas pu être vérifiée : elle n’a pas tourné.',
+        other: '{count} actions n’ont pas pu être vérifiées : elles n’ont pas tourné.',
+      },
+      resume: 'Reprendre',
+      /** Sent to the agent by « Reprendre », in the language of the texts for Claude. */
+      prompt:
+        'Des actions de ton dernier tour n’ont pas pu être vérifiées et n’ont pas tourné. Refais-les maintenant si elles sont encore utiles.',
+    },
     done: 'Tâche terminée',
     tokens: '{tokens} tokens',
     filesEdited: { one: '{count} fichier modifié', other: '{count} fichiers modifiés' },

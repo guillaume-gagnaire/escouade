@@ -91,6 +91,7 @@ export default defineZone('conv', {
   newMessages: 'New messages',
   archived: { text: 'Agent archived.', restore: 'Restore' },
   stopped: 'The agent stopped. Send a message to restart {engine} on the same session.',
+  failed: 'The last turn ended with an error. Send a message to get {engine} going again.',
   stoppedRefused: 'An Anthropic safeguard refused the last turn. Your next message restarts {engine} without it.',
 
   search: {
@@ -233,6 +234,23 @@ export default defineZone('conv', {
       'Removed from the agent’s history: your next message starts from the end of the turn before. If the refused content came from a tool (a file it read, a page), the agent may read it again and be refused again: rephrase the request or avoid that content.',
     refusedView:
       'While it stays in the history, every turn is refused again: in the agent’s terminal, press Esc twice to go back before this message.',
+    unchecked: {
+      title: { one: 'Unchecked action', other: 'Unchecked actions' },
+      autoMode: {
+        one: 'Auto mode couldn’t check {count} action: it didn’t run.',
+        other: 'Auto mode couldn’t check {count} actions: they didn’t run.',
+      },
+      nobody: {
+        one: '{count} action needed an approval nobody could give: it didn’t run.',
+        other: '{count} actions needed an approval nobody could give: they didn’t run.',
+      },
+      unsaid: {
+        one: '{count} action couldn’t be checked: it didn’t run.',
+        other: '{count} actions couldn’t be checked: they didn’t run.',
+      },
+      resume: 'Resume',
+      prompt: 'Some actions of your last turn could not be checked and did not run. Run them again now if they are still needed.',
+    },
     done: 'Task done',
     tokens: '{tokens} tokens',
     filesEdited: { one: '{count} file edited', other: '{count} files edited' },

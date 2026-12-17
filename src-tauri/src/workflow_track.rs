@@ -1115,7 +1115,9 @@ impl<R: tauri::Runtime> crate::core::Core<R> {
             if let Some(e) = end {
                 use crate::board::TurnEnd;
                 let (end, text) = match e {
-                    TurnEnd::Finished(t) => (End::Finished, t.clone()),
+                    TurnEnd::Finished(t) | TurnEnd::Unchecked { text: t, .. } => {
+                        (End::Finished, t.clone())
+                    }
                     TurnEnd::Error(t) => (End::Failed, t.clone()),
                     TurnEnd::Refused => (
                         End::Failed,

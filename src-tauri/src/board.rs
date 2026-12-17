@@ -50,6 +50,12 @@ pub enum TurnEnd {
     /// again as it is).
     Refused,
     Error(String),
+    /// Finished, but some of its actions did not run for want of a check (ESC-898): its `text` as that of any turn, and
+    /// why it blocks a ticket, whose loop must not go on on work left undone.
+    Unchecked {
+        text: String,
+        reason: String,
+    },
     /// The assistant's text of the turn.
     Finished(String),
 }
@@ -347,7 +353,7 @@ pub fn turn_end(
         }
         // Taken up by itself: the resume, or the next sign-in (`signin`).
         TurnEnd::Limited | TurnEnd::SignIn => {}
-        TurnEnd::Error(e) => {
+        TurnEnd::Error(e) | TurnEnd::Unchecked { reason: e, .. } => {
             t.reminded = false;
             t.blocked = Some(error_blocked(i18n::ui(), &first_line(e)));
             next.blocked = true;
@@ -1878,6 +1884,26 @@ mod tests {
         let mut t = ticket(1, 5);
         turn_end(Lang::Fr, &mut t, &TurnEnd::Error(String::new()), None, 1);
         assert_eq!(t.blocked.as_deref(), Some("Erreur : erreur inconnue"));
+        // A real cause named by the core (ESC-853) is the reason, whole.
+        let mut t = ticket(1, 5);
+        let cause = "Claude Code a atteint sa limite de tours (error_max_turns)";
+        assert!(turn_end(Lang::Fr, &mut t, &TurnEnd::Error(cause.into()), None, 1).blocked);
+        assert_eq!(t.blocked, Some(format!("Erreur : {cause}")));
+        // Actions that did not run (ESC-898): never its report, though the agent gave one.
+        let mut t = ticket(1, 5);
+        let (end, r) = finished(r#"{"criteres":[{"n":1,"ok":true,"note":"vu"}]}"#);
+        let TurnEnd::Finished(text) = end else {
+            panic!("a report's turn is finished")
+        };
+        let reason = "1 action(s) de l’agent n’ont pas pu être vérifiées";
+        let end = TurnEnd::Unchecked {
+            text,
+            reason: reason.into(),
+        };
+        let next = turn_end(Lang::Fr, &mut t, &end, r.as_ref(), 1);
+        assert!(next.blocked && !next.ready);
+        assert_eq!(t.column, Column::Doing);
+        assert_eq!(t.blocked, Some(format!("Erreur : {reason}")));
         let mut t = ticket(1, 5);
         assert_eq!(
             turn_end(Lang::Fr, &mut t, &TurnEnd::Limited, None, 1),

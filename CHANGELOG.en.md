@@ -6,6 +6,7 @@ To write an entry: one or two short sentences, for a human reader. What they can
 
 ## [Unreleased]
 
+- Claude Code: a turn that ends normally is no longer taken for an error, with the agent’s reply as its cause, in a conversation or in a ticket. If some actions couldn’t be checked and didn’t run, an amber notice says how many and “Resume” asks for them again; a ticket is blocked with that reason. Thanks to @OshOEz.
 - Settings › All projects: from six closed projects on, a search field finds the one to reopen by its name or folder. Thanks to @mpweb01 (#70).
 
 ## [2.2.28] — 2026-12-11

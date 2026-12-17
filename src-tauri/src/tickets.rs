@@ -2342,7 +2342,7 @@ impl<R: Runtime> Core<R> {
         // Its turn over, a mode « Autoriser le mode Bypass » no longer allows stops what runs of it (ESC-497).
         self.settle_locked_mode(agent_id).await;
         let report = match &end {
-            TurnEnd::Finished(text) => board::parse_report(text),
+            TurnEnd::Finished(text) | TurnEnd::Unchecked { text, .. } => board::parse_report(text),
             _ => None,
         };
         let Ok(h) = self.agent(agent_id) else { return };

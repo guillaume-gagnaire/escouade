@@ -1082,7 +1082,10 @@
     {:else}
       {#if agent.status === 'error'}
         <div class="banner err">
-          {t(agent.refused && agent.refusalCut ? 'conv.stoppedRefused' : 'conv.stopped', { engine: speakerOf(agent.engine) })}
+          <!-- Its process still runs after a turn in error (ESC-898): it did not stop, a message is enough. -->
+          {t(agent.refused && agent.refusalCut ? 'conv.stoppedRefused' : agent.alive ? 'conv.failed' : 'conv.stopped', {
+            engine: speakerOf(agent.engine),
+          })}
         </div>
       {/if}
       {@render harnessCard()}

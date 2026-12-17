@@ -2,7 +2,7 @@
 title: "Conversation"
 subject: "Conversation"
 sources: ["docs/SPEC.md"]
-tickets: ["ESC-76","ESC-127","ESC-95","ESC-108","ESC-89","ESC-398","ESC-400","ESC-416","ESC-555"]
+tickets: ["ESC-76","ESC-127","ESC-95","ESC-108","ESC-89","ESC-398","ESC-400","ESC-416","ESC-555","ESC-898"]
 decisions: [136,256]
 compared: "2026-10-30T05:32:58+01:00"
 gaps: [{"text":"La spec dit que l'en-tête se replie sous 1000 px (Tokens et Fichiers s'effacent, la vue cachée perd son mot) et sous 760 px (Durée aussi, boutons réduits à l'icône), puis sous 580 px pour les chiffres. Le code utilise d'autres seuils échelonnés. À 1100 px, Durée et le mot de la vue cachée disparaissent. À 960 px, c'est Fichiers. À 880 px, c'est Tokens. À 800 px, les boutons passent à l'icône. À 680 px, le sélecteur de disposition disparaît. À 440 px, les vues en segments disparaissent. Seul le seuil de 580 px pour les chiffres correspond.","code":["src/components/Conversation.svelte"]}]
@@ -72,6 +72,12 @@ La conversation est la vue d'un agent dans Escouade : son en-tête, ses messages
 - Le dernier tour d'un agent « Terminé » finit par la carte « Tâche terminée » : durée, tokens, coût, nombre de fichiers modifiés, puis leur liste (chemin, +ajouts −suppressions), chaque chemin ouvrant le fichier dans l'éditeur.
 - Les autres tours finissent par une ligne « durée · tokens · coût » (« Interrompu » à la place de la durée).
 - Un tour en erreur : « Le tour s'est terminé en erreur », sa raison, et « Reprise automatique … » avec « Annuler la reprise » quand une reprise est prévue.
+- Un tour que Claude Code marque en erreur sans en donner de cause, avec la réponse finale de l'agent pour texte, est un tour fini comme un autre : ni carte rouge, ni bandeau, la notification de fin habituelle (ESC-898).
+- Un tour fini dont des actions n'ont pas tourné faute de vérification (ESC-898) est fini lui aussi, avec au-dessus de sa fin une carte ambre « Action(s) non vérifiée(s) » :
+  - elle dit combien et pourquoi : « Le mode Auto n’a pas pu vérifier 2 actions : elles n’ont pas tourné. », « 2 actions demandaient un accord que personne ne pouvait donner : elles n’ont pas tourné. », ou « 2 actions n’ont pas pu être vérifiées : elles n’ont pas tourné. » quand Claude Code ne le dit pas ou que les raisons diffèrent ; puis le nom des outils, jamais leurs arguments ;
+  - « Reprendre » demande à l'agent de refaire ces actions si elles sont encore utiles (dans la langue des textes pour les agents). Il n'est offert que sur le dernier tour, et s'en va dès que l'agent retravaille ; la carte reste.
+  - Dans un ticket, ces actions bloquent en plus le ticket (voir *Agent d'un ticket*).
+- Le bandeau au-dessus du champ d'un agent en erreur dit « L'agent s'est arrêté. Envoie un message pour relancer Claude sur la même session. » seulement quand son process est mort ; s'il vit encore : « Le dernier tour s’est terminé en erreur. Envoie un message pour faire repartir Claude. »
 - Un tour arrêté par la limite d'usage propose en plus « Reprendre sur <compte> », et, si cette reprise a échoué, « Revenir sur <compte> » (voir *Comptes*).
 - Un tour arrêté par une connexion que le harness n'a pas pu rafraîchir n'a pas de carte rouge : une ligne comme les autres si l'agent repart, sinon la carte « Connexion à refaire » (voir *Comptes*).
 - Aucun compte : un message refusé faute de compte du harness de l'agent donne, au lieu d'un toast, une carte ambre au bout de la conversation : « Aucun compte <harness> : ajoute-en un dans Réglages › Comptes. », « Cet agent ne démarre pas tant qu’aucun compte <harness> n’est ajouté… Ton message reste dans le champ. », « Ajouter un compte <harness>… » (la fenêtre d'ajout sur ce harness) et « Continuer sur <harness> » vers le premier harness de passation de l'agent. Elle s'en va dès qu'un compte actif de ce harness existe, ou au message suivant.
@@ -166,7 +172,7 @@ La conversation est la vue d'un agent dans Escouade : son en-tête, ses messages
 - Un ticket dont le tour est refusé passe en bloqué, « Refus d'un safeguard d'Anthropic » (voir *Agent d'un ticket*).
 - Limite : avec Escouade 2.2.x, le plugin 2.2.5 seul dit le refus (raison du blocage, notification) mais ne coupe pas l'historique ; la coupe vient avec le cœur suivant.
 
-- Tant que l'agent reste en erreur sur ce refus, sa carte de la barre latérale dit « Refusé » (infobulle « Refusé par un safeguard d’Anthropic ») au lieu de « Erreur », et le bandeau au-dessus du champ dit « Un safeguard d’Anthropic a refusé le dernier tour. Ton prochain message relance Claude sans lui. » au lieu de « … sur la même session ».
+- Tant que l'agent reste en erreur sur ce refus, sa carte de la barre latérale dit « Refusé » (infobulle « Refusé par un safeguard d’Anthropic ») au lieu de « Erreur », et le bandeau au-dessus du champ dit « Un safeguard d’Anthropic a refusé le dernier tour. Ton prochain message relance Claude sans lui. » au lieu du bandeau habituel.
 
 ### Agrandir une image jointe avant l'envoi (ESC-555)
 

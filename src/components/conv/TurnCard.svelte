@@ -1,5 +1,6 @@
 <script lang="ts">
   import { accountName, resumeTargets } from '../../lib/accounts';
+  import { resumeUnchecked } from '../../lib/agent-actions';
   import { engineName, showsCost } from '../../lib/engines';
   import { backTarget, forwardTargets } from '../../lib/handover';
   import { fDur, fTok, fUsd, fWhen, isAbsPath } from '../../lib/format';
@@ -53,6 +54,16 @@
   const signInAccount = $derived(signIn ? accountById(signIn.account) : undefined);
   const signInName = $derived(signInAccount ? accountName(signInAccount) : (signIn?.account ?? ''));
 
+  // Actions that did not run for want of a check (ESC-898): the agent is asked for them again, while it has not gone on.
+  const canResume = $derived(!!item.unchecked && latest && !working && !agent.archived);
+  /** Its message went, or is on its way: a second click sends no other while the agent starts. Given back if refused. */
+  let resuming = $state(false);
+
+  async function resume() {
+    resuming = true;
+    resuming = await resumeUnchecked(agent);
+  }
+
   function continueOn(engine: EngineId) {
     app.run(api.continueOnEngine(agent.id, engine));
   }
@@ -78,6 +89,20 @@
   }
 </script>
 
+{#if item.unchecked}
+  {@const { count, why, tools } = item.unchecked}
+  <!-- The turn is finished all the same: its own end comes below. -->
+  <div class="card limit" data-testid="turn-unchecked">
+    <div class="lt"><Icon name="shield" size={14} />{t('conv.turn.unchecked.title', { count })}</div>
+    <p class="say">{t(`conv.turn.unchecked.${why ?? 'unsaid'}`, { count })}</p>
+    {#if tools.length}<p class="say mono tools">{tools.join(', ')}</p>{/if}
+    {#if canResume}
+      <div class="row-btns">
+        <button class="btn primary" disabled={resuming} onclick={resume}>{t('conv.turn.unchecked.resume')}</button>
+      </div>
+    {/if}
+  </div>
+{/if}
 {#if signIn}
   <!-- Stopped by a sign-in Claude Code could not refresh (ESC-162): an amber card, as the quota's. -->
   <div class="card limit" data-testid="turn-sign-in">
@@ -242,6 +267,9 @@
     color: var(--soft);
     font-size: 12.5px;
     line-height: 1.5;
+  }
+  .tools {
+    overflow-wrap: anywhere;
   }
   .stats {
     display: flex;
