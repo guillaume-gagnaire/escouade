@@ -16,6 +16,8 @@ Pour écrire une entrée : une ou deux phrases courtes, pour un lecteur humain. 
 - Serveurs : un serveur pris le reste, même sans plus aucun appareil. Il se reprend en inscrivant une autre clé `ESCOUADE_OWNER`. Merci à @OshOEz (#71).
 - Équipe : un instantané porte les opérations signées de chaque appareil, et un instantané d’avant est écarté au profit du journal. Un projet dont le journal a déjà été élagué ne se lit donc plus sur un nouvel appareil. Merci à @OshOEz (#71).
 - Sécurité : une dizaine d’autres durcissements, sans changement d’usage : le git de l’app, la barrière Windows, les navigateurs pilotés, les serveurs, l’équipe et la construction des plugins. Merci à @OshOEz (#71).
+- Équipe : une équipe se crée depuis Réglages › Serveurs en trois étapes : son nom, sa clé de secours, son code. Le serveur n’a plus besoin de donner de jeton : son propriétaire choisit qui peut en créer, et combien.
+- Équipe : dans Membres, « Quitter » sort tous tes appareils d’une équipe, et un administrateur peut l’effacer du serveur en tapant son nom. Les copies restent sur chaque poste jusqu’à ce que tu les retires.
 - Codex : la température du cache chiffre aussi l’économie et le prix d’un message à froid sur GPT-6.3 Astra, GPT-6.2 Sol, GPT-6.2 Astra et GPT-6.1 Terra ; GPT-5.6 Sol reprend son prix publié.
 
 ## [2.3.0-beta.24] — 2026-12-13

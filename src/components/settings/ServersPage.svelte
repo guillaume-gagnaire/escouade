@@ -12,12 +12,13 @@
   // server, its teams, the requests waiting, « Créer une équipe », « Rejoindre avec un code ») and « Serveurs
   // d'exécution » (the rows above, by their https address; one that is a machine of a team says so). « Ajouter un
   // serveur » is at the head of the page (SettingsModal); « Rejoindre avec un code » opens in place (`joining`), and so
-  // does « Installer un serveur » (EX-4, `installing`).
+  // do « Installer un serveur » (EX-4, `installing`) and « Créer une équipe » (MT-4, `creating`).
   import { connection, type ServerInfo } from '../../lib/connection.svelte';
   import { fDate } from '../../lib/format';
   import { t } from '../../lib/i18n';
   import {
     adding,
+    creating,
     forgetServer,
     goHome,
     goToServer,
@@ -30,6 +31,7 @@
     servers,
   } from '../../lib/servers.svelte';
   import AddServer from './AddServer.svelte';
+  import CreateTeam from './CreateTeam.svelte';
   import InstallServer from './InstallServer.svelte';
   import JoinWithCode from './JoinWithCode.svelte';
   import TeamServers from './TeamServers.svelte';
@@ -55,7 +57,7 @@
 
   const list = $derived(servers.view?.servers ?? []);
   /** The list itself: neither « Ajouter », « Installer » nor « Rejoindre » in its place. */
-  const listed = $derived(!adding.open && !installing.open && !joining.open);
+  const listed = $derived(!adding.open && !installing.open && !joining.open && !creating.open);
   /** No server of either kind on this computer: the empty state says what each is. */
   const nothing = $derived(!!servers.view && list.length === 0 && teams.loaded && teams.list.length === 0);
 
@@ -228,6 +230,8 @@
   <div class="joinpage" data-testid="join-page">
     <JoinWithCode server={joining.server} autofocus />
   </div>
+{:else if creating.open}
+  <CreateTeam server={creating.server} />
 {:else if nothing}
   <div class="empty" data-testid="servers-empty">
     <span class="ic" aria-hidden="true"><Icon name="server" size={16} /></span>

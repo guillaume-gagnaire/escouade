@@ -157,6 +157,19 @@
               <button class="btn" onclick={() => openTeam(team)}>{t('servers.teams.open')}</button>
             </li>
           {/each}
+          {#each g.ended as team (team.id)}
+            <li class="team" data-testid="server-ended" data-team={team.name}>
+              <span class="plaque dashed" aria-hidden="true">{initials(team.name, 1)}</span>
+              <div class="main">
+                <div class="l1">
+                  <b>{team.name}</b>
+                  <span class="pill">{team.ended === 'erased' ? t('servers.teams.erased') : t('servers.teams.left')}</span>
+                </div>
+                <span class="l2">{t('servers.teams.endedLine')}</span>
+              </div>
+              <button class="btn ghost" onclick={() => openTeam(team)}>{t('servers.teams.open')}</button>
+            </li>
+          {/each}
           {#each g.pending as team (team.id)}
             <li class="team" data-testid="server-request" data-team={team.name}>
               <span class="plaque dashed" aria-hidden="true">{initials(team.name, 1)}</span>
@@ -173,11 +186,7 @@
         </ul>
 
         <div class="ways">
-          <button
-            class="btn"
-            onclick={() => (app.modal = { kind: 'team', step: 'create', server: g.host })}
-            data-testid="team-server-create"
-          >
+          <button class="btn" onclick={() => openServers('create', g.host)} data-testid="team-server-create">
             <Icon name="plus" size={13} />{t('servers.teams.create')}
           </button>
           <button class="btn" onclick={() => openServers('join', g.host)} data-testid="team-server-join">

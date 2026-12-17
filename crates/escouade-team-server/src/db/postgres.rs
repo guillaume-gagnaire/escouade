@@ -2449,6 +2449,109 @@ impl Store for Postgres {
         Ok(n as u64)
     }
 
+    async fn make_team(&self, team: Id, who: Enrollee, policy: Policy, now: i64) -> Result<Device> {
+        let mut client = self.client.lock().await;
+        let tx = client.transaction().await?;
+        // The teams, locked: two creations count one after the other.
+        tx.batch_execute("LOCK TABLE teams IN SHARE ROW EXCLUSIVE MODE")
+            .await?;
+        let maker = match who {
+            Enrollee::New(key) => new_account(&tx, &key, now).await?,
+            Enrollee::Signed(device) => tx
+                .query_opt(
+                    &format!(
+                        "SELECT {ACCOUNT_DEVICE_COLUMNS} FROM devices WHERE id = $1 AND revoked_at IS NULL"
+                    ),
+                    &[&device.as_slice()],
+                )
+                .await?
+                .as_ref()
+                .map(to_account_device)
+                .transpose()?
+                .ok_or(StoreError::BadToken)?,
+        };
+        let role = tx
+            .query(
+                "SELECT role FROM server_roles WHERE account_id = $1",
+                &[&maker.account.as_slice()],
+            )
+            .await?
+            .iter()
+            .filter_map(|r| ServerRole::parse(r.get(0)))
+            .min();
+        let counted = tx
+            .query_one(
+                "SELECT COUNT(*), COUNT(CASE WHEN created_by = $1 THEN 1 END) FROM teams",
+                &[&maker.account.as_slice()],
+            )
+            .await?;
+        let (teams, made): (i64, i64) = (counted.get(0), counted.get(1));
+        may_make_team(&policy, role, made as u64, teams as u64)?;
+        tx.execute(
+            "INSERT INTO teams (id, created_at, created_by) VALUES ($1, $2, $3)",
+            &[&team.as_slice(), &now, &maker.account.as_slice()],
+        )
+        .await?;
+        tx.execute(
+            "INSERT INTO memberships (team_id, device_id, role, created_at) VALUES ($1, $2, 'admin', $3)",
+            &[&team.as_slice(), &maker.id.as_slice(), &now],
+        )
+        .await?;
+        tx.commit().await?;
+        Ok(Device {
+            id: maker.id,
+            team,
+            public_key: maker.public_key,
+            role: Role::Admin,
+            created_at: now,
+            revoked_at: None,
+            seen_at: maker.seen_at,
+        })
+    }
+
+    async fn leave_team(&self, team: Id, account: Id, now: i64) -> Result<Vec<Id>> {
+        let mut client = self.client.lock().await;
+        let tx = client.transaction().await?;
+        // The team's row, locked: two departures count one after the other.
+        tx.query_opt(
+            "SELECT 1 FROM teams WHERE id = $1 FOR UPDATE",
+            &[&team.as_slice()],
+        )
+        .await?;
+        let rows = tx
+            .query(
+                "SELECT m.id, m.role, d.account_id FROM members m JOIN devices d ON d.id = m.id
+                 WHERE m.team_id = $1 AND m.revoked_at IS NULL ORDER BY m.id",
+                &[&team.as_slice()],
+            )
+            .await?;
+        let mut leaving = Vec::new();
+        let mut admin = false;
+        // An administrator of another account stays.
+        let mut kept = false;
+        for row in rows {
+            let is_admin = Role::parse(row.get(1)) == Role::Admin;
+            if row.get::<_, Vec<u8>>(2) == account {
+                leaving.push(id_of(row.get(0))?);
+                admin |= is_admin;
+            } else {
+                kept |= is_admin;
+            }
+        }
+        if admin && !kept {
+            return Err(StoreError::LastAdmin);
+        }
+        for device in &leaving {
+            tx.execute(
+                "UPDATE memberships SET revoked_at = $3 WHERE device_id = $1 AND team_id = $2 AND revoked_at IS NULL",
+                &[&device.as_slice(), &team.as_slice(), &now],
+            )
+            .await?;
+        }
+        tx.commit().await?;
+        Ok(leaving)
+    }
+
     async fn put_code(&self, team: Id, code: CodeRow, now: i64) -> Result<bool> {
         let mut client = self.client.lock().await;
         let tx = client.transaction().await?;

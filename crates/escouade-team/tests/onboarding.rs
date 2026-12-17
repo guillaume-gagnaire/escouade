@@ -60,7 +60,7 @@ async fn a_team_is_created_and_an_invitation_serves_once() {
     let w = World::new().await;
     let (pa, pb, pm) = (w.place(), w.place(), w.place());
     let token = w.server.server.new_team_token().await.unwrap();
-    let (mut alice, recovery) = Team::create(pa.setup(), &token, member(1), None, NOW)
+    let (mut alice, recovery) = Team::create(pa.setup(), Some(&token), member(1), None, NOW)
         .await
         .unwrap();
     // The recovery key: 24 words, three of them typed back prove they were written down.
@@ -463,9 +463,15 @@ async fn the_escrow_key_is_shown_to_every_member_and_reads_the_content() {
     let provider = OpenMlsRustCrypto::default();
     let escrow = EscrowKey::generate(provider.crypto(), provider.rand(), "le RSSI d'ACME").unwrap();
     let token = w.server.server.new_team_token().await.unwrap();
-    let (mut alice, _) = Team::create(pa.setup(), &token, member(1), Some(escrow.team_half()), NOW)
-        .await
-        .unwrap();
+    let (mut alice, _) = Team::create(
+        pa.setup(),
+        Some(&token),
+        member(1),
+        Some(escrow.team_half()),
+        NOW,
+    )
+    .await
+    .unwrap();
     let mut bob = w.join(&mut alice, &pb, member(2), Role::Member).await;
     // Shown to every member.
     assert_eq!(bob.escrow().unwrap().unwrap().holder, "le RSSI d'ACME");
@@ -511,7 +517,7 @@ async fn the_recovery_key_brings_the_team_back_through_the_server() {
     let (pa, pb, rescue, carol_place, other) =
         (w.place(), w.place(), w.place(), w.place(), w.place());
     let token = w.server.server.new_team_token().await.unwrap();
-    let (mut alice, recovery) = Team::create(pa.setup(), &token, member(1), None, NOW)
+    let (mut alice, recovery) = Team::create(pa.setup(), Some(&token), member(1), None, NOW)
         .await
         .unwrap();
     let words = recovery.words().join(" ");
@@ -596,7 +602,7 @@ async fn the_recovery_passes_over_a_wrap_no_administrator_anchored() {
     let w = World::new().await;
     let (pa, pb, pr) = (w.place(), w.place(), w.place());
     let token = w.server.server.new_team_token().await.unwrap();
-    let (mut alice, recovery) = Team::create(pa.setup(), &token, member(1), None, NOW)
+    let (mut alice, recovery) = Team::create(pa.setup(), Some(&token), member(1), None, NOW)
         .await
         .unwrap();
     let mut bob = w.join(&mut alice, &pb, member(2), Role::Member).await;
@@ -689,7 +695,7 @@ async fn the_anchor_reaches_the_administrators_and_the_wraps_follow_a_members_co
     let w = World::new().await;
     let (pa, pd, pb, pr) = (w.place(), w.place(), w.place(), w.place());
     let token = w.server.server.new_team_token().await.unwrap();
-    let (mut alice, recovery) = Team::create(pa.setup(), &token, member(1), None, NOW)
+    let (mut alice, recovery) = Team::create(pa.setup(), Some(&token), member(1), None, NOW)
         .await
         .unwrap();
     let mut dave = w.join(&mut alice, &pd, member(4), Role::Admin).await;
@@ -770,7 +776,7 @@ async fn a_former_administrators_wrap_does_not_hide_the_teams_own() {
     let w = World::new().await;
     let (pa, pd, pr) = (w.place(), w.place(), w.place());
     let token = w.server.server.new_team_token().await.unwrap();
-    let (mut alice, recovery) = Team::create(pa.setup(), &token, member(1), None, NOW)
+    let (mut alice, recovery) = Team::create(pa.setup(), Some(&token), member(1), None, NOW)
         .await
         .unwrap();
     let mut dave = w.join(&mut alice, &pd, member(4), Role::Admin).await;

@@ -6,8 +6,7 @@ import { cleanup, render, screen, waitFor, within } from '@testing-library/svelt
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setLang } from '../../lib/i18n';
-import { adding, installing, type InstallProblem, type InstallState } from '../../lib/servers.svelte';
-import { app } from '../../lib/state.svelte';
+import { adding, creating, installing, type InstallProblem, type InstallState } from '../../lib/servers.svelte';
 import { fakeBackend, resetApp } from '../../test/ipc';
 import InstallServer from './InstallServer.svelte';
 
@@ -110,7 +109,8 @@ describe('« Installer un serveur »', () => {
     state.install = install({ steps: steps(5), running: false, address: 'https://team.acme.fr', server: 'team.acme.fr' });
     render(InstallServer);
     await userEvent.click(await screen.findByTestId('install-team-create'));
-    expect(app.modal).toEqual({ kind: 'team', step: 'create', server: 'team.acme.fr' });
+    expect(creating).toMatchObject({ open: true, server: 'team.acme.fr', step: 'name' });
+    expect(installing.open).toBe(false);
     await userEvent.click(screen.getByTestId('install-list'));
     await waitFor(() => expect(installing.open).toBe(false));
     expect(backend.called('servers_install_close')).toHaveLength(1);

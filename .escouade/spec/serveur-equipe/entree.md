@@ -2,7 +2,7 @@
 title: "Entrer dans une équipe"
 subject: "serveur-equipe"
 sources: ["docs/TEAM-SERVER.md","crates/escouade-team/README.md","crates/escouade-team-server/README.md","crates/escouade-team-crypto/README.md","Revue de sécurité de la 2.3 (ESC-625), SR2-08 : la vérification hors bande à l'admission","Revue de sécurité de la 2.3 (ESC-625), SR2-05 : le relais d'appairage"]
-tickets: ["ESC-61","ESC-461","ESC-632","ESC-633","ESC-634","ESC-639","ESC-606","ESC-864","ESC-866"]
+tickets: ["ESC-61","ESC-461","ESC-632","ESC-633","ESC-634","ESC-639","ESC-606","ESC-863","ESC-864","ESC-866"]
 decisions: [173,286,288,329,332,342]
 compared: null
 ---
@@ -32,11 +32,12 @@ Créer une équipe sur un serveur d'équipe, y inviter, y ajouter ses autres app
 
 ## Créer une équipe
 
-- Sous son serveur, dans Réglages › Serveurs (ou depuis « Ajouter un serveur », le serveur reconnu) : un nom, c'est tout ce qu'on tape. **Aucun jeton** (protocole 2, MT-7) : le serveur décide si le compte peut créer une équipe ; un refus se dit « Ce serveur ne te laisse pas créer d'équipe : demande l'accès à son propriétaire, ou installe ton propre serveur. » (la création par le compte vient avec MT-4).
+- Sous son serveur, dans Réglages › Serveurs (ou depuis « Ajouter un serveur », ou à la fin de « Prendre le serveur ») : la page « Créer une équipe », son fil « Serveurs › team.acme.fr », « Sur team.acme.fr. Tu en seras le premier administrateur. » **Aucun jeton** (MT-4) : le serveur décide si le compte peut créer une équipe, et le refus est dit en mots, comme ses plafonds (voir « Plusieurs équipes sur un serveur »).
+- **Trois étapes**, annoncées dès la première : **1, le nom**, seule chose à taper, avec sa plaque (la première lettre, sur sa tuile dans la barre des projets) ; il est chiffré, le serveur ne le voit pas. **2, la clé de secours** : les 24 mots et les six mots de l'équipe, puis trois mots retapés. **3, la fin** : « Donner le code d'équipe » (le code se crée et se copie là) et « Inviter une personne ».
 - **La clé de secours**, obligatoire : 24 mots, montrés une fois, en grille numérotée, et sous eux **les six mots de l'équipe** (son empreinte), à noter sur la même feuille de secours : la récupération demande les deux. « J'ai noté les 24 mots et les six mots de l'équipe », puis le propriétaire retape trois des 24 mots tirés au hasard (leur numéro donné). Tant qu'il ne l'a pas fait, Membres le dit et propose « Nouvelle clé de secours » : les mots ne sont gardés qu'en mémoire, une app arrêtée avant les a perdus. « Nouvelle clé de secours » montre de même une feuille neuve.
 - **L'empreinte de l'équipe** : six mots, ceux de sa genèse, les mêmes chez chaque membre. Chaque invitation les porte, et la feuille de secours aussi.
 - **Un second administrateur** est recommandé tant qu'il n'y en a qu'un : l'écran de fin et l'onglet Membres de la fenêtre de l'équipe le disent.
-- L'identifiant de l'équipe est montré à la création : l'hébergeur en a besoin pour un jeton de récupération.
+- L'identifiant de l'équipe est montré à la fin, à noter avec la clé de secours : l'hébergeur en a besoin pour un jeton de récupération.
 
 ## La clé de séquestre (en option)
 
@@ -139,7 +140,7 @@ Le cœur donne la liste des membres de l'équipe (`team_members`), pour l'onglet
 
 ## Retirer une équipe de cet appareil
 
-Dans Membres, « Retirer de cet appareil », après confirmation : son état et ses clés sont effacés de cet appareil. Le groupe garde sa feuille jusqu'à ce qu'un administrateur la retire (TS-4).
+Dans Membres, « Retirer de cet appareil », après confirmation : son état et ses clés sont effacés de cet appareil. Le groupe garde sa feuille jusqu'à ce qu'un administrateur la retire (TS-4) : ce geste ne quitte pas l'équipe. Pour la quitter avec tous ses appareils, ou l'effacer du serveur, voir « Plusieurs équipes sur un serveur ».
 
 ## Inscrire une machine de l'équipe (OE-1)
 

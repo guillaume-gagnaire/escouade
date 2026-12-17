@@ -6,6 +6,7 @@ protocol 2
 additive ESC-861 : la prise sans console et les routes du serveur
 additive ESC-864 : le code d'équipe (PUT et DELETE /v2/teams/{team}/code, GET /v2/codes/{lookup})
 additive ESC-867 : les appareils du compte (/v2/accounts/devices…)
+additive ESC-863 : les équipes créées sans jeton, effacées, quittées (POST /v2/teams, DELETE /v2/teams/{team}, DELETE /v2/teams/{team}/members/me), et le message leave du flux, qu'un client d'avant met de côté
 code address -
 code bad_body -
 code bad_cbor -
@@ -38,11 +39,13 @@ code internal -
 code key_taken -
 code last_admin -
 code lease_lost -
+code max_teams -
 code no_access -
 code no_epoch -
 code no_own_certificate -
 code no_owner_key -
 code not_admin -
+code not_allowed -
 code not_cbor -
 code not_found -
 code not_in_project -
@@ -63,6 +66,7 @@ code stale_token -
 code stale_version -
 code suspended -
 code taken -
+code teams_per_account -
 code token_used -
 code too_large -
 code too_many -
@@ -76,8 +80,10 @@ header escouade-protocol -
 header escouade-protocol-min -
 live Frame d2225aff741d97ee
 route DELETE /v2/accounts/devices/pair/{slot} 58f0611e59561311
+route DELETE /v2/teams/{team} 299866231f80c3f3
 route DELETE /v2/teams/{team}/code 4a0f7254eaaf1d4f
 route DELETE /v2/teams/{team}/files/{file} 9028f6e1354fcf22
+route DELETE /v2/teams/{team}/members/me 4a0f7254eaaf1d4f
 route DELETE /v2/teams/{team}/pair/{slot} bbe02e23c04d19f8
 route DELETE /v2/teams/{team}/projects/{project}/files/{file} b4488e194904a33a
 route DELETE /v2/teams/{team}/projects/{project}/snapshot 18efc0b64d997422
@@ -120,6 +126,7 @@ route POST /v2/server/operators c5fe909904aebd0a
 route POST /v2/server/teams/{team}/erase c7f9d01517dd652f
 route POST /v2/server/teams/{team}/resume e13c7d814cd60d56
 route POST /v2/server/teams/{team}/suspend e13c7d814cd60d56
+route POST /v2/teams 0cb29f2791364306
 route POST /v2/teams/{team}/devices/enrollments 85850f1c219f8c0d
 route POST /v2/teams/{team}/devices/{device}/revoke 2cd862a3af5db30a
 route POST /v2/teams/{team}/devices/{device}/role 485191d001619c0f
@@ -163,6 +170,7 @@ type Claims 6c5131c7bab6bc00
 type CodeCard 49dab17fb202f2d3
 type CodeKept abadf64601c4fcc7
 type CodePut 08c5a7c311e378a1
+type CreateTeamRequest 71a72d4508da18ff
 type DeviceInfo a5d879dc4521f3f9
 type Devices a32062f725a74334
 type DroppedEntries a15db68c702b565a
@@ -181,6 +189,7 @@ type Kind b06b189896f84c6e
 type Lease 3927463d95c9b12e
 type LeaseAnswer c5b72a16e85f0d0e
 type LeaseFenceWire 9ff4cd896edf68d1
+type LeaveBody 7d0107b3611eb099
 type Me 236f90d9698061ea
 type PairAnswer 8a6d09fb36d77474
 type PairMessage b5708496cd256659
@@ -201,7 +210,7 @@ type SnapshotInfo b5b5c81842c14d92
 type SnapshotKept 0fbefb58da232d82
 type SnapshotPut 48e18c914091cf52
 type TeamInfo 1685649b025dd641
-type TeamMessage e1680d4f3e1c9e68
+type TeamMessage f345302e3c68b4f6
 type TokenAlertInfo 7f19b00f38121381
 type TokenAlerts 87720b636254f583
 type TokenRequestBody 686b37e11b3b2fd1

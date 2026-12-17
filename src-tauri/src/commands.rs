@@ -6668,6 +6668,23 @@ pub async fn team_dismiss_snapshot(
     teams.dismiss_snapshot(&team, &project, upto).await
 }
 
+/// « Quitter l'équipe » (MT-4): every device of this account goes out of it; its copies stay here until
+/// « Retirer de cet appareil ». Refused to the last administrator.
+#[tauri::command]
+pub async fn team_leave(teams: TeamsState<'_>, team: String) -> Res<crate::teams::TeamView> {
+    teams.leave(&team).await
+}
+
+/// « Effacer l'équipe » (MT-4), an administrator's: its name typed back, then everything its server keeps of it goes.
+#[tauri::command]
+pub async fn team_delete(
+    teams: TeamsState<'_>,
+    team: String,
+    name: String,
+) -> Res<crate::teams::TeamView> {
+    teams.delete(&team, &name).await
+}
+
 /// Forgets the team on this device.
 #[tauri::command]
 pub async fn team_forget(teams: TeamsState<'_>, team: String) -> Res<()> {

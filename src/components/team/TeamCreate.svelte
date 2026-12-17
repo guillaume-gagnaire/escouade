@@ -1,15 +1,14 @@
 <script lang="ts">
-  // « Créer une équipe » (TS-3, §3.5, C7-B; MT-7): under its team server in Réglages › Serveurs, a name — no token: the
-  // server decides whether this account may create one (docs/TEAM-MULTI.md § 6.2) — and, in option, the organisation's
-  // escrow key (pasted, or made here: its secret is shown once, for its holder).
+  // The first step of « Créer une équipe » (MT-4, docs/TEAM-MULTI.md § 6.2, design/team-multi `creer`), under its team
+  // server in Réglages › Serveurs: a name — no token: the server decides whether this account may create one —, its
+  // plate, what comes next, and, in option, the organisation's escrow key (C7-B: pasted, or made here: its secret is
+  // shown once, for its holder).
   import { t } from '../../lib/i18n';
+  import { initials } from '../../lib/team-window';
   import { errorText, teamsApi, type Created } from '../../lib/teams.svelte';
 
-  let { onmade, onback, server: recognized = '' }: { onmade: (c: Created) => void; onback: () => void; server?: string } = $props();
+  let { server, onmade, oncancel }: { server: string; onmade: (c: Created) => void; oncancel: () => void } = $props();
 
-  /** The address « Ajouter un serveur » recognized (EX-1), else typed here. */
-  // svelte-ignore state_referenced_locally
-  let server = $state(recognized);
   let name = $state('');
   let escrow = $state(false);
   let holder = $state('');
@@ -20,7 +19,13 @@
   let busy = $state(false);
   let failure = $state('');
 
-  const ready = $derived(!!server.trim() && !busy && (!escrow || (!!holder.trim() && !!publicKey.trim())));
+  const ready = $derived(!!name.trim() && !busy && (!escrow || (!!holder.trim() && !!publicKey.trim())));
+
+  const steps = $derived([
+    { title: t('team.create.step1'), text: t('team.create.step1Text', { server }) },
+    { title: t('team.create.step2'), text: t('team.create.step2Text') },
+    { title: t('team.create.step3'), text: t('team.create.step3Text') },
+  ]);
 
   async function makePair() {
     failure = '';
@@ -59,31 +64,41 @@
 </script>
 
 <form class="form" onsubmit={(e) => (e.preventDefault(), ready && create())}>
-  {#if recognized}
-    <!-- Under its server (Réglages › Serveurs): the server is said, the name is all that is typed. -->
-    <p class="row on" data-testid="team-create-server">
-      <span class="lbl">{t('team.create.server')}</span><span class="mono">{server}</span>
-    </p>
-  {:else}
-    <label class="row">
-      <span class="lbl">{t('team.create.server')}</span>
-      <!-- svelte-ignore a11y_autofocus -->
-      <input
-        class="field mono"
-        bind:value={server}
-        autofocus
-        autocomplete="off"
-        spellcheck="false"
-        placeholder={t('team.create.serverPlaceholder')}
-      />
-      <span class="hint">{t('team.create.serverHint')}</span>
-    </label>
-  {/if}
-  <label class="row">
+  <label class="line">
     <span class="lbl">{t('team.create.name')}</span>
     <!-- svelte-ignore a11y_autofocus -->
-    <input class="field" bind:value={name} maxlength="80" autofocus={!!recognized} placeholder={t('team.create.namePlaceholder')} />
+    <input
+      class="field"
+      bind:value={name}
+      maxlength="80"
+      autofocus
+      autocomplete="off"
+      placeholder={t('team.create.namePlaceholder')}
+      data-testid="team-create-name"
+    />
   </label>
+  <div class="line">
+    <span class="lbl">{t('team.create.plaque')}</span>
+    <div class="its">
+      <span class="plaque" aria-hidden="true" data-testid="team-create-plaque">{name.trim() ? initials(name, 1) : ''}</span>
+      <span class="hint">{t('team.create.plaqueHint')}</span>
+    </div>
+  </div>
+
+  <section aria-label={t('team.create.next')}>
+    <h3>{t('team.create.next')}</h3>
+    <ol class="steps">
+      {#each steps as s, i (i)}
+        <li aria-current={i === 0 ? 'step' : undefined}>
+          <span class="n" aria-hidden="true">{i + 1}</span>
+          <div>
+            <b>{s.title}</b>
+            <p>{s.text}</p>
+          </div>
+        </li>
+      {/each}
+    </ol>
+  </section>
 
   <label class="check">
     <input type="checkbox" bind:checked={escrow} />
@@ -116,7 +131,7 @@
   {#if failure}<p class="error" role="alert">{failure}</p>{/if}
 
   <div class="foot">
-    <button type="button" class="btn ghost" onclick={onback}>{t('team.common.back')}</button>
+    <button type="button" class="btn ghost" onclick={oncancel}>{t('common.cancel')}</button>
     <button type="submit" class="btn primary" disabled={!ready}>{busy ? t('team.create.working') : t('team.create.submit')}</button>
   </div>
 </form>
@@ -127,13 +142,86 @@
     flex-direction: column;
     gap: 14px;
   }
+  .line {
+    display: grid;
+    grid-template-columns: 150px minmax(0, 1fr);
+    gap: 14px;
+    align-items: center;
+  }
+  .line .lbl {
+    color: var(--soft);
+    font-size: 13px;
+    font-weight: 500;
+  }
+  .its {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .plaque {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    border-radius: 10px;
+    background: var(--raise-2);
+    box-shadow: inset 0 0 0 1px var(--line-3);
+    color: var(--text);
+    font-size: 17px;
+    font-weight: 700;
+  }
+  h3 {
+    margin: 4px 0 0;
+    color: var(--soft);
+    font-size: 12.5px;
+    font-weight: 600;
+  }
+  .steps {
+    display: grid;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .steps li {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 12px;
+    align-items: center;
+    padding: 11px 0;
+  }
+  .steps li + li {
+    border-top: 1px solid var(--line);
+  }
+  .steps .n {
+    display: grid;
+    place-items: center;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    box-shadow: inset 0 0 0 1.5px var(--line-3);
+    color: var(--muted);
+    font-size: 11.5px;
+    font-weight: 650;
+  }
+  .steps li[aria-current] .n {
+    box-shadow: inset 0 0 0 1.5px var(--p);
+    color: var(--text);
+  }
+  .steps b {
+    font-size: 13px;
+    font-weight: 620;
+  }
+  .steps p {
+    margin: 3px 0 0;
+    color: var(--muted);
+    font-size: 12.5px;
+    line-height: 1.45;
+  }
   .row {
     display: flex;
     flex-direction: column;
     gap: 5px;
-  }
-  .row.on {
-    margin: 0;
   }
   .lbl {
     color: var(--soft);
@@ -142,7 +230,7 @@
   }
   .hint {
     margin: 0;
-    color: var(--dim);
+    color: var(--muted);
     font-size: 12px;
     line-height: 1.45;
   }
@@ -187,8 +275,15 @@
   }
   .foot {
     display: flex;
-    justify-content: flex-end;
+    justify-content: space-between;
     gap: 8px;
-    padding-top: 4px;
+    padding-top: 14px;
+    border-top: 1px solid var(--line);
+  }
+  @container settings (max-width: 560px) {
+    .line {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 6px;
+    }
   }
 </style>

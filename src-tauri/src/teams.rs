@@ -220,6 +220,9 @@ fn create_refusal(e: &TeamError) -> Option<String> {
         // The server's « bad_token » / « token_used » come back as an invitation's words: at a creation they mean the
         // account has no right to create here.
         TeamError::InvitationUnknown | TeamError::InvitationUsed => Some(CREATE_REFUSED.into()),
+        // The ceilings of the server (M8, MT-4): the account's, then the server's own.
+        TeamError::Client(c) if c.code() == Some("teams_per_account") => Some(TOO_MANY_MINE.into()),
+        TeamError::Client(c) if c.code() == Some("max_teams") => Some(TOO_MANY_HERE.into()),
         TeamError::Client(c)
             if matches!(
                 c.code(),
@@ -235,6 +238,30 @@ fn create_refusal(e: &TeamError) -> Option<String> {
 /// The server does not let this account create a team (M1).
 pub const CREATE_REFUSED: &str =
     "Ce serveur ne te laisse pas créer d’équipe : demande l’accès à son propriétaire, ou installe ton propre serveur.";
+
+/// The account made as many teams there as the server lets it (M8, MT-4).
+pub const TOO_MANY_MINE: &str =
+    "Tu as déjà créé autant d’équipes que ce serveur le permet par compte : efface-en une, ou demande à son propriétaire de relever ce plafond.";
+
+/// The server holds as many teams as it may (M8, MT-4).
+pub const TOO_MANY_HERE: &str =
+    "Ce serveur a atteint son nombre maximal d’équipes : demande à son propriétaire de relever ce plafond.";
+
+/// What was typed to erase a team is not its name (MT-4).
+pub const OTHER_NAME: &str = "Ce n’est pas le nom de l’équipe : tape-le exactement pour l’effacer.";
+
+/// What an erasure the server refuses says (MT-4).
+fn erase_refusal(e: &TeamError) -> String {
+    match e {
+        TeamError::Client(c) if c.code() == Some("forbidden") => {
+            say(&TeamError::Crypto(CryptoError::NotAdmin))
+        }
+        TeamError::Client(c) if c.code() == Some("suspended") => {
+            "Cette équipe est suspendue : seul le propriétaire du serveur peut l’effacer.".into()
+        }
+        e => say(e),
+    }
+}
 
 pub fn say(e: &TeamError) -> String {
     if e.alarm().is_some() {
@@ -326,6 +353,9 @@ struct Known {
     /// The team protocol of its server when this device entered (MT-3): 2. Absent (0) on a team of protocol 1, which
     /// this Escouade no longer opens: the window says to remove it from this device, and nothing else.
     protocol: u32,
+    /// `left` (« Quitter ») or `erased` (« Effacer l'équipe », MT-4): the team is over for this device, which reads it
+    /// no more and keeps its copies until « Retirer de cet appareil ».
+    ended: Option<String>,
 }
 
 /// The team protocol of a team this device enters now.
@@ -335,6 +365,14 @@ impl Known {
     /// A team of protocol 1, left on this device by an Escouade of before MT-3.
     fn legacy(&self) -> bool {
         self.protocol < TEAM_PROTOCOL
+    }
+
+    /// What a gesture on a team left or erased answers.
+    fn over(&self) -> Option<String> {
+        Some(match self.ended.as_deref()? {
+            "erased" => format!("L’équipe « {} » est effacée de son serveur.", self.name),
+            _ => format!("Tu as quitté l’équipe « {} ».", self.name),
+        })
     }
 }
 
@@ -502,6 +540,8 @@ pub struct TeamView {
     pub last_error: Option<String>,
     /// A team of protocol 1 left on this device (MT-3): unreadable to this Escouade, its window says to remove it.
     pub legacy: bool,
+    /// `left` or `erased` (MT-4): the copies stay here until « Retirer de cet appareil ».
+    pub ended: Option<String>,
 }
 
 /// A team server claimed by this device (MT-2): its host, and the fingerprint pinned (its own certificate). No secret.
@@ -1009,7 +1049,11 @@ impl Teams {
 
     /// Refused while the team is under an alarm: nothing goes to the team then.
     fn unblocked(&self, id: &str) -> Result<(), String> {
-        if self.known(id)?.alarm.is_some() {
+        let known = self.known(id)?;
+        if let Some(over) = known.over() {
+            return Err(over);
+        }
+        if known.alarm.is_some() {
             return Err(format!(
                 "{FORK} Rien n’est envoyé à l’équipe depuis cet appareil tant que ce n’est pas réglé."
             ));
@@ -1032,7 +1076,8 @@ impl Teams {
     }
 
     fn view_of(&self, known: &Known, team: Option<&Team>) -> TeamView {
-        let joined = team.is_some_and(|t| t.epoch().is_ok());
+        // Left or erased (MT-4): in no list of the teams one works in, its window says it alone.
+        let joined = known.ended.is_none() && team.is_some_and(|t| t.epoch().is_ok());
         let words_pending = self.words.lock().contains_key(&known.id);
         let mut view = TeamView {
             id: known.id.clone(),
@@ -1066,6 +1111,7 @@ impl Teams {
             project_proposals: 0,
             last_error: known.last_error.clone(),
             legacy: known.legacy(),
+            ended: known.ended.clone(),
         };
         let Some(team) = team.filter(|_| joined) else {
             return view;
@@ -1184,6 +1230,11 @@ impl Teams {
         view
     }
 
+    /// The team is left or erased (MT-4): nothing of it applies here any more.
+    pub(crate) fn ended(&self, id: &str) -> bool {
+        self.known(id).is_ok_and(|k| k.ended.is_some())
+    }
+
     async fn view(&self, id: &str) -> Result<TeamView, String> {
         let known = self.known(id)?;
         let team = self.open.lock().get(id).cloned();
@@ -1255,9 +1306,9 @@ impl Teams {
         })
     }
 
-    /// Creates a team on the server (« Créer une équipe » under it, MT-7): the window asks no token any more; the
-    /// server decides whether this account may create one (M1, MT-2/MT-4). A token given still goes (a server of
-    /// before). Gives its 24 words, shown once.
+    /// Creates a team on the server (« Créer une équipe » under it, MT-4): no token, the server decides whether this
+    /// account may (M1) and this device is its first administrator. A token given enters the empty team it stands
+    /// for (the tests' servers only, `test-team`). Gives its 24 words, shown once.
     pub async fn create(
         &self,
         server: &str,
@@ -1274,6 +1325,7 @@ impl Teams {
             None => None,
         };
         let setup = self.setup(&base, &host)?;
+        let token = Some(token).filter(|t| !t.is_empty());
         let (mut team, recovery) = Team::create(setup, token, MemberId(random_id()), escrow, now())
             .await
             .map_err(|e| create_refusal(&e).unwrap_or_else(|| say(&e)))?;
@@ -1786,6 +1838,10 @@ impl Teams {
         use escouade_team::{audit, breaker, catalog, costs, plugins, settings};
         let team = self.team(id)?;
         let before = self.view(id).await?;
+        // Left or erased (MT-4): nothing of it to read any more.
+        if before.ended.is_some() {
+            return Ok(before);
+        }
         let done = {
             let mut t = team.lock().await;
             let read = t.sync().await;
@@ -1872,8 +1928,6 @@ impl Teams {
         *self.on_docs.lock() = Some(sink);
     }
 
-    /// Forgets the team on this device: its state and its keys. The group keeps its leaf until an administrator
-    /// removes it (TS-4).
     /// Removes a project's snapshot found unreadable from the server (an administrator's, SR2-01): the one before it,
     /// and the journal, take its place for every device.
     pub async fn remove_snapshot(
@@ -1912,6 +1966,61 @@ impl Teams {
         self.view(id).await
     }
 
+    /// « Quitter l'équipe » (MT-4): every device of this member's account goes out of it on the server, an
+    /// administrator's device then takes the member out of the group by a commit. The last administrator is refused.
+    /// This device keeps its copies until « Retirer de cet appareil ».
+    pub async fn leave(&self, id: &str) -> Result<TeamView, String> {
+        self.unblocked(id)?;
+        let team = self.team(id)?;
+        let left = team.lock().await.leave(now()).await;
+        self.over(id, left, "left", say).await
+    }
+
+    /// « Effacer l'équipe » (MT-4): its name typed back, then everything the server keeps of it goes, for every
+    /// member. This device keeps its copies until « Retirer de cet appareil ».
+    pub async fn delete(&self, id: &str, name: &str) -> Result<TeamView, String> {
+        self.unblocked(id)?;
+        if name.trim() != self.known(id)?.name.trim() {
+            return Err(OTHER_NAME.into());
+        }
+        let team = self.team(id)?;
+        let erased = team.lock().await.erase().await;
+        self.over(id, erased, "erased", erase_refusal).await
+    }
+
+    /// The team over for this device, when `done`: no more live feed, nor settings and breakers of it in force here.
+    /// A refusal is said once: the team stays as it was.
+    async fn over(
+        &self,
+        id: &str,
+        done: Result<(), TeamError>,
+        ended: &str,
+        refusal: fn(&TeamError) -> String,
+    ) -> Result<TeamView, String> {
+        if let Err(e) = done {
+            return Err(match e.alarm() {
+                Some(_) => self.failed(id, e),
+                None => refusal(&e),
+            });
+        }
+        if let Some(live) = self.live.lock().remove(id) {
+            live.abort();
+        }
+        self.pairings.lock().remove(id);
+        self.words.lock().remove(id);
+        self.update(id, |k| {
+            k.ended = Some(ended.into());
+            k.last_error = None;
+        });
+        self.forget_settings(id);
+        self.forget_breakers(id);
+        log::info!("teams: a team {ended}");
+        (self.changed)();
+        self.view(id).await
+    }
+
+    /// Forgets the team on this device: its state and its keys. The group keeps its leaf until an administrator
+    /// removes it (TS-4).
     pub async fn forget(&self, id: &str) -> Result<(), String> {
         self.pairings.lock().remove(id);
         if let Some(live) = self.live.lock().remove(id) {
@@ -2089,7 +2198,7 @@ impl Teams {
                 .known
                 .lock()
                 .iter()
-                .filter(|k| k.alarm.is_none())
+                .filter(|k| k.alarm.is_none() && k.ended.is_none())
                 .map(|k| k.id.clone())
                 .collect();
             for id in ids {
@@ -2147,7 +2256,10 @@ impl Teams {
                 if claims {
                     teams.claim_frames.lock().insert(key.clone());
                 }
-                if !teams.known(&key).is_ok_and(|k| k.alarm.is_none()) {
+                if !teams
+                    .known(&key)
+                    .is_ok_and(|k| k.alarm.is_none() && k.ended.is_none())
+                {
                     continue;
                 }
                 if others {

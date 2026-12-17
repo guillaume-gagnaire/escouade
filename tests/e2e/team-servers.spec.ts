@@ -6,7 +6,7 @@
 // d'exécution », Travail by its https address. « Ajouter un serveur » heads the page; « Rejoindre avec un code » opens in
 // place, its crumb through the server. At both sizes (ESCOUADE_E2E_VIEWPORT=1024x728).
 //
-// Until a team is created without a token (MT-4), the teams are made with the tokens of `test-team`, one each. Its team
+// The teams are made with the tokens of `test-team`, one each (the server has no owner here). Its team
 // server's port: the worktree's `ESCOUADE_PORT_BASE` + 8 (the specs run one at a time), else one the system gives. With
 // ESCOUADE_E2E_SHOTS=<folder>, the screens are captured there, dark and light.
 

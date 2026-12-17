@@ -396,9 +396,13 @@ macro_rules! detail {
     };
 }
 
-detail!(TeamCreated {
-    fingerprint: SixWords
-});
+detail!(
+    /// The team's six words, when who says it knows them: the server does not (MT-4).
+    TeamCreated {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        fingerprint: Option<SixWords>,
+    }
+);
 detail!(
     /// The epoch the change opened.
     MemberChange { epoch: u64 }
@@ -696,7 +700,10 @@ macro_rules! events {
 
 events! {
     // 1.1 The members, the devices and the roles (the signed journal).
-    TeamCreated = "team.created", 3, Nothing, TeamCreated;
+    /// A team made, by the account that made it (MT-4).
+    TeamCreated = "team.created", 3, ServerTarget, TeamCreated;
+    /// A team erased from the server, by one of its administrators or by the server's owner or an operator (MT-4).
+    TeamDeleted = "team.deleted", 4, ServerTarget, Nothing;
     MemberAdded = "member.added", 3, MemberTarget, MemberChange;
     MemberRemoved = "member.removed", 3, MemberTarget, MemberChange;
     DeviceAdded = "device.added", 2, DeviceTarget, DeviceAdded;

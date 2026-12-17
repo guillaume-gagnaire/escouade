@@ -17,7 +17,8 @@ use axum::http::StatusCode;
 use serde::{Deserialize, Serialize};
 
 use crate::auth::Signed;
-use crate::db::{Creators, Policy, ServerRole, ServerTeam, Signup, StoreError};
+use crate::db::{Creators, Policy, Role, ServerRole, ServerTeam, Signup, StoreError};
+use crate::metrics::Metrics;
 use crate::transport::{Cbor, Problem};
 use crate::util::{id_from, id_from_hex, now, Id};
 use crate::{App, Shared};
@@ -102,37 +103,6 @@ impl App {
             .filter(|r| &r.account == account)
             .map(|r| r.role)
             .min())
-    }
-
-    /// Whether `account` may make one more team (M1-C, M8-C), for the teams made from Escouade (MT-4): the owner, the
-    /// operators and the accounts allowed (every account when the policy is open), under the teams per account and the
-    /// teams of the server. The reason of a refusal: `not_allowed`, `teams_per_account`, `max_teams`.
-    pub async fn may_make_team(&self, account: &Id) -> Result<(), &'static str> {
-        let policy = self.server.policy();
-        let role = self.server_role(account).await.map_err(|_| "base")?;
-        let allowed = match policy.creators {
-            Creators::Anyone => true,
-            Creators::Allowed => role.is_some(),
-        };
-        if !allowed {
-            return Err("not_allowed");
-        }
-        let made = self
-            .store
-            .teams_made_by(*account)
-            .await
-            .map_err(|_| "base")?;
-        // The owner and the operators are not bounded by the teams per account: they run the server.
-        if !role.is_some_and(ServerRole::manages) && made >= policy.teams_per_account as u64 {
-            return Err("teams_per_account");
-        }
-        if policy.max_teams > 0 {
-            let teams = self.store.counts().await.map_err(|_| "base")?.teams;
-            if teams >= policy.max_teams as u64 {
-                return Err("max_teams");
-            }
-        }
-        Ok(())
     }
 }
 
@@ -543,6 +513,17 @@ pub async fn erase(
             "to erase a team, type its id again (32 hexadecimal digits)",
         ));
     }
+    erase_team(&app, team, &m.signed, true).await
+}
+
+/// Erases a team, asked by `by`: its rows, its files, its memberships; its devices hear `left`, their accounts stay.
+/// Audited `team.deleted`, and `server.policy` as well when it is the server's owner or an operator (`managing`).
+async fn erase_team(
+    app: &Shared,
+    team: Id,
+    by: &Signed,
+    managing: bool,
+) -> Result<StatusCode, Problem> {
     let devices = app.store.devices(team).await.map_err(base)?;
     let Some(files) = app.store.delete_team(team).await.map_err(base)? else {
         return Err(no_team());
@@ -555,15 +536,62 @@ pub async fn erase(
     for d in devices.iter().filter(|d| d.revoked_at.is_none()) {
         app.hub.publish(&team, crate::live::Event::Revoked(d.id));
     }
-    app.server.reload(&app).await;
-    app.audit.server_changed(
-        &m.signed.device.id,
-        m.signed.ip,
-        ServerChange::TeamDeleted,
-        Some(&team),
-        None,
-    );
+    app.server.reload(app).await;
+    if managing {
+        app.audit.server_changed(
+            &by.device.id,
+            by.ip,
+            ServerChange::TeamDeleted,
+            Some(&team),
+            None,
+        );
+    }
+    app.audit.team_deleted(&by.device.id, by.ip, &team);
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// `DELETE /v2/teams/{team}` (MT-4): the team erased by one of its administrators, or by the server's owner or an
+/// operator. The server holds no name of it: the screen that asks for the name compares it on the device. A member who
+/// is no administrator: 403. Any other account: 404, as for a team that does not exist. A suspended team is erased by
+/// the owner and the operators alone.
+pub async fn delete_team(
+    State(app): State<Shared>,
+    signed: Signed,
+    Path(team): Path<String>,
+) -> Result<StatusCode, Problem> {
+    let outside = || {
+        Metrics::inc(&app.metrics.refused_access);
+        Problem::not_found()
+    };
+    let team = id_from_hex(&team).ok_or_else(outside)?;
+    let manages = app
+        .server_role(&signed.device.account)
+        .await
+        .map_err(base)?
+        .is_some_and(ServerRole::manages);
+    let member = app
+        .store
+        .member(team, signed.device.id)
+        .await
+        .map_err(base)?
+        .filter(|m| m.revoked_at.is_none());
+    let admin = member.as_ref().is_some_and(|m| m.role == Role::Admin);
+    if !manages {
+        if member.is_none() {
+            return Err(outside());
+        }
+        if app.server.is_suspended(&team) {
+            return Err(Problem::new(
+                StatusCode::FORBIDDEN,
+                "suspended",
+                "this team is suspended by the server's operator",
+            ));
+        }
+        if !admin {
+            return Err(Problem::forbidden("only an administrator erases the team"));
+        }
+    }
+    erase_team(&app, team, &signed, manages && !admin).await
 }
 
 /// `POST /v2/server/certificate/rotate`: the owner or an operator renews the server's own certificate (EX-0, § 4.5): a

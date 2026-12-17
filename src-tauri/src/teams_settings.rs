@@ -127,6 +127,9 @@ impl Teams {
             .map(|(k, v)| (k.clone(), v.clone()))
             .collect();
         for (id, team) in open {
+            if self.ended(&id) {
+                continue;
+            }
             let view = {
                 let t = team.lock().await;
                 settings::view(&t, &CORE_KEYS)

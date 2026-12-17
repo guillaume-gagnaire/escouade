@@ -76,6 +76,8 @@ pub const TEAM_OBJECTS: ProjectId = ProjectId(*b"escouade/team\0\0\0");
 /// The version of the team object an invitation's refusal is sealed as (its id is the invitation's, whose version 1
 /// is a member's request for a token).
 const REFUSAL_VERSION: u64 = 2;
+/// The version of a member's departure sealed in the team's stream (MT-4): never read as another object.
+const LEAVE_VERSION: u64 = 3;
 
 /// Where a team lives on this device, and how it reaches its server.
 #[derive(Clone)]
@@ -190,6 +192,8 @@ pub struct Served {
     pub granted: usize,
     /// The roles set on the server, in step with the roster.
     pub roles: usize,
+    /// The members who left, taken out of the group (MT-4).
+    pub departed: usize,
     /// The invitations found used twice since the last time.
     pub alerts: usize,
     /// The snapshots found unreadable the server told this administrator of, new since the last time (SR2-01).
@@ -314,6 +318,8 @@ struct Meta {
     /// The invitations of the team cancelled because the six words differed (SR2-08): this device's, and those the
     /// other devices told of.
     refusals: Vec<RefusalAlert>,
+    /// The departures members wrote (MT-4), for an administrator's device to commit ([`Team::serve`]).
+    leaving: Vec<SealedObject>,
     /// The snapshots found unreadable (SR2-01): by this device, and for an administrator the ones the server lists.
     snapshot_alerts: Vec<SnapshotAlert>,
     /// The entries the server's operator removed (SR2-02), as the server lists them to an administrator.
@@ -373,7 +379,9 @@ fn enrolment_error(e: ClientError) -> Error {
 /// The device enters its server for a team, with the team's token: signed in by its account's key for this server when
 /// it has one (protocol 2: the same device and account in each of its teams there), else as a new device of a new
 /// account, its key then kept for the server. Gives the enrolment and the device's key for the server.
-async fn enter_server(setup: &Setup, token: &str) -> Result<(Enrolled, SigningKey), Error> {
+///
+/// Without a token (MT-4), the server makes the team for the account, if its policy lets it.
+async fn enter_server(setup: &Setup, token: Option<&str>) -> Result<(Enrolled, SigningKey), Error> {
     // A keychain out of reach holds no key of this server: the device enters as a new one, its key then kept in the
     // file the vault falls back to.
     let known = setup.vault.server_keys(&setup.server).unwrap_or_else(|e| {
@@ -388,7 +396,11 @@ async fn enter_server(setup: &Setup, token: &str) -> Result<(Enrolled, SigningKe
             keys.device,
             auth.clone(),
         );
-        match session.enroll_signed(token).await {
+        let entered = match token {
+            Some(token) => session.enroll_signed(token).await,
+            None => session.create_team().await,
+        };
+        match entered {
             Ok(enrolled) => return Ok((enrolled, auth)),
             // The server no longer knows this device (installed again on an empty volume, or the device revoked from
             // its account): a new device, of a new account.
@@ -399,9 +411,11 @@ async fn enter_server(setup: &Setup, token: &str) -> Result<(Enrolled, SigningKe
         }
     }
     let auth = SigningKey::from_bytes(&random::<32>());
-    let enrolled = ServerSession::enroll(&*setup.transport, token, &auth)
-        .await
-        .map_err(enrolment_error)?;
+    let entered = match token {
+        Some(token) => ServerSession::enroll(&*setup.transport, token, &auth).await,
+        None => ServerSession::create_team_as_new(&*setup.transport, &auth).await,
+    };
+    let enrolled = entered.map_err(enrolment_error)?;
     setup.vault.put_server_keys(
         &setup.server,
         &ServerKeys {
@@ -495,24 +509,64 @@ const SNAPSHOT_ALERTS_EVERY: u64 = 60;
 const DROPS_EVERY: u64 = 300;
 
 impl Team {
-    /// Creates a team on the server with the token of `escouade-team-server init`: this device enrols, makes its
-    /// keys (kept in the keychain), creates the MLS group with `member` as its owner, and sends the recovery wrap.
-    /// The recovery key's 24 words are given once, to show.
+    /// Creates a team on the server: the server makes it for this device's account if its policy lets it (`token`
+    /// None, MT-4), or it is the empty one of a token. This device makes its keys (kept in the keychain), creates the
+    /// MLS group with `member` as its owner, and sends the recovery wrap. The recovery key's 24 words are given once,
+    /// to show. Cut short, a team made here is not left empty on the server: it is erased there as it can be.
     pub async fn create(
         setup: Setup,
-        token: &str,
+        token: Option<&str>,
         member: MemberId,
         escrow: Option<EscrowTeamHalf>,
         created_at: u64,
     ) -> Result<(Team, RecoveryKey), Error> {
-        let mut team = Self::enrol(setup, token, member).await?;
-        let recovery = team.step(|t| {
+        let (enrolled, auth) = enter_server(&setup, token).await?;
+        let client = setup
+            .servers
+            .session(
+                &setup.server,
+                setup.transport.clone(),
+                enrolled.device,
+                auth.clone(),
+            )
+            .team(enrolled.team);
+        let cut_short = |e: Error| async move {
+            if token.is_none() {
+                if let Err(left) = client.delete_team().await {
+                    log::warn!("team: a team cut short left on the server: {left}");
+                }
+            }
+            e
+        };
+        let mut team = match Self::new_keys(setup, enrolled.team, member, enrolled.device, &auth) {
+            Ok(team) => team,
+            Err(e) => return Err(cut_short(e).await),
+        };
+        match team.begin(escrow, created_at).await {
+            Ok(recovery) => Ok((team, recovery)),
+            Err(e) => {
+                let e = cut_short(e).await;
+                if let Err(left) = team.forget() {
+                    log::warn!("team: a team cut short left on this device: {left}");
+                }
+                Err(e)
+            }
+        }
+    }
+
+    /// The MLS group of a new team, this device its first, and what it sends.
+    async fn begin(
+        &mut self,
+        escrow: Option<EscrowTeamHalf>,
+        created_at: u64,
+    ) -> Result<RecoveryKey, Error> {
+        let recovery = self.step(|t| {
             let (recovery, publication) = t.device.create_team(created_at, escrow)?;
             t.queue(publication);
             Ok(recovery)
         })?;
-        team.flush().await?;
-        Ok((team, recovery))
+        self.flush().await?;
+        Ok(recovery)
     }
 
     /// Joins a team with an invitation: the link (its secret after the `#`) and the enrolment token the inviting
@@ -551,7 +605,7 @@ impl Team {
     /// account, whose key is kept for the server. Its keys of the team (its MLS leaf, its state's key) are the team's
     /// own: nothing passes from one team's group to another's.
     async fn enrol(setup: Setup, token: &str, member: MemberId) -> Result<Team, Error> {
-        let (enrolled, auth) = enter_server(&setup, token).await?;
+        let (enrolled, auth) = enter_server(&setup, Some(token)).await?;
         Self::new_keys(setup, enrolled.team, member, enrolled.device, &auth)
     }
 
@@ -1611,6 +1665,11 @@ impl Team {
                 }
             }
             TeamMessage::Refused(sealed) => self.take_refusal(&sealed),
+            TeamMessage::Leave(sealed) => {
+                if !self.meta.leaving.contains(&sealed) {
+                    self.meta.leaving.push(sealed);
+                }
+            }
             TeamMessage::Welcome {
                 invitation,
                 delivery,
@@ -1897,6 +1956,55 @@ impl Team {
         self.apply(Change::RemoveMember(member)).await
     }
 
+    /// Leaves the team (MT-4) with every device of this member's account. A device does not take itself out of an MLS
+    /// group, nor does a member change the roster: it writes its departure in the team's stream, signed, then the server
+    /// takes its devices out at once; an administrator's device then takes the member out of the group by one commit,
+    /// whose epoch they do not have ([`Team::serve`]). The last administrator does not leave ([`CryptoError::LastAdmin`]):
+    /// they name another, or erase the team.
+    pub async fn leave(&mut self, now: u64) -> Result<(), Error> {
+        self.sync().await?;
+        if self.device.is_removed() {
+            return Ok(());
+        }
+        let me = self.identity().member;
+        match self.roster()?.role(&me) {
+            Some(Role::Admin) if self.admins()? <= 1 => return Err(CryptoError::LastAdmin.into()),
+            Some(Role::Service) => {
+                return Err(Error::Refused(
+                    "a machine is taken out by an administrator".into(),
+                ))
+            }
+            _ => {}
+        }
+        let body = wire::LeaveBody {
+            leaving: me,
+            at: now,
+        };
+        let sealed = self.device.seal(
+            TEAM_OBJECTS,
+            ObjectId(me.0),
+            LEAVE_VERSION,
+            &wire::encode(&body),
+        )?;
+        self.step(|t| {
+            t.meta.outbox.push(TeamMessage::Leave(sealed));
+            Ok(())
+        })?;
+        self.flush().await?;
+        match self.client.leave_team().await {
+            // Out already (a first try whose answer was lost).
+            Ok(()) | Err(ClientError::NotInTeam) => Ok(()),
+            Err(e) if e.code() == Some("last_admin") => Err(CryptoError::LastAdmin.into()),
+            Err(e) => Err(e.into()),
+        }
+    }
+
+    /// Erases the team from its server (MT-4), for every member: an administrator's. This device keeps its copies
+    /// until it forgets the team ([`Team::forget`]).
+    pub async fn erase(&mut self) -> Result<(), Error> {
+        Ok(self.client.delete_team().await?)
+    }
+
     /// Revokes a device (a stolen one): an administrator's, or its member's. The server cuts it first, then the
     /// commit takes it out of the group. The server lets only an administrator revoke another device: a member's
     /// own other device is cut by the commit alone (TS-3 gives the server the members' devices).
@@ -2042,11 +2150,68 @@ impl Team {
         self.read_snapshot_alerts(now, &mut served).await?;
         self.read_drops(now, &mut served).await?;
         self.retake_voided_epoch().await?;
+        self.commit_departures(&mut served).await?;
         self.roles_in_step(&mut served).await?;
         self.anchors_in_step()?;
         self.serve_projects(now).await?;
         self.flush().await?;
         Ok(served)
+    }
+
+    /// The departures members wrote (MT-4), by an administrator's device: the member who signed one is taken out of the
+    /// group and of the roster by a commit, once the server shows all of their devices out of the team (it took them
+    /// out at once): a departure the server refused, or the server alone, takes no one out.
+    async fn commit_departures(&mut self, served: &mut Served) -> Result<(), Error> {
+        if self.meta.leaving.is_empty() || !self.device.is_admin()? {
+            return Ok(());
+        }
+        let me = self.identity().member;
+        let roster = self.device.roster()?;
+        let mut leaving = BTreeSet::new();
+        let mut kept = Vec::new();
+        for sealed in self.meta.leaving.clone() {
+            let body = match self.device.open(&sealed) {
+                Ok(plain) => wire::decode::<wire::LeaveBody>(&plain).ok(),
+                Err(e @ CryptoError::Fork { .. }) => return Err(e.into()),
+                Err(e) => {
+                    log::debug!("team: a departure set aside: {e}");
+                    None
+                }
+            };
+            let (Some(body), Some(author)) = (body, self.author_of(&sealed)) else {
+                continue;
+            };
+            if author.kind == DeviceKind::Device
+                && sealed.header.version == LEAVE_VERSION
+                && author.member == body.leaving
+                && body.leaving != me
+                && roster.role(&body.leaving).is_some()
+            {
+                leaving.insert(body.leaving);
+                kept.push(sealed);
+            }
+        }
+        if !leaving.is_empty() {
+            let devices = self.client.devices().await?;
+            let leaves = self.device.leaves()?;
+            for member in leaving {
+                let out = leaves
+                    .iter()
+                    .filter(|l| l.member == member && l.kind == DeviceKind::Device)
+                    .all(|l| !devices.iter().any(|d| d.id == l.device.0 && !d.revoked));
+                if out {
+                    self.apply(Change::RemoveMember(member)).await?;
+                    served.departed += 1;
+                }
+            }
+        }
+        if kept != self.meta.leaving {
+            self.step(|t| {
+                t.meta.leaving.retain(|s| kept.contains(s));
+                Ok(())
+            })?;
+        }
+        Ok(())
     }
 
     /// An administrator's device holding the anchors (SR2-09): gives them to the administrators' devices that do

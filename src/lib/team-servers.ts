@@ -12,6 +12,8 @@ export interface TeamServerGroup {
   teams: TeamView[];
   /** The requests of this account waiting for an administrator (a team not entered yet). */
   pending: TeamView[];
+  /** The teams left or erased (MT-4) whose copies are still on this computer. */
+  ended: TeamView[];
   /** Connecté, injoignable (a team that could not be read), or d'une version d'avant (a team of protocol 1). */
   state: 'ok' | 'unreachable' | 'before';
   /** What the last reading said, when it failed. */
@@ -35,7 +37,8 @@ export function teamServers(list: readonly TeamView[]): TeamServerGroup[] {
       return {
         host,
         teams: all.filter((t) => t.joined).sort(byName),
-        pending: all.filter((t) => !t.joined).sort(byName),
+        pending: all.filter((t) => !t.joined && !t.ended).sort(byName),
+        ended: all.filter((t) => !!t.ended).sort(byName),
         state: all.some((t) => t.legacy) ? 'before' : failed ? 'unreachable' : 'ok',
         error: failed?.lastError ?? null,
       };

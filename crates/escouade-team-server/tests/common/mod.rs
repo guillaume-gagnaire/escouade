@@ -245,8 +245,8 @@ impl TestServer {
         Client::new(&self.base)
     }
 
-    /// A new team, and its first device signed in, its administrator: an account and a team made in the base, as the
-    /// routes of MT-2 and MT-4 will (no route makes a team in protocol 2 yet).
+    /// A new team, and its first device signed in, its administrator: an account and a team made in the base, whatever the
+    /// server's policy (`POST /v2/teams` is the way of Escouade, MT-4).
     pub async fn new_team(&self) -> Device {
         let mut device = self.new_account().await;
         self.add_team(&mut device).await;

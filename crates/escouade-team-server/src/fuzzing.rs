@@ -254,7 +254,7 @@ impl Bench {
         let (router, admin, member, revoked, project, team) = rt.block_on(async {
             let server = Server::open(config).await.expect("the server opens");
             let router = server.router();
-            // The team and its first administrator, as MT-4 will make them (no route yet).
+            // The team and its first administrator, as `POST /v2/teams` makes them.
             let key = SigningKey::from_bytes(&[1; 32]);
             let store = &server.app().store;
             let first = store

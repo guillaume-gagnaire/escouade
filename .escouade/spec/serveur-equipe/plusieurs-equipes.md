@@ -1,8 +1,8 @@
 ---
 title: "Plusieurs équipes sur un serveur"
 subject: "serveur-equipe"
-sources: ["docs/TEAM-MULTI.md §3, §6.3, §7.1, §7.3, §9, §10.1, §17 (MT-1, MT-3, MT-5, MT-8)","crates/escouade-team-crypto/src/teamcode.rs, crates/escouade-team-crypto/vectors/team-code-v1.json","crates/escouade-team/src/teamcode.rs","crates/escouade-team-server/src/api.rs (les routes du code)","src-tauri/src/teams_code.rs, src/components/team/TeamCode.svelte","crates/escouade-team/src/account.rs","crates/escouade-team-server/src/pair.rs","crates/escouade-team-server/tests/accounts.rs","src-tauri/src/teams_account.rs, src/components/settings/TeamAccountDevices.svelte"]
-tickets: ["ESC-859","ESC-864","ESC-867"]
+sources: ["docs/TEAM-MULTI.md §3, §6.2, §6.3, §6.7, §7.1, §7.3, §9, §10.1, §17 (MT-1, MT-3, MT-4, MT-5, MT-8)","crates/escouade-team-crypto/src/teamcode.rs, crates/escouade-team-crypto/vectors/team-code-v1.json","crates/escouade-team/src/teamcode.rs","crates/escouade-team-server/src/api.rs (les routes du code)","src-tauri/src/teams_code.rs, src/components/team/TeamCode.svelte","crates/escouade-team/src/account.rs","crates/escouade-team-server/src/pair.rs","crates/escouade-team-server/tests/accounts.rs","src-tauri/src/teams_account.rs, src/components/settings/TeamAccountDevices.svelte","crates/escouade-team-server/tests/teams.rs, crates/escouade-team/tests/departure.rs (créer, quitter, effacer)","src/components/settings/CreateTeam.svelte, src/components/team/TeamLeave.svelte"]
+tickets: ["ESC-859","ESC-863","ESC-864","ESC-867"]
 decisions: []
 compared: null
 ---
@@ -10,6 +10,28 @@ compared: null
 # Plusieurs équipes sur un serveur
 
 Un serveur d'équipe (protocole 2) porte plusieurs équipes. Un appareil y a un compte, dans une ou plusieurs de ses équipes ; chaque route d'une équipe (`/v2/teams/{team}/…`) répond 404 à qui n'en est pas, la même réponse qu'une équipe qui n'existe pas (voir « Le serveur d'équipe »). Une équipe se trouve sur son serveur par **son code** ; une invitation par lien reste possible (voir « Entrer dans une équipe »).
+
+## Créer une équipe (MT-4)
+
+- **Depuis Escouade, sans jeton** : « Créer une équipe » sous son serveur (l'écran est décrit dans « Entrer dans une équipe »). L'appareil envoie `POST /v2/teams` ; le serveur crée l'équipe pour son compte, et cet appareil en est **le premier administrateur**. Le serveur ne reçoit pas le nom : il ne connaît que l'identifiant.
+- **Qui peut** (M1-C) : le propriétaire du serveur, ses opérateurs et les comptes qu'ils ont nommés ; tout compte si la politique l'ouvre, y compris un appareil sans compte, dont le compte naît alors avec l'équipe. Un autre reçoit `403 not_allowed`. Une machine d'une équipe n'en crée jamais.
+- **Les plafonds** (M8) : trois équipes par compte (réglable ; le propriétaire et les opérateurs n'y sont pas soumis), et un nombre d'équipes pour tout le serveur s'il en a un, qui vaut pour tous. Au-delà : `403 teams_per_account` ou `403 max_teams`. Le compte est fait dans la transaction qui crée l'équipe : plusieurs créations à la fois ne passent pas le plafond.
+- **Ce que dit l'app d'un refus** : « Ce serveur ne te laisse pas créer d'équipe : demande l'accès à son propriétaire, ou installe ton propre serveur. », « Tu as déjà créé autant d'équipes que ce serveur le permet par compte… » ou « Ce serveur a atteint son nombre maximal d'équipes… ». Rien ne reste sur l'appareil. Une création coupée en route efface l'équipe vide du serveur.
+
+## Quitter une équipe (MT-4)
+
+- **Membres › « Quitter Acme »**, après confirmation : **tous les appareils du compte** sortent de l'équipe. Sur cet appareil, l'équipe n'est plus lue, ses réglages signés et ses coupe-circuits n'y valent plus, et **les copies restent** jusqu'à « Retirer de cet appareil », que sa fenêtre propose. Sous son serveur, elle est marquée « Quittée ». Le compte garde ses autres équipes.
+- **Le dernier administrateur ne part pas** : `409 last_admin`, « C'est le dernier administrateur de l'équipe : nomme d'abord quelqu'un d'autre administrateur. » Il peut aussi effacer l'équipe. Les autres appareils du même compte ne comptent pas : il faut un administrateur d'un autre compte.
+- **L'ordre.** Un appareil ne peut pas retirer sa propre feuille d'un groupe MLS, et seul un administrateur change le registre. Le départ se fait donc en trois temps : l'appareil écrit son départ, signé, dans le flux de l'équipe ; le serveur retire aussitôt tous les appareils du compte (`DELETE /v2/teams/{team}/members/me`), qui ne lisent plus rien ; puis l'appareil d'un administrateur en ligne retire la personne du groupe **par un seul commit**, et les clés tournent. Cet appareil ne le fait que si le départ est signé par un appareil de la personne elle-même **et** que le serveur montre tous ses appareils sortis. Entre les deux, la personne est encore listée dans Membres, sans accès au serveur.
+- Une machine de l'équipe ne part pas d'elle-même : un administrateur la retire.
+
+## Effacer une équipe (MT-4)
+
+- **Membres › « Effacer l'équipe… »**, aux administrateurs : il faut **taper le nom** de l'équipe. Le serveur ignorant ce nom, c'est l'app qui le compare, avant d'envoyer `DELETE /v2/teams/{team}`.
+- **Tout ce que le serveur en garde part**, pour tous ses membres et sans retour : ses flux, ses projets, ses fichiers (dans le stockage aussi), son code, ses appartenances. Les comptes restent, avec leurs autres équipes. Les appareils en direct sont prévenus.
+- Sur chaque poste, les copies restent jusqu'à « Retirer de cet appareil ». Chez qui l'a effacée, elle est marquée « Effacée » sous son serveur.
+- La même route sert au propriétaire du serveur et à ses opérateurs. Un membre reçoit 403 ; un compte qui n'est pas de l'équipe, 404. Une équipe suspendue ne s'efface que par le propriétaire ou un opérateur.
+- Quitter et effacer sont des gestes du bureau seul, refusés à distance. L'audit du serveur dit `team.created` et `team.deleted`, avec des identifiants seulement.
 
 ## Le code d'équipe (MT-5)
 

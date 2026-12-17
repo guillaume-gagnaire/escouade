@@ -658,6 +658,36 @@ impl Audit {
         );
     }
 
+    /// A team made from Escouade (MT-4): the account that made it, never its name, which the server does not know.
+    pub fn team_created(&self, device: &Device, account: &Id, ip: Option<IpAddr>) {
+        self.now(
+            Some(&device.team),
+            Fact::TeamCreated {
+                actor: self.actor(Some(&device.id), ip),
+                target: escouade_audit::event::ServerTarget {
+                    team: Some(id(&device.team)),
+                    account: Some(id(account)),
+                },
+                detail: escouade_audit::event::TeamCreated { fingerprint: None },
+            },
+        );
+    }
+
+    /// A team erased (MT-4), by one of its administrators, the server's owner or an operator.
+    pub fn team_deleted(&self, device: &Id, ip: Option<IpAddr>, team: &Id) {
+        self.now(
+            Some(team),
+            Fact::TeamDeleted {
+                actor: self.actor(Some(device), ip),
+                target: escouade_audit::event::ServerTarget {
+                    team: Some(id(team)),
+                    account: None,
+                },
+                detail: Nothing {},
+            },
+        );
+    }
+
     /// A team code set or replaced (MT-5): the arrival role and the expiry, never the code nor its lookup.
     pub fn code_set(&self, by: By, replaced: bool, arrival: Role, expires: Option<i64>) {
         self.now(

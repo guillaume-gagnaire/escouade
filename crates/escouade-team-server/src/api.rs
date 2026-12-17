@@ -46,6 +46,14 @@ pub mod wire {
         pub account: Vec<u8>,
     }
 
+    /// `POST /v2/teams` (MT-4): the key of a device the server does not know yet, its account made with the team when the
+    /// policy is open to every account; none with a session.
+    #[derive(Debug, Default, Serialize, Deserialize)]
+    pub struct CreateTeamRequest {
+        #[serde(default, with = "opt_bytes", skip_serializing_if = "Option::is_none")]
+        pub public_key: Option<Vec<u8>>,
+    }
+
     /// `GET /v2/me`: the account of the device signed in, its devices, and its teams with its role in each (the
     /// device's own memberships). The requests waiting come with MT-6.
     #[derive(Debug, Serialize, Deserialize)]
@@ -667,6 +675,21 @@ fn store_problem(e: StoreError) -> Problem {
         }
         // Never on a route: the server does not start on such a base.
         StoreError::OldBase => Problem::internal(),
+        StoreError::NoTeam("teams_per_account") => Problem::new(
+            StatusCode::FORBIDDEN,
+            "teams_per_account",
+            "this account made as many teams as this server allows one",
+        ),
+        StoreError::NoTeam("max_teams") => Problem::new(
+            StatusCode::FORBIDDEN,
+            "max_teams",
+            "this server holds as many teams as it allows",
+        ),
+        StoreError::NoTeam(_) => Problem::new(
+            StatusCode::FORBIDDEN,
+            "not_allowed",
+            "this account is not allowed to make a team on this server",
+        ),
         StoreError::ServerTaken => Problem::new(
             StatusCode::CONFLICT,
             "taken",
@@ -769,6 +792,15 @@ pub async fn healthz(State(app): State<Shared>) -> Response {
     }
 }
 
+/// A device's public key, as it travels.
+fn device_key(bytes: &[u8]) -> Result<[u8; 32], Problem> {
+    bytes
+        .try_into()
+        .ok()
+        .filter(|k| ed25519_dalek::VerifyingKey::from_bytes(k).is_ok())
+        .ok_or_else(|| Problem::bad_request("bad_key", "the public key is not an Ed25519 key"))
+}
+
 /// Enrols by a one-use token (an invitation, a recovery): a new device comes with its account; a device signed in
 /// (`Authorization` given) joins the token's team with its own account, its key the one it gives.
 pub async fn enroll(
@@ -777,13 +809,7 @@ pub async fn enroll(
     signed: Option<Signed>,
     Cbor(req): Cbor<EnrollRequest>,
 ) -> Result<Cbor<EnrollResponse>, Problem> {
-    let public_key: [u8; 32] = req
-        .public_key
-        .as_slice()
-        .try_into()
-        .ok()
-        .filter(|k| ed25519_dalek::VerifyingKey::from_bytes(k).is_ok())
-        .ok_or_else(|| Problem::bad_request("bad_key", "the public key is not an Ed25519 key"))?;
+    let public_key = device_key(&req.public_key)?;
     if req.token.len() > 128 {
         return Err(store_problem(StoreError::BadToken));
     }
@@ -826,6 +852,75 @@ pub async fn enroll(
         role: device.role,
         account: account.to_vec(),
     }))
+}
+
+/// `POST /v2/teams` (MT-4): a team made from Escouade, without a token, its maker its first administrator, if the policy
+/// lets its account (M1-C) and under the ceilings (M8-C): else 403 `not_allowed`, `teams_per_account` or `max_teams`.
+/// With a session, the account is the device's. Without one, `public_key` is a new device's: its account is born with
+/// the team (M2-A), which only a policy open to every account allows.
+pub async fn create_team(
+    State(app): State<Shared>,
+    ClientIp(ip): ClientIp,
+    signed: Option<Signed>,
+    Cbor(req): Cbor<CreateTeamRequest>,
+) -> Result<Cbor<EnrollResponse>, Problem> {
+    let who = match (&signed, &req.public_key) {
+        (Some(s), _) => {
+            no_machine(&app, s).await?;
+            Enrollee::Signed(s.device.id)
+        }
+        (None, Some(key)) => Enrollee::New(device_key(key)?),
+        (None, None) => return Err(Problem::unauthorized()),
+    };
+    let device = app
+        .store
+        .make_team(crate::util::random(), who, app.server.policy(), now())
+        .await
+        .map_err(store_problem)?;
+    let account = match signed {
+        Some(s) => s.device.account,
+        None => {
+            app.store
+                .device(device.id)
+                .await
+                .map_err(store_problem)?
+                .ok_or_else(Problem::internal)?
+                .account
+        }
+    };
+    // Its live connection, open already, listens to its new team at once.
+    app.hub.joined(&device.id, device.team);
+    app.audit.team_created(&device, &account, ip);
+    Ok(Cbor(EnrollResponse {
+        team: device.team.to_vec(),
+        device: device.id.to_vec(),
+        role: device.role,
+        account: account.to_vec(),
+    }))
+}
+
+/// `DELETE /v2/teams/{team}/members/me` (MT-4): the account leaves the team, every device of it at once: the team's
+/// routes answer them 404, their live connections hear `left`. The account keeps its other teams. 409 `last_admin` when
+/// no administrator of another account would stay: name one first, or erase the team. Its devices leave the MLS group
+/// by the commit of an administrator's device, told by the message the leaving device wrote before
+/// (`docs/TEAM-MULTI.md` §8.1). A machine is taken out by an administrator.
+pub async fn leave_team(State(app): State<Shared>, authed: Authed) -> Result<StatusCode, Problem> {
+    if authed.is_service() {
+        return Err(Problem::forbidden(
+            "a machine of the team is taken out by an administrator",
+        ));
+    }
+    let team = authed.device.team;
+    let devices = app
+        .store
+        .leave_team(team, authed.account, now())
+        .await
+        .map_err(store_problem)?;
+    for device in devices {
+        app.hub.publish(&team, Event::Revoked(device));
+        app.audit.revoked(authed.by(), &device);
+    }
+    Ok(StatusCode::NO_CONTENT)
 }
 
 /// `GET /v2/me`: the account of the device signed in, its devices, and the device's teams with its role in each. Never
@@ -1396,7 +1491,7 @@ async fn no_machine(app: &Shared, signed: &Signed) -> Result<(), Problem> {
         .map_err(store_problem)?;
     if memberships.iter().any(|m| m.role == Role::Service) {
         return Err(Problem::forbidden(
-            "a machine of a team adds no device to its account",
+            "a machine of a team is no person's device: it adds none to its account, and makes no team",
         ));
     }
     Ok(())

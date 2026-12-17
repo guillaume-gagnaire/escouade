@@ -84,22 +84,6 @@ describe('the screens of the team server (TS-3)', () => {
     await waitFor(() => expect(app.modal).toEqual({ kind: 'settings', page: 'servers' }));
   });
 
-  it('creates a team under its server with no token: the server is said, the name is all that is typed (MT-7)', async () => {
-    const backend = fakeBackend({ team_list: () => [], team_create: () => ({ team: team(), words: WORDS }) });
-    render(TeamModal, { props: { step: 'create', server: 'team.acme.fr' } });
-    expect(screen.getByTestId('team-create-server')).toHaveTextContent('team.acme.fr');
-    expect(screen.queryByLabelText(/Adresse du serveur/)).toBeNull();
-    expect(document.body.textContent).not.toMatch(/[Jj]eton/);
-    await fill(screen.getByLabelText(/Nom de l’équipe/), 'Bureau d’études');
-    await userEvent.click(screen.getByRole('button', { name: 'Créer l’équipe' }));
-    expect(backend.called('team_create')[0].args).toEqual({
-      server: 'team.acme.fr',
-      name: 'Bureau d’études',
-      escrowPublic: null,
-      escrowHolder: null,
-    });
-  });
-
   it('says the fork, what is stopped, the head to compare, and lets the user try again or remove the team', async () => {
     const backend = fakeBackend({
       team_list: () => [team({ alarm: { kind: 'fork', epoch: 4, at: 1 } })],
@@ -235,88 +219,6 @@ describe('the screens of the team server (TS-3)', () => {
     expect(within(band).queryByRole('button', { name: 'Retirer l’instantané' })).toBeNull();
     await userEvent.click(within(band).getByRole('button', { name: 'Masquer' }));
     expect(backend.called('team_dismiss_snapshot')[0].args).toEqual({ team: team().id, project: alert.project, upto: 7 });
-  });
-
-  it('creates a team, shows its 24 words once, and asks three of them back', async () => {
-    const created = team({ recoveryConfirmed: false, wordsPending: true });
-    const backend = fakeBackend({
-      team_list: () => [],
-      team_create: () => ({ team: created, words: WORDS }),
-      team_confirm_words: (a: { typed: [number, string][] }) => a.typed.every(([i, w]) => w === WORDS[i]),
-    });
-    render(TeamModal, { props: { step: 'create' } });
-    const create = screen.getByRole('button', { name: 'Créer l’équipe' });
-    expect(create).toBeDisabled();
-    await fill(screen.getByLabelText(/Adresse du serveur/), 'team.acme.fr');
-    // No token asked (MT-7): the server decides whether this account may create a team.
-    expect(screen.queryByLabelText(/[Jj]eton/)).toBeNull();
-    await fill(screen.getByLabelText(/Nom de l’équipe/), 'ACME');
-    await userEvent.click(create);
-    expect(backend.called('team_create')[0].args).toEqual({
-      server: 'team.acme.fr',
-      name: 'ACME',
-      escrowPublic: null,
-      escrowHolder: null,
-    });
-    // The words, numbered, and the team's six words for the same sheet (SR2-09: the recovery asks for both).
-    const grid = await screen.findByRole('list', { name: 'La clé de secours' });
-    expect(within(grid).getAllByRole('listitem')).toHaveLength(24);
-    expect(within(grid).getByText('mot24')).toBeInTheDocument();
-    const sheet = screen.getByRole('group', { name: 'Les six mots de l’équipe' });
-    for (const w of SIX) expect(within(sheet).getByText(w)).toBeInTheDocument();
-    expect(within(sheet).getByText(/la récupération les demande aussi/)).toBeInTheDocument();
-    const next = screen.getByRole('button', { name: 'Continuer' });
-    expect(next).toBeDisabled();
-    await userEvent.click(screen.getByLabelText('J’ai noté les 24 mots et les six mots de l’équipe'));
-    await userEvent.click(next);
-    // Three words asked, by their numbers: a wrong one is refused.
-    const inputs = screen.getAllByLabelText(/Mot n° \d+/);
-    expect(inputs).toHaveLength(3);
-    const asked = inputs.map((i) => Number(i.closest('label')!.textContent!.match(/\d+/)![0]) - 1);
-    await fill(inputs[0], 'faux');
-    await fill(inputs[1], WORDS[asked[1]]);
-    await fill(inputs[2], WORDS[asked[2]]);
-    await userEvent.click(screen.getByRole('button', { name: 'Confirmer' }));
-    expect(await screen.findByText('Mots incorrects. Vérifie ta copie.')).toBeInTheDocument();
-    // Put in place of the wrong one.
-    await fill(inputs[0], WORDS[asked[0]]);
-    backend.calls.length = 0;
-    await userEvent.click(screen.getByRole('button', { name: 'Confirmer' }));
-    expect(backend.called('team_confirm_words')[0].args).toEqual({
-      team: created.id,
-      typed: asked.map((p) => [p, WORDS[p]]),
-    });
-    // The summary: the six words, the second administrator, the id for a recovery token.
-    expect(await screen.findByRole('dialog', { name: 'L’équipe est prête' })).toBeInTheDocument();
-    for (const w of SIX) expect(screen.getByText(w)).toBeInTheDocument();
-    expect(screen.getByText(/Invite un second administrateur/)).toBeInTheDocument();
-    expect(screen.getByText(/recovery-token --team 00112233445566778899aabbccddeeff/)).toBeInTheDocument();
-  });
-
-  it('adds an escrow key made here, its secret shown once for its holder', async () => {
-    const backend = fakeBackend({
-      team_list: () => [],
-      team_escrow_new: (a: { holder: string }) => ({
-        public: 'escouade-escrow-team:2:PUB.ANC',
-        secret: 'escouade-escrow-secret:1:SEC',
-        holder: a.holder,
-      }),
-      team_create: () => ({ team: team({ escrow: 'le RSSI' }), words: WORDS }),
-    });
-    render(TeamModal, { props: { step: 'create' } });
-    await userEvent.type(screen.getByLabelText(/Adresse du serveur/), 'team.acme.fr');
-    await userEvent.click(screen.getByLabelText('Ajouter une clé de séquestre de l’organisation'));
-    expect(screen.getByText(/L’organisation pourra lire tout le contenu. Chaque membre en est informé/)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Créer l’équipe' })).toBeDisabled();
-    await userEvent.type(screen.getByLabelText('Qui la détient'), 'le RSSI');
-    await userEvent.click(screen.getByRole('button', { name: 'Créer la paire ici' }));
-    expect(await screen.findByText('escouade-escrow-secret:1:SEC')).toBeInTheDocument();
-    expect(screen.getByLabelText('Sa moitié pour l’équipe')).toHaveValue('escouade-escrow-team:2:PUB.ANC');
-    await userEvent.click(screen.getByRole('button', { name: 'Créer l’équipe' }));
-    expect(backend.called('team_create')[0].args).toMatchObject({
-      escrowPublic: 'escouade-escrow-team:2:PUB.ANC',
-      escrowHolder: 'le RSSI',
-    });
   });
 
   it('invites: a role, a life, one use; the link to send and its QR code', async () => {

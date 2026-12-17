@@ -4,9 +4,7 @@
   export type TeamStep =
     | 'home'
     | 'teams'
-    | 'create'
     | 'words'
-    | 'created'
     | 'invite'
     | 'join'
     | 'device'
@@ -33,8 +31,6 @@
   import { teams, type Created, type TeamView } from '../../lib/teams.svelte';
   import Modal from '../modals/Modal.svelte';
   import RecoveryWords from './RecoveryWords.svelte';
-  import TeamCreate from './TeamCreate.svelte';
-  import TeamCreated from './TeamCreated.svelte';
   import TeamDevice from './TeamDevice.svelte';
   import TeamMachine from './TeamMachine.svelte';
   import TeamInvite from './TeamInvite.svelte';
@@ -54,11 +50,11 @@
 
   let step = $state<TeamStep>(untrack(() => first));
   let teamId = $state<string | null>(untrack(() => firstTeam));
-  /** The 24 words of a team just created, recovered or given a new key: shown once, then let go. */
+  /** The 24 words of a team recovered or given a new key: shown once, then let go (a team created, in the settings:
+   *  CreateTeam). */
   let words = $state<string[]>([]);
-  /** The team just created: its summary follows its words. */
+  /** The team just recovered, before the list is read again. */
   let made = $state<TeamView | null>(null);
-  let fromCreate = $state(false);
 
   onMount(() => void teams.load());
 
@@ -69,11 +65,10 @@
     step = next;
   }
 
-  /** A team made (created, recovered): its words to note, then its summary. */
-  function took(c: Created, created: boolean) {
+  /** A team recovered: its words to note. */
+  function took(c: Created) {
     teams.put(c.team);
     made = c.team;
-    fromCreate = created;
     words = c.words;
     go('words', c.team.id);
   }
@@ -96,7 +91,7 @@
     if (step === 'teams' || (WINDOW.includes(step) && !shown && teams.loaded && (!teamId || !teams.byId(teamId)))) openServers();
   });
 
-  type Titled = 'create' | 'words' | 'created' | 'invite' | 'join' | 'device' | 'pairJoin' | 'recover' | 'machine';
+  type Titled = 'words' | 'invite' | 'join' | 'device' | 'pairJoin' | 'recover' | 'machine';
   function titleOf(s: TeamStep): string {
     if (s === 'teams') return t('team.title.home');
     if (s === 'told') return t('teamCosts.told.title');
@@ -128,7 +123,6 @@
         onstep={(s, id) => go(s, id ?? shown.id)}
         onwords={(w) => {
           words = w;
-          fromCreate = false;
           go('words', shown.id);
         }}
       />
@@ -136,10 +130,8 @@
   </Modal>
 {:else}
   <Modal title={titleOf(step)} width={wide ? 640 : 520} onclose={close}>
-    {#if step === 'create'}
-      <TeamCreate {server} onmade={(c) => took(c, true)} onback={() => go('teams')} />
-    {:else if step === 'recover'}
-      <TeamRecover {server} onmade={(c) => took(c, false)} onback={() => go('teams')} />
+    {#if step === 'recover'}
+      <TeamRecover {server} onmade={took} onback={() => go('teams')} />
     {:else if step === 'words' && teamId}
       <RecoveryWords
         {teamId}
@@ -147,12 +139,9 @@
         fingerprint={(team ?? made)?.fingerprint ?? []}
         ondone={() => {
           words = [];
-          go(fromCreate ? 'created' : 'home');
-          fromCreate = false;
+          go('home');
         }}
       />
-    {:else if step === 'created' && (team ?? made)}
-      <TeamCreated team={(team ?? made)!} oninvite={() => go('invite')} ondone={close} />
     {:else if step === 'invite' && teamId}
       <TeamInvite {teamId} onback={() => go('home')} ondone={close} />
     {:else if step === 'told' && teamId}

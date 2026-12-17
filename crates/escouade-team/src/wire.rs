@@ -91,6 +91,13 @@ pub struct EnrollRequest {
     pub public_key: Vec<u8>,
 }
 
+/// `POST /v2/teams` (MT-4): the key of a device the server does not know yet; none with a session.
+#[derive(Debug, Default, Serialize, Deserialize)]
+pub struct CreateTeamRequest {
+    #[serde(default, with = "serde_bytes", skip_serializing_if = "Option::is_none")]
+    pub public_key: Option<Vec<u8>>,
+}
+
 #[derive(Debug, Serialize, Deserialize)]
 pub struct EnrollResponse {
     #[serde(with = "serde_bytes")]
@@ -646,6 +653,19 @@ pub enum TeamMessage {
     /// An invitation cancelled because the six words of its request differed from the invitee's (SR2-08): sealed as
     /// an object of the team by the device that refused it, signed by its leaf, for the administrators to be told.
     Refused(SealedObject),
+    /// A member leaves the team (MT-4): sealed as an object of the team, signed by the leaf of one of their devices,
+    /// before the server takes their devices out. A device does not take its own leaf out of an MLS group: an
+    /// administrator's device makes the commit ([`crate::Team::serve`]), once the server shows every device of the
+    /// member out.
+    Leave(SealedObject),
+}
+
+/// What a [`TeamMessage::Leave`] holds, once opened: the member who leaves, its author's own.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LeaveBody {
+    pub leaving: escouade_team_crypto::MemberId,
+    /// When, seconds since the epoch.
+    pub at: u64,
 }
 
 /// What a [`TeamMessage::Refused`] holds, once opened.

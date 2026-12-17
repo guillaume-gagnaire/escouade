@@ -6,8 +6,7 @@
 // the window shows it. With `ESCOUADE_TEAM_SHOTS=<folder>`, the screens are kept there, dark and light.
 //
 // The ways in are those of Réglages › Serveurs (MT-7): « Ajouter un serveur »; the server, new, is taken first by the
-// line of its log (« Prendre le serveur », MT-2), then « Créer une équipe » (no token: until MT-4, the test adds the
-// token of `test-team` to the window's call) and « Rejoindre avec un code »; its menu « … » for a device of one's
+// line of its log (« Prendre le serveur », MT-2), then « Créer une équipe » (no token, MT-4) and « Rejoindre avec un code »; its menu « … » for a device of one's
 // account and a recovery.
 //
 // The server's binary is built when it is not there (`cargo build -p escouade-team-server --features test-support`). Its port: the worktree's
@@ -20,8 +19,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixture';
-import { addTeamServer, createWithToken, openServers, openTeam, teamServer } from './team-window';
-import { hasTestTeam } from './team-server-bin';
+import { addTeamServer, openServers, openTeam, teamServer } from './team-window';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const SERVER = path.join(ROOT, 'src-tauri', 'target', 'debug', `escouade-team-server${process.platform === 'win32' ? '.exe' : ''}`);
@@ -29,7 +27,6 @@ const SHOTS = process.env.ESCOUADE_TEAM_SHOTS;
 
 let server: ChildProcess | null = null;
 let host = '';
-let token = '';
 let dir = '';
 /** What the server wrote, for the line of its claim code. */
 let said = '';
@@ -48,15 +45,13 @@ async function freePort(): Promise<number> {
 
 test.beforeAll(async () => {
   test.setTimeout(600_000);
-  if (!hasTestTeam(SERVER)) {
+  if (!fs.existsSync(SERVER)) {
     execFileSync('cargo', ['build', '-p', 'escouade-team-server', '--features', 'test-support'], {
       cwd: path.join(ROOT, 'src-tauri'),
       stdio: 'inherit',
     });
   }
   dir = fs.mkdtempSync(path.join(process.env.TEMP ?? process.env.TMPDIR ?? '/tmp', 'team-server-'));
-  const out = execFileSync(SERVER, ['test-team', '--data', dir], { encoding: 'utf8' });
-  token = /^\s{4}(\S+)\s*$/m.exec(out)![1];
   const port = await freePort();
   host = `127.0.0.1:${port}`;
   server = spawn(SERVER, ['serve', '--data', dir, '--listen', host], { stdio: ['ignore', 'pipe', 'pipe'] });
@@ -132,13 +127,12 @@ test('a team created, an invitation, a second client that joins and is let in by
   await added.getByTestId('claim-code-go').click();
   const taken = added.getByTestId('claim-done');
   await expect(taken).toHaveAttribute('data-kind', 'team', { timeout: 30_000 });
-  await createWithToken(page, token);
   await taken.getByTestId('claim-team-create').click();
-  await expect(page.getByTestId('team-create-server')).toContainText(host);
+  await expect(page.getByTestId('create-back')).toContainText(host);
   await expect(page.getByLabel(/[Jj]eton/)).toHaveCount(0);
   await page.getByLabel('Nom de l’équipe').fill('ACME');
   await shoot(page, '02-creer');
-  await page.getByRole('button', { name: 'Créer l’équipe' }).click();
+  await page.getByRole('button', { name: 'Continuer' }).click();
 
   // Its 24 words, shown once; three typed back.
   const grid = page.getByRole('list', { name: 'La clé de secours' });
@@ -158,14 +152,14 @@ test('a team created, an invitation, a second client that joins and is let in by
     await asked.nth(i).fill(words[n - 1]);
   }
   await page.getByRole('button', { name: 'Confirmer' }).click();
-  await expect(page.getByRole('dialog', { name: 'L’équipe est prête' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'L’équipe est prête' })).toBeVisible();
   const six = await sixWords(page);
   expect(six).toHaveLength(6);
   await expect(page.getByText(/Invite un second administrateur/)).toBeVisible();
   await shoot(page, '05-equipe-prete');
 
   // The invitation: 72 h, one use; its link and its QR code.
-  await page.getByRole('button', { name: 'Inviter quelqu’un' }).click();
+  await page.getByRole('button', { name: 'Inviter une personne' }).click();
   await page.getByRole('button', { name: 'Créer le lien' }).click();
   const linkField = page.getByLabel('Le lien à envoyer');
   // The app's link (SR2-08): it opens Escouade, never a page of the server.

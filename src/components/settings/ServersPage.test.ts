@@ -11,7 +11,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { connection, type ServerInfo } from '../../lib/connection.svelte';
 import { setLang } from '../../lib/i18n';
-import { adding, servers } from '../../lib/servers.svelte';
+import { adding, creating, servers } from '../../lib/servers.svelte';
 import { app } from '../../lib/state.svelte';
 import { menu } from '../../lib/menu.svelte';
 import { joining } from '../../lib/servers.svelte';
@@ -80,6 +80,25 @@ const ACME_TEAMS = [
   team({ name: 'Lab', joined: false, role: 'none' }),
 ];
 
+describe('a team left or erased (MT-4)', () => {
+  afterEach(cleanup);
+  it('stays under its server until its copies are removed, neither entered nor waiting', async () => {
+    setLang('fr');
+    resetApp();
+    adding.open = joining.open = creating.open = false;
+    teams.list = [];
+    teams.loaded = false;
+    view([], false, [team({ name: 'Atlas', joined: false, role: 'none', ended: 'erased' })]);
+    render(ServersPage);
+    const row = await screen.findByTestId('server-ended');
+    expect(row).toHaveTextContent('Atlas');
+    expect(row).toHaveTextContent('Effacée');
+    expect(row).toHaveTextContent('Ses copies restent sur ce poste');
+    expect(screen.queryByTestId('server-request')).toBeNull();
+    expect(screen.getByTestId('team-server-create')).toBeVisible();
+  });
+});
+
 describe('Réglages › Serveurs', () => {
   beforeEach(() => {
     setLang('fr');
@@ -88,6 +107,7 @@ describe('Réglages › Serveurs', () => {
     servers.view = null;
     adding.open = false;
     joining.open = false;
+    creating.open = false;
     teams.list = [];
     teams.loaded = false;
   });
@@ -260,8 +280,11 @@ describe('Réglages › Serveurs', () => {
     await userEvent.click(within(within(server).getByTestId('server-request')).getByRole('button', { name: 'Voir la demande' }));
     expect(app.modal).toEqual({ kind: 'team', step: 'home', teamId: 'lab' });
     await userEvent.click(within(server).getByRole('button', { name: 'Créer une équipe' }));
-    expect(app.modal).toEqual({ kind: 'team', step: 'create', server: 'team.acme.fr' });
-    await userEvent.click(within(server).getByRole('button', { name: 'Rejoindre avec un code' }));
+    expect(creating).toMatchObject({ open: true, server: 'team.acme.fr', step: 'name' });
+    // In place of the list, on its name; the list again.
+    expect(await screen.findByTestId('create-team')).toBeVisible();
+    creating.open = false;
+    await userEvent.click(await screen.findByTestId('team-server-join'));
     expect(app.modal).toEqual({ kind: 'settings', page: 'servers' });
     expect(joining).toEqual({ open: true, server: 'team.acme.fr' });
     // « Rejoindre avec un code » in place of the list: the code or the link, an invitation link on to « Rejoindre ».

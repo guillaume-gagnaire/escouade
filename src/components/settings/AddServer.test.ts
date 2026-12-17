@@ -6,7 +6,7 @@ import { cleanup, render, screen, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setLang } from '../../lib/i18n';
-import { adding, type Recognition, type Recognized } from '../../lib/servers.svelte';
+import { adding, creating, type Recognition, type Recognized } from '../../lib/servers.svelte';
 import { app } from '../../lib/state.svelte';
 import { fakeBackend, resetApp } from '../../test/ipc';
 import AddServer from './AddServer.svelte';
@@ -184,7 +184,7 @@ describe('« Ajouter un serveur »', () => {
     await userEvent.click(within(join).getByRole('button', { name: 'Continuer' }));
     expect(screen.getByTestId('join-code-said')).toHaveTextContent('Demande à l’administrateur un lien d’invitation.');
     await userEvent.click(screen.getByTestId('add-server-create'));
-    expect(app.modal).toEqual({ kind: 'team', step: 'create', server: 'team.acme.fr' });
+    expect(creating).toMatchObject({ open: true, server: 'team.acme.fr', step: 'name' });
     // « Récupérer une équipe » under the two ways, on its server.
     await userEvent.click(screen.getByRole('button', { name: /Récupérer une équipe avec ta clé de secours/ }));
     expect(app.modal).toEqual({ kind: 'team', step: 'recover', server: 'team.acme.fr' });

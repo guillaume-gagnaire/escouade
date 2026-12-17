@@ -2,7 +2,8 @@
   // « Membres » of the team's window (TU-5, docs/TEAM-UX.md § 1): what the team says of itself, the requests to enter
   // and the invitation links (to handle), then each person in a card — their devices (« vu il y a… »), their role, which
   // an administrator changes (`team_set_role`, TU-2; the last administrator keeps theirs, and the refusal is said) —,
-  // the machines of the team, and this device: add one of yours, read the team again, take it off this device.
+  // the machines of the team, this device (add one of yours, read the team again, take it off this device), then
+  // leaving the team or erasing it (TeamLeave, MT-4).
   import { untrack } from 'svelte';
   import { t } from '../../lib/i18n';
   import { fDateTime } from '../../lib/format';
@@ -23,6 +24,7 @@
   import TeamAdmissions from './TeamAdmissions.svelte';
   import TeamAlerts from './TeamAlerts.svelte';
   import TeamCode from './TeamCode.svelte';
+  import TeamLeave from './TeamLeave.svelte';
   import TeamMachines from './TeamMachines.svelte';
 
   let {
@@ -253,6 +255,9 @@
     {#if deviceError}<p class="error" role="alert">{deviceError}</p>{/if}
     {#if team.lastError}<p class="muted">{t('team.card.error', { error: team.lastError })}</p>{/if}
   </section>
+
+  <!-- « Quitter Acme », and « Effacer l'équipe » for an administrator (MT-4); a machine is taken out by one. -->
+  {#if team.role === 'admin' || team.role === 'member'}<TeamLeave {team} />{/if}
 </section>
 
 <style>

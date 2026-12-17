@@ -71,6 +71,9 @@ impl Teams {
             .map(|(k, v)| (k.clone(), v.clone()))
             .collect();
         for (id, team) in open {
+            if self.ended(&id) {
+                continue;
+            }
             self.stale.lock().insert(id.clone());
             let view = {
                 let t = team.lock().await;

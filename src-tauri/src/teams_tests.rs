@@ -8,6 +8,7 @@ use std::time::Duration;
 use crate::integrations::secrets::{MemoryStore, SecretStore};
 use crate::teams::{
     address, is_loopback, parse_link, qr_svg, say, Teams, CREATE_REFUSED, FORK, OLD_FORM,
+    OTHER_NAME, TOO_MANY_HERE, TOO_MANY_MINE,
 };
 use escouade_team::{ClientError, Error as TeamError};
 
@@ -336,6 +337,87 @@ async fn a_team_created_without_a_right_is_refused_as_what_to_do() {
     assert_eq!(refused, CREATE_REFUSED);
     assert!(!refused.contains("jeton"), "{refused}");
     assert!(alice.list().await.is_empty());
+    task.abort();
+}
+
+/// The server's policy, as its owner sets it in Réglages.
+async fn policy(
+    server: &escouade_team_server::Server,
+    change: impl FnOnce(&mut escouade_team_server::db::Policy),
+) {
+    let app = server.app();
+    let mut p = app.server.policy();
+    change(&mut p);
+    app.store.set_policy(&p).await.unwrap();
+    app.server.reload(app).await;
+}
+
+/// MT-4: a team made without a token where the policy lets the account, its first administrator; the ceilings said in
+/// words; the last administrator does not leave; a member leaves and keeps their copies until « Retirer de cet
+/// appareil »; the team erased by its name typed back, and nothing of it read any more.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_team_made_without_a_token_left_by_a_member_then_erased() {
+    use escouade_team_server::db::Creators;
+    let (server, host, task, dir) = server().await;
+    let store = Arc::new(MemoryStore::default());
+    let alice = teams(&dir.path().join("a"), store.clone());
+    let bob = teams(&dir.path().join("b"), store.clone());
+    policy(&server, |p| {
+        p.creators = Creators::Anyone;
+        p.teams_per_account = 1;
+    })
+    .await;
+    let made = alice.create(&host, "", "Atlas", None).await.unwrap();
+    assert_eq!((made.team.role.as_str(), made.team.admins), ("admin", 1));
+    assert_eq!(made.words.len(), 24);
+    let id = made.team.id.clone();
+    let refused = alice.create(&host, "", "Blue", None).await.unwrap_err();
+    assert_eq!(refused, TOO_MANY_MINE);
+    policy(&server, |p| p.max_teams = 1).await;
+    let refused = bob.create(&host, "", "Blue", None).await.unwrap_err();
+    assert_eq!(refused, TOO_MANY_HERE);
+    assert!(bob.list().await.is_empty());
+
+    let invite = alice.invite(&id, "member", None).await.unwrap();
+    bob.join(&invite.url, "Atlas").await.unwrap();
+    let_in(&alice, &bob, &id).await;
+
+    // The last administrator stays, and the refusal does not mark the team as unreadable.
+    let refused = alice.leave(&id).await.unwrap_err();
+    assert!(refused.contains("dernier administrateur"), "{refused}");
+    let listed = alice.list().await;
+    assert!(listed[0].ended.is_none() && listed[0].last_error.is_none());
+
+    // Bob, a member, erases nothing; then he leaves: his copies stay, nothing of the team is read nor sent.
+    let refused = bob.delete(&id, "Atlas").await.unwrap_err();
+    assert!(refused.contains("administrateur"), "{refused}");
+    let left = bob.leave(&id).await.unwrap();
+    assert_eq!(left.ended.as_deref(), Some("left"));
+    assert!(dir.path().join("b").join(&id).exists());
+    let again = bob.sync(&id).await.unwrap();
+    assert!(again.ended.is_some() && again.last_error.is_none());
+    let refused = bob.invite(&id, "member", None).await.unwrap_err();
+    assert_eq!(refused, "Tu as quitté l’équipe « Atlas ».");
+    // Alice's device takes him out of the group.
+    assert_eq!(alice.sync(&id).await.unwrap().members, 1);
+    // Said still after a restart, until it is taken off this device.
+    drop(bob);
+    let bob = teams(&dir.path().join("b"), store.clone());
+    assert_eq!(bob.list().await[0].ended.as_deref(), Some("left"));
+    bob.forget(&id).await.unwrap();
+    assert!(bob.list().await.is_empty());
+
+    // Erased by its name alone, typed as it is.
+    assert_eq!(alice.delete(&id, "atlas").await.unwrap_err(), OTHER_NAME);
+    assert_eq!(server.app().store.counts().await.unwrap().teams, 1);
+    let erased = alice.delete(&id, " Atlas ").await.unwrap();
+    assert_eq!(erased.ended.as_deref(), Some("erased"));
+    assert_eq!(server.app().store.counts().await.unwrap().teams, 0);
+    assert!(dir.path().join("a").join(&id).exists());
+    alice.forget(&id).await.unwrap();
+    assert!(alice.list().await.is_empty());
+    // The room is free again: the account makes another one.
+    alice.create(&host, "", "Blue", None).await.unwrap();
     task.abort();
 }
 

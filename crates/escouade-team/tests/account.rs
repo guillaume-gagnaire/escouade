@@ -256,10 +256,16 @@ async fn a_server_of_before_the_handshake_is_refused_as_protocol_1() {
         }
     });
     let place = Place::new(&format!("http://{addr}"));
-    let e = Team::create(place.setup(), "a-token-of-the-test", member(1), None, NOW)
-        .await
-        .err()
-        .expect("refused");
+    let e = Team::create(
+        place.setup(),
+        Some("a-token-of-the-test"),
+        member(1),
+        None,
+        NOW,
+    )
+    .await
+    .err()
+    .expect("refused");
     assert!(
         matches!(
             e,

@@ -61,7 +61,7 @@ impl Teams {
             .known
             .lock()
             .iter()
-            .filter(|k| k.host.eq_ignore_ascii_case(host) && !k.legacy())
+            .filter(|k| k.host.eq_ignore_ascii_case(host) && !k.legacy() && k.ended.is_none())
             .map(|k| (k.id.clone(), k.name.clone()))
             .collect();
         let mut out: Vec<(String, Shared)> = ids

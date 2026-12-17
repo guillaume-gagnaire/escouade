@@ -28,6 +28,7 @@ use reqwest::{Method, StatusCode};
 
 both!(
     every_route_of_a_team_answers_404_to_another_team,
+    a_team_made_by_b_touches_nothing_of_a,
     a_file_of_a_asked_under_b_is_not_found,
     the_live_connection_of_b_hears_nothing_of_a,
     me_lists_the_teams_of_its_account_only,
@@ -43,7 +44,7 @@ both!(
 /// What a route is, for the isolation.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Line {
-    /// Under `/v2/teams/{team}/`: a device of another team gets 404, and nothing moves.
+    /// `/v2/teams/{team}` and under it: a device of another team gets 404, and nothing moves.
     Team,
     /// Without a session: nothing of a team but by the secret it carries (a token, a slot of the pairing, an id of
     /// a join page), or nothing of a team at all.
@@ -106,6 +107,10 @@ const TABLE: &[(&str, &str, Line)] = &[
     ("PUT", "/v2/server/teams/{team}/quota", Line::Server),
     ("POST", "/v2/server/teams/{team}/erase", Line::Server),
     ("POST", "/v2/server/certificate/rotate", Line::Server),
+    // A team made by an account (MT-4): it makes its own, nothing of another (`a_team_made_by_b_touches_nothing_of_a`).
+    ("POST", "/v2/teams", Line::Account),
+    ("DELETE", "/v2/teams/{team}", Line::Team),
+    ("DELETE", "/v2/teams/{team}/members/me", Line::Team),
     ("GET", "/v2/teams/{team}/devices", Line::Team),
     ("POST", "/v2/teams/{team}/devices/enrollments", Line::Team),
     (
@@ -308,7 +313,7 @@ fn the_table_holds_every_route_of_the_router_and_no_other() {
     // A team's route carries the team in its path, and only those.
     for (_, path, line) in TABLE {
         assert_eq!(
-            path.starts_with("/v2/teams/{team}/"),
+            path.starts_with("/v2/teams/{team}"),
             *line == Line::Team,
             "{path}"
         );
@@ -570,7 +575,7 @@ async fn every_route_of_a_team_answers_404_to_another_team(b: Backend) {
             }
         }
     }
-    assert!(tried >= 39 * 6, "{tried} tries");
+    assert!(tried >= 41 * 6, "{tried} tries");
     assert_eq!(a.seen().await, before, "nothing of A moved");
     // The same 404 as a team that does not exist: nothing says A is there.
     let made_up = hex::encode(random::<16>());
@@ -589,6 +594,60 @@ async fn every_route_of_a_team_answers_404_to_another_team(b: Backend) {
         )
         .await;
     assert_eq!((status, said), (a_status, a_said));
+    s.finish().await;
+}
+
+/// MT-4: a team made by each device of B, then erased, then left by B's member: A as it was, and the team made opens to
+/// no device of A.
+async fn a_team_made_by_b_touches_nothing_of_a(b: Backend) {
+    let s = TestServer::start(&b).await;
+    let owner = s.claim_owner().await;
+    let a = Team::filled(&s).await;
+    let other = Team::filled(&s).await;
+    let before = a.seen().await;
+    let make = |who: &Device| {
+        let client = who.client.clone();
+        async move {
+            client
+                .post::<_, EnrollResponse>("/v2/teams", &CreateTeamRequest::default())
+                .await
+        }
+    };
+    // The policy of a new server: no account of a team makes one.
+    let (status, p) = make(&other.admin).await.refused();
+    assert_eq!(
+        (status, p.error.as_str()),
+        (StatusCode::FORBIDDEN, "not_allowed")
+    );
+    let mut policy: escouade_team_server::server::wire::PolicyWire =
+        owner.client.get("/v2/server/policy").await.ok();
+    policy.creators = escouade_team_server::db::Creators::Anyone;
+    let _: escouade_team_server::server::wire::PolicyWire =
+        owner.client.put("/v2/server/policy", &policy).await.ok();
+    for who in [&other.admin, &other.member] {
+        let made = make(who).await.ok();
+        for outside in [&a.admin, &a.member, &a.machine] {
+            let (status, _) = outside
+                .on(&made.team)
+                .client
+                .status(Method::DELETE, "/v2/teams/:t", None)
+                .await;
+            assert_eq!(status, StatusCode::NOT_FOUND);
+        }
+        let (status, _) = who
+            .on(&made.team)
+            .client
+            .status(Method::DELETE, "/v2/teams/:t", None)
+            .await;
+        assert_eq!(status, StatusCode::NO_CONTENT);
+    }
+    let (status, _) = other
+        .member
+        .client
+        .status(Method::DELETE, "/v2/teams/:t/members/me", None)
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    assert_eq!(a.seen().await, before, "nothing of A moved");
     s.finish().await;
 }
 

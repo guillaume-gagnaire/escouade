@@ -1,11 +1,16 @@
 <script lang="ts">
-  // The team made: its six words, the advice of a second administrator, and the id the server's host needs for a
-  // recovery token, the day it is needed.
+  // The last step of « Créer une équipe » (MT-4): the team made, its six words, the advice of a second administrator, the
+  // id a recovery asks for; then who comes in: « Donner le code d'équipe » (its code, in place, MT-5) or « Inviter une
+  // personne ».
   import { t } from '../../lib/i18n';
   import type { TeamView } from '../../lib/teams.svelte';
+  import Icon from '../Icon.svelte';
   import SixWords from './SixWords.svelte';
+  import TeamCode from './TeamCode.svelte';
 
   let { team, oninvite, ondone }: { team: TeamView; oninvite: () => void; ondone: () => void } = $props();
+
+  let code = $state(false);
 </script>
 
 <p class="lead">{t('team.created.lead', { name: team.name, server: team.server })}</p>
@@ -17,11 +22,18 @@
 <div class="id">
   <span class="lbl">{t('team.card.id')}</span>
   <code class="mono">{team.id}</code>
-  <span class="hint">{t('team.created.recoveryToken', { id: team.id })}</span>
+  <span class="hint">{t('team.created.idHint')}</span>
 </div>
+{#if code}<TeamCode {team} />{/if}
 <div class="foot">
   <button class="btn ghost" onclick={ondone}>{t('team.created.done')}</button>
-  <button class="btn primary" onclick={oninvite}>{t('team.created.invite')}</button>
+  <span class="sp"></span>
+  <button class="btn" onclick={oninvite}><Icon name="plus" size={13} />{t('team.created.invite')}</button>
+  {#if !code}
+    <button class="btn primary" onclick={() => (code = true)} data-testid="team-created-code">
+      <Icon name="key" size={13} />{t('team.created.code')}
+    </button>
+  {/if}
 </div>
 
 <style>
@@ -69,7 +81,12 @@
   }
   .foot {
     display: flex;
-    justify-content: flex-end;
+    flex-wrap: wrap;
     gap: 8px;
+    padding-top: 14px;
+    border-top: 1px solid var(--line);
+  }
+  .sp {
+    flex: 1;
   }
 </style>

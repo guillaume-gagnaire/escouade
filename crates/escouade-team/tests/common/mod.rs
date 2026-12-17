@@ -614,7 +614,7 @@ impl World {
     /// The owner's device creates the team.
     pub async fn create(&self, place: &Place, who: MemberId) -> Team {
         let token = self.server.server.new_team_token().await.unwrap();
-        let (team, _recovery) = Team::create(place.setup(), &token, who, None, NOW)
+        let (team, _recovery) = Team::create(place.setup(), Some(&token), who, None, NOW)
             .await
             .expect("the team is created");
         team

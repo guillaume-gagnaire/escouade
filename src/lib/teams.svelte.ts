@@ -138,6 +138,8 @@ export interface TeamView {
   lastError: string | null;
   /** A team of protocol 1 left on this device (MT-3): this Escouade no longer opens it, its window says to remove it. */
   legacy?: boolean;
+  /** « Quitter » or « Effacer l'équipe » (MT-4): nothing of it is read any more, its copies stay until it is removed here. */
+  ended?: 'left' | 'erased' | null;
 }
 
 /** This device's account on a team server (`GET /v2/me`, MT-3). */
@@ -214,7 +216,7 @@ export interface EscrowPair {
 
 export const teamsApi = {
   list: () => invoke<TeamView[]>('team_list'),
-  /** « Créer une équipe » under its server (MT-7): no token, the server decides whether this account may (M1). */
+  /** « Créer une équipe » under its server (MT-4): no token, the server decides whether this account may (M1). */
   create: (server: string, name: string, escrowPublic: string | null, escrowHolder: string | null) =>
     invoke<Created>('team_create', { server, name, escrowPublic, escrowHolder }),
   escrowNew: (holder: string) => invoke<EscrowPair>('team_escrow_new', { holder }),
@@ -238,6 +240,10 @@ export const teamsApi = {
   recover: (server: string, token: string, words: string, teamWords: string, name: string) =>
     invoke<Created>('team_recover', { server, token, words, teamWords, name }),
   sync: (team: string) => invoke<TeamView>('team_sync', { team }),
+  /** « Quitter l'équipe » (MT-4): every device of this account goes out of it. The desktop's only. */
+  leave: (team: string) => invoke<TeamView>('team_leave', { team }),
+  /** « Effacer l'équipe » (MT-4), an administrator's: its name typed back, compared by the core. The desktop's only. */
+  erase: (team: string, name: string) => invoke<TeamView>('team_delete', { team, name }),
   forget: (team: string) => invoke<void>('team_forget', { team }),
   /** « Retirer le serveur » of this device (MT-3): its teams and the key of its account go from here, not from the server. */
   forgetServer: (server: string) => invoke<void>('team_forget_server', { server }),

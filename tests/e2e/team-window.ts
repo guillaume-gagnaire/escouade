@@ -47,22 +47,3 @@ export async function addTeamServer(page: Page, host: string): Promise<Locator> 
 export function teamServer(dialog: Locator, host: string): Locator {
   return dialog.getByTestId('team-server').and(dialog.locator(`[data-host="${host}"]`));
 }
-
-/**
- * Until a team is created without a token (MT-4), the server of the tests creates one with the token of `test-team`:
- * the window's own « Créer une équipe » asks none, so the token is added to its call, for this page only. Tauri's
- * `invoke` and `ipc` are frozen; its IPC goes by `fetch` to the `ipc` scheme, the command at the end of the address,
- * its arguments a JSON body: that body gets the token.
- */
-export async function createWithToken(page: Page, token: string): Promise<void> {
-  await page.evaluate((token) => {
-    const send = window.fetch.bind(window);
-    window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
-      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
-      if (/\/team_create(\?|$)/.test(url) && typeof init?.body === 'string') {
-        init = { ...init, body: JSON.stringify({ ...JSON.parse(init.body), token }) };
-      }
-      return send(input, init);
-    };
-  }, token);
-}

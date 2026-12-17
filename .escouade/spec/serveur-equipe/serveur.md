@@ -11,7 +11,7 @@ compared: null
 
 Un binaire à part, `escouade-team-server`, que l'équipe héberge elle-même (Docker avec Caddy, Coolify, ou systemd). Il est distinct du mode serveur, qui lance des agents et ne s'expose pas. Son client est la crate `escouade-team` (voir « Le client de l'équipe »), branchée dans l'app : créer une équipe, y inviter et y entrer, voir « Entrer dans une équipe » ; la synchronisation des projets, voir « La synchronisation des projets ». Publié avec chaque version d'Escouade depuis la 2.3 (voir *La publication*).
 
-**Plusieurs équipes par serveur** (protocole d'équipe 2, ESC-859) : un serveur tient des comptes, leurs appareils, des équipes et les appartenances des appareils aux équipes. C'est une rupture : un serveur en protocole 2 refuse les versions d'Escouade d'avant (« Mets Escouade à jour ») et une base d'avant. L'app y passe avec le client du protocole 2 (MT-3) ; un serveur neuf se prend depuis Escouade, sans console (MT-2, voir *Le propriétaire, les opérateurs, la politique et les quotas*) ; la création d'une équipe vient avec MT-4 : d'ici là, un serveur en protocole 2 ne crée pas d'équipe.
+**Plusieurs équipes par serveur** (protocole d'équipe 2, ESC-859) : un serveur tient des comptes, leurs appareils, des équipes et les appartenances des appareils aux équipes. C'est une rupture : un serveur en protocole 2 refuse les versions d'Escouade d'avant (« Mets Escouade à jour ») et une base d'avant. L'app y passe avec le client du protocole 2 (MT-3) ; un serveur neuf se prend depuis Escouade, sans console (MT-2, voir *Le propriétaire, les opérateurs, la politique et les quotas*) ; une équipe s'y crée ensuite depuis Escouade, sans jeton (voir « Plusieurs équipes sur un serveur »).
 
 ## Aveugle
 
@@ -52,12 +52,12 @@ Un binaire à part, `escouade-team-server`, que l'équipe héberge elle-même (D
   - son quota propre ;
   - l'effacer ;
   - la rotation du certificat propre du serveur.
-- **Qui crée une équipe (M1-C)** : par défaut, le propriétaire, les opérateurs et les comptes qu'ils ont nommés. La politique peut ouvrir la création à tout compte. Un compte qui n'est ni propriétaire ni opérateur crée 3 équipes au plus (réglable). Le serveur peut aussi plafonner son nombre d'équipes. La route qui crée une équipe vient avec MT-4.
+- **Qui crée une équipe (M1-C)** : par défaut, le propriétaire, les opérateurs et les comptes qu'ils ont nommés. La politique peut ouvrir la création à tout compte. Un compte qui n'est ni propriétaire ni opérateur crée 3 équipes au plus (réglable). Le serveur peut aussi plafonner son nombre d'équipes. Une équipe se crée depuis Escouade, sans jeton (voir « Plusieurs équipes sur un serveur »).
 - **Les comptes (M2-A)** : un compte ne naît que d'un geste qui en a besoin : un jeton d'inscription ou la prise du serveur. Aucune route n'en crée sans cela.
 - **Les quotas (M8-C)** : chaque équipe a le quota de la politique (par défaut celui de `--team-quota`), ou un quota propre fixé par un opérateur. Le serveur peut avoir un plafond pour toutes ses équipes ensemble (0 = aucun). Écrire au-delà de l'un ou de l'autre : 507.
 - **Suspendre** une équipe : ses appareils reçoivent 403 `suspended` sur chacune de ses routes, et rien n'est perdu. **Reprendre** la rouvre telle quelle. **Effacer** exige de retaper l'id de l'équipe : l'équipe part avec ses flux, ses projets, ses fichiers (dans le stockage aussi) et ses appartenances. Les comptes restent, pour leurs autres équipes, et les appareils connectés en direct sont prévenus.
 - **La politique, les rôles, les suspensions et les quotas propres sont dans la base**, SQLite ou PostgreSQL : ils tiennent à travers un redémarrage.
-- **L'audit** dit `server.claimed` (la voie de la prise), `server.policy` (le changement, et l'id de l'équipe ou du compte visé) et `server.certificate.rotated`. Il ne porte que des ids.
+- **L'audit** dit `team.created` et `team.deleted` (une équipe créée, effacée), `server.claimed` (la voie de la prise), `server.policy` (le changement, et l'id de l'équipe ou du compte visé) et `server.certificate.rotated`. Il ne porte que des ids.
 - **Testé sur les deux bases** : `tests/owner.rs`, ainsi que `tests/isolation.rs` pour les routes du serveur. Leurs lignes y sont lues dans le routeur. Les appareils (administrateur, membre, machine) de deux équipes reçoivent 403 sur chacune de ces routes, et 401 sans session. Ce que lit un opérateur ne contient aucun octet des contenus d'une équipe.
 
 ## L'appairage par code court

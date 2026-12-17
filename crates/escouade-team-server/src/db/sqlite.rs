@@ -2271,6 +2271,107 @@ impl Store for Sqlite {
         .await
     }
 
+    async fn make_team(&self, team: Id, who: Enrollee, policy: Policy, now: i64) -> Result<Device> {
+        self.run(move |c| {
+            let tx = c.transaction_with_behavior(TransactionBehavior::Immediate)?;
+            let maker = match who {
+                Enrollee::New(key) => new_account(&tx, &key, now)?,
+                Enrollee::Signed(device) => tx
+                    .query_row(
+                        &format!(
+                            "SELECT {ACCOUNT_DEVICE_COLUMNS} FROM devices WHERE id = ?1 AND revoked_at IS NULL"
+                        ),
+                        [device.as_slice()],
+                        account_device_row,
+                    )
+                    .optional()?
+                    .map(to_account_device)
+                    .transpose()?
+                    .ok_or(StoreError::BadToken)?,
+            };
+            let role = {
+                let mut stmt =
+                    tx.prepare_cached("SELECT role FROM server_roles WHERE account_id = ?1")?;
+                let rows = stmt.query_map([maker.account.as_slice()], |r| r.get::<_, String>(0))?;
+                let mut roles = Vec::new();
+                for r in rows {
+                    roles.extend(ServerRole::parse(&r?));
+                }
+                roles.into_iter().min()
+            };
+            let (teams, made): (i64, i64) = tx.query_row(
+                "SELECT COUNT(*), COUNT(CASE WHEN created_by = ?1 THEN 1 END) FROM teams",
+                [maker.account.as_slice()],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )?;
+            may_make_team(&policy, role, made as u64, teams as u64)?;
+            tx.execute(
+                "INSERT INTO teams (id, created_at, created_by) VALUES (?1, ?2, ?3)",
+                params![team.as_slice(), now, maker.account.as_slice()],
+            )?;
+            tx.execute(
+                "INSERT INTO memberships (team_id, device_id, role, created_at) VALUES (?1, ?2, 'admin', ?3)",
+                params![team.as_slice(), maker.id.as_slice(), now],
+            )?;
+            tx.commit()?;
+            Ok(Device {
+                id: maker.id,
+                team,
+                public_key: maker.public_key,
+                role: Role::Admin,
+                created_at: now,
+                revoked_at: None,
+                seen_at: maker.seen_at,
+            })
+        })
+        .await
+    }
+
+    async fn leave_team(&self, team: Id, account: Id, now: i64) -> Result<Vec<Id>> {
+        self.run(move |c| {
+            let tx = c.transaction_with_behavior(TransactionBehavior::Immediate)?;
+            let mut leaving = Vec::new();
+            let mut admin = false;
+            // An administrator of another account stays.
+            let mut kept = false;
+            {
+                let mut stmt = tx.prepare_cached(
+                    "SELECT m.id, m.role, d.account_id FROM members m JOIN devices d ON d.id = m.id
+                     WHERE m.team_id = ?1 AND m.revoked_at IS NULL ORDER BY m.id",
+                )?;
+                let rows = stmt.query_map([team.as_slice()], |r| {
+                    Ok((
+                        r.get::<_, Vec<u8>>(0)?,
+                        r.get::<_, String>(1)?,
+                        r.get::<_, Vec<u8>>(2)?,
+                    ))
+                })?;
+                for r in rows {
+                    let (device, role, of) = r?;
+                    let is_admin = Role::parse(&role) == Role::Admin;
+                    if of == account {
+                        leaving.push(id_of(device)?);
+                        admin |= is_admin;
+                    } else {
+                        kept |= is_admin;
+                    }
+                }
+            }
+            if admin && !kept {
+                return Err(StoreError::LastAdmin);
+            }
+            for device in &leaving {
+                tx.execute(
+                    "UPDATE memberships SET revoked_at = ?3 WHERE device_id = ?1 AND team_id = ?2 AND revoked_at IS NULL",
+                    params![device.as_slice(), team.as_slice(), now],
+                )?;
+            }
+            tx.commit()?;
+            Ok(leaving)
+        })
+        .await
+    }
+
     async fn put_code(&self, team: Id, code: CodeRow, now: i64) -> Result<bool> {
         self.run(move |c| {
             let tx = c.transaction_with_behavior(TransactionBehavior::Immediate)?;

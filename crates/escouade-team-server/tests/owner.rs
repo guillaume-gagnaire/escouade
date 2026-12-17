@@ -23,7 +23,6 @@ both!(
     the_owner_s_recovery_by_a_changed_key_and_a_restart,
     no_route_makes_an_account_without_a_gesture,
     the_policy_and_the_quotas_of_the_server,
-    who_makes_a_team,
     the_operators_suspend_and_erase_a_team,
 );
 
@@ -468,51 +467,6 @@ async fn the_policy_and_the_quotas_of_the_server(b: Backend) {
     owner.sign_in().await.unwrap();
     let p: PolicyWire = owner.client.get("/v2/server/policy").await.ok();
     assert_eq!((p.team_bytes, p.server_bytes), (64 << 10, 100 << 10));
-    s.finish().await;
-}
-
-/// M1-C: the owner, the operators and the accounts they allow make teams (closed by default); every account when the
-/// policy is open; under the teams per account and the teams of the server.
-async fn who_makes_a_team(b: Backend) {
-    let s = TestServer::start(&b).await;
-    let owner = s.claim_owner().await;
-    let app = s.server.app();
-    let acct = |d: &Device| -> [u8; 16] { d.account.as_slice().try_into().unwrap() };
-    let someone = s.new_account().await;
-    assert_eq!(app.may_make_team(&acct(&owner)).await, Ok(()));
-    assert_eq!(app.may_make_team(&acct(&someone)).await, Err("not_allowed"));
-    // Allowed by the owner: up to three teams.
-    let allow = |on: bool| RoleChange {
-        account: someone.account.clone(),
-        on,
-    };
-    let r = owner
-        .client
-        .request(Method::POST, "/v2/server/creators")
-        .header("content-type", "application/cbor")
-        .body(escouade_team_server::transport::cbor::encode(&allow(true)))
-        .send()
-        .await
-        .unwrap();
-    assert_eq!(r.status(), StatusCode::NO_CONTENT);
-    assert_eq!(app.may_make_team(&acct(&someone)).await, Ok(()));
-    let mut maker = someone;
-    for _ in 0..3 {
-        s.add_team(&mut maker).await;
-    }
-    assert_eq!(
-        app.may_make_team(&acct(&maker)).await,
-        Err("teams_per_account")
-    );
-    // Open to every account, under a ceiling of the server.
-    let mut p: PolicyWire = owner.client.get("/v2/server/policy").await.ok();
-    p.creators = Creators::Anyone;
-    p.max_teams = 4;
-    put_policy(&owner, &p).await.ok();
-    let newcomer = s.new_account().await;
-    assert_eq!(app.may_make_team(&acct(&newcomer)).await, Ok(()));
-    s.new_team().await;
-    assert_eq!(app.may_make_team(&acct(&newcomer)).await, Err("max_teams"));
     s.finish().await;
 }
 

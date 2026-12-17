@@ -186,6 +186,29 @@ impl Policy {
     }
 }
 
+/// Whether an account of `role` on the server, which made `made` teams, may make one more when the server holds `teams`
+/// (M1-C, M8-C): the owner, the operators and the accounts allowed (every account when the policy is open), under the
+/// teams per account and the teams of the server. The reason of a refusal, an error's code: `not_allowed`,
+/// `teams_per_account`, `max_teams`. The same for both bases, in the transaction that makes the team.
+pub(crate) fn may_make_team(
+    policy: &Policy,
+    role: Option<ServerRole>,
+    made: u64,
+    teams: u64,
+) -> Result<()> {
+    if policy.creators == Creators::Allowed && role.is_none() {
+        return Err(StoreError::NoTeam("not_allowed"));
+    }
+    // The owner and the operators are not bounded by the teams per account: they run the server.
+    if !role.is_some_and(ServerRole::manages) && made >= policy.teams_per_account as u64 {
+        return Err(StoreError::NoTeam("teams_per_account"));
+    }
+    if policy.max_teams > 0 && teams >= policy.max_teams as u64 {
+        return Err(StoreError::NoTeam("max_teams"));
+    }
+    Ok(())
+}
+
 /// A team as the owner and the operators see it (§3.2): what the server keeps already, never a name nor a content.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ServerTeam {
@@ -874,6 +897,9 @@ pub enum StoreError {
     /// The server has its owner already (MT-2): the claim's ways take it no more.
     #[error("this server has its owner already")]
     ServerTaken,
+    /// This account makes no team here (MT-4): `not_allowed`, `teams_per_account` or `max_teams`.
+    #[error("no team made: {0}")]
+    NoTeam(&'static str),
 }
 
 /// What the server says, and why it stops, on a base of before protocol 2 (`docs/TEAM-MULTI.md` §2, §11).
@@ -926,7 +952,7 @@ pub trait Store: Send + Sync {
     /// but the enrolment by a token: MT-2 (the server taken) and MT-6 (a request with a team's code) will.
     async fn create_account(&self, public_key: [u8; 32], now: i64) -> Result<AccountDevice>;
     /// A new team, the device `admin` its first administrator on the server (`Exists` when the id is taken). No route
-    /// makes one yet: MT-4 will (`POST /v2/teams`).
+    /// makes one by it: `POST /v2/teams` goes by [`Store::make_team`], which holds the policy.
     async fn create_team(&self, team: Id, admin: Id, now: i64) -> Result<()>;
     async fn team_exists(&self, team: Id) -> Result<bool>;
 
@@ -1167,7 +1193,15 @@ pub trait Store: Send + Sync {
     /// The bytes every team keeps, together (the server's ceiling, M8-C).
     async fn total_bytes(&self) -> Result<u64>;
     /// The teams an account made (the teams per account, M8-C).
+    /// The teams an account made and the server still holds.
     async fn teams_made_by(&self, account: Id) -> Result<u64>;
+    /// Makes `team` for `who` (MT-4), its first administrator, if the policy lets its account ([`may_make_team`], in
+    /// the transaction: two creations at once never go past a ceiling). `who` new (a key the server does not know)
+    /// gets its account with it, refused with the rest: no account without its team.
+    async fn make_team(&self, team: Id, who: Enrollee, policy: Policy, now: i64) -> Result<Device>;
+    /// The account leaves the team (MT-4): every device of it out of the team, at once. [`StoreError::LastAdmin`] when
+    /// no administrator of another account would stay. The devices taken out.
+    async fn leave_team(&self, team: Id, account: Id, now: i64) -> Result<Vec<Id>>;
 
     // The team code (MT-5, `docs/TEAM-MULTI.md` §7.1, §10.1): the server keeps its lookup and its sealed card, never
     // the code.

@@ -255,7 +255,7 @@ impl Server {
 
     /// **For the tests alone** (feature `test-support`, ESC-862): a team made in the base, its founder an account whose
     /// key no one holds, and a recovery token that enrols its first administrator. Neither a route nor a command of the
-    /// published server gives it: teams are made from Escouade with MT-4. The tests of the client and of the app use
+    /// published server gives it: teams are made from Escouade (`POST /v2/teams`, MT-4). The tests of the client and of the app use
     /// it, and the end-to-end tests by the hidden command `test-team` of a binary built with the feature.
     #[cfg(feature = "test-support")]
     pub async fn new_team_token(&self) -> Result<String, Error> {
@@ -278,8 +278,10 @@ impl Server {
     ///   its management (`/v2/server/…`, its owner and its operators alone, 403 to any other account).
     /// - **The team code** (MT-5): set, replaced and taken away by an administrator (`/v2/teams/{team}/code`), its card
     ///   read by its lookup (`/v2/codes/{lookup}`, with a session).
-    /// - **To come**, beside them: the teams made and deleted (`POST /v2/teams`, `DELETE /v2/teams/{team}`, MT-4), the
-    ///   requests to enter (`/v2/teams/{team}/requests…`, MT-6). Each one is a
+    /// - **A team made, erased, left** (MT-4): `POST /v2/teams` (an account the policy lets, under the ceilings),
+    ///   `DELETE /v2/teams/{team}` (its administrator, the server's owner or an operator),
+    ///   `DELETE /v2/teams/{team}/members/me` (every device of the account).
+    /// - **To come**, beside them: the requests to enter (`/v2/teams/{team}/requests…`, MT-6). Each one is a
     ///   `.route` of this function: `tests/isolation.rs` reads them here, and fails on a route it has no line for.
     pub fn router(&self) -> Router {
         let limits = &self.app.limits;
@@ -377,6 +379,17 @@ impl Server {
                 "/v2/server/certificate/rotate",
                 post(server::rotate_certificate),
             )
+            // A team made, erased, left (MT-4). Made without a session too (a new account, when the policy is open): at
+            // the pace of the pairing by address.
+            .route(
+                "/v2/teams",
+                post(api::create_team).route_layer(middleware::from_fn_with_state(
+                    self.app.clone(),
+                    limit_pairing,
+                )),
+            )
+            .route("/v2/teams/{team}", delete(server::delete_team))
+            .route("/v2/teams/{team}/members/me", delete(api::leave_team))
             .route("/v2/teams/{team}/devices", get(api::devices))
             .route(
                 "/v2/teams/{team}/devices/enrollments",

@@ -202,7 +202,7 @@ impl Bench {
         who: escouade_team::crypto::MemberId,
     ) -> Result<Team, Error> {
         let token = self.team_token().await;
-        Team::create(place.setup(), &token, who, None, NOW)
+        Team::create(place.setup(), Some(&token), who, None, NOW)
             .await
             .map(|(team, _recovery)| team)
     }

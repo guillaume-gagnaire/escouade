@@ -564,6 +564,7 @@ Règle : jamais « serveur » seul quand la sorte compte.
 | Serveurs d’équipe | Team servers | le bloc de Réglages › Serveurs |
 | Serveurs d’exécution | Execution servers | le bloc de Réglages › Serveurs (les espaces) |
 | Créer une équipe | Create a team | sous son serveur d’équipe, sans jeton |
+| Quitter {équipe} / Effacer l’équipe | Leave {team} / Erase the team | tous les appareils du compte sortent ; « effacer » retire tout du serveur |
 | Rejoindre avec un code | Join with a code | un code d’équipe ou un lien escouade:// |
 | code d’équipe | team code | `K7Q4-M2XZ-8PRT-W9HB` |
 | Rejoindre une équipe… | Join a team… | le menu « + » de la barre des projets |

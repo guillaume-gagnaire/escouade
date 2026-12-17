@@ -23,7 +23,6 @@
     type InstallStep,
     type ServerKind,
   } from '../../lib/servers.svelte';
-  import { app } from '../../lib/state.svelte';
   import Icon from '../Icon.svelte';
   import InscribeLines from './InscribeLines.svelte';
 
@@ -223,11 +222,7 @@
       </p>
       <div class="acts">
         {#if install.kind === 'team'}
-          <button
-            class="btn primary"
-            onclick={() => (app.modal = { kind: 'team', step: 'create', server: done })}
-            data-testid="install-team-create"
-          >
+          <button class="btn primary" onclick={() => openServers('create', done)} data-testid="install-team-create">
             <Icon name="plus" size={12} />{t('servers.teams.create')}
           </button>
           <button class="btn" onclick={() => openServers('join', done)}>

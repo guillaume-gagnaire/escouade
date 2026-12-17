@@ -8,6 +8,7 @@ import { teams, type TeamView } from '../../lib/teams.svelte';
 import type { TeamMemberView } from '../../lib/team-window';
 import { file, settings, version } from '../../test/team-settings';
 import { fakeBackend, resetApp } from '../../test/ipc';
+import { fill } from '../../test/fill';
 import TeamModal from './TeamModal.svelte';
 
 const ID = '00112233445566778899aabbccddeeff';
@@ -192,6 +193,54 @@ describe('the window of the team (TU-5)', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Retirer de cet appareil' }));
     await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Retirer de cet appareil' }));
     await waitFor(() => expect(be.called('team_forget')[0]?.args).toEqual({ team: ID }));
+  });
+
+  it('« Quitter »: the last administrator is told why not; a member leaves, and the window only offers to remove it (MT-4)', async () => {
+    let last = true;
+    const be = backend({
+      team_leave: () => {
+        if (last) throw LAST_ADMIN;
+        return team({ joined: false, role: 'none', ended: 'left' });
+      },
+    });
+    render(TeamModal);
+    const part = await screen.findByTestId('team-leave');
+    await userEvent.click(within(part).getByRole('button', { name: 'Quitter Acme' }));
+    const ask = within(part).getByRole('alertdialog');
+    expect(ask).toHaveTextContent('Tous tes appareils sortent de « Acme »');
+    await userEvent.click(within(ask).getByRole('button', { name: 'Quitter Acme' }));
+    expect(await within(ask).findByRole('alert')).toHaveTextContent(LAST_ADMIN);
+    last = false;
+    await userEvent.click(within(ask).getByRole('button', { name: 'Quitter Acme' }));
+    expect(be.called('team_leave')[1].args).toEqual({ team: ID });
+    expect(await screen.findByTestId('team-ended')).toHaveTextContent('Tu as quitté « Acme »');
+    expect(screen.queryByRole('tab')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Retirer de cet appareil' })).toBeInTheDocument();
+  });
+
+  it('« Effacer l’équipe » asks its name typed back (MT-4)', async () => {
+    const be = backend({ team_delete: () => team({ joined: false, role: 'none', ended: 'erased' }) });
+    render(TeamModal);
+    const part = await screen.findByTestId('team-leave');
+    await userEvent.click(within(part).getByRole('button', { name: 'Effacer l’équipe…' }));
+    const go = within(part).getByRole('button', { name: 'Effacer l’équipe' });
+    expect(go).toBeDisabled();
+    await fill(within(part).getByLabelText('Tape « Acme » pour confirmer'), 'Acm');
+    expect(go).toBeDisabled();
+    await userEvent.keyboard('{Enter}');
+    expect(be.called('team_delete')).toHaveLength(0);
+    await fill(within(part).getByLabelText('Tape « Acme » pour confirmer'), 'Acme');
+    await userEvent.click(go);
+    expect(be.called('team_delete')[0].args).toEqual({ team: ID, name: 'Acme' });
+    expect(await screen.findByTestId('team-ended')).toHaveTextContent('« Acme » est effacée de team.acme.fr');
+  });
+
+  it('a member may leave, never erase (MT-4)', async () => {
+    backend({}, team({ role: 'member' }));
+    render(TeamModal);
+    const part = await screen.findByTestId('team-leave');
+    expect(within(part).getByRole('button', { name: 'Quitter Acme' })).toBeInTheDocument();
+    expect(within(part).queryByRole('button', { name: 'Effacer l’équipe…' })).toBeNull();
   });
 
   it('shows a member the roles without a way to change them, and no « Administration »', async () => {

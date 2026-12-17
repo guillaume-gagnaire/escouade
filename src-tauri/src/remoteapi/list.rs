@@ -644,6 +644,9 @@ escouade_command::commands! {
         commands::team_machine_remove,
         // A role changed (TU-2), an administrator's gesture as an admission.
         commands::team_set_role,
+        // The team left or erased from its server (MT-4): nothing brings it back.
+        commands::team_leave,
+        commands::team_delete,
         // The team code (MT-5): shown, drawn, disabled, and « Vérifier chaque arrivée », an administrator's gestures.
         commands::team_code,
         commands::team_code_change,

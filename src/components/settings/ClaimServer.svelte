@@ -135,11 +135,7 @@
     {#if done.team}
       <!-- Then its two ways (MT-7): a first team, or a team's code. -->
       <div class="acts">
-        <button
-          class="btn primary"
-          onclick={() => (app.modal = { kind: 'team', step: 'create', server: found.host })}
-          data-testid="claim-team-create"
-        >
+        <button class="btn primary" onclick={() => openServers('create', found.host)} data-testid="claim-team-create">
           <Icon name="plus" size={12} />{t('servers.teams.create')}
         </button>
         <button class="btn" onclick={() => openServers('join', found.host)} data-testid="claim-team-join">

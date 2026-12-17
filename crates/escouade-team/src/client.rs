@@ -830,6 +830,37 @@ impl ServerSession {
         enrolled(ok_cbor(reply)?)
     }
 
+    /// Makes a team on the server without a token (MT-4), by a device the server does not know: its account is born with
+    /// the team, where the server's policy is open to every account. Else 403 (`not_allowed`, `max_teams`).
+    pub async fn create_team_as_new(
+        transport: &dyn Transport,
+        key: &SigningKey,
+    ) -> Result<Enrolled, ClientError> {
+        let reply = transport
+            .call(cbor_call(
+                Method::Post,
+                "/v2/teams".into(),
+                &CreateTeamRequest {
+                    public_key: Some(key.verifying_key().to_bytes().to_vec()),
+                },
+            ))
+            .await?;
+        enrolled(ok_cbor(reply)?)
+    }
+
+    /// Makes a team on the server without a token (MT-4): this device's account is its first administrator. 403 when
+    /// the server's policy does not let it (`not_allowed`, `teams_per_account`, `max_teams`).
+    pub async fn create_team(&self) -> Result<Enrolled, ClientError> {
+        let reply = self
+            .authed(cbor_call(
+                Method::Post,
+                "/v2/teams".into(),
+                &CreateTeamRequest::default(),
+            ))
+            .await?;
+        enrolled(ok_cbor(reply)?)
+    }
+
     pub fn new(transport: Arc<dyn Transport>, device: [u8; 16], key: SigningKey) -> Self {
         Self {
             transport,
@@ -1387,6 +1418,38 @@ impl ServerClient {
             404 => Ok(false),
             _ => Err(refusal(&reply)),
         }
+    }
+
+    async fn delete(&self, path: &str) -> Result<(), ClientError> {
+        let reply = self
+            .authed(Call {
+                method: Method::Delete,
+                path: path.into(),
+                content_type: None,
+                body: Vec::new(),
+                token: None,
+            })
+            .await?;
+        match reply.status {
+            204 => Ok(()),
+            _ => match refusal(&reply) {
+                // As for the team's stream: 404 says the device is out of it, or that the team is gone.
+                ClientError::Refused { status: 404, .. } => Err(ClientError::NotInTeam),
+                e => Err(e),
+            },
+        }
+    }
+
+    /// Erases the team from the server (MT-4), with everything it keeps of it: an administrator's, or the server's
+    /// owner's or an operator's.
+    pub async fn delete_team(&self) -> Result<(), ClientError> {
+        self.delete("").await
+    }
+
+    /// Takes every device of this account out of the team (MT-4). 409 `last_admin` when no administrator of another
+    /// account would stay.
+    pub async fn leave_team(&self) -> Result<(), ClientError> {
+        self.delete("/members/me").await
     }
 
     async fn append(

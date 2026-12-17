@@ -25,7 +25,8 @@ Un RSSI veut répondre à quelques questions : qui est entré, avec quels appare
 
 | Événement | Source | Sév. | Ce qu'il dit |
 | --- | --- | --- | --- |
-| `team.created` | S2 (S1 : `device.enrolled` du jeton d'`init`) | 3 | la genèse, le propriétaire, l'empreinte de l'équipe en six mots |
+| `team.created` | S1 | 3 | une équipe créée depuis Escouade (MT-4) : son id, le compte et l'appareil qui l'ont créée ; jamais son nom, que le serveur ne connaît pas |
+| `team.deleted` | S1 | 4 | une équipe effacée du serveur (MT-4), par un de ses administrateurs, le propriétaire du serveur ou un opérateur : son id et l'appareil |
 | `member.added`, `member.removed` | S2 | 3 | le membre, son rôle, l'administrateur qui l'a signé, l'époque ouverte |
 | `device.added` | S2 (S1 : `device.enrolled`) | 2 | l'appareil, sa sorte (poste, téléphone, machine), son membre, qui l'a admis (un administrateur, ou un appareil du même membre) |
 | `device.revoked` | S2 et S1 | 3 | l'appareil, son membre, qui l'a coupé, la raison écrite si elle existe |

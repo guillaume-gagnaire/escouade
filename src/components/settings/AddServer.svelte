@@ -8,7 +8,7 @@
   // with « Ce qu'Escouade a essayé ».
   import { onDestroy, tick } from 'svelte';
   import { t } from '../../lib/i18n';
-  import { adding, recognize, type AddProblem, type Recognition, type Recognized, type Tried } from '../../lib/servers.svelte';
+  import { adding, recognize, type AddProblem, type Recognition, type Recognized, type Tried, openServers } from '../../lib/servers.svelte';
   import { app } from '../../lib/state.svelte';
   import Icon from '../Icon.svelte';
   import ClaimServer from './ClaimServer.svelte';
@@ -132,7 +132,7 @@
   const stepDetail = (s: Tried) => (s.step === 'certificate' || s.step === 'teamBefore' ? '' : (s.detail ?? ''));
 
   function create() {
-    app.modal = { kind: 'team', step: 'create', server: found?.host };
+    openServers('create', found?.host);
   }
 </script>
 

@@ -1,6 +1,6 @@
 <script lang="ts">
   import ServersPage from '../settings/ServersPage.svelte';
-  import { adding, installing, joining, openConnect, openInstall } from '../../lib/servers.svelte';
+  import { adding, creating, installing, joining, openConnect, openInstall } from '../../lib/servers.svelte';
   import DevicesPage from '../settings/DevicesPage.svelte';
   import BrowserForget from '../browser/BrowserForget.svelte';
   import BrowserMissing from '../browser/BrowserMissing.svelte';
@@ -159,6 +159,7 @@
     adding.open = false;
     installing.open = false;
     joining.open = false;
+    creating.open = false;
   });
 </script>
 
@@ -220,12 +221,27 @@
             </button>
             <h1 id="settings-title">{t('servers.join.title')}</h1>
             <p>{t('servers.join.intro')}</p>
+          {:else if info.id === 'servers' && creating.open}
+            <!-- « Créer une équipe » (MT-4), under its server: its crumb back to the list. -->
+            <button class="crumb" onclick={() => (creating.open = false)} data-testid="create-back">
+              <Icon name="left" size={12} />{info.label}<span class="sep" aria-hidden="true">›</span><span>{creating.server}</span>
+            </button>
+            {#if creating.step === 'name'}
+              <h1 id="settings-title">{t('team.create.title')}</h1>
+              <p>{t('team.create.intro', { server: creating.server })}</p>
+            {:else if creating.step === 'words'}
+              <h1 id="settings-title">{t('team.title.words')}</h1>
+              <p>{t('team.create.stepOf', { n: 2, name: creating.name, server: creating.server })}</p>
+            {:else}
+              <h1 id="settings-title">{t('team.created.title')}</h1>
+              <p>{t('team.create.stepOf', { n: 3, name: creating.name, server: creating.server })}</p>
+            {/if}
           {:else}
             <h1 id="settings-title">{ofProject && info.id === 'project' ? draft?.name.trim() || project?.name : info.label}</h1>
             <p>{info.desc}</p>
           {/if}
         </div>
-        {#if info.id === 'servers' && !adding.open && !installing.open && !joining.open && poste().kind !== 'browser'}
+        {#if info.id === 'servers' && !adding.open && !installing.open && !joining.open && !creating.open && poste().kind !== 'browser'}
           <!-- « Installer un serveur » (EX-4), then « Ajouter un serveur », at the head of the list (MT-7,
                design/team-multi `serveurs`). -->
           <button class="btn head-act" onclick={() => openInstall()} data-testid="servers-install">
