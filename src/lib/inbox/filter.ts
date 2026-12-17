@@ -58,6 +58,9 @@ const VIEW_TYPE: Record<ViewSource, InboxType> = {
   teamProject: 'gate',
   // A request to enter a team (TU-6): a go-ahead an administrator alone gives.
   teamAdmission: 'gate',
+  // What a team asks of who runs its server (MT-10): a go-ahead of its owner or an operator.
+  serverRecovery: 'gate',
+  serverEntry: 'gate',
 };
 
 /** The type of what Escouade puts in the box (a view). */

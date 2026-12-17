@@ -278,8 +278,14 @@ test('a team created, an invitation, a second client that joins and is let in by
   await expect(pairing).toHaveCount(0);
   await more();
   await page.getByRole('menuitem', { name: 'Récupérer une équipe' }).click();
+  // Asked of who runs the server (MT-10, team-server-manage.spec.ts); a token of the console is still taken.
+  await expect(page.getByTestId('recovery-ask')).toBeVisible();
+  await page.getByTestId('recover-have-token').click();
   await expect(page.getByLabel(/Les six mots de l’équipe/)).toBeVisible();
   await shoot(page, '13-recuperer');
+  // Back to the request, then to the servers.
+  await page.getByRole('button', { name: 'Retour' }).click();
+  await expect(page.getByTestId('recovery-ask')).toBeVisible();
   await page.getByRole('button', { name: 'Retour' }).click();
   // The link a second time (a third data folder would be told; here, Bob himself): refused, said.
   await teamServer(settings, host).getByRole('button', { name: 'Rejoindre avec un code' }).click();

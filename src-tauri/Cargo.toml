@@ -63,6 +63,8 @@ crate-type = ["rlib"]
 tauri-build = { version = "2", features = [], optional = true }
 
 [dependencies]
+# The transport of the team servers that follows their certificate (MT-10): the trait of escouade-team.
+async-trait = "0.1"
 tauri = { version = "2", features = ["tray-icon", "image-png", "devtools", "unstable"], optional = true }
 # What the core takes of Tauri, without Tauri (`escouade-server`, docs/CRATES.md, § 14): in its place when `desktop` is off.
 escouade-tauri-shim = { path = "../crates/escouade-tauri-shim" }

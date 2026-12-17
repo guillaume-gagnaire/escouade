@@ -63,6 +63,7 @@ import teamEntry from './teamEntry';
 import teamOverseer from './teamOverseer';
 import teamPlugins from './teamPlugins';
 import teamWindow from './teamWindow';
+import teamServer from './teamServer';
 import teamShare from './teamShare';
 import wizard from './wizard';
 import voice from './voice';
@@ -138,5 +139,6 @@ export const en = defineCatalog({
   teamOverseer,
   teamPlugins,
   teamWindow,
+  teamServer,
   teamShare,
 });

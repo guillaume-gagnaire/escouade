@@ -46,6 +46,12 @@
   {#if fingerprint.length}
     <SixWords words={fingerprint} label={t('team.words.team')} hint={t('team.words.teamHint')} />
   {/if}
+  <!-- The sheet names the team too: « Récupérer une équipe » asks the server's operator for it by its id (MT-10). -->
+  <div class="id" data-testid="sheet-team-id">
+    <span class="lbl">{t('teamServer.sheet.id')}</span>
+    <code class="mono">{teamId}</code>
+    <span class="hint">{t('teamServer.sheet.hint')}</span>
+  </div>
   <p class="hint">{t('team.words.where')}</p>
   <label class="check"><input type="checkbox" bind:checked={noted} /><span>{t('team.words.noted')}</span></label>
   <div class="foot">
@@ -119,6 +125,16 @@
   }
   .w {
     color: var(--text);
+  }
+  .id {
+    display: grid;
+    gap: 3px;
+  }
+  .id code {
+    color: var(--text);
+    font-size: 13px;
+    overflow-wrap: anywhere;
+    user-select: text;
   }
   .check {
     display: flex;

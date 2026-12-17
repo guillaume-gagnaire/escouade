@@ -111,7 +111,11 @@ pub async fn prove(
         public: crate::tls::verifier(&net),
         builder: &builder,
     };
-    client::prove(&way, url, proof).await.map_err(|e| match e {
+    client::prove(&way, url, proof).await.map_err(prove_said)
+}
+
+fn prove_said(e: ProveError) -> String {
+    match e {
         ProveError::Reach(e) => reach_said(e),
         ProveError::Proof(escouade_cert::ProofError::Unreadable) => tr!(
             "Ce n’est ni la ligne du code de prise, ni une empreinte : colle la ligne entière du journal du serveur.",
@@ -125,7 +129,7 @@ pub async fn prove(
             "Ce serveur a un certificat public, ou est déjà épinglé : il n’y a rien à prouver.",
             "This server has a public certificate, or is pinned already: there is nothing to prove."
         ),
-    })
+    }
 }
 
 /// The fingerprint pinned for `url`, as the screen shows it (Réglages › Serveurs › the server › Certificat), to compare
@@ -191,6 +195,16 @@ pub fn kind_retained(data: &Path, url: &str) -> Option<ServerKind> {
     let origin = escouade_cert::verify::origin_of(url)?;
     let _held = kinds_lock().lock().unwrap_or_else(|e| e.into_inner());
     read_kinds(data).get(&origin).copied()
+}
+
+/// The origins (`host:port`) of the servers of `kind` this computer added.
+pub fn origins_of(data: &Path, kind: ServerKind) -> Vec<String> {
+    let _held = kinds_lock().lock().unwrap_or_else(|e| e.into_inner());
+    read_kinds(data)
+        .into_iter()
+        .filter(|(_, k)| *k == kind)
+        .map(|(o, _)| o)
+        .collect()
 }
 
 /// What a server that changed its kind is told (§ 4.3): refused, never switched in silence.
@@ -293,6 +307,77 @@ pub fn client_seen(
         builder: &builder,
     };
     client::secure(&way, url).map_err(reach_said)
+}
+
+/// The own certificate `url` presents now, whatever this data folder pins (MT-10): a probe that trusts nothing and carries
+/// nothing secret. None for a public one.
+pub async fn presented(
+    settings: &Settings,
+    url: &str,
+) -> Result<Option<escouade_cert::Own>, String> {
+    match seen_new(settings, url).await.map_err(reach_said)? {
+        Reached::NeedsProof { own, .. } => Ok(Some(own)),
+        Reached::Ready(_) => Ok(None),
+    }
+}
+
+/// A team server installed again at an address this data folder pins (MT-10), which waits for its owner: what a server
+/// never seen would be, to prove by the line of its log before anything is sent. None for any other: the change stays
+/// refused.
+pub async fn installed_again(settings: &Settings, data: &Path, url: &str) -> Option<Reached> {
+    if kind_retained(data, url) == Some(ServerKind::Run) {
+        return None;
+    }
+    let seen = seen_new(settings, url).await.ok()?;
+    match &seen {
+        Reached::NeedsProof {
+            well_known: Some(w),
+            ..
+        } if w.claimable == Some(true) && ServerKind::of(&w.escouade) == Some(ServerKind::Team) => {
+            Some(seen)
+        }
+        _ => None,
+    }
+}
+
+/// `url` reached as if nothing were pinned: a probe, nothing written.
+async fn seen_new(settings: &Settings, url: &str) -> Result<Reached, ReachError> {
+    let none = PinStore::in_memory();
+    let net = crate::tls::Net::of(settings);
+    let builder = builder_of(settings);
+    let way = Way {
+        pins: &none,
+        public: crate::tls::verifier(&net),
+        builder: &builder,
+    };
+    client::reach(&way, url).await
+}
+
+/// [`prove`] for a server already pinned, whose certificate changed unsigned (installed again, MT-10): checked apart
+/// from the pins of the data folder, which the caller moves once the proof holds. The pin it makes.
+pub async fn prove_apart(
+    settings: &Settings,
+    url: &str,
+    pasted: &str,
+) -> Result<escouade_cert::Pin, String> {
+    let store = PinStore::in_memory();
+    let net = crate::tls::Net::of(settings);
+    let builder = builder_of(settings);
+    let way = Way {
+        pins: &store,
+        public: crate::tls::verifier(&net),
+        builder: &builder,
+    };
+    let pasted = pasted.trim();
+    let proof = if pasted.contains('·') {
+        Proof::LogLine(pasted)
+    } else {
+        Proof::Pasted(pasted)
+    };
+    client::prove(&way, url, &proof).await.map_err(prove_said)?;
+    escouade_cert::verify::origin_of(url)
+        .and_then(|o| store.get(&o))
+        .ok_or_else(|| said(&Refusal::Http))
 }
 
 /// The pins of this data folder, as « Ajouter un appareil à mon compte » gives them to the new device (MT-8, § 4.5).

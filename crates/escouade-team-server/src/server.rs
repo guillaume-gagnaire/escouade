@@ -93,6 +93,14 @@ impl ServerState {
 }
 
 impl App {
+    /// The largest file a device puts: the policy's, else the configuration's.
+    pub fn max_file(&self) -> u64 {
+        self.server
+            .policy()
+            .max_file
+            .unwrap_or(self.limits.max_file as u64)
+    }
+
     /// The role of an account on the server: its highest (owner, operator, creator), None for most.
     pub async fn server_role(&self, account: &Id) -> Result<Option<ServerRole>, StoreError> {
         Ok(self
@@ -103,6 +111,20 @@ impl App {
             .filter(|r| &r.account == account)
             .map(|r| r.role)
             .min())
+    }
+}
+
+impl Manager {
+    /// What the owner alone does (the operators, the backup and its restoration): 403 `not_owner` to an operator.
+    pub fn owner(&self, what: &str) -> Result<(), Problem> {
+        if self.role == ServerRole::Owner {
+            return Ok(());
+        }
+        Err(Problem::new(
+            StatusCode::FORBIDDEN,
+            "not_owner",
+            format!("only the server's owner {what}"),
+        ))
     }
 }
 
@@ -148,6 +170,9 @@ pub mod wire {
         pub server_bytes: u64,
         pub max_teams: u32,
         pub teams_per_account: u32,
+        /// The largest file a device puts (MT-10): the one in force on a read; on a write, None leaves it as it is.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pub max_file: Option<u64>,
         /// The bytes every team keeps, together (on a read; ignored on a write).
         #[serde(default)]
         pub used_bytes: u64,
@@ -250,7 +275,7 @@ fn team_id(text: &str) -> Result<Id, Problem> {
         .ok_or_else(|| Problem::bad_request("bad_id", "an id is 32 hexadecimal digits"))
 }
 
-fn policy_wire(p: Policy, used_bytes: u64, teams: u64) -> PolicyWire {
+fn policy_wire(p: Policy, max_file: u64, used_bytes: u64, teams: u64) -> PolicyWire {
     PolicyWire {
         creators: p.creators,
         signup: p.signup,
@@ -258,6 +283,7 @@ fn policy_wire(p: Policy, used_bytes: u64, teams: u64) -> PolicyWire {
         server_bytes: p.server_bytes,
         max_teams: p.max_teams,
         teams_per_account: p.teams_per_account,
+        max_file: Some(max_file),
         used_bytes,
         teams,
     }
@@ -270,8 +296,16 @@ pub async fn get_policy(
 ) -> Result<Cbor<PolicyWire>, Problem> {
     let used = app.store.total_bytes().await.map_err(base)?;
     let teams = app.store.counts().await.map_err(base)?.teams;
-    Ok(Cbor(policy_wire(app.server.policy(), used, teams)))
+    Ok(Cbor(policy_wire(
+        app.server.policy(),
+        app.max_file(),
+        used,
+        teams,
+    )))
 }
+
+/// The bounds of the largest file: what a device reads back (its client takes 32 MiB of an answer at most).
+const MAX_FILE: std::ops::RangeInclusive<u64> = (1 << 20)..=(30 << 20);
 
 /// The largest number a quota takes: 1 PiB.
 const MAX_BYTES: u64 = 1 << 50;
@@ -294,7 +328,19 @@ pub async fn put_policy(
             "the teams per account are 1 to 1000, the teams of the server 0 (none) to a million",
         ));
     }
+    let before = app.server.policy();
+    let in_force = app.max_file();
+    if req
+        .max_file
+        .is_some_and(|n| n != in_force && !MAX_FILE.contains(&n))
+    {
+        return Err(Problem::bad_request(
+            "bad_size",
+            "the largest file is 1 MiB to 30 MiB",
+        ));
+    }
     let policy = Policy {
+        max_file: req.max_file.filter(|n| *n != in_force).or(before.max_file),
         creators: req.creators,
         signup: req.signup,
         team_bytes: req.team_bytes,
@@ -384,13 +430,7 @@ pub async fn operators(
     m: Manager,
     Cbor(req): Cbor<RoleChange>,
 ) -> Result<StatusCode, Problem> {
-    if m.role != ServerRole::Owner {
-        return Err(Problem::new(
-            StatusCode::FORBIDDEN,
-            "not_owner",
-            "only the server's owner names its operators",
-        ));
-    }
+    m.owner("names its operators")?;
     change_role(&app, &m, &req, ServerRole::Operator).await
 }
 

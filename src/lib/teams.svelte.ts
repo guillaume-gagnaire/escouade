@@ -9,6 +9,7 @@ import { teamCostsApi } from './team-costs';
 import type { AskingView, EntryRequestView } from './team-entry';
 import { app } from './state.svelte';
 import { inboxViews } from './inbox/views.svelte';
+import { serverManageApi, type ManagedServer } from './team-server-manage';
 
 export interface AlarmView {
   kind: 'fork' | 'rollback' | 'rewritten' | 'journal';
@@ -84,6 +85,17 @@ export interface NullAlertView {
   foundAt: number;
   /** An administrator's device declared it null to the server: the epoch was taken again. */
   voided: boolean;
+  /** The operator was asked to remove it, and has not answered (MT-10). */
+  asked?: boolean;
+}
+
+/** The entry that raised the alarm of a project's journal (MT-10), as an administrator is shown it. */
+export interface BlockingEntryView {
+  /** The project's stream, hex; null for the team's. */
+  project: string | null;
+  seq: number;
+  /** The operator was asked to remove it, and has not answered. */
+  asked: boolean;
 }
 
 export interface DropAlertView {
@@ -145,6 +157,10 @@ export interface TeamView {
   lastError: string | null;
   /** A team of protocol 1 left on this device (MT-3): this Escouade no longer opens it, its window says to remove it. */
   legacy?: boolean;
+  /** The entry that blocks the team (MT-10), to an administrator. */
+  blocking?: BlockingEntryView | null;
+  /** The server presents another certificate, that nothing proves yet (MT-10): its fingerprint may be pasted. */
+  certificateChanged?: boolean;
   /** « Quitter » or « Effacer l'équipe » (MT-4): nothing of it is read any more, its copies stay until it is removed here. */
   ended?: 'left' | 'erased' | null;
 }
@@ -283,8 +299,15 @@ class Teams {
   settings = $state<Record<string, TeamSettingsView>>({});
   /** The circuit breakers of each team this device is in (TS-15), by team id: the band and the screen read them. */
   breakers = $state<Record<string, BreakersView>>({});
+  /** The team servers this computer's account owns or operates (MT-10), and what waits there for them. */
+  managed = $state<ManagedServer[]>([]);
 
   async load() {
+    try {
+      this.managed = (await serverManageApi.managed()) ?? [];
+    } catch {
+      this.managed = [];
+    }
     try {
       this.list = (await teamsApi.list()) ?? [];
     } catch {
@@ -361,15 +384,17 @@ class Teams {
   /** The requests to enter as last told to « À toi ». */
   private requests = '';
 
-  /** A request to enter came or went (TU-6): « À toi » reads its lines again. The box may have been read before the
-   *  teams opened, at the start, and the backend tells no change then. */
+  /** A request to enter (TU-6), or one to settle on a server managed here (MT-10), came or went: « À toi » reads its
+   *  lines again. The box may have been read before the teams opened, at the start, and the backend tells no change
+   *  then. */
   private requestsMoved() {
-    const mark = this.list
-      .flatMap((t) => [
+    const mark = [
+      ...this.list.flatMap((t) => [
         ...(t.admissions ?? []).map((a) => `${t.id}:${a.invitation}:${a.words.join('-')}`),
         ...(t.requests ?? []).map((r) => `${t.id}:${r.id}:${r.oldCode}:${r.verify}`),
-      ])
-      .join('|');
+      ]),
+      ...this.managed.flatMap((s) => [...s.recoveries, ...s.entries].map((x) => `${s.server}:${x.id}`)),
+    ].join('|');
     if (mark === this.requests) return;
     this.requests = mark;
     if (app.settings?.mcpEnabled) inboxViews.soon();

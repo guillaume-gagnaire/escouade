@@ -434,6 +434,9 @@ pub struct DeviceInfo {
     /// session since the server kept it, and from a server of before.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub seen: Option<i64>,
+    /// Its account on the server (MT-10), to name a person an operator. Absent from a server of before.
+    #[serde(with = "serde_bytes", default, skip_serializing_if = "Option::is_none")]
+    pub account: Option<Vec<u8>>,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -671,6 +674,320 @@ pub struct Usage {
     pub quota: u64,
     pub max_file: u64,
     pub max_entry: u64,
+}
+
+// === The server itself, for its owner and its operators (MT-2, MT-10, `docs/TEAM-MULTI.md` §5.4, §13) ===
+
+/// A role of an account on the server.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ServerRole {
+    Owner,
+    Operator,
+    /// Allowed to make teams, nothing of the server's management.
+    Creator,
+}
+
+/// Who may make a team (M1-C).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Creators {
+    /// The owner, the operators and the accounts named.
+    Allowed,
+    Anyone,
+}
+
+/// How an account comes to exist (M2-A).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Signup {
+    Gesture,
+}
+
+/// The policy and the quotas, and what the server keeps.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct PolicyWire {
+    pub creators: Creators,
+    pub signup: Signup,
+    pub team_bytes: u64,
+    pub server_bytes: u64,
+    pub max_teams: u32,
+    pub teams_per_account: u32,
+    /// The largest file; None from a server of before MT-10, or left as it is on a write.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_file: Option<u64>,
+    #[serde(default)]
+    pub used_bytes: u64,
+    #[serde(default)]
+    pub teams: u64,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct RoleWire {
+    #[serde(with = "serde_bytes")]
+    pub account: Vec<u8>,
+    pub role: ServerRole,
+    pub since: i64,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Roles {
+    pub you: ServerRole,
+    pub roles: Vec<RoleWire>,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct RoleChange {
+    #[serde(with = "serde_bytes")]
+    pub account: Vec<u8>,
+    pub on: bool,
+}
+
+/// A team as the owner and the operators see it: never a name nor a content.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct TeamWire {
+    #[serde(with = "serde_bytes")]
+    pub id: Vec<u8>,
+    pub created_at: i64,
+    #[serde(with = "serde_bytes", default, skip_serializing_if = "Option::is_none")]
+    pub created_by: Option<Vec<u8>>,
+    pub accounts: u64,
+    pub devices: u64,
+    pub bytes: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub suspended_at: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub quota: Option<u64>,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct Teams {
+    pub teams: Vec<TeamWire>,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct TeamQuota {
+    #[serde(default)]
+    pub quota: Option<u64>,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct Erase {
+    pub confirm: String,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct CertificateRotated {
+    #[serde(with = "serde_bytes")]
+    pub old: Vec<u8>,
+    #[serde(with = "serde_bytes")]
+    pub new: Vec<u8>,
+    pub at: u64,
+}
+
+/// A recovery asked: the team, and the SHA-256 of the token this device drew (the token itself never leaves before it
+/// enrols).
+#[derive(Debug, Serialize, Deserialize)]
+pub struct RecoveryAsk {
+    #[serde(with = "serde_bytes")]
+    pub team: Vec<u8>,
+    #[serde(with = "serde_bytes")]
+    pub token_hash: Vec<u8>,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct RecoveryLook {
+    #[serde(with = "serde_bytes")]
+    pub token_hash: Vec<u8>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RecoveryAnswer {
+    Waiting,
+    Granted,
+    Refused,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct RecoveryState {
+    pub state: RecoveryAnswer,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct RecoveryAsked {
+    #[serde(with = "serde_bytes")]
+    pub token_hash: Vec<u8>,
+    #[serde(with = "serde_bytes")]
+    pub team: Vec<u8>,
+    pub at: i64,
+}
+
+/// An entry an administrator asks the operator to remove.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct EntryAsked {
+    #[serde(with = "serde_bytes")]
+    pub team: Vec<u8>,
+    #[serde(with = "serde_bytes", default, skip_serializing_if = "Option::is_none")]
+    pub project: Option<Vec<u8>>,
+    pub seq: u64,
+    pub kind: Kind,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub epoch: Option<u64>,
+    #[serde(with = "serde_bytes")]
+    pub device: Vec<u8>,
+    pub written_at: i64,
+    pub size: u64,
+    #[serde(with = "serde_bytes")]
+    pub digest: Vec<u8>,
+    #[serde(with = "serde_bytes")]
+    pub asked_by: Vec<u8>,
+    pub asked_at: i64,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct ServerAsked {
+    pub recoveries: Vec<RecoveryAsked>,
+    pub entries: Vec<EntryAsked>,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct RecoverySettle {
+    #[serde(with = "serde_bytes")]
+    pub token_hash: Vec<u8>,
+    pub grant: bool,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct EntryReport {
+    #[serde(with = "serde_bytes", default, skip_serializing_if = "Option::is_none")]
+    pub project: Option<Vec<u8>>,
+    pub seq: u64,
+    #[serde(with = "serde_bytes")]
+    pub digest: Vec<u8>,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct EntrySettle {
+    #[serde(with = "serde_bytes")]
+    pub team: Vec<u8>,
+    #[serde(with = "serde_bytes", default, skip_serializing_if = "Option::is_none")]
+    pub project: Option<Vec<u8>>,
+    pub seq: u64,
+    #[serde(with = "serde_bytes")]
+    pub digest: Vec<u8>,
+    pub remove: bool,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct EntriesAsked {
+    pub entries: Vec<EntryAsked>,
+}
+
+/// What the administrators of a team signed of the server's certificate (`escouade_team_crypto::ServerCert`, in CBOR).
+#[derive(Debug, Serialize, Deserialize)]
+pub struct Passages {
+    pub signed: Vec<serde_bytes::ByteBuf>,
+}
+
+/// The public half of the server's audit key.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct ServerAuditKey {
+    pub emitter: String,
+    pub public_key: String,
+    pub keys: String,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct ServerCertificateInfo {
+    #[serde(with = "serde_bytes")]
+    pub fingerprint: Vec<u8>,
+    pub names: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rotated_at: Option<u64>,
+}
+
+/// What is in force of the deployment's configuration.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct ServerConfigInfo {
+    pub version: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub listen: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tls: Option<String>,
+    pub behind_proxy: bool,
+    pub database: String,
+    pub files: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub s3: Option<String>,
+    pub audit: Vec<String>,
+    pub audit_ip: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub certificate: Option<ServerCertificateInfo>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub backup_at: Option<i64>,
+}
+
+/// How a server is updated.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum UpdateWay {
+    Program,
+    Staged,
+    Image,
+    Coolify,
+    None,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct ServerUpdateInfo {
+    pub current: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub latest: Option<String>,
+    pub newer: bool,
+    pub way: UpdateWay,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+}
+
+#[derive(Debug, Default, Serialize, Deserialize)]
+pub struct ServerUpdateAsk {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub to: Option<String>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct ServerUpdated {
+    pub from: String,
+    pub to: String,
+    pub restarts: bool,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TransferStep {
+    #[default]
+    None,
+    Receiving,
+    Working,
+    Done,
+    Failed,
+}
+
+/// Where a backup or a restoration of the server is.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct ServerTransfer {
+    pub step: TransferStep,
+    pub size: u64,
+    pub received: u64,
+    pub teams: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct RestoreBegin {
+    pub size: u64,
 }
 
 /// A refusal: a stable `error`, a message, and a detail for some.

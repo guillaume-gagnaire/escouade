@@ -61,6 +61,7 @@
     <div class="tx">
       <span class="ti"><Icon name="lock" size={13} />{t('teamWindow.admin.recovery')}</span>
       <span class="de">{t('teamWindow.admin.recoveryHint')}</span>
+      <span class="de" data-testid="admin-team-id">{t('teamServer.sheet.id')} : <code class="mono">{team.id}</code></span>
     </div>
     <button class="btn" disabled={busy} onclick={newRecovery}>{t('team.card.newRecovery')}</button>
   </section>

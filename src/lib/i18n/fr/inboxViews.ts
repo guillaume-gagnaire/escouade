@@ -18,6 +18,8 @@ export default {
     connector: 'Réseau privé coupé',
     teamProject: 'Projet proposé à l’équipe',
     teamAdmission: 'Demande d’entrée',
+    serverRecovery: 'Récupération demandée',
+    serverEntry: 'Entrée bloquante',
   },
   /** Ce qu’une demande bloquante dit de son agent. */
   stopped: 'l’agent s’est arrêté',
@@ -66,6 +68,10 @@ export default {
     letIn: 'Faire entrer',
     refuse: 'Refuser',
     team: 'Ouvrir l’équipe',
+    grant: 'Accorder',
+    removeEntry: 'Retirer l’entrée',
+    leaveEntry: 'Laisser',
+    server: 'Gérer le serveur',
   },
   denyLabel: 'Un mot pour l’agent (facultatif)',
   answerLabel: 'Ta réponse',
@@ -95,6 +101,8 @@ export default {
       setting:
         'L’Overseer ne signe aucun réglage. Accepter lui dit que tu l’as vue ; le réglage, tu le changes toi-même dans Réglages de l’équipe.',
     },
+    serverRecovery: 'Accorde seulement si tu sais qui demande : compare le code de vive voix. Sans les 24 mots, l’accord n’ouvre rien.',
+    serverEntry: 'Retirée, elle est effacée du serveur. Les administrateurs de l’équipe voient qu’elle a été retirée.',
     teamAdmission:
       'Compare ces six mots avec l’écran de l’invité, de vive voix, jamais par le message du lien. Les mêmes : fais-le entrer.',
     teamProject:
@@ -105,6 +113,10 @@ export default {
         '{count} projets en ont besoin : leurs agents n’atteignent rien de ce réseau tant que le connecteur ne revient pas, chez l’entreprise (sa machine, son service, sa sortie par le proxy). Cette ligne part quand il revient.',
     },
   },
+  /** What a team asks of who runs its server (MT-10). */
+  serverRecoveryTitle: 'Récupérer l’équipe {team} sur {server}',
+  serverEntryTitle: 'Retirer l’entrée {seq} de {team} sur {server}',
+  recoveryCode: 'Code à comparer',
   /** A connector of a private network cut for more than 10 minutes (RP-5). */
   connectorTitle: 'Le réseau privé de {name} est coupé depuis {since}',
   /** An agent a teammate passes (TS-17). */

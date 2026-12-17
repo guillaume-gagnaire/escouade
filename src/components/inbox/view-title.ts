@@ -2,6 +2,7 @@
 import { t, type Key } from '../../lib/i18n';
 import type { Gesture, InboxItem } from '../../lib/inbox/views';
 import { fTime } from '../../lib/format';
+import { shortId } from '../../lib/team-server-manage';
 
 /** The view's title: the request, the ticket's, the decision's; for the docs, how many files; for a plan its first line. */
 export function viewTitle(v: InboxItem): string {
@@ -36,6 +37,22 @@ export function viewTitle(v: InboxItem): string {
             team: v.teamAdmission?.teamName ?? v.title,
             role: t(v.teamAdmission?.admission.role === 'admin' ? 'team.card.admin' : 'team.card.member'),
           });
+    // What a team asks of who runs its server (MT-10): the team by its name when this computer is in it, else its id.
+    case 'serverRecovery': {
+      const r = v.serverRecovery?.recovery;
+      return t('inboxViews.serverRecoveryTitle', {
+        team: r?.teamName ?? shortId(r?.team ?? ''),
+        server: v.serverRecovery?.server ?? '',
+      });
+    }
+    case 'serverEntry': {
+      const e = v.serverEntry?.entry;
+      return t('inboxViews.serverEntryTitle', {
+        seq: e?.seq ?? 0,
+        team: e?.teamName ?? shortId(e?.team ?? ''),
+        server: v.serverEntry?.server ?? '',
+      });
+    }
     case 'connector':
       return t('inboxViews.connectorTitle', { name: v.title, since: fTime(v.connector?.since ?? v.since) });
     default:

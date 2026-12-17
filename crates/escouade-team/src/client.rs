@@ -614,6 +614,30 @@ fn is_patient() -> bool {
     PATIENT.try_with(|p| *p).unwrap_or(false)
 }
 
+/// Sends a call that goes without a session, thus without a [`Client`] and its waits: in a gesture ([`patiently`]), a
+/// 429 is waited out here, [`RATE_PATIENCE`] in all; outside of one, the answer is given as it is, as is a bound of the
+/// server ([`is_bound`]).
+pub(crate) async fn call_patient(
+    transport: &dyn Transport,
+    call: Call,
+) -> Result<Reply, ClientError> {
+    let (mut waited, mut strikes) = (Duration::ZERO, 0u32);
+    loop {
+        let reply = transport.call(call.clone()).await?;
+        if reply.status != 429 || !is_patient() || is_bound(&reply) {
+            return Ok(reply);
+        }
+        let grown = Duration::from_secs(1u64 << strikes.min(6));
+        let wait = grown.max(Duration::from_secs(reply.retry_after.unwrap_or(1)));
+        if waited + wait > RATE_PATIENCE {
+            return Ok(reply);
+        }
+        tokio::time::sleep(wait).await;
+        waited += wait;
+        strikes += 1;
+    }
+}
+
 /// The refusal of a call the client does not send while the server asks it to wait.
 fn rate_limited(wait: Duration) -> ClientError {
     ClientError::Refused {
@@ -658,7 +682,7 @@ fn enrolled(r: EnrollResponse) -> Result<Enrolled, ClientError> {
 }
 
 /// An answer that is not a success, as an error.
-fn refusal(reply: &Reply) -> ClientError {
+pub(crate) fn refusal(reply: &Reply) -> ClientError {
     let problem: Option<Problem> = wire::decode(&reply.body).ok();
     // A server of protocol 1 (MT-3): it says protocol 1 (since ESC-856), or nothing at all (before), and every route
     // of protocol 2 is unknown to it. Said as such, whatever the route: it is installed again, not updated.
@@ -730,7 +754,7 @@ fn refusal(reply: &Reply) -> ClientError {
     }
 }
 
-fn ok_cbor<T: serde::de::DeserializeOwned>(reply: Reply) -> Result<T, ClientError> {
+pub(crate) fn ok_cbor<T: serde::de::DeserializeOwned>(reply: Reply) -> Result<T, ClientError> {
     if !(200..300).contains(&reply.status) {
         return Err(refusal(&reply));
     }
@@ -852,7 +876,7 @@ fn refused_as(reply: &Reply, word: &str) -> bool {
     !(200..300).contains(&reply.status) && refusal(reply).code() == Some(word)
 }
 
-fn cbor_call(method: Method, path: String, body: &impl serde::Serialize) -> Call {
+pub(crate) fn cbor_call(method: Method, path: String, body: &impl serde::Serialize) -> Call {
     Call {
         method,
         path,
@@ -1180,6 +1204,11 @@ impl ServerSession {
         self.device
     }
 
+    /// How it reaches its server.
+    pub fn transport(&self) -> &dyn Transport {
+        &*self.transport
+    }
+
     /// The protocol this client speaks to its server now (ESC-856): the highest both speak, once the server answered.
     pub fn protocol(&self) -> u32 {
         self.transport.protocol()
@@ -1258,7 +1287,7 @@ impl ServerSession {
 
     /// A call with the session; refused as unauthorised (the server restarted, the session ended early), it signs in
     /// again once and sends it again.
-    async fn authed(&self, call: Call) -> Result<Reply, ClientError> {
+    pub(crate) async fn authed(&self, call: Call) -> Result<Reply, ClientError> {
         for attempt in 0..2 {
             let mut c = call.clone();
             c.token = Some(self.token().await?);
@@ -1323,7 +1352,7 @@ impl ServerClient {
     }
 
     /// A call of the team: its route under `/v2/teams/{team}`, with the device's session.
-    async fn authed(&self, mut call: Call) -> Result<Reply, ClientError> {
+    pub(crate) async fn authed(&self, mut call: Call) -> Result<Reply, ClientError> {
         call.path = format!("{}{}", self.prefix, call.path);
         self.server.authed(call).await
     }

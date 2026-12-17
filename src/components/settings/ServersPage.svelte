@@ -25,6 +25,7 @@
     installing,
     joining,
     loadServers,
+    managing,
     openConnect,
     openInstall,
     retryNow,
@@ -45,6 +46,7 @@
   import SpacePlate from '../servers/SpacePlate.svelte';
   import Group from './Group.svelte';
   import OpenBackup from './OpenBackup.svelte';
+  import ServerManage from './manage/ServerManage.svelte';
   import TeamAccountDevices from './TeamAccountDevices.svelte';
   import { served } from '../../lib/transport';
 
@@ -56,10 +58,10 @@
   let confirm = $state<ServerInfo | null>(null);
 
   const list = $derived(servers.view?.servers ?? []);
-  /** The list itself: neither « Ajouter », « Installer » nor « Rejoindre » in its place. */
-  const listed = $derived(!adding.open && !installing.open && !joining.open && !creating.open);
+  /** The list itself: neither « Ajouter », « Installer », « Rejoindre », « Créer une équipe » nor « Gérer le serveur » in its place. */
+  const listed = $derived(!adding.open && !installing.open && !joining.open && !creating.open && !managing.server);
   /** No server of either kind on this computer: the empty state says what each is. */
-  const nothing = $derived(!!servers.view && list.length === 0 && teams.loaded && teams.list.length === 0);
+  const nothing = $derived(!!servers.view && list.length === 0 && teams.loaded && teams.list.length === 0 && teams.managed.length === 0);
 
   /**
    * The teams each execution server is the machine of (§ 12.1: « Machine de l'équipe Acme »), read from its own core
@@ -228,6 +230,10 @@
   <InstallServer />
 {:else if joining.open}
   {#key joining.team + joining.code}<JoinPage />{/key}
+{:else if managing.server}
+  {#key managing.server}
+    <ServerManage server={managing.server} />
+  {/key}
 {:else if creating.open}
   <CreateTeam server={creating.server} />
 {:else if nothing}

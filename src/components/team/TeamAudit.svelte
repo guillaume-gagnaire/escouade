@@ -17,6 +17,7 @@
     type MachineView,
     type OutputConfig,
   } from '../../lib/team-audit';
+  import { serverManageApi } from '../../lib/team-server-manage';
   import { errorText } from '../../lib/teams.svelte';
 
   let { teamId, onback }: { teamId: string; onback?: () => void } = $props();
@@ -90,6 +91,9 @@
     }
   }
   const edit = () => (edited = true);
+  /** The server's key read from the server itself (MT-10): nothing to paste. */
+  const inscribeServer = () => act(() => serverManageApi.inscribeServer(teamId));
+  let pasting = $state(false);
 </script>
 
 <div class="audit" data-testid="team-audit-machine">
@@ -233,21 +237,30 @@
             ? t('teamAudit.machine.serverKeys', { keys: v.screen.serverKeys.join(', ') })
             : t('teamAudit.machine.noServerKey')}
         </p>
-        <label>
-          {t('teamAudit.machine.serverKeyField')}
-          <textarea
-            class="field mono"
-            rows="2"
-            spellcheck="false"
-            placeholder={t('teamAudit.machine.serverKeyPlaceholder')}
-            bind:value={serverKey}></textarea>
-        </label>
-        {#if serverKey.trim() && !parsedKey}
-          <p class="error small">{t('teamAudit.machine.serverKeyBad')}</p>
+        {#if pasting || !v.screen.admin}
+          <label>
+            {t('teamAudit.machine.serverKeyField')}
+            <textarea
+              class="field mono"
+              rows="2"
+              spellcheck="false"
+              placeholder={t('teamAudit.machine.serverKeyPlaceholder')}
+              bind:value={serverKey}></textarea>
+          </label>
+          {#if serverKey.trim() && !parsedKey}
+            <p class="error small">{t('teamAudit.machine.serverKeyBad')}</p>
+          {/if}
+          <div class="acts">
+            <button class="btn" disabled={busy || !parsedKey} onclick={inscribe}>{t('teamAudit.machine.serverKeyAdd')}</button>
+          </div>
+        {:else}
+          <div class="acts">
+            <button class="btn ghost" onclick={() => (pasting = true)}>{t('teamAudit.machine.serverKeyPaste')}</button>
+            <button class="btn" disabled={busy} onclick={inscribeServer} data-testid="audit-inscribe-server">
+              {t('teamAudit.machine.serverKeyAdd')}
+            </button>
+          </div>
         {/if}
-        <div class="acts">
-          <button class="btn" disabled={busy || !parsedKey} onclick={inscribe}>{t('teamAudit.machine.serverKeyAdd')}</button>
-        </div>
       </section>
     {/if}
   {/if}

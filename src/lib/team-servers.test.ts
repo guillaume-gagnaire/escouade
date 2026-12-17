@@ -43,6 +43,11 @@ describe('teamServers', () => {
 
   it('has no server for no team', () => {
     expect(teamServers([])).toEqual([]);
+    // One claimed, without a team yet (MT-10): there, with its role.
+    const mine = { server: 'neuf.acme.fr', role: 'owner' as const, recoveries: [], entries: [], certificateChanged: true };
+    expect(teamServers([], [mine])).toMatchObject([
+      { host: 'neuf.acme.fr', teams: [], pending: [], managed: mine, certificateChanged: true },
+    ]);
   });
 });
 

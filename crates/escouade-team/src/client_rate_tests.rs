@@ -191,6 +191,30 @@ async fn a_gesture_says_it_failed_once_the_429s_last_past_its_patience() {
     assert_eq!(server.calls(), 1);
 }
 
+#[tokio::test(start_paused = true)]
+async fn a_call_without_a_session_waits_out_a_429_in_a_gesture_alone() {
+    let server = Scripted::new(&[(429, Some(3)), (429, None)]);
+    let start = tokio::time::Instant::now();
+    let r = patiently(call_patient(&*server, write())).await.unwrap();
+    assert_eq!((r.status, server.calls()), (200, 3));
+    assert_eq!(secs(Some(start.elapsed())), 5, "3 s asked, then 2 s");
+    // Outside of a gesture, the 429 as it is.
+    server.then(&[(429, None)]);
+    let r = call_patient(&*server, write()).await.unwrap();
+    assert_eq!((r.status, server.calls()), (429, 4));
+    // Past its patience, the gesture says it failed.
+    server.then(&[(429, Some(40))]);
+    let r = patiently(call_patient(&*server, write())).await.unwrap();
+    assert_eq!((r.status, server.calls()), (429, 5));
+    // A bound of the server (MT-9) is said at once, whatever it asks to wait.
+    server.then(&[(429, Some(2))]);
+    *server.code.lock().unwrap() = Some("requests_rate");
+    let start = tokio::time::Instant::now();
+    let r = patiently(call_patient(&*server, write())).await.unwrap();
+    assert_eq!((r.status, server.calls()), (429, 6));
+    assert_eq!(start.elapsed(), Duration::ZERO);
+}
+
 /// A bound of the server (MT-9: so many requests an hour, so many waiting) is not waited out: the gesture says it at
 /// once with its hour, and the other calls of the device, its other teams' too, go on.
 #[tokio::test(start_paused = true)]

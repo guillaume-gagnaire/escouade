@@ -59,6 +59,8 @@ pub struct Device {
     /// The day it last opened a session (TU-2): seconds since the epoch at midnight UTC, the day alone. None before
     /// its first session since the server kept it.
     pub seen_at: Option<i64>,
+    /// The account it belongs to.
+    pub account: Id,
 }
 
 /// A device of an account (protocol 2): the key it signs in with, for every team of its account. It belongs to an
@@ -167,6 +169,9 @@ pub struct Policy {
     pub max_teams: u32,
     /// The teams an account makes.
     pub teams_per_account: u32,
+    /// The largest file a device puts (MT-10); None: the configuration's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_file: Option<u64>,
 }
 
 /// The teams an account makes by default (§9).
@@ -182,6 +187,7 @@ impl Policy {
             server_bytes: 0,
             max_teams: 0,
             teams_per_account: TEAMS_PER_ACCOUNT,
+            max_file: None,
         }
     }
 }
@@ -691,6 +697,9 @@ pub(crate) const TEAM_TABLES: &[&str] = &[
     "tokens",
     // The team code (MT-5): its lookup and its card go with the team.
     "team_codes",
+    // What its people asked the server's operator (MT-10).
+    "server_recoveries",
+    "server_reports",
     // The requests to enter by the code, and the accounts that may no longer ask (MT-6).
     "join_requests",
     "join_blocks",
@@ -709,7 +718,329 @@ CREATE TABLE IF NOT EXISTS server_settings (
     name TEXT PRIMARY KEY,
     value TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS server_recoveries (
+    hash {BLOB} PRIMARY KEY,
+    team_id {BLOB} NOT NULL,
+    at {INT} NOT NULL,
+    settled_at {INT},
+    granted {INT}
+);
+CREATE TABLE IF NOT EXISTS server_reports (
+    team_id {BLOB} NOT NULL,
+    project_id {BLOB} NOT NULL,
+    seq {INT} NOT NULL,
+    digest {BLOB} NOT NULL,
+    device_id {BLOB} NOT NULL,
+    at {INT} NOT NULL,
+    PRIMARY KEY (team_id, project_id, seq)
+);
 ";
+
+/// The recoveries that wait at most for one team, and for the whole server (MT-10): asked without a session, they are
+/// bounded.
+pub const MAX_RECOVERIES_PER_TEAM: i64 = 5;
+pub const MAX_RECOVERIES: i64 = 200;
+/// The bytes of a recovery's hash its code to compare shows (`escouade_team::server::check_of`).
+pub const CHECK_BYTES: usize = 4;
+/// The entries an operator is asked to remove, at most at once for one team.
+pub const MAX_REPORTS_PER_TEAM: i64 = 20;
+
+/// A recovery asked by the holder of a team's recovery key (MT-10, `docs/TEAM-MULTI.md` §13): the SHA-256 of the token
+/// their device drew, never the token. Granted, the token enrols that device, and nobody else ever saw it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Recovery {
+    pub hash: [u8; 32],
+    pub team: Id,
+    pub at: i64,
+    /// Granted or refused; None while it waits.
+    pub granted: Option<bool>,
+}
+
+/// An entry an administrator of a team asks the operator to remove (MT-10): which one, its digest as the device read it,
+/// who asks and when.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Report {
+    pub team: Id,
+    /// The project's stream, None for the team's.
+    pub project: Option<Id>,
+    pub seq: u64,
+    pub digest: [u8; 32],
+    pub device: Id,
+    pub at: i64,
+}
+
+/// What a column holds, to copy a base into the archive of a backup and back (MT-10): the same on both bases.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Col {
+    Blob,
+    Int,
+    /// 0 or 1 in SQLite, a boolean in PostgreSQL.
+    Bool,
+    Text,
+}
+
+/// A value of a row copied.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum Cell {
+    Blob(Option<Vec<u8>>),
+    Int(Option<i64>),
+    Bool(Option<bool>),
+    Text(Option<String>),
+}
+
+/// The tables a backup carries, each after those it refers to, with their columns. A column added to the schema goes
+/// here too (a test reads the schema). `server_roles` and `server_settings` have their own rule at a restoration.
+pub(crate) const COPIED: &[(&str, &[(&str, Col)])] = &[
+    (
+        "accounts",
+        &[
+            ("id", Col::Blob),
+            ("created_at", Col::Int),
+            ("idle_since", Col::Int),
+        ],
+    ),
+    (
+        "teams",
+        &[
+            ("id", Col::Blob),
+            ("created_at", Col::Int),
+            ("created_by", Col::Blob),
+            ("seq", Col::Int),
+            ("commits", Col::Int),
+            ("stored", Col::Int),
+            ("reserved", Col::Int),
+            ("suspended_at", Col::Int),
+            ("quota", Col::Int),
+        ],
+    ),
+    (
+        "devices",
+        &[
+            ("id", Col::Blob),
+            ("account_id", Col::Blob),
+            ("public_key", Col::Blob),
+            ("created_at", Col::Int),
+            ("revoked_at", Col::Int),
+            ("seen_at", Col::Int),
+        ],
+    ),
+    (
+        "memberships",
+        &[
+            ("team_id", Col::Blob),
+            ("device_id", Col::Blob),
+            ("role", Col::Text),
+            ("created_at", Col::Int),
+            ("revoked_at", Col::Int),
+        ],
+    ),
+    (
+        "tokens",
+        &[
+            ("hash", Col::Blob),
+            ("kind", Col::Int),
+            ("team_id", Col::Blob),
+            ("created_at", Col::Int),
+            ("expires_at", Col::Int),
+            ("used_at", Col::Int),
+            ("reused_at", Col::Int),
+        ],
+    ),
+    (
+        "team_entries",
+        &[
+            ("team_id", Col::Blob),
+            ("seq", Col::Int),
+            ("kind", Col::Int),
+            ("epoch", Col::Int),
+            ("device_id", Col::Blob),
+            ("at", Col::Int),
+            ("payload", Col::Blob),
+            ("voided", Col::Int),
+        ],
+    ),
+    (
+        "projects",
+        &[
+            ("team_id", Col::Blob),
+            ("id", Col::Blob),
+            ("seq", Col::Int),
+            ("commits", Col::Int),
+            ("reserved", Col::Int),
+            ("pruned", Col::Int),
+        ],
+    ),
+    (
+        "project_entries",
+        &[
+            ("team_id", Col::Blob),
+            ("project_id", Col::Blob),
+            ("seq", Col::Int),
+            ("kind", Col::Int),
+            ("epoch", Col::Int),
+            ("device_id", Col::Blob),
+            ("at", Col::Int),
+            ("payload", Col::Blob),
+            ("voided", Col::Int),
+        ],
+    ),
+    (
+        "snapshots",
+        &[
+            ("team_id", Col::Blob),
+            ("project_id", Col::Blob),
+            ("upto", Col::Int),
+            ("device_id", Col::Blob),
+            ("at", Col::Int),
+            ("payload", Col::Blob),
+            ("flagged_by", Col::Blob),
+            ("flagged_at", Col::Int),
+        ],
+    ),
+    (
+        "files",
+        &[
+            ("team_id", Col::Blob),
+            ("id", Col::Blob),
+            ("size", Col::Int),
+            ("device_id", Col::Blob),
+            ("at", Col::Int),
+            ("project_id", Col::Blob),
+        ],
+    ),
+    (
+        "project_access",
+        &[
+            ("team_id", Col::Blob),
+            ("project_id", Col::Blob),
+            ("everyone", Col::Bool),
+            ("devices", Col::Blob),
+        ],
+    ),
+    (
+        "claims",
+        &[
+            ("team_id", Col::Blob),
+            ("project_id", Col::Blob),
+            ("ticket_id", Col::Blob),
+            ("holder", Col::Blob),
+            ("until", Col::Int),
+            ("token", Col::Int),
+            ("version", Col::Int),
+            ("claimed_at", Col::Int),
+            ("renewed_at", Col::Int),
+            ("last_holder", Col::Blob),
+            ("handed_by", Col::Blob),
+        ],
+    ),
+    (
+        "team_leases",
+        &[
+            ("team_id", Col::Blob),
+            ("name", Col::Text),
+            ("holder", Col::Blob),
+            ("until", Col::Int),
+            ("token", Col::Int),
+            ("claimed_at", Col::Int),
+            ("renewed_at", Col::Int),
+        ],
+    ),
+    (
+        "project_keys",
+        &[
+            ("team_id", Col::Blob),
+            ("project_id", Col::Blob),
+            ("n", Col::Int),
+        ],
+    ),
+    (
+        "dropped_entries",
+        &[
+            ("team_id", Col::Blob),
+            ("project_id", Col::Blob),
+            ("seq", Col::Int),
+            ("kind", Col::Int),
+            ("epoch", Col::Int),
+            ("device_id", Col::Blob),
+            ("written_at", Col::Int),
+            ("size", Col::Int),
+            ("digest", Col::Blob),
+            ("operator", Col::Text),
+            ("at", Col::Int),
+        ],
+    ),
+    (
+        "team_codes",
+        &[
+            ("team_id", Col::Blob),
+            ("lookup", Col::Blob),
+            ("card", Col::Blob),
+            ("role", Col::Text),
+            ("expires_at", Col::Int),
+            ("set_at", Col::Int),
+            // Already in `teams.stored`: left out, the code would be counted a second time ([`COUNT_CODES`], MT-9).
+            ("bytes", Col::Int),
+        ],
+    ),
+    // A request that waits still waits on the server restored, and a blocked account stays blocked (MT-6).
+    (
+        "join_requests",
+        &[
+            ("team_id", Col::Blob),
+            ("id", Col::Blob),
+            ("account_id", Col::Blob),
+            ("device_id", Col::Blob),
+            ("generation", Col::Int),
+            ("key_package", Col::Blob),
+            ("intro", Col::Blob),
+            ("mac", Col::Blob),
+            ("at", Col::Int),
+            ("state", Col::Int),
+            ("ended_at", Col::Int),
+        ],
+    ),
+    (
+        "join_blocks",
+        &[
+            ("team_id", Col::Blob),
+            ("account_id", Col::Blob),
+            ("at", Col::Int),
+        ],
+    ),
+    (
+        "server_roles",
+        &[
+            ("account_id", Col::Blob),
+            ("role", Col::Text),
+            ("created_at", Col::Int),
+        ],
+    ),
+    (
+        "server_settings",
+        &[("name", Col::Text), ("value", Col::Text)],
+    ),
+];
+
+/// What a restoration takes of a table: the server restored keeps the owner who took it and the key that took it
+/// (`owner_key`); from the archive, the operators and the accounts allowed to make teams, and the policy alone.
+pub(crate) fn restored_where(table: &str) -> &'static str {
+    match table {
+        "server_roles" => " WHERE role <> 'owner'",
+        "server_settings" => " WHERE name = 'policy'",
+        _ => "",
+    }
+}
+
+pub(crate) use sqlite::check_copy;
+
+/// The columns of a table, as a list for SQL.
+pub(crate) fn column_list(columns: &[(&str, Col)]) -> String {
+    columns
+        .iter()
+        .map(|(c, _)| *c)
+        .collect::<Vec<_>>()
+        .join(", ")
+}
 
 /// The name of an error's kind from its `Debug` (its variant), never its values (SR2-10).
 pub(crate) fn kind_of(debug: &str) -> &str {
@@ -1246,6 +1577,44 @@ pub trait Store: Send + Sync {
     /// The team's code as kept, expired or not.
     async fn code_of(&self, team: Id) -> Result<Option<CodeRow>>;
 
+    // ---------- what « Gérer le serveur » does in place of the console (MT-10, `docs/TEAM-MULTI.md` §13) ----------
+
+    /// A recovery asked for `team`, by the hash of the token the asker drew: false for a team the base does not hold
+    /// (nothing is kept, and the route says nothing of it), and for a hash that shows the same code to compare as
+    /// another that waits (its first [`CHECK_BYTES`]): who learns a code would else draw a token with the same one, and
+    /// the operator could not tell the two apart. Bounded (`TooMany`); the same hash twice is one request.
+    async fn ask_recovery(&self, hash: [u8; 32], team: Id, now: i64) -> Result<bool>;
+    /// A recovery by its hash, settled or not.
+    async fn recovery(&self, hash: [u8; 32]) -> Result<Option<Recovery>>;
+    /// The recoveries that wait, the oldest first.
+    async fn recoveries(&self) -> Result<Vec<Recovery>>;
+    /// Grants a recovery (its hash becomes a one-use recovery token until `expires_at`) or refuses it, in one
+    /// transaction. None when none waits under that hash.
+    async fn settle_recovery(
+        &self,
+        hash: [u8; 32],
+        grant: bool,
+        expires_at: i64,
+        now: i64,
+    ) -> Result<Option<Recovery>>;
+    /// Asks the operator to remove an entry (kept once per entry; `TooMany` past the bound of a team).
+    async fn report_entry(&self, report: Report) -> Result<()>;
+    /// The entries to remove that wait: of `team`, or of every team.
+    async fn reports(&self, team: Option<Id>) -> Result<Vec<Report>>;
+    /// Forgets a request to remove an entry; false when there was none.
+    async fn forget_report(&self, team: Id, project: Option<Id>, seq: u64) -> Result<bool>;
+    /// Forgets the recoveries asked or settled before `cut`.
+    async fn sweep_recoveries(&self, cut: i64) -> Result<()>;
+    /// A setting of the server's own, by its name.
+    async fn setting(&self, name: &str) -> Result<Option<String>>;
+    async fn set_setting(&self, name: &str, value: &str) -> Result<()>;
+    /// The whole base copied, as of one instant, in a new SQLite file (`VACUUM INTO`, or from PostgreSQL in one
+    /// transaction): what a backup carries, whichever the base.
+    async fn copy_to(&self, path: &std::path::Path) -> Result<()>;
+    /// The accounts, the teams and everything of them taken from the SQLite file of a backup, in one transaction: only
+    /// into a base that holds no team (`Exists` else). The owner stays the one who took this server. How many teams.
+    async fn restore_from(&self, path: &std::path::Path) -> Result<u64>;
+
     // The requests to enter by the code (MT-6, `docs/TEAM-MULTI.md` §6.4 to §6.6, §7.3): opaque bytes, which the
     // administrators' devices check.
 
@@ -1509,6 +1878,46 @@ pub async fn open(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// MT-10: a table or a column added to the schema goes in the backup, or is named here as left out.
+    #[tokio::test]
+    async fn a_backup_carries_every_table_and_column_of_the_schema() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("team.db");
+        let store = sqlite::Sqlite::open(&path).unwrap();
+        store.migrate().await.unwrap();
+        let c = rusqlite::Connection::open(&path).unwrap();
+        let mut stmt = c
+            .prepare(
+                "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'",
+            )
+            .unwrap();
+        let tables: Vec<String> = stmt
+            .query_map([], |r| r.get(0))
+            .unwrap()
+            .map(|r| r.unwrap())
+            .collect();
+        // What waits for the operator is asked again on the server restored.
+        let left = ["server_recoveries", "server_reports"];
+        for table in tables.iter().filter(|t| !left.contains(&t.as_str())) {
+            let copied = COPIED
+                .iter()
+                .find(|(t, _)| t == table)
+                .unwrap_or_else(|| panic!("{table} is not in COPIED"));
+            let mut stmt = c
+                .prepare(&format!("SELECT name FROM pragma_table_info('{table}')"))
+                .unwrap();
+            let mut columns: Vec<String> = stmt
+                .query_map([], |r| r.get(0))
+                .unwrap()
+                .map(|r| r.unwrap())
+                .collect();
+            let mut mine: Vec<String> = copied.1.iter().map(|(c, _)| c.to_string()).collect();
+            columns.sort();
+            mine.sort();
+            assert_eq!(mine, columns, "{table}");
+        }
+    }
 
     fn entry(seq: u64, size: usize) -> Entry {
         Entry {

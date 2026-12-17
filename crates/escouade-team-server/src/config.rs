@@ -204,6 +204,18 @@ pub struct Config {
     pub protocols: crate::transport::handshake::Protocols,
     /// How a new server is taken without a console (MT-2, `docs/TEAM-MULTI.md` § 5): `ESCOUADE_OWNER`, `ESCOUADE_CLAIM_KEY`.
     pub claim: ClaimConfig,
+    /// What « Gérer le serveur » shows of the deployment, which it does not change (MT-10).
+    pub deployment: Deployment,
+    /// Where its signed update comes from, and how it is put in place (MT-10).
+    pub update: crate::update::UpdateConfig,
+}
+
+/// What the deployment says, shown and never changed from the app: the address listened on, and whether a TLS proxy is
+/// before it.
+#[derive(Clone, Debug, Default)]
+pub struct Deployment {
+    pub listen: Option<String>,
+    pub behind_proxy: bool,
 }
 
 impl Config {
@@ -220,6 +232,8 @@ impl Config {
             audit: Default::default(),
             protocols: crate::transport::handshake::Protocols::OURS,
             claim: ClaimConfig::default(),
+            deployment: Deployment::default(),
+            update: crate::update::UpdateConfig::default(),
         }
     }
 }

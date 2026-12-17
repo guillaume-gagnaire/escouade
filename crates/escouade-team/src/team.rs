@@ -681,16 +681,24 @@ impl Team {
     /// The device's account on the setup's server (`GET /v2/me`): its devices, and its teams with its role in each.
     /// None when this device holds no key for that server (it entered none of its teams, or the server was removed).
     pub async fn account(setup: &Setup) -> Result<Option<wire::Me>, Error> {
+        match Self::session(setup)? {
+            Some(session) => Ok(Some(session.me().await?)),
+            None => Ok(None),
+        }
+    }
+
+    /// The session of the device's account on the setup's server, for the routes of the server itself
+    /// (`server.rs`). None when this device holds no key for that server.
+    pub fn session(setup: &Setup) -> Result<Option<Arc<ServerSession>>, Error> {
         let Some(keys) = setup.vault.server_keys(&setup.server)? else {
             return Ok(None);
         };
-        let session = setup.servers.session(
+        Ok(Some(setup.servers.session(
             &setup.server,
             setup.transport.clone(),
             keys.device,
             SigningKey::from_bytes(&keys.auth),
-        );
-        Ok(Some(session.me().await?))
+        )))
     }
 
     /// Opens a team this device is in, from its folder and the keychain. A state older than the keychain's
@@ -962,6 +970,11 @@ impl Team {
 
     pub fn is_removed(&self) -> bool {
         self.device.is_removed()
+    }
+
+    /// The number of the last entry of the team's stream this device read.
+    pub fn read_up_to(&self) -> u64 {
+        self.meta.cursor
     }
 
     /// The six words of the current head, to compare out of band.

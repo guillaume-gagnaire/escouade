@@ -2,7 +2,7 @@
 title: "Prendre la main sur un serveur neuf"
 subject: "serveur-equipe"
 sources: ["docs/TEAM-MULTI.md §4.3, §4.4, §4.5, §5, §10.2, §17 (usages 5 à 8)","crates/escouade-cert (le certificat propre, les preuves, la rotation, le vérificateur du client)","crates/escouade-team-server/README.md (https : le certificat propre du serveur)","deploy/README.md (https: the server's own certificate)","src-tauri/src/servers/install.rs, src-tauri/src/servers/coolify.rs, src/components/settings/InstallServer.svelte (« Installer un serveur »)"]
-tickets: ["ESC-857","ESC-872","ESC-874","ESC-875","ESC-861","ESC-878"]
+tickets: ["ESC-857","ESC-872","ESC-874","ESC-875","ESC-861","ESC-878","ESC-869"]
 decisions: []
 compared: null
 ---
@@ -26,7 +26,7 @@ Devenir propriétaire d'un serveur qu'on vient de lancer, depuis Escouade seul, 
 - Tiré au premier démarrage par rcgen dans le dossier des données, sous `tls/` (`/data/tls` pour le serveur d'équipe, `/data/.escouade/tls` pour celui d'exécution, dans leurs images) : **ECDSA P-256, auto-signé, valable 20 ans**, au nom de la marque et de l'id du serveur (`escouade-team-server <id>`, `escouade-server <id>`, l'id tiré avec lui).
 - **Ses noms** : ceux de `ESCOUADE_TLS_NAMES` (noms et adresses, séparés par des virgules ou des espaces), sinon le nom de la machine, `localhost`, `127.0.0.1`, `::1` et ses adresses sortantes. Des noms changés refont le certificat avec la même clé : son empreinte ne change pas.
 - **Son empreinte** : le SHA-256 de sa clé publique (SPKI), montrée en base32 par groupes de 4 ; sa forme courte (80 bits, 16 caractères) entre dans le code de prise. Le journal l'écrit à chaque démarrage.
-- **Sa clé privée ne sort jamais** : `tls/key.pem` (0600), aucune route ni commande de l'API ne la rend, et la sauvegarde du serveur d'exécution la laisse de côté (celle du serveur d'équipe porte sur la base et les fichiers, pas sur `tls/`). Un serveur restauré sans elle en tire une neuve : ses appareils l'ajoutent de nouveau.
+- **Sa clé privée ne sort jamais** : `tls/key.pem` (0600), aucune route ni commande de l'API ne la rend, et la sauvegarde du serveur d'exécution la laisse de côté (celle du serveur d'équipe porte sur la base et les fichiers, pas sur `tls/`). Un serveur restauré sans elle en tire une neuve : voir *Un serveur réinstallé ou restauré*.
 - **Un certificat donné le remplace** : au démarrage qui le prend, le serveur signe par sa propre clé le passage vers lui (la même déclaration qu'une rotation), puis l'efface ; les appareils qui l'avaient épinglé le suivent, sur la validation publique désormais.
 - `/.well-known/escouade` dit `tls` (`own` ou `public`) et la chaîne des rotations signées (`rotations`) ; jamais une clé.
 
@@ -45,8 +45,17 @@ Devenir propriétaire d'un serveur qu'on vient de lancer, depuis Escouade seul, 
 
 ## La rotation signée
 
-- Le serveur tire une nouvelle paire, signe par l'ancienne clé `escouade/cert-rotation/v1 ‖ id ‖ ancienne empreinte ‖ nouvelle ‖ date`, efface l'ancienne et sert la nouvelle aussitôt. Demandée, sur le serveur d'équipe, par un propriétaire ou un opérateur du serveur (`POST /v2/server/certificate/rotate`, MT-2 : 403 à tout autre compte, car un administrateur d'une équipe ne tourne pas le certificat de tout le serveur) ou un poste appairé (`rotateCertificate` du serveur d'exécution, ou `prove` avec `rotate` par la clé du poste, jamais un téléphone). Le geste dans l'app : « Renouveler le certificat » de Réglages › Général de l'espace d'exécution (EX-3) ; celui du serveur d'équipe vient avec MT-10.
+- Le serveur tire une nouvelle paire, signe par l'ancienne clé `escouade/cert-rotation/v1 ‖ id ‖ ancienne empreinte ‖ nouvelle ‖ date`, efface l'ancienne et sert la nouvelle aussitôt. Demandée, sur le serveur d'équipe, par un propriétaire ou un opérateur du serveur (`POST /v2/server/certificate/rotate`, MT-2 : 403 à tout autre compte, car un administrateur d'une équipe ne tourne pas le certificat de tout le serveur) ou un poste appairé (`rotateCertificate` du serveur d'exécution, ou `prove` avec `rotate` par la clé du poste, jamais un téléphone). Le geste dans l'app : « Renouveler le certificat » de Réglages › Général de l'espace d'exécution (EX-3), et de « Gérer le serveur » pour le serveur d'équipe (MT-10).
 - Le client suit la chaîne publiée **sans rien demander** et remplace son épingle. Une chaîne fausse, ou un certificat changé sans elle : refusé, « Le certificat de {hôte} a changé sans être signé par l’ancien. Ce n’est peut-être pas ton serveur. S’il a été réinstallé, retire-le et ajoute-le de nouveau. »
+
+## Un serveur réinstallé ou restauré (MT-10, ESC-869)
+
+Un serveur d'équipe réinstallé a un nouveau certificat, que l'ancien n'a pas signé. Ses membres le suivent sur la parole d'un administrateur de leur équipe :
+
+- **Un administrateur prouve le certificat sur son poste** : il prend le serveur neuf (« Ajouter un serveur » à la même adresse : neuf et sans propriétaire, il est montré comme tel malgré l'ancienne épingle, qui reste jusqu'à la preuve), ou colle l'empreinte du journal dans Réglages › Serveurs (« Ce serveur présente un autre certificat », puis « Vérifier »).
+- **Son appareil publie la nouvelle empreinte** dans le flux de chacune de ses équipes sur ce serveur, signée par sa clé du groupe de l'équipe. Aucun geste. La carte du code d'équipe la reprend.
+- **Les autres appareils suivent sans rien demander** : devant un certificat inconnu, ils lisent cette déclaration sans rien envoyer de secret, vérifient qu'un administrateur de leur registre l'a signée et qu'elle nomme le certificat présenté, puis remplacent leur épingle. Une déclaration fausse, d'un simple membre ou d'un autre serveur ne change rien.
+- Un serveur d'exécution réinstallé se retire et s'ajoute de nouveau.
 
 ## Installer un serveur sur Coolify (EX-4, ESC-878)
 
@@ -96,4 +105,4 @@ Un `escouade-team-server` neuf n'a pas de propriétaire. Il se prend sans consol
   - **Avec le code**, la ligne collée entière est comparée au certificat présenté avant que le code parte. Le code ne part que sur la connexion épinglée.
 - **Après la prise** : le serveur est fermé, et `well-known` dit `claimable: false`. Le code et la clé de prise sont oubliés. Une nouvelle tentative reçoit 409 « déjà pris ». Le poste a un compte et un appareil, et il est propriétaire. Il n'entre dans aucune équipe par ce rôle. L'audit dit `server.claimed` avec la voie de la prise.
 - **Le propriétaire a perdu tous ses appareils** : il change `ESCOUADE_OWNER` pour une nouvelle clé et redémarre le serveur. Le serveur se rouvre à cette clé seule. La prise suivante remplace l'ancien propriétaire, et les opérateurs restent.
-- **Dans l'app** : « Ajouter un serveur » mène un serveur d'équipe reconnu `claimable` au même écran de prise qu'un serveur d'exécution neuf (ESC-861) : « Ce serveur t'attend » quand `ESCOUADE_OWNER` est la clé de ce poste (la même clé de poste pour les deux sortes), la ligne du journal collée (l'empreinte courte comparée avant que le code parte), ou les deux lignes à poser, la clé de prise masquée et copiée entière. Le MAC de `ESCOUADE_CLAIM_KEY` est vérifié avant d'épingler ; le poste devient le propriétaire, la clé de son appareil gardée dans le trousseau des équipes. Un serveur d'équipe déjà pris garde ses parcours (rejoindre, créer). Une fois le serveur pris, l'écran propose « Créer une équipe » et « Rejoindre avec un code ». « Gérer le serveur » vient avec MT-10. Ce que fait ensuite le propriétaire est décrit dans « Le serveur d'équipe », *Le propriétaire, les opérateurs, la politique et les quotas*.
+- **Dans l'app** : « Ajouter un serveur » mène un serveur d'équipe reconnu `claimable` au même écran de prise qu'un serveur d'exécution neuf (ESC-861) : « Ce serveur t'attend » quand `ESCOUADE_OWNER` est la clé de ce poste (la même clé de poste pour les deux sortes), la ligne du journal collée (l'empreinte courte comparée avant que le code parte), ou les deux lignes à poser, la clé de prise masquée et copiée entière. Le MAC de `ESCOUADE_CLAIM_KEY` est vérifié avant d'épingler ; le poste devient le propriétaire, la clé de son appareil gardée dans le trousseau des équipes. Un serveur d'équipe déjà pris garde ses parcours (rejoindre, créer). Une fois le serveur pris, l'écran propose « Créer une équipe » et « Rejoindre avec un code ». « Gérer le serveur », dans Réglages › Serveurs, fait le reste sans la console (MT-10). Ce que fait ensuite le propriétaire est décrit dans « Le serveur d'équipe », *Le propriétaire, les opérateurs, la politique et les quotas*.

@@ -12,6 +12,7 @@
   import ReviewCount from '../board/ReviewCount.svelte';
   import Icon from '../Icon.svelte';
   import PrivateMark from '../PrivateMark.svelte';
+  import EntryFacts from '../settings/manage/EntryFacts.svelte';
   import TeamProjectAsk from './TeamProjectAsk.svelte';
   import WhatChanges from './WhatChanges.svelte';
   import EntryRequest from '../team/EntryRequest.svelte';
@@ -113,6 +114,10 @@
         return t('inboxViews.note.teamProject', { team: view.teamProject?.teamName ?? view.projectName });
       case 'teamAdmission':
         return view.teamRequest ? '' : t('inboxViews.note.teamAdmission');
+      case 'serverRecovery':
+        return t('inboxViews.note.serverRecovery');
+      case 'serverEntry':
+        return t('inboxViews.note.serverEntry');
     }
   });
 
@@ -241,7 +246,17 @@
     </div>
   {/if}
 
-  {#if view.teamRequest && view.mark?.kind !== 'settled'}
+  {#if view.serverRecovery}
+    <!-- A recovery asked on a server managed here (MT-10): the team's id and the code both screens show. -->
+    <dl class="sched" data-testid="ivw-server-recovery">
+      <dt>{t('teamServer.recover.team')}</dt>
+      <dd><code>{view.serverRecovery.recovery.team}</code></dd>
+      <dt>{t('inboxViews.recoveryCode')}</dt>
+      <dd><code>{view.serverRecovery.recovery.check}</code></dd>
+    </dl>
+  {:else if view.serverEntry}
+    <EntryFacts entry={view.serverEntry.entry} />
+  {:else if view.teamRequest && view.mark?.kind !== 'settled'}
     <!-- A request by the team code (MT-6), with its own gestures: « Faire entrer », « Refuser » and block. -->
     <EntryRequest
       team={view.teamRequest.team}

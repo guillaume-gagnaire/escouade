@@ -371,6 +371,13 @@ pub async fn recognize(
             );
         }
         Ok(Err(escouade_cert::client::ReachError::Refused(r))) => {
+            // A team server installed again that waits for its owner (MT-10): taken as a new one, its proof asked.
+            if matches!(r, Refusal::ChangedUnsigned { .. }) {
+                if let Some(again) = servertrust::installed_again(settings, data, &url).await {
+                    steps.push(tried(Step::Reach, true, ms(started)));
+                    return recognized(settings, data, url, host, again, steps).await;
+                }
+            }
             steps.push(tried(Step::Reach, true, ms(started)));
             steps.push(tried(Step::Certificate, false, None));
             let p = match r {
@@ -390,6 +397,18 @@ pub async fn recognize(
         Ok(Ok(r)) => r,
     };
     steps.push(tried(Step::Reach, true, ms(started)));
+    recognized(settings, data, url, host, reached, steps).await
+}
+
+/// The server reached: what it says of itself, by the certificate it presents.
+async fn recognized(
+    settings: &Settings,
+    data: &Path,
+    url: String,
+    host: String,
+    reached: Reached,
+    mut steps: Vec<Tried>,
+) -> Recognition {
     match reached {
         Reached::NeedsProof {
             well_known,

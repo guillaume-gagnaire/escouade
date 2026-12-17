@@ -1,8 +1,8 @@
 ---
 title: "Le serveur d'équipe"
 subject: "serveur-equipe"
-sources: ["docs/TEAM-SERVER.md","crates/escouade-team-server/README.md","crates/escouade-team-crypto/README.md","crates/escouade-team/README.md","crates/escouade-team-server/Dockerfile","crates/escouade-team-server/deploy/coolify.yml",".github/workflows/release.yml","website/content/docs/fr/team/install.md","Revue de sécurité de la 2.3 (ESC-625), SR2-05, SR2-06, SR2-07 : le serveur d'équipe borné","Revue de sécurité de la 2.3 (ESC-625), SR2-04, SR2-10 à SR2-13 : quotas, journaux, jeton d'init, révoqués, dernier administrateur","docs/TEAM-AUDIT.md §3.1, §4.4 (AU-2, ESC-609 : les options du serveur et sa clé d'audit)","docs/TEAM-MULTI.md §3, §8, §10.1 (MT-1, ESC-859 : plusieurs équipes par serveur, protocole 2)","docs/TEAM-MULTI.md §3.2, §5, §9, §14 (MT-2, ESC-861 : le propriétaire, les opérateurs, la politique et les quotas)"]
-tickets: ["ESC-456","ESC-458","ESC-461","ESC-466","ESC-586","ESC-637","ESC-633","ESC-636","ESC-635","ESC-639","ESC-638","ESC-642","ESC-609","ESC-856","ESC-859","ESC-872","ESC-862","ESC-861","ESC-867","ESC-868","ESC-897"]
+sources: ["docs/TEAM-SERVER.md","crates/escouade-team-server/README.md","crates/escouade-team-crypto/README.md","crates/escouade-team/README.md","crates/escouade-team-server/Dockerfile","crates/escouade-team-server/deploy/coolify.yml",".github/workflows/release.yml","website/content/docs/fr/team/install.md","Revue de sécurité de la 2.3 (ESC-625), SR2-05, SR2-06, SR2-07 : le serveur d'équipe borné","Revue de sécurité de la 2.3 (ESC-625), SR2-04, SR2-10 à SR2-13 : quotas, journaux, jeton d'init, révoqués, dernier administrateur","docs/TEAM-AUDIT.md §3.1, §4.4 (AU-2, ESC-609 : les options du serveur et sa clé d'audit)","docs/TEAM-MULTI.md §3, §8, §10.1 (MT-1, ESC-859 : plusieurs équipes par serveur, protocole 2)","docs/TEAM-MULTI.md §3.2, §5, §9, §14 (MT-2, ESC-861 : le propriétaire, les opérateurs, la politique et les quotas)","docs/TEAM-MULTI.md §4.5, §13 (MT-10, ESC-869 : gérer le serveur depuis l'app)"]
+tickets: ["ESC-456","ESC-458","ESC-461","ESC-466","ESC-586","ESC-637","ESC-633","ESC-636","ESC-635","ESC-639","ESC-638","ESC-642","ESC-609","ESC-856","ESC-859","ESC-872","ESC-862","ESC-861","ESC-867","ESC-869","ESC-897","ESC-868"]
 decisions: [167,168,173,178,369,371,286,314,330,332,340,344,360]
 compared: null
 ---
@@ -28,7 +28,7 @@ Un binaire à part, `escouade-team-server`, que l'équipe héberge elle-même (D
 - Un appareil s'inscrit avec un jeton d'inscription : nouveau, il a son compte ; déjà inscrit (il présente sa session), il entre dans l'équipe du jeton avec son compte, et garde ses autres équipes.
 - Un administrateur demande un jeton d'inscription par nouvel appareil (24 h par défaut, 7 jours au plus), ou enregistre l'empreinte d'un jeton qu'il a fait lui-même : celui d'une invitation, dérivé du secret après le `#`.
 - **Un jeton sert une fois** : un second usage est refusé en disant « déjà utilisé » (et non « inconnu »), et noté ; les administrateurs de l'équipe lisent ces seconds usages. Un jeton expiré est inconnu.
-- `escouade-team-server recovery-token --team <id>` affiche un jeton qui inscrit un appareil dans une équipe existante comme administrateur du serveur : pour le détenteur de la clé de secours, le jour où tous les administrateurs ont perdu leurs appareils. Il ne donne aucune clé.
+- `escouade-team-server recovery-token --team <id>` affiche un jeton qui inscrit un appareil dans une équipe existante comme administrateur du serveur : pour le détenteur de la clé de secours, le jour où tous les administrateurs ont perdu leurs appareils. Il ne donne aucune clé. Depuis l'app, la récupération se demande et s'accorde sans jeton (voir *Gérer le serveur depuis l'app*).
 - Un administrateur retire un appareil de l'équipe, un appareil s'en retire lui-même : l'équipe lui répond aussitôt comme à un inconnu, et sa connexion en direct cesse de lui en parler ; l'appareil reste à son compte, pour ses autres équipes. **L'appareil retiré reste listé**, pour l'histoire de l'équipe, mais ne compte plus dans ses 500 appareils (SR2-12) : une équipe qui renouvelle ses postes en inscrit toujours.
 - Un administrateur change le rôle d'un appareil sur le serveur : c'est ainsi que les rôles du serveur suivent le registre de l'équipe. **Le dernier administrateur non révoqué ne devient jamais membre et n'est jamais révoqué**, ni par lui-même ni par un autre administrateur (SR2-13) : le serveur refuse (`409 last_admin`) en disant qu'une équipe garde un administrateur sur le serveur ; on en nomme un autre d'abord. Sans cela, l'équipe n'aurait plus personne pour inviter ou restreindre un projet jusqu'à un jeton de récupération de l'opérateur.
 
@@ -51,7 +51,8 @@ Un binaire à part, `escouade-team-server`, que l'équipe héberge elle-même (D
   - suspendre et reprendre une équipe ;
   - son quota propre ;
   - l'effacer ;
-  - la rotation du certificat propre du serveur.
+  - la rotation du certificat propre du serveur ;
+  - ce que « Gérer le serveur » ajoute (MT-10) : les demandes en attente et leur réponse, la clé d'audit, la configuration en vigueur, la mise à jour ; la sauvegarde et la restauration, au propriétaire seul (403 `not_owner` à un opérateur).
 - **Qui crée une équipe (M1-C)** : par défaut, le propriétaire, les opérateurs et les comptes qu'ils ont nommés. La politique peut ouvrir la création à tout compte. Un compte qui n'est ni propriétaire ni opérateur crée 3 équipes au plus (réglable). Le serveur peut aussi plafonner son nombre d'équipes. Une équipe se crée depuis Escouade, sans jeton (voir « Plusieurs équipes sur un serveur »).
 - **Les comptes (M2-A)** : un compte ne naît que d'un geste qui en a besoin : un jeton d'inscription ou la prise du serveur. Aucune route n'en crée sans cela.
 - **Les quotas (M8-C)** : chaque équipe a le quota de la politique (par défaut celui de `--team-quota`), ou un quota propre fixé par un opérateur. Le serveur peut avoir un plafond pour toutes ses équipes ensemble (0 = aucun). Écrire au-delà de l'un ou de l'autre : 507.
@@ -59,6 +60,38 @@ Un binaire à part, `escouade-team-server`, que l'équipe héberge elle-même (D
 - **La politique, les rôles, les suspensions et les quotas propres sont dans la base**, SQLite ou PostgreSQL : ils tiennent à travers un redémarrage.
 - **L'audit** dit `team.created` et `team.deleted` (une équipe créée, effacée), `server.claimed` (la voie de la prise), `server.policy` (le changement, et l'id de l'équipe ou du compte visé) et `server.certificate.rotated`. Il ne porte que des ids.
 - **Testé sur les deux bases** : `tests/owner.rs`, ainsi que `tests/isolation.rs` pour les routes du serveur. Leurs lignes y sont lues dans le routeur. Les appareils (administrateur, membre, machine) de deux équipes reçoivent 403 sur chacune de ces routes, et 401 sans session. Ce que lit un opérateur ne contient aucun octet des contenus d'une équipe.
+
+## Gérer le serveur depuis l'app (MT-10, ESC-869)
+
+Réglages › Serveurs montre « Propriétaire » ou « Opérateur » sur un serveur que ce poste gère, et « Gérer le serveur » l'ouvre. Un autre compte ne voit pas ce bouton, et le serveur lui refuse chaque geste (403). Plus aucun geste ne demande la console.
+
+- **Qui et combien** : qui crée des équipes, le quota par équipe, le plafond du serveur, les équipes par compte, les équipes du serveur, la taille d'un fichier.
+- **À traiter** : les récupérations et les entrées bloquantes. Elles arrivent aussi dans « À toi » du propriétaire et des opérateurs.
+- **Équipes du serveur** : son nom pour une équipe dont ce poste est membre, son id pour les autres (le nom est chiffré), ses comptes, ses appareils, sa taille. Le menu la suspend, change son quota ou l'efface (id retapé).
+- **Opérateurs et comptes autorisés** : choisis parmi les personnes de ses équipes, ou par l'identifiant du compte (Réglages › Serveurs › Appareils du compte). Les opérateurs sont nommés par le propriétaire seul.
+- **Déploiement** : écoute, HTTPS, proxy, base, fichiers, sorties de l'audit. Montré, jamais changé ici : cela se règle là où le serveur est déployé.
+
+**La récupération d'une équipe.** Le détenteur de la clé de secours ouvre « Récupérer une équipe » et donne l'adresse du serveur et l'id de l'équipe, écrit sur la feuille de secours.
+
+- Son appareil tire le jeton et n'envoie que son empreinte. Personne ne voit jamais de jeton, ni l'opérateur ni le demandeur.
+- Les deux écrans montrent le même code de huit caractères (« 7F3A-91C2 »), à comparer de vive voix ; deux demandes en attente n'ont jamais le même. L'opérateur voit l'équipe et l'heure, puis « Accorder » ou « Refuser ».
+- Accordée, les 24 mots et les six mots de l'équipe la rendent sur l'appareil. Sans eux, l'accord n'ouvre rien. Une demande vit 7 jours.
+- Le serveur ne dit pas au demandeur s'il a cette équipe. Sur un serveur au certificat propre que l'appareil ne connaît pas, son empreinte est demandée avant tout envoi.
+- « J'ai déjà un jeton » garde la voie de la console.
+
+**L'entrée bloquante.** L'alarme du journal d'une équipe ou d'un projet propose aux administrateurs « Demander à l'opérateur de la retirer ». L'opérateur voit l'équipe, le flux, le numéro, l'empreinte, l'appareil et la date, puis « Retirer l'entrée » après confirmation, ou « Laisser ». Le retrait est celui de `drop-entry` (voir *Dégeler une équipe ou un projet*), et une entrée que personne n'a signalée ne se retire pas d'ici.
+
+**La version.** Escouade dit si une version est sortie. « Mettre à jour » télécharge l'archive, vérifie sa signature par la clé des mises à jour d'Escouade, remplace le programme et redémarre ; jamais vers une version plus ancienne. Sous systemd, l'archive vérifiée est mise en place au démarrage suivant, sa signature vérifiée une seconde fois. Dans une image ou sur Coolify, Escouade dit où redéployer.
+
+**La sauvegarde**, au propriétaire seul : un fichier `.escouade-team-backup` sur son poste, avec la base et les fichiers. Il ne contient **ni la clé privée du certificat ni la clé d'audit**. Les contenus y sont chiffrés de bout en bout ; les métadonnées du serveur y sont en clair, sans phrase de passe. L'app écrit d'abord ce qu'elle doit à ses équipes sur ce serveur, pendant 20 s au plus, puis sauvegarde, même si une équipe ne répond pas.
+
+**La restauration** se fait sur un serveur neuf, pris, sans équipe. Les comptes, les équipes, les opérateurs et la politique reviennent, avec les demandes d'entrée en attente ; un compte bloqué le reste ; qui a pris ce serveur en reste propriétaire. Une restauration qui échoue laisse le serveur vide. L'ancien compte du propriétaire n'est pas fondu avec le nouveau.
+
+La sauvegarde à restaurer est **la plus récente** : ce qui a été écrit depuis est perdu, et les appareils qui l'avaient lu s'arrêtent sur l'alerte du retour en arrière. Pour en sortir, un administrateur retire l'équipe de son appareil et la récupère avec les 24 mots ; les membres arrêtés retirent l'équipe et reviennent par une invitation.
+
+**Le certificat** : « Renouveler le certificat », au propriétaire et aux opérateurs ; après une réinstallation, les membres suivent la parole d'un administrateur. Voir « Prendre la main sur un serveur neuf », *La rotation signée* et *Un serveur réinstallé ou restauré*.
+
+**Dans l'audit** : `server.policy` dit aussi une récupération accordée ou refusée, une entrée retirée ou laissée, une sauvegarde, une restauration et une mise à jour.
 
 ## L'appairage par code court
 
@@ -131,7 +164,7 @@ Un binaire à part, `escouade-team-server`, que l'équipe héberge elle-même (D
 
 ## Dégeler une équipe ou un projet (SR2-02)
 
-Le serveur garde le premier commit d'une époque sans pouvoir le lire, puis refuse tout autre commit de cette époque. Un commit que les appareils ne lisent pas (des octets quelconques, ou un commit contraire aux règles de l'équipe) ne gèle plus l'équipe : les appareils le tiennent pour nul et un administrateur l'annule (voir *Les flux et les fichiers*). **L'hébergeur le retire** encore par une commande, sans toucher à la base à la main, quand aucun administrateur ne peut l'annuler (le groupe d'un projet sans administrateur, une équipe dont aucun administrateur n'est en ligne).
+Le serveur garde le premier commit d'une époque sans pouvoir le lire, puis refuse tout autre commit de cette époque. Un commit que les appareils ne lisent pas (des octets quelconques, ou un commit contraire aux règles de l'équipe) ne gèle plus l'équipe : les appareils le tiennent pour nul et un administrateur l'annule (voir *Les flux et les fichiers*). **L'hébergeur le retire** encore, depuis « Gérer le serveur » à la demande d'un administrateur (MT-10), ou par une commande, sans toucher à la base à la main, quand aucun administrateur ne peut l'annuler (le groupe d'un projet sans administrateur, une équipe dont aucun administrateur n'est en ligne).
 
 - `escouade-team-server drop-entry --team <id> --stream team --seq <n>` retire une entrée du flux de l'équipe ; `--project <id>` celle du flux d'un projet ; `--stream <nom>` celle d'un flux propre à l'équipe (`escouade/setting`…). En SQLite comme en PostgreSQL, dans une seule transaction.
 - **Confirmée** : la commande montre l'entrée (genre, époque, appareil qui l'a écrite, date, taille, empreinte) et attend `yes` ; `--yes` s'en passe. **Elle refuse sans l'id de l'équipe** (elle ne devine jamais l'équipe), sans flux ou avec deux, sans numéro, pour une entrée ou une équipe que la base n'a pas.
@@ -148,6 +181,6 @@ Le serveur émet seul son journal d'audit (la source « serveur » de « L'audit
 
 - `--audit-file <chemin>` : JSON lines dans un fichier tourné à 100 Mio et chaque jour ; `--audit-stdout` : sur la sortie standard (son journal passe alors sur la sortie d'erreur) ; `--audit-syslog tls://hôte:port` : syslog RFC 5424 sur TLS (ou `tcp://`, jamais UDP), avec `--audit-syslog-ca` pour les certificats auxquels se fier et `--audit-cef` pour un message en CEF. Les sorties se cumulent ; chacune a sa variable d'environnement.
 - `--audit-ip=full|truncated|off` : l'adresse IP en entier (par défaut), coupée à son /24 ou son /48, ou retirée.
-- **Sa clé d'audit** : Ed25519, tirée au premier démarrage, gardée dans son dossier de données (`--data`, même avec PostgreSQL et S3), qui ne sert qu'à signer l'audit. `escouade-team-server audit-key` affiche l'id de l'émetteur (`server-` et 16 chiffres hexadécimaux), sa clé publique et le fichier de clés que lit `escouade-audit verify`. Un administrateur l'inscrit au journal des membres (AU-5).
+- **Sa clé d'audit** : Ed25519, tirée au premier démarrage, gardée dans son dossier de données (`--data`, même avec PostgreSQL et S3), qui ne sert qu'à signer l'audit. `escouade-team-server audit-key` affiche l'id de l'émetteur (`server-` et 16 chiffres hexadécimaux), sa clé publique et le fichier de clés que lit `escouade-audit verify`. Elle est montrée dans « Gérer le serveur ». Un administrateur l'inscrit au journal des membres (AU-5) depuis Administration › Journal, où « Inscrire la clé du serveur » la lit sur le serveur.
 - **Un tampon par sortie** dans le dossier de données : une sortie qui ne répond pas est réessayée, ses événements attendent 7 jours ou 1 Gio, puis `audit.dropped`. À l'arrêt, ce qui attend part ; au redémarrage, la chaîne reprend sans trou ni doublon. Une requête n'attend jamais l'audit.
 - Ce qu'il émet, et comment, est dans « L'audit vers un SIEM », *Ce qu'émet le serveur seul*.

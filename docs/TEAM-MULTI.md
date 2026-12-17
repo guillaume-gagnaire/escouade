@@ -241,6 +241,7 @@ La marque ne prouve rien : elle choisit seulement le parcours et le message. La 
 - Un client qui voit un certificat inconnu sur un serveur épinglé lit cette chaîne, sans rien envoyer de secret. Il la vérifie depuis l'empreinte qu'il connaît. Si la dernière empreinte est celle du certificat présenté, il **suit sans rien demander**. Sinon il refuse, avec le message de §4.4.
 - La même déclaration permet de passer d'un certificat propre à un certificat public (« passe au certificat public de team.acme.fr ») : le client cesse alors d'épingler.
 - **Un serveur d'équipe réinstallé ou restauré** a un nouveau certificat, puisque la sauvegarde n'en garde pas la clé. Un administrateur de chaque équipe publie la nouvelle empreinte dans le flux de l'équipe, authentifié par MLS, et la carte du code la reprend. Les membres suivent. Pour un serveur d'exécution réinstallé, on le retire puis on l'ajoute de nouveau.
+- **Fait (MT-10, ESC-869)** : un membre ne peut pas lire le flux de l'équipe tant qu'il ne se fie pas au certificat. La déclaration est donc un objet à part, `(équipe, id du serveur, empreinte, date)`, signé par la clé de la feuille MLS d'un appareil administrateur, gardé dans un flux propre que seul un administrateur écrit. `GET /v2/passages/{team}` la rend sans session, sur une connexion qui n'envoie rien de secret. Le client vérifie la signature contre son propre registre, puis que l'empreinte est celle du certificat présenté.
 
 **La page web et les apps.**
 
@@ -521,6 +522,10 @@ Les routes du protocole 2, en plus de celles d'aujourd'hui passées sous `/v2/te
 | `POST /v2/teams/{t}/requests` `{id, lookup, gen, key_package, intro, mac}`, `DELETE …/{r}`                                                                                                | oui                                   | une demande, si le code est actif et l'empreinte celle de `{t}`                                                                                                                                           |
 | `GET /v2/teams/{t}/requests`, `POST …/{r}/accept` `{epoch, commit, welcome, role}`, `…/refuse` `{block?, mac_failed?}`                                                                                   | administrateur                        | les demandes ; l'entrée avec son commit, dans une transaction                                                                                                                                             |
 | `DELETE /v2/teams/{t}/members/me`                                                                                                                                     | oui                                   | quitter (avant le commit)                                                                                                                                                                                 |
+| `GET /v2/server/asked`, `…/config`, `POST …/recovery`, `…/drop-entry` (la réponse), `…/backup`, `…/restore` par morceaux, `…/update` | propriétaire, opérateur (sauvegarde et restauration : propriétaire) | ce que « Gérer le serveur » ajoute (MT-10) |
+| `POST /v2/recovery` `{team, token_hash}`, `POST /v2/recovery/state` | non | demander une récupération, en lire la réponse ; jamais le jeton, seulement son SHA-256 (MT-10) |
+| `GET`, `POST /v2/teams/{t}/blocked`, `GET /v2/teams/{t}/audit-key` | administrateur de `{t}` | signaler l'entrée qui bloque, lire la clé d'audit du serveur à inscrire (MT-10) |
+| `GET /v2/passages/{t}` | non | les certificats que les administrateurs de l'équipe ont signés (§4.5, MT-10) |
 | `GET`, `PUT /v2/server/policy`, `GET /v2/server/teams`, `POST /v2/server/operators`, `…/recovery`, `…/drop-entry`, `GET /v2/server/audit-key`, `…/backup`, `…/update` | propriétaire, opérateur               | gérer le serveur (§13)                                                                                                                                                                                    |
 
 ### 10.2 Le serveur d'exécution : des ajouts
@@ -647,6 +652,11 @@ Rien ne le laisse sans accès entre deux étapes. EX-6 ne part qu'une fois l'ét
 | `gate-hosts`                                                    | exécution | Réglages › Réseau privé montre les lignes `extra_hosts` à coller dans le Compose (Coolify les prend dans son interface)                                                                                                                                                                            | poste appairé                                                |
 | le compte SSH du tunnel sur l'hôte Coolify (`useradd…`)         | exécution | **disparaît** avec l'accès en https (EX-3) et le retrait de SSH (EX-6)                                                                                                                                                                                                                             | —                                                            |
 | `health`, `status`, `via`                                       | exécution | ne sont pas des gestes ; la reconnaissance par SSH part avec SSH (EX-6)                                                                                                                                                                                                                            | —                                                            |
+
+**Les lignes « équipe » sont faites** (MT-10, ESC-869), dans « Gérer le serveur », testées par rôle (`crates/escouade-team-server/tests/operate.rs`, `backup.rs`, `update.rs`, `isolation.rs`) et dans l'app entière (`tests/e2e/team-server-manage.spec.ts`). Deux précisions :
+
+- pour la récupération, le jeton est tiré par l'appareil du demandeur, et le serveur n'en garde que le SHA-256 : « Accorder » ne rend donc aucun jeton ;
+- sur Coolify, Escouade dit d'ouvrir le service et de le redéployer (son bouton).
 
 Un ticket vérifie que chaque ligne « déjà dans l'app » l'est bien, dans un vrai conteneur de Coolify, et corrige ce qui manque (EX-5).
 
@@ -840,6 +850,11 @@ En tout, environ **35 h**. Le protocole de l'API distante ne casse pas ; ce qui 
 6. **L'épinglage** : le client retient le SHA-256 de la clé publique du certificat, et en met une forme courte de 80 bits dans le code de prise, le code d'appairage, la carte de l'équipe et les liens d'invitation (§4.5).
 7. **La rotation signée** : l'ancienne clé du certificat (ECDSA P-256) signe la nouvelle empreinte, et le client vérifie la chaîne (§4.5).
 8. **La preuve de l'empreinte à la prise** : un HMAC-SHA-256 de l'empreinte sous `ESCOUADE_CLAIM_KEY`, un secret tiré par Escouade et posé par l'API de Coolify (§4.5).
+
+9. **La parole d'un administrateur sur le certificat** (MT-10) : après une réinstallation, l'appareil d'un administrateur signe en Ed25519, par la clé de sa feuille MLS, l'équipe, l'id du serveur, sa nouvelle empreinte et la date ; les membres vérifient contre leur registre (§4.5).
+10. **La récupération demandée** (MT-10) : le jeton est tiré sur l'appareil du demandeur, et le serveur n'en reçoit que le SHA-256, comme de tout jeton d'inscription. Le code montré des deux côtés en est le début (4 octets) ; le serveur ne garde pas une demande qui montrerait le même code qu'une autre en attente, puisque 32 bits se retrouvent en quelques secondes.
+
+La mise à jour signée du serveur d'équipe reprend la vérification minisign (Ed25519) de `escouade-server update`. La sauvegarde n'ajoute aucun chiffrement.
 
 L'authentification du poste en https sur le serveur d'exécution (EX-3) est le même défi signé. Ni la reconnaissance (§4), ni le code au journal (P5, comparé par le serveur sous TLS) n'ajoutent de chiffrement.
 

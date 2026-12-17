@@ -61,8 +61,8 @@ describe('the band of the team a repository names (TS-7)', () => {
     expect(band).toHaveTextContent('Rien n’est envoyé sans ton accord');
     await userEvent.click(screen.getByRole('button', { name: 'Demander une invitation' }));
     expect(app.modal).toEqual({ kind: 'team', step: 'join', expected: 'team.acme.fr' });
-    // Nothing but the list of this device's teams was asked.
-    expect(b.calls.map((c) => c.cmd).filter((c) => c !== 'team_list')).toEqual([]);
+    // Nothing but the list of this device's teams, and of the servers it manages, was asked.
+    expect(b.calls.map((c) => c.cmd).filter((c) => c !== 'team_list' && c !== 'team_servers_managed')).toEqual([]);
   });
 
   it('attaches the project on a device of the team, and « Ne plus proposer » dismisses it', async () => {

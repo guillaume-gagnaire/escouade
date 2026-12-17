@@ -224,6 +224,14 @@ escouade_command::commands! {
         commands::team_account_pair_refuse,
         commands::team_account_join,
         commands::team_recover,
+        // « Récupérer une équipe » asked of who runs the server, the entry that blocks a team named to them, and the
+        // server's audit key inscribed (MT-10): the team's, whichever machine the client is on.
+        commands::team_recovery_ask,
+        commands::team_recoveries,
+        commands::team_recover_asked,
+        commands::team_recovery_forget,
+        commands::team_ask_drop,
+        commands::team_audit_inscribe_server,
         commands::team_sync,
         commands::team_sync_status,
         commands::team_docs_status,
@@ -654,6 +662,21 @@ escouade_command::commands! {
         // The team code (MT-5): shown, drawn, disabled, and « Vérifier chaque arrivée », an administrator's gestures.
         commands::team_code,
         commands::team_code_change,
+        // « Gérer le serveur » of a team server (MT-10): the owner's and the operators' gestures, by the account of this
+        // computer, and the files of its backup.
+        commands::team_servers_managed,
+        commands::team_server_manage,
+        commands::team_server_policy,
+        commands::team_server_role,
+        commands::team_server_team,
+        commands::team_server_settle,
+        commands::team_server_rotate,
+        commands::team_server_update,
+        commands::team_server_update_to,
+        commands::team_server_backup,
+        commands::team_server_restore,
+        commands::team_server_transfer,
+        commands::team_server_reprove,
         // The requests by that code (MT-6): let in, refused, blocked. A phone refuses from « À toi » alone.
         commands::team_request_admit,
         commands::team_request_refuse,

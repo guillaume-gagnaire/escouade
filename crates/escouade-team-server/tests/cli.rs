@@ -223,7 +223,13 @@ fn help_wins_over_the_other_options() {
 
 #[test]
 fn help_command_prints_the_help_of_a_subcommand() {
-    for command in ["serve", "recovery-token", "drop-entry", "audit-key"] {
+    for command in [
+        "serve",
+        "recovery-token",
+        "drop-entry",
+        "audit-key",
+        "apply-update",
+    ] {
         let dir = tempfile::tempdir().unwrap();
         let out = run(dir.path(), &["help", command]);
         assert_eq!(out.status.code(), Some(0));
@@ -296,6 +302,8 @@ fn an_unknown_or_misplaced_option_is_a_usage_error() {
         &["drop-entry", "--yes=1"],
         &["drop-entry", "--team", "00", "stray"],
         &["audit-key", "--yes"],
+        &["apply-update", "--yes"],
+        &["apply-update", "stray"],
         &["--data", "x", "serve"], // an option before the command
         &["--bogus"],
         &["bogus"],
@@ -742,4 +750,25 @@ fn serve_draws_the_audit_key_and_audit_key_prints_it() {
     for printed in [&shown, &again] {
         assert!(!printed.contains(seed), "the seed is never printed");
     }
+}
+
+/// `apply-update` without an update staged does nothing, and lets the service start (systemd's `ExecStartPre`).
+#[test]
+fn apply_update_without_an_update_lets_the_service_start() {
+    let dir = tempfile::tempdir().unwrap();
+    let data = dir.path().join("data");
+    std::fs::create_dir(&data).unwrap();
+    let out = run(dir.path(), &["apply-update", "--data", "data"]);
+    assert_eq!(out.status.code(), Some(0), "{}", text(&out.stderr));
+    assert_eq!(std::fs::read_dir(&data).unwrap().count(), 0);
+    // One that is refused is said, removed, and the service starts all the same with the program it has.
+    let staged = data.join("update");
+    std::fs::create_dir(&staged).unwrap();
+    let name = "escouade-team-server-99.0.0-linux-x64.tar.gz";
+    std::fs::write(staged.join(name), b"not signed").unwrap();
+    std::fs::write(staged.join(format!("{name}.sig")), b"bm90IGEgc2lnbmF0dXJl").unwrap();
+    let out = run(dir.path(), &["apply-update", "--data", "data"]);
+    assert_eq!(out.status.code(), Some(0), "{}", text(&out.stderr));
+    assert!(!text(&out.stderr).is_empty());
+    assert!(!staged.exists());
 }

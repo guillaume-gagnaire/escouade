@@ -402,6 +402,10 @@ pub mod wire {
         /// session since the server kept it, and from a server of before.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         pub seen: Option<i64>,
+        /// Its account on the server (MT-10): « Gérer le serveur » names a person of the team an operator by it. The
+        /// team sees the device's id already, the same in each of the account's teams.
+        #[serde(default, with = "opt_bytes", skip_serializing_if = "Option::is_none")]
+        pub account: Option<Vec<u8>>,
     }
 
     #[derive(Debug, Serialize, Deserialize)]
@@ -1470,6 +1474,7 @@ pub async fn devices(State(app): State<Shared>, authed: Authed) -> Result<Cbor<D
                 revoked: d.revoked_at.is_some(),
                 online: app.hub.is_live(&d.id),
                 seen: d.seen_at,
+                account: Some(d.account.to_vec()),
             })
             .collect(),
     }))
@@ -1802,6 +1807,7 @@ pub async fn account_device_add(
                 created_at: now,
                 revoked_at: None,
                 seen_at: None,
+                account: grant.account,
             },
             crate::db::TokenKind::Device,
             ip,
@@ -1933,6 +1939,11 @@ pub const AUDIT_FACTS_STREAM: Id = *b"escouade/audit/f";
 /// administrator alone (the devices judge each entry's signer at the reading too).
 pub const ARRIVAL_STREAM: Id = *b"escouade/arrival";
 
+/// The stream of the server's certificate (`escouade_team::server::CERT_STREAM`, MT-10): the fingerprints an
+/// administrator of the team signed after the server was installed again or restored. Written by an administrator
+/// alone; its last entries are given without a session too (`GET /v2/passages/{team}`).
+pub const CERT_STREAM: Id = *b"escouade/srvcert";
+
 /// The streams of the audit of the stations, whose content no file of the team joins.
 pub const AUDIT_STREAMS: [Id; 2] = [AUDIT_KEY_STREAM, AUDIT_FACTS_STREAM];
 
@@ -1944,7 +1955,7 @@ pub const THREAD_STREAM: Id = *b"escouade/threads";
 /// TS-16, its private store, TS-14, the circuit breakers, TS-15, the audit of the stations, AU-3, the thread, OE-4): open to every device
 /// of the team, always (but the facts of the audit, which a member does not read). Nobody restricts them, or a member
 /// could shut the administrators out of them.
-pub const TEAM_STREAMS: [Id; 11] = [
+pub const TEAM_STREAMS: [Id; 12] = [
     CATALOG_STREAM,
     *b"escouade/setting",
     *b"escouade/propose",
@@ -1956,6 +1967,7 @@ pub const TEAM_STREAMS: [Id; 11] = [
     AUDIT_FACTS_STREAM,
     THREAD_STREAM,
     ARRIVAL_STREAM,
+    CERT_STREAM,
 ];
 
 /// Whether `authed` may read `project`'s entries (or its frames in the live, or its files) beyond its access: the facts
@@ -1982,7 +1994,7 @@ fn may_read(app: &Shared, authed: &Authed, project: &Id) -> Result<(), Problem> 
 
 /// The team's streams a machine of the team never writes (OE-1): all of them but the totals of the costs, where it
 /// says what it spent as every device does.
-pub const SERVICE_DENIED_STREAMS: [Id; 7] = [
+pub const SERVICE_DENIED_STREAMS: [Id; 8] = [
     CATALOG_STREAM,
     *b"escouade/setting",
     *b"escouade/propose",
@@ -1990,6 +2002,7 @@ pub const SERVICE_DENIED_STREAMS: [Id; 7] = [
     PLUGINS_STREAM,
     BREAKER_STREAM,
     ARRIVAL_STREAM,
+    CERT_STREAM,
 ];
 
 async fn append(
@@ -2144,6 +2157,12 @@ pub async fn append_project(
     if project == ARRIVAL_STREAM && !authed.is_admin() {
         return Err(Problem::forbidden(
             "only an administrator writes the team's arrivals",
+        ));
+    }
+    // The word on the server's certificate (MT-10): an administrator's, as each device checks at the reading.
+    if project == CERT_STREAM && !authed.is_admin() {
+        return Err(Problem::forbidden(
+            "only an administrator says the server's certificate to the team",
         ));
     }
     // The key of the audit of the stations (AU-3): its emitters' (a machine of the team, or an administrator when the
@@ -2862,7 +2881,7 @@ async fn put_file_in(
             return Err(Problem::forbidden("the streams of the audit take no file"));
         }
     }
-    let max = app.limits.max_file;
+    let max = app.max_file() as usize;
     let bytes: Bytes = body::read(req, max).await?;
     if bytes.is_empty() {
         return Err(Problem::bad_request("empty", "a file carries bytes"));
@@ -3032,7 +3051,7 @@ pub async fn usage(State(app): State<Shared>, authed: Authed) -> Result<Cbor<Usa
     Ok(Cbor(Usage {
         used,
         quota: app.limits.team_quota,
-        max_file: app.limits.max_file as u64,
+        max_file: app.max_file(),
         max_entry: app.limits.max_entry as u64,
     }))
 }

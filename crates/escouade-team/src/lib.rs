@@ -36,6 +36,7 @@ pub mod pairing;
 pub mod plugins;
 pub mod proposals;
 pub mod replica;
+pub mod server;
 pub mod settings;
 pub mod signing;
 pub mod storage;

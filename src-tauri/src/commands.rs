@@ -6769,7 +6769,194 @@ pub async fn team_server_account(
     teams: TeamsState<'_>,
     server: String,
 ) -> Res<crate::teams::ServerAccountView> {
-    teams.server_account(&server).await
+    escouade_team::client::patiently(teams.server_account(&server)).await
+}
+
+// ---------- « Gérer le serveur » of a team server (MT-10) ----------
+
+/// The team servers this device's account owns or operates, and what waits there for them (as last read).
+#[tauri::command]
+pub async fn team_servers_managed(teams: TeamsState<'_>) -> Res<Vec<crate::teams::ManagedServer>> {
+    Ok(teams.managed())
+}
+
+/// « Gérer le serveur »: what the server says of itself to its owner and its operators (403 to any other account).
+#[tauri::command]
+pub async fn team_server_manage(
+    teams: TeamsState<'_>,
+    server: String,
+) -> Res<crate::teams::ServerManageView> {
+    escouade_team::client::patiently(teams.server_manage(&server)).await
+}
+
+/// The policy and the quotas of the server.
+#[tauri::command]
+pub async fn team_server_policy(
+    teams: TeamsState<'_>,
+    server: String,
+    policy: crate::teams::ServerPolicyAsk,
+) -> Res<crate::teams::ServerManageView> {
+    escouade_team::client::patiently(teams.server_policy_set(&server, &policy)).await
+}
+
+/// An operator named or no longer (the owner's), an account allowed to make teams or no longer.
+#[tauri::command]
+pub async fn team_server_role(
+    teams: TeamsState<'_>,
+    server: String,
+    account: String,
+    role: String,
+    on: bool,
+) -> Res<crate::teams::ServerManageView> {
+    escouade_team::client::patiently(teams.server_role_set(&server, &account, &role, on)).await
+}
+
+/// A team of the server suspended, served again, bounded or erased (`act`: `suspend`, `resume`, `quota`, `erase`).
+#[tauri::command]
+pub async fn team_server_team(
+    teams: TeamsState<'_>,
+    server: String,
+    team: String,
+    act: String,
+    quota: Option<u64>,
+    confirm: Option<String>,
+) -> Res<crate::teams::ServerManageView> {
+    escouade_team::client::patiently(teams.server_team_act(
+        &server,
+        &team,
+        &act,
+        quota,
+        confirm.as_deref(),
+    ))
+    .await
+}
+
+/// A recovery granted or refused, a blocking entry removed or left.
+#[tauri::command]
+pub async fn team_server_settle(
+    teams: TeamsState<'_>,
+    server: String,
+    id: String,
+    grant: bool,
+) -> Res<()> {
+    escouade_team::client::patiently(teams.server_settle(&server, &id, grant)).await
+}
+
+/// « Renouveler le certificat » of a team server: the fingerprint pinned from now on.
+#[tauri::command]
+pub async fn team_server_rotate(teams: TeamsState<'_>, server: String) -> Res<String> {
+    escouade_team::client::patiently(teams.server_rotate(&server)).await
+}
+
+/// Whether a newer version of the team server is out, and how this one takes it.
+#[tauri::command]
+pub async fn team_server_update(
+    teams: TeamsState<'_>,
+    server: String,
+) -> Res<crate::teams::TeamServerUpdateView> {
+    escouade_team::client::patiently(teams.server_update(&server)).await
+}
+
+/// « Mettre à jour » a team server that does it itself.
+#[tauri::command]
+pub async fn team_server_update_to(
+    teams: TeamsState<'_>,
+    server: String,
+    to: Option<String>,
+) -> Res<crate::teams::TeamServerUpdateView> {
+    escouade_team::client::patiently(teams.server_update_to(&server, to)).await
+}
+
+/// « Sauvegarder » a team server into a file of this computer, its owner's alone.
+#[tauri::command]
+pub async fn team_server_backup(
+    teams: TeamsState<'_>,
+    server: String,
+    path: String,
+) -> Res<crate::teams::TeamServerTransfer> {
+    escouade_team::client::patiently(teams.server_backup(&server, &path)).await
+}
+
+/// « Restaurer une sauvegarde » on a new team server, its owner's alone.
+#[tauri::command]
+pub async fn team_server_restore(
+    teams: TeamsState<'_>,
+    server: String,
+    path: String,
+) -> Res<crate::teams::TeamServerTransfer> {
+    escouade_team::client::patiently(teams.server_restore(&server, &path)).await
+}
+
+/// Where the backup or the restoration of a team server is.
+#[tauri::command]
+pub async fn team_server_transfer(
+    teams: TeamsState<'_>,
+    server: String,
+) -> Res<Option<crate::teams::TeamServerTransfer>> {
+    Ok(teams.server_transfer(&server))
+}
+
+/// The new certificate of a team server installed again, proved by the fingerprint of its log.
+#[tauri::command]
+pub async fn team_server_reprove(teams: TeamsState<'_>, server: String, pasted: String) -> Res<()> {
+    teams.reprove(&server, &pasted).await
+}
+
+/// « Récupérer une équipe »: asks who runs the server; no token is ever shown.
+#[tauri::command]
+pub async fn team_recovery_ask(
+    teams: TeamsState<'_>,
+    server: String,
+    team: String,
+    pasted: Option<String>,
+) -> Res<crate::teams::RecoveryPendingView> {
+    escouade_team::client::patiently(teams.recovery_ask(&server, &team, pasted.as_deref())).await
+}
+
+/// The recoveries this device asked for, with the operator's answer.
+#[tauri::command]
+pub async fn team_recoveries(teams: TeamsState<'_>) -> Res<Vec<crate::teams::RecoveryPendingView>> {
+    Ok(teams.recoveries().await)
+}
+
+/// A recovery granted: the 24 words and the team's six words bring it back on this device.
+#[tauri::command]
+pub async fn team_recover_asked(
+    teams: TeamsState<'_>,
+    id: String,
+    words: String,
+    team_words: String,
+    name: String,
+) -> Res<crate::teams::Created> {
+    escouade_team::client::patiently(teams.recover_asked(&id, &words, &team_words, &name)).await
+}
+
+/// A recovery asked, forgotten on this device.
+#[tauri::command]
+pub async fn team_recovery_forget(teams: TeamsState<'_>, id: String) -> Res<()> {
+    teams.recovery_forget(&id)
+}
+
+/// « Demander à l'opérateur de la retirer »: the entry that blocks the team, by one of its administrators.
+#[tauri::command]
+pub async fn team_ask_drop(
+    teams: TeamsState<'_>,
+    team: String,
+    project: Option<String>,
+    seq: u64,
+) -> Res<crate::teams::TeamView> {
+    escouade_team::client::patiently(teams.ask_drop(&team, project.as_deref(), seq)).await
+}
+
+/// The audit key of the team's server inscribed in its register, read from the server: an administrator's.
+#[tauri::command]
+pub async fn team_audit_inscribe_server(
+    core: CoreState<'_>,
+    teams: TeamsState<'_>,
+    team: String,
+) -> Res<crate::teamauditor::MachineView> {
+    escouade_team::client::patiently(teams.audit_inscribe_server(&team)).await?;
+    crate::teamauditor::machine_view(core.inner(), &team).await
 }
 
 // ---------- The administrator's circuit breaker (TS-15) ----------

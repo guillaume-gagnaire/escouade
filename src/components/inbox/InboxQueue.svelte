@@ -35,6 +35,8 @@
     connector: 'plug',
     teamProject: 'team',
     teamAdmission: 'team',
+    serverRecovery: 'server',
+    serverEntry: 'server',
   };
   /** Who a view is about, on its line: its agent, else its ticket, else its project. */
   const whoOf = (v: InboxItem) => v.agentName ?? v.ticketKey ?? v.projectName;

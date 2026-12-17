@@ -417,6 +417,9 @@ mod servers_tests;
 // The claim of a new team server from the core (MT-2, ESC-861), against a real team server.
 #[cfg(all(test, feature = "desktop"))]
 mod teams_claim_tests;
+// « Gérer le serveur » (MT-10), against a real team server over its own certificate.
+#[cfg(test)]
+mod teams_server_tests;
 // « Installer un serveur » against a fake Coolify (EX-4, ESC-878).
 #[cfg(all(test, feature = "desktop"))]
 mod install_tests;

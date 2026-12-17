@@ -460,6 +460,23 @@ impl Client {
         Self::answer(r).await
     }
 
+    /// A body in CBOR sent: the status, and what was answered.
+    pub async fn sent<B: Serialize>(
+        &self,
+        method: reqwest::Method,
+        path: &str,
+        body: &B,
+    ) -> (StatusCode, Vec<u8>) {
+        let r = self
+            .request(method, path)
+            .header("content-type", "application/cbor")
+            .body(cbor::encode(body))
+            .send()
+            .await
+            .unwrap();
+        (r.status(), r.bytes().await.unwrap().to_vec())
+    }
+
     /// A status only (204, a refusal…).
     pub async fn status(
         &self,

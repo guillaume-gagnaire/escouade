@@ -49,6 +49,7 @@ export const knowsServers = (): boolean => (servers.view?.servers.length ?? 0) >
  */
 export function openConnect(address = ''): void {
   joining.open = false;
+  managing.server = '';
   creating.open = false;
   installing.open = false;
   adding.address = address;
@@ -64,6 +65,7 @@ export function openInstall(): void {
   adding.open = false;
   adding.address = '';
   joining.open = false;
+  managing.server = '';
   creating.open = false;
   installing.open = true;
   app.modal = { kind: 'settings', page: 'servers' };
@@ -84,6 +86,9 @@ export const joining = $state<{ open: boolean; server: string; code: string; tea
   team: '',
 });
 
+/** « Gérer le serveur » open in Réglages › Serveurs (MT-10), on the team server `server` (its host); empty: closed. */
+export const managing = $state<{ server: string }>({ server: '' });
+
 /**
  * « Créer une équipe » open in Réglages › Serveurs (MT-4, docs/TEAM-MULTI.md § 6.2, design/team-multi `creer`) under its
  * server (`server`, its host), at one of its three steps: the name, the recovery key, the team code. `name`: the team's,
@@ -99,15 +104,17 @@ export const creating = $state<{ open: boolean; server: string; step: 'name' | '
 /**
  * Réglages › Serveurs (MT-7, § 12.2): where the entries of the teams go — the list (« Toutes les équipes »,
  * « À découvrir »), « Ajouter un serveur », « Rejoindre avec un code » (under `server` when given, on a code or on
- * the request of a team), or « Créer une équipe » under `server` (MT-4).
+ * the request of a team), « Créer une équipe » under `server` (MT-4), or « Gérer le serveur » of `server`
+ * (MT-10).
  */
 export function openServers(
-  gesture: 'list' | 'add' | 'join' | 'create' = 'list',
+  gesture: 'list' | 'add' | 'join' | 'create' | 'manage' = 'list',
   server = '',
   on: { code?: string; team?: string } = {},
 ): void {
   if (gesture === 'add') return openConnect();
   installing.open = false;
+  managing.server = gesture === 'manage' ? server : '';
   adding.open = false;
   adding.address = '';
   joining.open = gesture === 'join';

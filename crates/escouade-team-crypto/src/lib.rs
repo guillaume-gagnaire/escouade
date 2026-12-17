@@ -27,6 +27,7 @@ pub mod project;
 pub mod recovery;
 pub mod relay;
 pub mod roster;
+pub mod servercert;
 pub mod teamcode;
 pub mod void;
 
@@ -54,6 +55,7 @@ pub use invite::{AdmissionCode, InvitationError, InviteLink, Purpose};
 pub use policy::{may_sign, Act, CommitScope};
 pub use recovery::{EscrowKey, EscrowTeamHalf, RecoveryKey};
 pub use roster::{Role, Roster, TeamFingerprint};
+pub use servercert::ServerCert;
 pub use teamcode::{Arrival, CodeKeys, OpenedCard, RequestsKey, TeamCard, TeamCode};
 pub use void::Void;
 

@@ -141,6 +141,7 @@ describe('Réglages › Équipe › Audit (AU-5)', () => {
     await waitFor(() => expect(writeText).toHaveBeenCalledWith('{"keys":{}}'));
     const keyBox = screen.getByRole('region', { name: 'La clé d’audit du serveur' });
     expect(within(keyBox).getByTestId('audit-server-keys')).toHaveTextContent('Aucune clé du serveur inscrite.');
+    await userEvent.click(within(keyBox).getByRole('button', { name: 'Coller une clé' }));
     const add = within(keyBox).getByRole('button', { name: 'Inscrire la clé du serveur' });
     expect(add).toBeDisabled();
     await userEvent.type(
@@ -155,6 +156,17 @@ describe('Réglages › Équipe › Audit (AU-5)', () => {
       public: 'ed25519:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
     });
     expect(await within(keyBox).findByTestId('audit-server-keys')).toHaveTextContent('Inscrites : server-0011223344556677.');
+  });
+
+  it('inscribes the server’s key read from the server itself, nothing pasted (MT-10)', async () => {
+    const be = fakeBackend({
+      team_audit_machine: () => view({ admin: true }),
+      team_audit_inscribe_server: () => view({ admin: true, serverKeys: ['server-0011223344556677'] }),
+    });
+    render(TeamAudit, { teamId: 'acme' });
+    await userEvent.click(await screen.findByTestId('audit-inscribe-server'));
+    expect(be.called('team_audit_inscribe_server')[0].args).toEqual({ team: 'acme' });
+    expect(await screen.findByTestId('audit-server-keys')).toHaveTextContent('Inscrites : server-0011223344556677.');
   });
 
   it('says the team’s machine switched it, rather than an id', async () => {

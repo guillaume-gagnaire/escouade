@@ -11,17 +11,20 @@
 pub mod api;
 pub mod audit;
 pub mod auth;
+pub mod backup;
 pub mod claim;
 pub mod config;
 pub mod db;
 pub mod files;
 pub mod live;
 pub mod metrics;
+pub mod operate;
 pub mod pair;
 pub mod requests;
 pub mod server;
 pub mod tls;
 pub mod transport;
+pub mod update;
 pub mod util;
 
 #[cfg(any(test, feature = "fuzzing"))]
@@ -94,6 +97,12 @@ pub struct App {
     pub claim: claim::Claim,
     /// The server's own policy, quotas and teams suspended (MT-2), kept in memory and read again at each change.
     pub server: server::ServerState,
+    /// What « Gérer le serveur » shows of the configuration in force (MT-10): no secret.
+    pub in_force: operate::InForce,
+    /// The backup and the restoration under way (MT-10).
+    pub transfers: backup::Transfers,
+    /// Its signed update (MT-10).
+    pub update: update::Update,
 }
 
 /// How the server is served (EX-0, `docs/TEAM-MULTI.md` § 4.5), as `/.well-known/escouade` says it.
@@ -186,7 +195,12 @@ impl Server {
         let (owned, taken_by) = store.server_claim().await?;
         let claim = claim::Claim::new(&config.claim, id, owned, taken_by);
         let team_quota = config.limits.team_quota;
+        let in_force = operate::InForce::of(&config);
+        let transfers = backup::Transfers::open(&config.data).map_err(Error::Audit)?;
         let app = Arc::new(App {
+            in_force,
+            transfers,
+            update: update::Update::new(config.update.clone(), &config.data),
             store,
             blobs,
             limits: config.limits,
@@ -293,7 +307,11 @@ impl Server {
     /// - **A team's**, under `/v2/teams/{team}/`: every route of protocol 1, each checking that the device of the session
     ///   is a member of `{team}` (`auth::Authed`), 404 otherwise.
     /// - **The server's** (MT-2): the claim of a new server (`/v2/claim/challenge`, `/v2/claim`, without a session) and
-    ///   its management (`/v2/server/…`, its owner and its operators alone, 403 to any other account).
+    ///   its management (`/v2/server/…`, its owner and its operators alone, 403 to any other account), the backup and
+    ///   the restoration its owner's alone (MT-10).
+    /// - **What is asked of who runs the server** (MT-10): a recovery (`/v2/recovery`, without a session), a blocking
+    ///   entry (`/v2/teams/{team}/blocked`), and the certificate an administrator vouches for
+    ///   (`/v2/passages/{team}`, without a session).
     /// - **The team code** (MT-5): set, replaced and taken away by an administrator (`/v2/teams/{team}/code`), its card
     ///   read by its lookup (`/v2/codes/{lookup}`, with or without a session).
     /// - **The requests to enter** (MT-6): an account made by the holder of a code in force (`POST /v2/accounts`), its
@@ -436,8 +454,65 @@ impl Server {
                     limit_pairing,
                 )),
             )
+            // What the console did (MT-10): what waits for the operator, the audit's key, what is in force, the update;
+            // the backup and its restoration for the owner alone (403 `not_owner` to an operator).
+            .route("/v2/server/asked", get(operate::asked))
+            .route("/v2/server/recovery", post(operate::settle_recovery))
+            .route("/v2/server/drop-entry", post(operate::settle_entry))
+            .route("/v2/server/audit-key", get(operate::audit_key))
+            .route("/v2/server/config", get(operate::config))
+            .route(
+                "/v2/server/update",
+                get(update::state).post(update::install),
+            )
+            .route(
+                "/v2/server/backup",
+                get(backup::backup_state)
+                    .post(backup::make)
+                    .delete(backup::forget),
+            )
+            .route("/v2/server/backup/{offset}", get(backup::piece))
+            .route(
+                "/v2/server/restore",
+                get(backup::restore_state).post(backup::begin_restore),
+            )
+            .route(
+                "/v2/server/restore/{offset}",
+                put(backup::put_piece).layer(Extension(body::Max(backup::PIECE))),
+            )
+            .route("/v2/server/restore/apply", post(backup::apply))
+            // The recovery of a team asked by the holder of its recovery key, who has no session any more (MT-10): by
+            // the pairing's rate, by address.
+            .route(
+                "/v2/recovery",
+                post(operate::ask_recovery).route_layer(middleware::from_fn_with_state(
+                    self.app.clone(),
+                    limit_pairing,
+                )),
+            )
             .route("/v2/teams/{team}", delete(server::delete_team))
             .route("/v2/teams/{team}/members/me", delete(api::leave_team))
+            .route(
+                "/v2/passages/{team}",
+                get(operate::passages).route_layer(middleware::from_fn_with_state(
+                    self.app.clone(),
+                    limit_pairing,
+                )),
+            )
+            .route(
+                "/v2/recovery/state",
+                post(operate::recovery_state).route_layer(middleware::from_fn_with_state(
+                    self.app.clone(),
+                    limit_pairing,
+                )),
+            )
+            // An administrator of the team asks the operator to remove an entry that blocks it, and reads the server's
+            // audit key to write it in the team's register (MT-10).
+            .route(
+                "/v2/teams/{team}/blocked",
+                get(operate::blocked).post(operate::report_entry),
+            )
+            .route("/v2/teams/{team}/audit-key", get(operate::team_audit_key))
             .route("/v2/teams/{team}/devices", get(api::devices))
             .route(
                 "/v2/teams/{team}/devices/enrollments",
@@ -602,6 +677,11 @@ impl Server {
                 if let Err(e) = app.store.sweep_tokens(util::now()).await {
                     tracing::warn!("tokens: {e}");
                 }
+                let cut = util::now() - operate::KEPT.as_secs() as i64;
+                if let Err(e) = app.store.sweep_recoveries(cut).await {
+                    tracing::warn!("recoveries: {e}");
+                }
+                app.transfers.sweep();
                 if let Err(e) = app.store.sweep_requests(util::now()).await {
                     tracing::warn!("requests: {e}");
                 }

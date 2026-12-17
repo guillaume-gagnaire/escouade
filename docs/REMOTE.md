@@ -607,8 +607,10 @@ Elles agissent sur le cœur, quelle que soit la machine du client :
 - `team_account_pair_step`
 - `team_ask_by_code` : « Demander à entrer » (MT-6) : la demande liée au code, le nom et le mot scellés pour les administrateurs
 - `team_ask_cancel` : « Annuler la demande » (MT-6)
+- `team_ask_drop` : « Demander à l’opérateur de la retirer » (MT-10, ESC-869) : l’entrée qui bloque l’équipe ou un projet, signalée par un de ses administrateurs
 - `team_audit`
 - `team_audit_exports`
+- `team_audit_inscribe_server` : « Inscrire la clé du serveur » (MT-10) : sa clé d’audit lue sur le serveur, inscrite au registre par un administrateur
 - `team_audit_machine`
 - `team_audit_machine_set`
 - `team_audit_server_key`
@@ -673,6 +675,10 @@ Elles agissent sur le cœur, quelle que soit la machine du client :
 - `team_projects`
 - `team_projects_retry`
 - `team_recover`
+- `team_recover_asked` : une récupération accordée : les 24 mots et les six mots de l’équipe la rendent sur cet appareil (MT-10)
+- `team_recoveries` : les récupérations demandées par cet appareil et leur réponse (MT-10)
+- `team_recovery_ask` : « Récupérer une équipe » (MT-10) : demandée à qui tient le serveur ; le jeton tiré ici, seule son empreinte envoyée
+- `team_recovery_forget` : une demande de récupération retirée de cet appareil (MT-10)
 - `team_refuse`
 - `team_remove_snapshot`
 - `team_server_account` : le compte de l’appareil sur un serveur (MT-3, `GET /v2/me`) : ses appareils, ses équipes et celles de ce poste
@@ -844,6 +850,19 @@ Refusées à distance avec l'erreur `desk-only` : le client les fait chez lui.
 - `team_request_admit` : « Faire entrer » qui demande par le code d’équipe (MT-6), un geste d’administrateur, jamais à distance
 - `team_request_refuse` : « Refuser », « Refuser et bloquer ce compte » (MT-6), jamais à distance ; un téléphone refuse depuis « À toi » (`inbox_view_act`), sans voir les trois suites de six mots
 - `team_requests_refuse_old` : « Refuser toutes celles de l’ancien code » (MT-6), jamais à distance
+- `team_server_backup` : « Sauvegarder » un serveur d’équipe dans un fichier de ce poste, au propriétaire seul (MT-10)
+- `team_server_manage` : « Gérer le serveur » (MT-10, ESC-869) : sa politique, ses équipes, ses rôles, ce qui attend, son déploiement ; au propriétaire et aux opérateurs, par le compte de ce poste
+- `team_server_policy` : la politique et les quotas du serveur d’équipe (MT-10)
+- `team_server_reprove` : le nouveau certificat d’un serveur d’équipe réinstallé, prouvé par l’empreinte de son journal (MT-10)
+- `team_server_restore` : « Restaurer une sauvegarde » sur un serveur d’équipe neuf, au propriétaire seul (MT-10)
+- `team_server_role` : un opérateur ou un compte qui crée des équipes, nommé ou retiré (MT-10)
+- `team_server_rotate` : « Renouveler le certificat » d’un serveur d’équipe (MT-10)
+- `team_server_settle` : une récupération ou une entrée bloquante, accordée ou refusée (MT-10)
+- `team_server_team` : une équipe du serveur suspendue, rétablie, bornée ou effacée (MT-10)
+- `team_server_transfer` : où en est la sauvegarde ou la restauration (MT-10)
+- `team_server_update` : si une version du serveur d’équipe est sortie, et comment il la prend (MT-10)
+- `team_server_update_to` : « Mettre à jour » un serveur d’équipe (MT-10)
+- `team_servers_managed` : les serveurs d’équipe que le compte de ce poste gère, et ce qui y attend (MT-10)
 - `team_set_role` : changer le rôle d’un membre de l’équipe (TU-2), un geste d’administrateur comme l’admission, jamais à distance
 - `update_check` : l’updater du client : le client et le serveur ont chacun le leur
 - `update_close` : l’updater du client : le client et le serveur ont chacun le leur

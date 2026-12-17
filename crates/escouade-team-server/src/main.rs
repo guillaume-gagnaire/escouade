@@ -89,6 +89,9 @@ USAGE:
                                            remove one entry that blocks a team or a project (a commit the
                                            devices cannot read past), after a confirmation; the base keeps the
                                            line of the audit (who, when, what, its digest), never its bytes
+    escouade-team-server apply-update [--data <DIR>]
+                                           before the service starts (systemd's ExecStartPre=+): put in place the
+                                           update staged from Escouade, its signature checked again
     escouade-team-server audit-key [OPTIONS]
                                            print the public half of the server's audit key, for the roster and
                                            escouade-audit verify (drawn at the first serve, kept in --data)
@@ -181,6 +184,21 @@ OPTIONS (and their environment variables):
     tail_options!(),
 );
 
+const HELP_APPLY_UPDATE: &str = concat!(
+    "\
+escouade-team-server apply-update: put in place the update staged from « Gérer le serveur » (<data>/update), its
+signature checked again by the key of Escouade's updater. systemd's unit runs it before each start, with the rights of
+root (ExecStartPre=+), since the service itself may not write its program. Nothing staged: nothing done.
+
+USAGE:
+    escouade-team-server apply-update [OPTIONS]
+
+OPTIONS (and their environment variables):
+    --data <DIR>              ESCOUADE_TEAM_DATA            the server's data folder [./data]
+",
+    tail_options!(),
+);
+
 struct Args {
     command: String,
     flags: Vec<(String, Option<String>)>,
@@ -236,6 +254,7 @@ fn command_help(command: &str) -> Option<&'static str> {
         "recovery-token" => Some(HELP_RECOVERY),
         "drop-entry" => Some(HELP_DROP),
         "audit-key" => Some(HELP_AUDIT_KEY),
+        "apply-update" => Some(HELP_APPLY_UPDATE),
         #[cfg(feature = "test-support")]
         "test-team" => Some(HELP_TEST_TEAM),
         _ => None,
@@ -256,7 +275,7 @@ fn command_options(command: &str) -> (Vec<&'static str>, &'static [&'static str]
                 "--audit-cef",
             ];
         }
-        "audit-key" => valued = vec!["--data"],
+        "audit-key" | "apply-update" => valued = vec!["--data"],
         "recovery-token" => valued.push("--team"),
         "drop-entry" => {
             valued.extend(["--team", "--stream", "--project", "--seq", "--by"]);
@@ -277,9 +296,9 @@ fn unknown_command(command: &str, help: bool) -> String {
         return "init is gone (team protocol 2): serve makes the base, and the teams are made from Escouade".into();
     }
     let list = if help {
-        "serve, recovery-token, drop-entry, audit-key, help"
+        "serve, recovery-token, drop-entry, audit-key, apply-update, help"
     } else {
-        "serve, recovery-token, drop-entry, audit-key"
+        "serve, recovery-token, drop-entry, audit-key, apply-update"
     };
     format!("unknown command: {command} ({list})")
 }
@@ -622,6 +641,17 @@ async fn run(args: Args) -> Result<(), String> {
             println!("{}", audit::keys_json(&key));
             Ok(())
         }
+        // An update refused never keeps the service from starting on the program it has: said, and gone.
+        "apply-update" => {
+            match escouade_team_server::update::apply_staged_here(&args.data()) {
+                Ok(Some(version)) => {
+                    println!("The update to {version} is in place, its signature checked.")
+                }
+                Ok(None) => {}
+                Err(e) => eprintln!("escouade-team-server: the staged update is left aside: {e}"),
+            }
+            Ok(())
+        }
         "serve" => {
             let listen: SocketAddr = args
                 .get("--listen", "ESCOUADE_TEAM_LISTEN")
@@ -633,13 +663,23 @@ async fn run(args: Args) -> Result<(), String> {
             config.claim = args.claim()?;
             let behind_proxy = args.has("--behind-proxy", "ESCOUADE_TEAM_BEHIND_PROXY")
                 || args.has("--trust-proxy", "ESCOUADE_TEAM_TRUST_PROXY");
+            config.deployment = escouade_team_server::config::Deployment {
+                listen: Some(listen.to_string()),
+                behind_proxy,
+            };
+            config.update = escouade_team_server::update::UpdateConfig::from_env();
             let cert = args.get("--tls-cert", "ESCOUADE_TEAM_TLS_CERT");
             let key = args.get("--tls-key", "ESCOUADE_TEAM_TLS_KEY");
+            // The end-to-end tests (`test-support`): its own certificate on the loopback too, as on a host, without
+            // listening elsewhere (`ESCOUADE_TEAM_TEST_OWN_TLS=1`).
+            let own_on_loopback = cfg!(debug_assertions)
+                && cfg!(feature = "test-support")
+                && std::env::var("ESCOUADE_TEAM_TEST_OWN_TLS").is_ok_and(|v| v == "1");
             let serving = escouade_team_server::tls::serving(
                 cert.as_deref().map(std::path::Path::new),
                 key.as_deref().map(std::path::Path::new),
                 behind_proxy,
-                listen.ip().is_loopback(),
+                listen.ip().is_loopback() && !own_on_loopback,
                 &config.data,
                 &escouade_cert::own::names_from_env(),
             )?;
@@ -677,16 +717,43 @@ async fn run(args: Args) -> Result<(), String> {
                 .await
                 .map_err(|e| format!("{listen}: {e}"))?;
             tracing::info!(addr = %listen, tls = serving.label(), "serving");
+            let stop = async {
+                tokio::select! {
+                    _ = shutdown_signal() => {}
+                    // Updated from Escouade (MT-10): stopped, to serve on its new program.
+                    _ = server.app().update.stopped() => {}
+                }
+            };
             let served = server
-                .serve(listener, serving.tls, shutdown_signal())
+                .serve(listener, serving.tls, stop)
                 .await
                 .map_err(|e| e.to_string());
             // What waits goes before the end (the buffer keeps what an output did not take).
             server.app().audit.stop();
-            served
+            served?;
+            if server.app().update.runs_again() {
+                return run_again(server.app().update.program());
+            }
+            Ok(())
         }
         other => Err(format!("unknown command: {other}")),
     }
+}
+
+/// The program put in place by an update, run in place of this one with the same arguments: the same process on Linux
+/// (its supervisor sees nothing), another elsewhere.
+fn run_again(program: &std::path::Path) -> Result<(), String> {
+    let mut next = std::process::Command::new(program);
+    next.args(std::env::args_os().skip(1));
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt as _;
+        Err(format!("{}: {}", program.display(), next.exec()))
+    }
+    #[cfg(not(unix))]
+    next.spawn()
+        .map(|_| ())
+        .map_err(|e| format!("{}: {e}", program.display()))
 }
 
 /// The stream `drop-entry` names: the team's, one of the team's own (by its name), or a project's (by its id).

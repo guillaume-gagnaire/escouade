@@ -8,6 +8,7 @@ additive ESC-864 : le code d'équipe (PUT et DELETE /v2/teams/{team}/code, GET /
 additive ESC-867 : les appareils du compte (/v2/accounts/devices…)
 additive ESC-863 : les équipes créées sans jeton, effacées, quittées (POST /v2/teams, DELETE /v2/teams/{team}, DELETE /v2/teams/{team}/members/me), et le message leave du flux, qu'un client d'avant met de côté
 additive ESC-865 : la demande d'entrée par le code (POST /v2/accounts, /v2/teams/{team}/requests…), la trame request, requests de /v2/me
+additive ESC-869 : récupération demandée, entrée bloquante signalée, clé d'audit, mise à jour, sauvegarde, certificat qu'un administrateur a signé, taille d'un fichier dans la politique, compte d'un appareil
 code address -
 code bad_body -
 code bad_cbor -
@@ -18,6 +19,7 @@ code bad_key -
 code bad_length -
 code bad_lookup -
 code bad_name -
+code bad_piece -
 code bad_role -
 code bad_size -
 code bad_token -
@@ -50,9 +52,11 @@ code no_owner_key -
 code no_request -
 code not_admin -
 code not_allowed -
+code not_by_itself -
 code not_cbor -
 code not_found -
 code not_in_project -
+code not_new -
 code not_operator -
 code not_owner -
 code pair_gone -
@@ -84,6 +88,7 @@ header escouade-protocol -
 header escouade-protocol-min -
 live Frame d2225aff741d97ee
 route DELETE /v2/accounts/devices/pair/{slot} 58f0611e59561311
+route DELETE /v2/server/backup 3814b59ed6cd6dfd
 route DELETE /v2/teams/{team} 299866231f80c3f3
 route DELETE /v2/teams/{team}/code 4a0f7254eaaf1d4f
 route DELETE /v2/teams/{team}/files/{file} 9028f6e1354fcf22
@@ -97,10 +102,20 @@ route GET /v2/codes/{lookup} b86b37a1e0fe466a
 route GET /v2/live 1aee8471b0c9ee5b
 route GET /v2/me 99f7ff7d420f75c4
 route GET /v2/pair/{slot} e261e185c51e6976
-route GET /v2/server/policy 1afdf85f4ce289a2
+route GET /v2/passages/{team} 6283b1dcbe96bb95
+route GET /v2/server/asked 10dfb05802bea9df
+route GET /v2/server/audit-key c9284b96c5148414
+route GET /v2/server/backup 8aa79c9b55a6b72e
+route GET /v2/server/backup/{offset} 04c2e634cae6bbeb
+route GET /v2/server/config fc470e453f03257b
+route GET /v2/server/policy ff79b1aa8193a56f
+route GET /v2/server/restore 8aa79c9b55a6b72e
 route GET /v2/server/roles 13da7d7334acf411
 route GET /v2/server/teams d927c7e310b76574
-route GET /v2/teams/{team}/devices 35a2a7b89dab2e72
+route GET /v2/server/update cb130ec8e07cc794
+route GET /v2/teams/{team}/audit-key f9b89a29dc26d716
+route GET /v2/teams/{team}/blocked 037741402ef1b874
+route GET /v2/teams/{team}/devices 735525ef7bd557fb
 route GET /v2/teams/{team}/devices/enrollments/alerts cd98130513bb3382
 route GET /v2/teams/{team}/dropped c1c13c0ac18173c2
 route GET /v2/teams/{team}/files/usage a5a0277cd9498b26
@@ -127,13 +142,22 @@ route POST /v2/claim/challenge 30cca1587699a1cb
 route POST /v2/enroll d4b505be77c7cadf
 route POST /v2/pair/{slot}/take f17d6278a15b3f3d
 route POST /v2/pair/{slot}/try 5820027be589883f
+route POST /v2/recovery 0f01fdde48d60d89
+route POST /v2/recovery/state b7aeb40d384d78cd
+route POST /v2/server/backup 9399b40a5cdeb7ef
 route POST /v2/server/certificate/rotate f9518676c38075a8
 route POST /v2/server/creators c5fe909904aebd0a
+route POST /v2/server/drop-entry e6ffdf8d628a7682
 route POST /v2/server/operators c5fe909904aebd0a
+route POST /v2/server/recovery fd55396dd89e0187
+route POST /v2/server/restore 03702b918b069d29
+route POST /v2/server/restore/apply 9399b40a5cdeb7ef
 route POST /v2/server/teams/{team}/erase c7f9d01517dd652f
 route POST /v2/server/teams/{team}/resume e13c7d814cd60d56
 route POST /v2/server/teams/{team}/suspend e13c7d814cd60d56
+route POST /v2/server/update 2c4f4b8717ac621c
 route POST /v2/teams 0cb29f2791364306
+route POST /v2/teams/{team}/blocked 0aea14f067eb0168
 route POST /v2/teams/{team}/devices/enrollments 85850f1c219f8c0d
 route POST /v2/teams/{team}/devices/{device}/revoke 2cd862a3af5db30a
 route POST /v2/teams/{team}/devices/{device}/role 485191d001619c0f
@@ -154,7 +178,8 @@ route POST /v2/teams/{team}/requests 5e832fb49d16bfe1
 route POST /v2/teams/{team}/requests/{request}/accept 2f9110eb428a0444
 route POST /v2/teams/{team}/requests/{request}/refuse 84822b1ea0f91ac1
 route POST /v2/teams/{team}/stream 0fff2b0c5a28529d
-route PUT /v2/server/policy 73475a2da79a9978
+route PUT /v2/server/policy 38e4c55a507f05c1
+route PUT /v2/server/restore/{offset} 0f02a6f9d132ae07
 route PUT /v2/server/teams/{team}/quota 44cf6997d362fdfb
 route PUT /v2/teams/{team}/code 3939c667672c409c
 route PUT /v2/teams/{team}/files/{file} d07aa5f2b489471e
@@ -170,6 +195,7 @@ type AccountMade 5818e14170a5e902
 type AccountPairAnswer 645b772538d2f03a
 type AppendRequest 2865ce6e723e308d
 type Appended b9a7f799ac1692b1
+type CertificateRotated dec508b3df2c46be
 type ChallengeRequest 2f67b4dcb5b20adc
 type ChallengeResponse 90299a84abc78ef9
 type Claim 9d771851810eb9dd
@@ -183,16 +209,22 @@ type CodeCard 49dab17fb202f2d3
 type CodeKept abadf64601c4fcc7
 type CodePut 08c5a7c311e378a1
 type CreateTeamRequest 71a72d4508da18ff
-type DeviceInfo a5d879dc4521f3f9
-type Devices a32062f725a74334
+type Creators 05e7fb51b5c570b4
+type DeviceInfo 04c302231596d5fb
+type Devices 2d3fdda2725c1036
 type DroppedEntries a15db68c702b565a
 type DroppedInfo ae8b25042f2a621c
 type EnrollRequest cf223112e9f3c008
 type EnrollResponse 0764b12b47ba84bd
 type EnrollmentRequest fa5806c555807857
 type Entries 5db45a33e15bf931
+type EntriesAsked a3eef9154840abe0
 type Entry 00c39b0c9ff2c08d
+type EntryAsked f6a9ea33a3652113
+type EntryReport 909c0cdbb425eedf
+type EntrySettle f0fccc3e8d91b660
 type EpochTaken e6129de00b56dab5
+type Erase c3049fbb2e2d5ca6
 type FenceWire adbb87c05a3d0cba
 type Frame b86e615a91019701
 type HandRequest 587bfeb30804d32f
@@ -211,7 +243,15 @@ type PairOpened 1966c6e609716c89
 type PairTake a51afb258424d67b
 type PairTried 8df20eaaa5c8953d
 type PairTry 62ea59fe9908c7bb
+type Passages bdc994a4df7271ab
+type PolicyWire c499a7aefe8ffc99
 type Problem 0795f874c9de5c82
+type RecoveryAnswer ce0fcb9189576841
+type RecoveryAsk 6d612bbfddb76f6d
+type RecoveryAsked 4ab0b63d8dfdca4d
+type RecoveryLook 9331d5d762287844
+type RecoverySettle 80b8e30755731016
+type RecoveryState b757accf6679a53e
 type RefusedBody 0a9ccca1626eecee
 type Registered fb3ea18e0e492d4c
 type RequestAccept d9a3563494c6761e
@@ -220,22 +260,41 @@ type RequestKept c002fad1a260b7bd
 type RequestPost 3ffa729c75cb1cdf
 type RequestRefuse 72d2f979df79e125
 type RequestState ea743a58be8a72df
+type RestoreBegin 198abc9b4ddf5f84
 type Role 987ff65dcadb94e8
+type RoleChange 59f1688abf510b57
 type RoleRequest e62f10079ad663e2
+type RoleWire 8a809cab6c66c6cb
+type Roles 00e9fc1a4dc167e5
+type ServerAsked 703be6e8f321a614
+type ServerAuditKey 4b655971dab3fa18
+type ServerCertificateInfo de2104920197b3e0
 type ServerClaimRequest 91364bc0b6011737
+type ServerConfigInfo 17a1dd7ea7902b0a
+type ServerRole 55d3634ed04cef1c
+type ServerTransfer c85027323880d363
+type ServerUpdateAsk 7b0a1aa317c10af0
+type ServerUpdateInfo d511eaf71091ca56
+type ServerUpdated fd98c9a5ed4184d9
 type SessionRequest 365192b7746f94c6
+type Signup 8db13f2e55faff19
 type SnapshotFlag 4588e1af6e9c12ee
 type SnapshotInfo b5b5c81842c14d92
 type SnapshotKept 0fbefb58da232d82
 type SnapshotPut 48e18c914091cf52
 type TeamInfo 1685649b025dd641
 type TeamMessage f345302e3c68b4f6
+type TeamQuota 3d120678867ae076
+type TeamWire 25e42115d8b85e57
+type Teams 77f6fc9f92e5cc34
 type TokenAlertInfo 7f19b00f38121381
 type TokenAlerts 87720b636254f583
 type TokenRequestBody 686b37e11b3b2fd1
 type TokenResponse b011372a6ab885a8
+type TransferStep c997be0bf5d08269
 type UnreadableInfo 253715480df1c52f
 type UnreadableSnapshots 4c9ac21ce41ca85e
+type UpdateWay 0954078ccf8b1063
 type Usage 2df634f00950844f
 type WaitingRequest 2204cd21a39b7984
 type WaitingRequests 66f3014427c94213

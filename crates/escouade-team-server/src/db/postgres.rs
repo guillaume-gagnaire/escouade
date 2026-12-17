@@ -466,10 +466,12 @@ fn to_device(r: &tokio_postgres::Row) -> Result<Device> {
         created_at: r.get(4),
         revoked_at: r.get(5),
         seen_at: r.get(6),
+        account: id_of(r.get(7))?,
     })
 }
 
-const DEVICE_COLUMNS: &str = "id, team_id, public_key, role, created_at, revoked_at, seen_at";
+const DEVICE_COLUMNS: &str = "id, team_id, public_key, role, created_at, revoked_at, seen_at, \
+     (SELECT account_id FROM devices d WHERE d.id = members.id)";
 
 const ACCOUNT_DEVICE_COLUMNS: &str = "id, account_id, public_key, created_at, revoked_at, seen_at";
 
@@ -2538,6 +2540,7 @@ impl Store for Postgres {
         tx.commit().await?;
         Ok(Device {
             id: maker.id,
+            account: maker.account,
             team,
             public_key: maker.public_key,
             role: Role::Admin,
@@ -2678,6 +2681,342 @@ impl Store for Postgres {
             .map(|r| code_row(&r))
             .transpose()?
             .map(|(_, c)| c))
+    }
+
+    async fn ask_recovery(&self, hash: [u8; 32], team: Id, now: i64) -> Result<bool> {
+        let mut client = self.client.lock().await;
+        let tx = client.transaction().await?;
+        // Two requests at once: one waits for the other, so that the bounds hold.
+        tx.batch_execute("LOCK TABLE server_recoveries IN EXCLUSIVE MODE")
+            .await?;
+        if tx
+            .query_opt("SELECT 1 FROM teams WHERE id = $1", &[&team.as_slice()])
+            .await?
+            .is_none()
+        {
+            return Ok(false);
+        }
+        if tx
+            .query_opt(
+                "SELECT 1 FROM server_recoveries WHERE hash = $1",
+                &[&hash.as_slice()],
+            )
+            .await?
+            .is_some()
+        {
+            return Ok(true);
+        }
+        if tx
+            .query_opt(
+                "SELECT 1 FROM server_recoveries
+                 WHERE substring(hash FROM 1 FOR $2) = $1 AND settled_at IS NULL LIMIT 1",
+                &[&&hash[..CHECK_BYTES], &(CHECK_BYTES as i32)],
+            )
+            .await?
+            .is_some()
+        {
+            return Ok(false);
+        }
+        let r = tx
+            .query_one(
+                "SELECT COUNT(*) FILTER (WHERE team_id = $1), COUNT(*) FROM server_recoveries
+                 WHERE settled_at IS NULL",
+                &[&team.as_slice()],
+            )
+            .await?;
+        if r.get::<_, i64>(0) >= MAX_RECOVERIES_PER_TEAM || r.get::<_, i64>(1) >= MAX_RECOVERIES {
+            return Err(StoreError::TooMany("recoveries that wait"));
+        }
+        tx.execute(
+            "INSERT INTO server_recoveries (hash, team_id, at) VALUES ($1, $2, $3)",
+            &[&hash.as_slice(), &team.as_slice(), &now],
+        )
+        .await?;
+        tx.commit().await?;
+        Ok(true)
+    }
+
+    async fn recovery(&self, hash: [u8; 32]) -> Result<Option<Recovery>> {
+        self.client
+            .lock()
+            .await
+            .query_opt(
+                "SELECT hash, team_id, at, granted FROM server_recoveries WHERE hash = $1",
+                &[&hash.as_slice()],
+            )
+            .await?
+            .map(|r| recovery_of(&r))
+            .transpose()
+    }
+
+    async fn recoveries(&self) -> Result<Vec<Recovery>> {
+        self.client
+            .lock()
+            .await
+            .query(
+                "SELECT hash, team_id, at, granted FROM server_recoveries
+                 WHERE settled_at IS NULL ORDER BY at, hash",
+                &[],
+            )
+            .await?
+            .iter()
+            .map(recovery_of)
+            .collect()
+    }
+
+    async fn settle_recovery(
+        &self,
+        hash: [u8; 32],
+        grant: bool,
+        expires_at: i64,
+        now: i64,
+    ) -> Result<Option<Recovery>> {
+        let mut client = self.client.lock().await;
+        let tx = client.transaction().await?;
+        let Some(row) = tx
+            .query_opt(
+                "UPDATE server_recoveries SET settled_at = $2, granted = $3
+                 WHERE hash = $1 AND settled_at IS NULL RETURNING hash, team_id, at, granted",
+                &[&hash.as_slice(), &now, &(grant as i64)],
+            )
+            .await?
+        else {
+            return Ok(None);
+        };
+        let row = recovery_of(&row)?;
+        if grant {
+            tx.execute(
+                "INSERT INTO tokens (hash, kind, team_id, created_at, expires_at) VALUES ($1, $2, $3, $4, $5)",
+                &[
+                    &hash.as_slice(),
+                    &TokenKind::Recovery.code(),
+                    &row.team.as_slice(),
+                    &now,
+                    &expires_at,
+                ],
+            )
+            .await?;
+        }
+        tx.commit().await?;
+        Ok(Some(row))
+    }
+
+    async fn report_entry(&self, report: Report) -> Result<()> {
+        let mut client = self.client.lock().await;
+        let tx = client.transaction().await?;
+        tx.batch_execute("LOCK TABLE server_reports IN EXCLUSIVE MODE")
+            .await?;
+        let project = report.project.map(|p| p.to_vec()).unwrap_or_default();
+        let seq = report.seq as i64;
+        let n: i64 = tx
+            .query_one(
+                "SELECT COUNT(*) FROM server_reports WHERE team_id = $1 AND NOT (project_id = $2 AND seq = $3)",
+                &[&report.team.as_slice(), &project, &seq],
+            )
+            .await?
+            .get(0);
+        if n >= MAX_REPORTS_PER_TEAM {
+            return Err(StoreError::TooMany("entries to remove that wait"));
+        }
+        tx.execute(
+            "INSERT INTO server_reports (team_id, project_id, seq, digest, device_id, at)
+             VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (team_id, project_id, seq) DO NOTHING",
+            &[
+                &report.team.as_slice(),
+                &project,
+                &seq,
+                &report.digest.as_slice(),
+                &report.device.as_slice(),
+                &report.at,
+            ],
+        )
+        .await?;
+        tx.commit().await?;
+        Ok(())
+    }
+
+    async fn reports(&self, team: Option<Id>) -> Result<Vec<Report>> {
+        let rows = self
+            .client
+            .lock()
+            .await
+            .query(
+                "SELECT team_id, project_id, seq, digest, device_id, at FROM server_reports
+                 WHERE $1::BYTEA IS NULL OR team_id = $1 ORDER BY at, team_id, project_id, seq",
+                &[&team.as_ref().map(|t| t.as_slice())],
+            )
+            .await?;
+        rows.iter()
+            .map(|r| {
+                super::sqlite::report_of(r.get(0), r.get(1), r.get(2), r.get(3), r.get(4), r.get(5))
+            })
+            .collect()
+    }
+
+    async fn forget_report(&self, team: Id, project: Option<Id>, seq: u64) -> Result<bool> {
+        let project = project.map(|p| p.to_vec()).unwrap_or_default();
+        Ok(self
+            .client
+            .lock()
+            .await
+            .execute(
+                "DELETE FROM server_reports WHERE team_id = $1 AND project_id = $2 AND seq = $3",
+                &[&team.as_slice(), &project, &(seq as i64)],
+            )
+            .await?
+            > 0)
+    }
+
+    async fn sweep_recoveries(&self, cut: i64) -> Result<()> {
+        self.client
+            .lock()
+            .await
+            .execute(
+                "DELETE FROM server_recoveries WHERE COALESCE(settled_at, at) < $1",
+                &[&cut],
+            )
+            .await?;
+        Ok(())
+    }
+
+    async fn setting(&self, name: &str) -> Result<Option<String>> {
+        Ok(self
+            .client
+            .lock()
+            .await
+            .query_opt(
+                "SELECT value FROM server_settings WHERE name = $1",
+                &[&name],
+            )
+            .await?
+            .map(|r| r.get(0)))
+    }
+
+    async fn set_setting(&self, name: &str, value: &str) -> Result<()> {
+        self.client
+            .lock()
+            .await
+            .execute(
+                "INSERT INTO server_settings (name, value) VALUES ($1, $2)
+                 ON CONFLICT (name) DO UPDATE SET value = excluded.value",
+                &[&name, &value],
+            )
+            .await?;
+        Ok(())
+    }
+
+    async fn copy_to(&self, path: &std::path::Path) -> Result<()> {
+        let mut copy = super::sqlite::new_copy(path)?;
+        let mut client = self.client.lock().await;
+        let tx = client
+            .build_transaction()
+            .isolation_level(tokio_postgres::IsolationLevel::RepeatableRead)
+            .read_only(true)
+            .start()
+            .await?;
+        for (table, columns) in COPIED {
+            let portal = tx
+                .bind(
+                    &format!("SELECT {} FROM {table}", column_list(columns)),
+                    &[],
+                )
+                .await?;
+            loop {
+                let rows = tx.query_portal(&portal, COPY_ROWS).await?;
+                let last = rows.len() < COPY_ROWS as usize;
+                let cells = rows
+                    .iter()
+                    .map(|r| {
+                        columns
+                            .iter()
+                            .enumerate()
+                            .map(|(i, (_, kind))| match kind {
+                                Col::Blob => Cell::Blob(r.get(i)),
+                                Col::Int => Cell::Int(r.get(i)),
+                                Col::Bool => Cell::Bool(r.get(i)),
+                                Col::Text => Cell::Text(r.get(i)),
+                            })
+                            .collect()
+                    })
+                    .collect();
+                copy = tokio::task::spawn_blocking(move || {
+                    super::sqlite::write_rows(&mut copy, table, columns, cells).map(|()| copy)
+                })
+                .await
+                .map_err(backend)??;
+                if last {
+                    break;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    async fn restore_from(&self, path: &std::path::Path) -> Result<u64> {
+        let path = path.to_path_buf();
+        let (send, mut rows) = tokio::sync::mpsc::channel::<(usize, Vec<Cell>)>(256);
+        let reading = tokio::task::spawn_blocking(move || -> Result<()> {
+            super::sqlite::check_copy(&path)?;
+            let copy = rusqlite::Connection::open(&path)?;
+            for (i, (table, columns)) in COPIED.iter().enumerate() {
+                super::sqlite::read_rows(&copy, table, columns, &mut |row| {
+                    send.blocking_send((i, row))
+                        .map_err(|_| backend("the restoration stopped"))
+                })?;
+            }
+            Ok(())
+        });
+        let mut client = self.client.lock().await;
+        let tx = client.transaction().await?;
+        tx.batch_execute("LOCK TABLE teams IN EXCLUSIVE MODE")
+            .await?;
+        if tx.query_opt("SELECT 1 FROM teams", &[]).await?.is_some() {
+            return Err(StoreError::Exists);
+        }
+        let mut insert: Option<(usize, tokio_postgres::Statement)> = None;
+        while let Some((i, row)) = rows.recv().await {
+            let (table, columns) = COPIED[i];
+            let statement = match &insert {
+                Some((of, s)) if *of == i => s.clone(),
+                _ => {
+                    let marks = (1..=columns.len())
+                        .map(|n| format!("${n}"))
+                        .collect::<Vec<_>>()
+                        .join(", ");
+                    let replace = if table == "server_settings" {
+                        " ON CONFLICT (name) DO UPDATE SET value = excluded.value"
+                    } else {
+                        ""
+                    };
+                    let s = tx
+                        .prepare(&format!(
+                            "INSERT INTO {table} ({}) VALUES ({marks}){replace}",
+                            column_list(columns)
+                        ))
+                        .await?;
+                    insert = Some((i, s.clone()));
+                    s
+                }
+            };
+            let values: Vec<&(dyn tokio_postgres::types::ToSql + Sync)> = row
+                .iter()
+                .map(|c| match c {
+                    Cell::Blob(v) => v as &(dyn tokio_postgres::types::ToSql + Sync),
+                    Cell::Int(v) => v,
+                    Cell::Bool(v) => v,
+                    Cell::Text(v) => v,
+                })
+                .collect();
+            tx.execute(&statement, &values).await?;
+        }
+        // The archive read to its end, or nothing is kept.
+        reading.await.map_err(backend)??;
+        let teams: i64 = tx
+            .query_one("SELECT COUNT(*) FROM teams", &[])
+            .await?
+            .get(0);
+        tx.commit().await?;
+        Ok(teams as u64)
     }
 
     async fn put_request(
@@ -3024,6 +3363,21 @@ impl Store for Postgres {
         tx.commit().await?;
         Ok(gone.len() as u64)
     }
+}
+
+/// The rows a copy of the base reads at once.
+const COPY_ROWS: i32 = 500;
+
+fn recovery_of(r: &tokio_postgres::Row) -> Result<Recovery> {
+    Ok(Recovery {
+        hash: r
+            .get::<_, Vec<u8>>(0)
+            .try_into()
+            .map_err(|_| backend("a hash of the wrong length"))?,
+        team: id_of(r.get(1))?,
+        at: r.get(2),
+        granted: r.get::<_, Option<i64>>(3).map(|g| g != 0),
+    })
 }
 
 /// The bytes of a request, as they count in the quota.

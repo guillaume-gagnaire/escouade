@@ -183,6 +183,11 @@
     {@const d = devices}
     <div class="panel" data-testid="team-account-device-list">
       <b>{t('servers.teamAccount.devices')} · <span class="mono">{d.server}</span></b>
+      <!-- What an owner names an operator by (MT-10): this account's own id. -->
+      <p data-testid="team-account-id">
+        {t('teamServer.account.id')} : <code class="mono">{d.account}</code>
+        <span class="muted">{t('teamServer.account.hint')}</span>
+      </p>
       <ul class="devs">
         {#each d.devices as id (id)}
           <li data-testid="team-account-device">

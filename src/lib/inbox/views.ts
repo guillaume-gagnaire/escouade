@@ -7,6 +7,7 @@ import { invoke } from '../transport';
 import type { Key } from '../i18n';
 import type { Column, EngineId, PendingRequest, Rhythm } from '../types';
 import type { AdmissionView } from '../teams.svelte';
+import type { EntryAsked, RecoveryAsked } from '../team-server-manage';
 import type { TeamRequestAsk } from '../team-entry';
 
 export type ViewSource =
@@ -27,7 +28,10 @@ export type ViewSource =
   // A project a member proposes to the team (TU-3), an administrator's: of no project of this device.
   | 'teamProject'
   // A request to enter a team by one of this device's invitations (TU-6): « Faire entrer » or « Refuser ».
-  | 'teamAdmission';
+  | 'teamAdmission'
+  // What a team asks of who runs its server (MT-10): a recovery to grant, an entry that blocks it to remove.
+  | 'serverRecovery'
+  | 'serverEntry';
 export type ViewGroup = 'stopped' | 'today' | 'earlier';
 
 /**
@@ -101,6 +105,10 @@ export interface InboxItem {
   teamProject?: TeamProjectAsk | null;
   /** A request to enter a team (TU-6): its team, and the request with the six words to compare. */
   teamAdmission?: TeamAdmissionAsk | null;
+  /** A recovery asked on a team server this computer manages (MT-10). */
+  serverRecovery?: { server: string; recovery: RecoveryAsked } | null;
+  /** An entry to remove from a team server this computer manages (MT-10). */
+  serverEntry?: { server: string; entry: EntryAsked } | null;
   /** A request to enter a team by its code (MT-6): who asks, what they say, checked on the computer. */
   teamRequest?: TeamRequestAsk | null;
 }
@@ -292,6 +300,17 @@ export function gesturesOf(v: InboxItem): Gesture[] {
       return [
         { id: 'accept', label: 'inboxViews.act.letIn', primary: true, inBox: true },
         { id: 'decline', label: 'inboxViews.act.refuse', inBox: true },
+      ];
+    // What a team asks of who runs its server (MT-10): the owner's or an operator's answer, never an agent's.
+    case 'serverRecovery':
+      return [
+        { id: 'accept', label: 'inboxViews.act.grant', primary: true, inBox: true },
+        { id: 'decline', label: 'inboxViews.act.refuse', inBox: true },
+      ];
+    case 'serverEntry':
+      return [
+        { id: 'accept', label: 'inboxViews.act.removeEntry', primary: true, inBox: true },
+        { id: 'decline', label: 'inboxViews.act.leaveEntry', inBox: true },
       ];
     // A connector cut (RP-5): it comes back at the company, never from here; its page says its state and who needs it.
     case 'connector':

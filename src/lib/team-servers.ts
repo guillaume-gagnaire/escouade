@@ -3,6 +3,7 @@
 // un code » reads in what is pasted (§ 6.4): an invitation link, a team code (`K7Q4-M2XZ-8PRT-W9HB`) or its link
 // `escouade://team/code/<server>/<code>`.
 
+import type { ManagedServer } from './team-server-manage';
 import type { TeamView } from './teams.svelte';
 
 export interface TeamServerGroup {
@@ -18,13 +19,19 @@ export interface TeamServerGroup {
   state: 'ok' | 'unreachable' | 'before';
   /** What the last reading said, when it failed. */
   error: string | null;
+  /** This computer's account owns or operates it (MT-10), with what waits there. */
+  managed: ManagedServer | null;
+  /** It presents another certificate, that nothing proves yet (MT-10). */
+  certificateChanged: boolean;
 }
 
 const byName = (a: TeamView, b: TeamView) => a.name.localeCompare(b.name);
 
-/** The teams of this computer, by their server: the servers in the order of their host. */
-export function teamServers(list: readonly TeamView[]): TeamServerGroup[] {
+/** The teams of this computer, by their server, and the servers it manages (one claimed has no team yet): in the order
+ *  of their host. */
+export function teamServers(list: readonly TeamView[], managed: readonly ManagedServer[] = []): TeamServerGroup[] {
   const hosts = new Map<string, TeamView[]>();
+  for (const s of managed) hosts.set(s.server, []);
   for (const team of list) {
     const host = team.server.trim();
     if (!host) continue;
@@ -34,6 +41,7 @@ export function teamServers(list: readonly TeamView[]): TeamServerGroup[] {
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([host, all]) => {
       const failed = all.find((t) => t.lastError);
+      const mine = managed.find((s) => s.server === host) ?? null;
       return {
         host,
         teams: all.filter((t) => t.joined).sort(byName),
@@ -41,6 +49,8 @@ export function teamServers(list: readonly TeamView[]): TeamServerGroup[] {
         ended: all.filter((t) => !!t.ended).sort(byName),
         state: all.some((t) => t.legacy) ? 'before' : failed ? 'unreachable' : 'ok',
         error: failed?.lastError ?? null,
+        managed: mine,
+        certificateChanged: !!mine?.certificateChanged || all.some((t) => t.certificateChanged),
       };
     });
 }

@@ -16,6 +16,7 @@
   } from '../../lib/teams.svelte';
   import { app } from '../../lib/state.svelte';
   import Icon from '../Icon.svelte';
+  import BlockingEntry from './BlockingEntry.svelte';
 
   let { team }: { team: TeamView } = $props();
 
@@ -131,6 +132,7 @@
               ? t('team.nulls.voided', { date: fDateTime(a.foundAt * 1000) })
               : t('team.nulls.found', { date: fDateTime(a.foundAt * 1000) })}
           </span>
+          {#if !a.voided}<BlockingEntry teamId={team.id} project={a.project} seq={a.seq} asked={!!a.asked} />{/if}
         </li>
       {/each}
     </ul>

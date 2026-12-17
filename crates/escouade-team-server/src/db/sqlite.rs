@@ -421,6 +421,7 @@ type DeviceRow = (
     i64,
     Option<i64>,
     Option<i64>,
+    Vec<u8>,
 );
 
 fn device_row(row: &rusqlite::Row) -> rusqlite::Result<DeviceRow> {
@@ -432,6 +433,7 @@ fn device_row(row: &rusqlite::Row) -> rusqlite::Result<DeviceRow> {
         row.get(4)?,
         row.get(5)?,
         row.get(6)?,
+        row.get(7)?,
     ))
 }
 
@@ -447,10 +449,12 @@ fn to_device(r: DeviceRow) -> Result<Device> {
         created_at: r.4,
         revoked_at: r.5,
         seen_at: r.6,
+        account: id_of(r.7)?,
     })
 }
 
-const DEVICE_COLUMNS: &str = "id, team_id, public_key, role, created_at, revoked_at, seen_at";
+const DEVICE_COLUMNS: &str = "id, team_id, public_key, role, created_at, revoked_at, seen_at, \
+     (SELECT account_id FROM devices d WHERE d.id = members.id)";
 
 const ACCOUNT_DEVICE_COLUMNS: &str = "id, account_id, public_key, created_at, revoked_at, seen_at";
 
@@ -2388,6 +2392,7 @@ impl Store for Sqlite {
             tx.commit()?;
             Ok(Device {
                 id: maker.id,
+                account: maker.account,
                 team,
                 public_key: maker.public_key,
                 role: Role::Admin,
@@ -2529,6 +2534,268 @@ impl Store for Sqlite {
                 )
                 .optional()?;
             Ok(row.map(|(_, r)| r))
+        })
+        .await
+    }
+
+    async fn ask_recovery(&self, hash: [u8; 32], team: Id, now: i64) -> Result<bool> {
+        self.run(move |c| {
+            let tx = c.transaction_with_behavior(TransactionBehavior::Immediate)?;
+            let known = tx
+                .prepare("SELECT 1 FROM teams WHERE id = ?1")?
+                .exists([team.as_slice()])?;
+            if !known {
+                return Ok(false);
+            }
+            if tx
+                .prepare("SELECT 1 FROM server_recoveries WHERE hash = ?1")?
+                .exists([hash.as_slice()])?
+            {
+                return Ok(true);
+            }
+            if tx
+                .prepare(
+                    "SELECT 1 FROM server_recoveries WHERE substr(hash, 1, ?2) = ?1 AND settled_at IS NULL",
+                )?
+                .exists(params![&hash[..CHECK_BYTES], CHECK_BYTES as i64])?
+            {
+                return Ok(false);
+            }
+            let (mine, all): (i64, i64) = tx.query_row(
+                "SELECT COALESCE(SUM(team_id = ?1), 0), COUNT(*) FROM server_recoveries WHERE settled_at IS NULL",
+                [team.as_slice()],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )?;
+            if mine >= MAX_RECOVERIES_PER_TEAM || all >= MAX_RECOVERIES {
+                return Err(StoreError::TooMany("recoveries that wait"));
+            }
+            tx.execute(
+                "INSERT INTO server_recoveries (hash, team_id, at) VALUES (?1, ?2, ?3)",
+                params![hash.as_slice(), team.as_slice(), now],
+            )?;
+            tx.commit()?;
+            Ok(true)
+        })
+        .await
+    }
+
+    async fn recovery(&self, hash: [u8; 32]) -> Result<Option<Recovery>> {
+        self.run(move |c| {
+            c.query_row(
+                "SELECT hash, team_id, at, granted FROM server_recoveries WHERE hash = ?1",
+                [hash.as_slice()],
+                recovery_row,
+            )
+            .optional()?
+            .map(to_recovery)
+            .transpose()
+        })
+        .await
+    }
+
+    async fn recoveries(&self) -> Result<Vec<Recovery>> {
+        self.run(|c| {
+            let mut stmt = c.prepare_cached(
+                "SELECT hash, team_id, at, granted FROM server_recoveries
+                 WHERE settled_at IS NULL ORDER BY at, hash",
+            )?;
+            let rows = stmt.query_map([], recovery_row)?;
+            rows.map(|r| to_recovery(r?)).collect()
+        })
+        .await
+    }
+
+    async fn settle_recovery(
+        &self,
+        hash: [u8; 32],
+        grant: bool,
+        expires_at: i64,
+        now: i64,
+    ) -> Result<Option<Recovery>> {
+        self.run(move |c| {
+            let tx = c.transaction_with_behavior(TransactionBehavior::Immediate)?;
+            let n = tx.execute(
+                "UPDATE server_recoveries SET settled_at = ?2, granted = ?3 WHERE hash = ?1 AND settled_at IS NULL",
+                params![hash.as_slice(), now, grant as i64],
+            )?;
+            if n == 0 {
+                return Ok(None);
+            }
+            let row = to_recovery(tx.query_row(
+                "SELECT hash, team_id, at, granted FROM server_recoveries WHERE hash = ?1",
+                [hash.as_slice()],
+                recovery_row,
+            )?)?;
+            if grant {
+                tx.execute(
+                    "INSERT INTO tokens (hash, kind, team_id, created_at, expires_at) VALUES (?1, ?2, ?3, ?4, ?5)",
+                    params![
+                        hash.as_slice(),
+                        TokenKind::Recovery.code(),
+                        row.team.as_slice(),
+                        now,
+                        expires_at
+                    ],
+                )?;
+            }
+            tx.commit()?;
+            Ok(Some(row))
+        })
+        .await
+    }
+
+    async fn report_entry(&self, report: Report) -> Result<()> {
+        self.run(move |c| {
+            let tx = c.transaction_with_behavior(TransactionBehavior::Immediate)?;
+            let project = report.project.map(|p| p.to_vec()).unwrap_or_default();
+            let n: i64 = tx.query_row(
+                "SELECT COUNT(*) FROM server_reports WHERE team_id = ?1 AND NOT (project_id = ?2 AND seq = ?3)",
+                params![report.team.as_slice(), project, report.seq as i64],
+                |r| r.get(0),
+            )?;
+            if n >= MAX_REPORTS_PER_TEAM {
+                return Err(StoreError::TooMany("entries to remove that wait"));
+            }
+            tx.execute(
+                "INSERT INTO server_reports (team_id, project_id, seq, digest, device_id, at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6) ON CONFLICT (team_id, project_id, seq) DO NOTHING",
+                params![
+                    report.team.as_slice(),
+                    project,
+                    report.seq as i64,
+                    report.digest.as_slice(),
+                    report.device.as_slice(),
+                    report.at
+                ],
+            )?;
+            tx.commit()?;
+            Ok(())
+        })
+        .await
+    }
+
+    async fn reports(&self, team: Option<Id>) -> Result<Vec<Report>> {
+        self.run(move |c| {
+            let mut stmt = c.prepare_cached(
+                "SELECT team_id, project_id, seq, digest, device_id, at FROM server_reports
+                 WHERE ?1 IS NULL OR team_id = ?1 ORDER BY at, team_id, project_id, seq",
+            )?;
+            type Row = (Vec<u8>, Vec<u8>, i64, Vec<u8>, Vec<u8>, i64);
+            let rows = stmt.query_map(
+                params![team.as_ref().map(|t| t.as_slice())],
+                |r| -> rusqlite::Result<Row> {
+                    Ok((
+                        r.get(0)?,
+                        r.get(1)?,
+                        r.get(2)?,
+                        r.get(3)?,
+                        r.get(4)?,
+                        r.get(5)?,
+                    ))
+                },
+            )?;
+            let mut out = Vec::new();
+            for row in rows {
+                let (team, project, seq, digest, device, at) = row?;
+                out.push(report_of(team, project, seq, digest, device, at)?);
+            }
+            Ok(out)
+        })
+        .await
+    }
+
+    async fn forget_report(&self, team: Id, project: Option<Id>, seq: u64) -> Result<bool> {
+        let project = project.map(|p| p.to_vec()).unwrap_or_default();
+        self.run(move |c| {
+            Ok(c.execute(
+                "DELETE FROM server_reports WHERE team_id = ?1 AND project_id = ?2 AND seq = ?3",
+                params![team.as_slice(), project, seq as i64],
+            )? > 0)
+        })
+        .await
+    }
+
+    async fn sweep_recoveries(&self, cut: i64) -> Result<()> {
+        self.run(move |c| {
+            c.execute(
+                "DELETE FROM server_recoveries WHERE COALESCE(settled_at, at) < ?1",
+                [cut],
+            )?;
+            Ok(())
+        })
+        .await
+    }
+
+    async fn setting(&self, name: &str) -> Result<Option<String>> {
+        let name = name.to_string();
+        self.run(move |c| {
+            Ok(c.query_row(
+                "SELECT value FROM server_settings WHERE name = ?1",
+                [name],
+                |r| r.get(0),
+            )
+            .optional()?)
+        })
+        .await
+    }
+
+    async fn set_setting(&self, name: &str, value: &str) -> Result<()> {
+        let (name, value) = (name.to_string(), value.to_string());
+        self.run(move |c| {
+            c.execute(
+                "INSERT INTO server_settings (name, value) VALUES (?1, ?2)
+                 ON CONFLICT (name) DO UPDATE SET value = excluded.value",
+                params![name, value],
+            )?;
+            Ok(())
+        })
+        .await
+    }
+
+    async fn copy_to(&self, path: &Path) -> Result<()> {
+        let to = path.to_string_lossy().into_owned();
+        self.run(move |c| {
+            c.execute("VACUUM INTO ?1", [&to])?;
+            // What waits for the operator stays here: it is asked again on the server restored.
+            let copy = Connection::open(&to)?;
+            copy.execute_batch("DELETE FROM server_recoveries; DELETE FROM server_reports;")?;
+            Ok(())
+        })
+        .await
+    }
+
+    async fn restore_from(&self, path: &Path) -> Result<u64> {
+        check_copy(path)?;
+        let from = path.to_string_lossy().into_owned();
+        self.run(move |c| {
+            c.execute("ATTACH DATABASE ?1 AS archive", [&from])?;
+            let restored = (|| {
+                let tx = c.transaction_with_behavior(TransactionBehavior::Immediate)?;
+                if tx.prepare("SELECT 1 FROM main.teams")?.exists([])? {
+                    return Err(StoreError::Exists);
+                }
+                for (table, columns) in COPIED {
+                    let list = column_list(columns);
+                    let keep = restored_where(table);
+                    let replace = if *table == "server_settings" {
+                        "INSERT OR REPLACE"
+                    } else {
+                        "INSERT"
+                    };
+                    tx.execute(
+                        &format!(
+                            "{replace} INTO main.{table} ({list}) SELECT {list} FROM archive.{table}{keep}"
+                        ),
+                        [],
+                    )?;
+                }
+                let teams: i64 =
+                    tx.query_row("SELECT COUNT(*) FROM main.teams", [], |r| r.get(0))?;
+                tx.commit()?;
+                Ok(teams as u64)
+            })();
+            let _ = c.execute_batch("DETACH DATABASE archive");
+            restored
         })
         .await
     }
@@ -2858,6 +3125,161 @@ impl Store for Sqlite {
         })
         .await
     }
+}
+
+/// The SQLite file of a backup as a restoration takes it: whole, a base of protocol 2, its tables ours (never a view).
+/// A column a newer schema added is added to it, empty.
+pub(crate) fn check_copy(path: &Path) -> Result<()> {
+    let c = Connection::open_with_flags(
+        path,
+        rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX,
+    )?;
+    c.pragma_update(None, "trusted_schema", "OFF")?;
+    let sound: String = c.query_row("PRAGMA integrity_check(1)", [], |r| r.get(0))?;
+    if sound != "ok" {
+        return Err(backend("the base of the archive is damaged"));
+    }
+    if old_base(&c)? {
+        return Err(StoreError::OldBase);
+    }
+    for (table, columns) in COPIED {
+        let ours = c
+            .prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?1")?
+            .exists([table])?;
+        if !ours {
+            return Err(backend("the base of the archive misses a table"));
+        }
+        for (column, kind) in *columns {
+            let has = c
+                .prepare(&format!(
+                    "SELECT 1 FROM pragma_table_info('{table}') WHERE name = '{column}'"
+                ))?
+                .exists([])?;
+            if !has {
+                let kind = match kind {
+                    Col::Blob => "BLOB",
+                    Col::Int | Col::Bool => "INTEGER",
+                    Col::Text => "TEXT",
+                };
+                c.execute_batch(&format!("ALTER TABLE {table} ADD COLUMN {column} {kind}"))?;
+            }
+        }
+    }
+    Ok(())
+}
+
+/// A new SQLite file with the schema, empty: what the copy of a PostgreSQL base is written in.
+pub(crate) fn new_copy(path: &Path) -> Result<Connection> {
+    let c = Connection::open(path)?;
+    c.execute_batch(SCHEMA)?;
+    c.execute_batch(
+        &SERVER_SCHEMA
+            .replace("{BLOB}", "BLOB")
+            .replace("{INT}", "INTEGER"),
+    )?;
+    c.execute_batch(
+        "ALTER TABLE teams ADD COLUMN suspended_at INTEGER; ALTER TABLE teams ADD COLUMN quota INTEGER;",
+    )?;
+    Ok(c)
+}
+
+/// Writes rows of `table` in a copy, in one transaction.
+pub(crate) fn write_rows(
+    c: &mut Connection,
+    table: &str,
+    columns: &[(&str, Col)],
+    rows: Vec<Vec<Cell>>,
+) -> Result<()> {
+    let marks = (1..=columns.len())
+        .map(|i| format!("?{i}"))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let tx = c.transaction()?;
+    {
+        let mut stmt = tx.prepare_cached(&format!(
+            "INSERT INTO {table} ({}) VALUES ({marks})",
+            column_list(columns)
+        ))?;
+        for row in rows {
+            stmt.execute(rusqlite::params_from_iter(row.into_iter().map(
+                |cell| match cell {
+                    Cell::Blob(v) => rusqlite::types::Value::from(v),
+                    Cell::Int(v) => v.into(),
+                    Cell::Bool(v) => v.map(i64::from).into(),
+                    Cell::Text(v) => v.into(),
+                },
+            )))?;
+        }
+    }
+    tx.commit()?;
+    Ok(())
+}
+
+/// Reads the rows of `table` of a copy that a restoration takes, `some` at a time, to `each` (in the order of the
+/// file).
+pub(crate) fn read_rows(
+    c: &Connection,
+    table: &str,
+    columns: &[(&str, Col)],
+    each: &mut dyn FnMut(Vec<Cell>) -> Result<()>,
+) -> Result<()> {
+    let mut stmt = c.prepare(&format!(
+        "SELECT {} FROM {table}{}",
+        column_list(columns),
+        restored_where(table)
+    ))?;
+    let mut rows = stmt.query([])?;
+    while let Some(r) = rows.next()? {
+        let mut row = Vec::with_capacity(columns.len());
+        for (i, (_, kind)) in columns.iter().enumerate() {
+            row.push(match kind {
+                Col::Blob => Cell::Blob(r.get(i)?),
+                Col::Int => Cell::Int(r.get(i)?),
+                Col::Bool => Cell::Bool(r.get::<_, Option<i64>>(i)?.map(|v| v != 0)),
+                Col::Text => Cell::Text(r.get(i)?),
+            });
+        }
+        each(row)?;
+    }
+    Ok(())
+}
+
+type RecoveryRow = (Vec<u8>, Vec<u8>, i64, Option<i64>);
+
+fn recovery_row(r: &rusqlite::Row) -> rusqlite::Result<RecoveryRow> {
+    Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))
+}
+
+fn to_recovery((hash, team, at, granted): RecoveryRow) -> Result<Recovery> {
+    Ok(Recovery {
+        hash: hash
+            .try_into()
+            .map_err(|_| backend("a hash of the wrong length"))?,
+        team: id_of(team)?,
+        at,
+        granted: granted.map(|g| g != 0),
+    })
+}
+
+/// A request to remove an entry, from its columns (an empty project: the team's stream).
+pub(crate) fn report_of(
+    team: Vec<u8>,
+    project: Vec<u8>,
+    seq: i64,
+    digest: Vec<u8>,
+    device: Vec<u8>,
+    at: i64,
+) -> Result<Report> {
+    Ok(Report {
+        team: id_of(team)?,
+        project: (!project.is_empty()).then(|| id_of(project)).transpose()?,
+        seq: seq as u64,
+        digest: digest
+            .try_into()
+            .map_err(|_| backend("a digest of the wrong length"))?,
+        device: id_of(device)?,
+        at,
+    })
 }
 
 /// The bytes of a request, as they count in the quota.

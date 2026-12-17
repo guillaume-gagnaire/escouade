@@ -103,7 +103,8 @@ closed_enum!(
 );
 closed_enum!(
     /// What the owner or an operator of a team server changed (MT-2): its policy and quotas, its operators and the
-    /// accounts allowed to make teams, a team suspended, resumed, bounded, or erased.
+    /// accounts allowed to make teams, a team suspended, resumed, bounded, or erased; what it did of what was asked
+    /// (MT-10: a recovery, an entry to remove), its backup, its restoration, its update.
     ServerChange {
         Policy,
         OperatorAdded,
@@ -113,7 +114,14 @@ closed_enum!(
         TeamSuspended,
         TeamResumed,
         TeamQuota,
-        TeamDeleted
+        TeamDeleted,
+        RecoveryGranted,
+        RecoveryRefused,
+        EntryRemoved,
+        EntryKept,
+        BackupMade,
+        BackupRestored,
+        Updated
     }
 );
 closed_enum!(

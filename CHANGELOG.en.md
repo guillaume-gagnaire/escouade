@@ -23,6 +23,10 @@ To write an entry: one or two short sentences, for a human reader. What they can
 - Team: a team is created from Settings › Servers in three steps: its name, its recovery key, its code. The server no longer has to hand out a token: its owner chooses who may create teams, and how many.
 - Team: in Members, “Leave” takes all your devices out of a team, and an administrator can erase it from the server by typing its name. The copies stay on each computer until you remove them.
 - Codex: the cache temperature now also prices the savings and a cold message on GPT-6.3 Astra, GPT-6.2 Sol, GPT-6.2 Astra and GPT-6.1 Terra; GPT-5.6 Sol is back at its listed price.
+- Team server: “Manage the server”, in Settings › Servers, replaces the console. The owner and the operators set the quotas, follow the teams, update the server and renew its certificate, which each device follows without a question.
+- Team server: the owner backs the server up into a file on their computer and restores it on a new server. Members find it again on their own, once an administrator of their team is back on it.
+- Team: a team is recovered without a token to copy. The request reaches the operator’s “Your turn”, who grants it after comparing a code; the 24 words stay the only key.
+- Team: when an entry blocks the team, an administrator asks the operator to remove it from the alert, and the server’s audit key is recorded from Administration › Journal.
 - Team: a message or a change sent just as a teammate reconnects reaches them at once, instead of waiting for the next reading. Letting someone in no longer fails when the server asks the device to wait a moment.
 
 ## [2.3.0-beta.24] — 2026-12-13

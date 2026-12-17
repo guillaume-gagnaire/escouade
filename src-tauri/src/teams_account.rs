@@ -56,7 +56,7 @@ pub(super) type AccountPairings =
 
 impl Teams {
     /// The teams of this device on `host`, open, in the order of their ids (they are locked in that order).
-    async fn teams_on(&self, host: &str) -> Vec<(String, Shared)> {
+    pub(super) async fn teams_on(&self, host: &str) -> Vec<(String, Shared)> {
         let ids: Vec<(String, String)> = self
             .known
             .lock()

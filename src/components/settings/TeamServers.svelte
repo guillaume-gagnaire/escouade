@@ -13,6 +13,7 @@
   import { app } from '../../lib/state.svelte';
   import { initials, waitingOf } from '../../lib/team-window';
   import { teamServers, type TeamServerGroup } from '../../lib/team-servers';
+  import { serverManageApi, toSettle, type ManagedServer } from '../../lib/team-server-manage';
   import { askAccount, errorText, teams, teamsApi, type TeamView } from '../../lib/teams.svelte';
   import { currentId, HERE } from '../../lib/spaces.svelte';
   import { local } from '../../lib/transport';
@@ -22,11 +23,13 @@
    *  machine of a team): this computer's are read from its own core. */
   const here = currentId() === HERE;
   let mine = $state<TeamView[]>([]);
+  let mineManaged = $state<ManagedServer[]>([]);
   let mineRead = $state(false);
 
   async function readMine() {
     try {
       mine = (await local<TeamView[]>('team_list')) ?? [];
+      mineManaged = (await serverManageApi.managed()) ?? [];
     } catch {
       mine = [];
     }
@@ -40,7 +43,7 @@
 
   const list = $derived(here ? teams.list : mine);
   const loaded = $derived(here ? teams.loaded : mineRead);
-  const groups = $derived(teamServers(list));
+  const groups = $derived(teamServers(list, here ? teams.managed : mineManaged));
 
   let confirm = $state<string | null>(null);
   let busy = $state<string | null>(null);
@@ -69,6 +72,9 @@
       y: r.bottom + 4,
       keyboard: e.detail === 0,
       items: [
+        ...(groups.some((g) => g.host === host && g.managed)
+          ? [{ label: t('teamServer.title'), icon: 'sliders' as const, onClick: () => openServers('manage', host) }]
+          : []),
         // The account's devices (MT-8): one code for every team of the account, and the devices to take out.
         ...(here
           ? [
@@ -81,6 +87,23 @@
         { label: t('servers.teams.remove'), danger: true, onClick: () => (confirm = host) },
       ],
     };
+  }
+
+  /** The fingerprint pasted of a server installed again (MT-10), by host. */
+  let pasted = $state<Record<string, string>>({});
+  async function prove(host: string) {
+    busy = host;
+    try {
+      await serverManageApi.reprove(host, pasted[host] ?? '');
+      pasted[host] = '';
+      app.toast(t('teamServer.certificate.proved'), 'ok');
+      if (here) await teams.load();
+      else await readMine();
+    } catch (e) {
+      app.toast(errorText(e), 'error');
+    } finally {
+      busy = null;
+    }
   }
 
   async function remove(host: string) {
@@ -114,6 +137,16 @@
             <div class="l1">
               <b class="host">{g.host}</b>
               <span class="pill {st.tone}">{st.text}</span>
+              {#if g.managed}
+                <span class="pill" data-testid="team-server-role">
+                  {t(g.managed.role === 'owner' ? 'teamServer.ownerPill' : 'teamServer.operatorPill')}
+                </span>
+                {#if toSettle(g.managed)}
+                  <span class="pill wait" data-testid="team-server-waiting">
+                    {t('servers.teams.waiting', { count: toSettle(g.managed) })}
+                  </span>
+                {/if}
+              {/if}
             </div>
             <span class="l2" class:said={!!g.error}>
               {g.error ?? `${t('servers.teams.kind')} · ${t('servers.teams.count', { count: g.teams.length })}`}
@@ -140,6 +173,24 @@
               <button class="btn primary danger-bg" onclick={() => void remove(g.host)}>{t('servers.teams.remove')}</button>
             </div>
           </div>
+        {/if}
+
+        {#if g.certificateChanged}
+          <form class="confirm" onsubmit={(e) => (e.preventDefault(), void prove(g.host))} data-testid="certificate-changed">
+            <b>{t('teamServer.certificate.changed')}</b>
+            <p>{t('teamServer.certificate.changedText')}</p>
+            <div class="acts">
+              <input
+                class="field mono"
+                bind:value={pasted[g.host]}
+                autocomplete="off"
+                spellcheck="false"
+                placeholder={t('teamServer.certificate.paste')}
+                aria-label={t('teamServer.certificate.paste')}
+              />
+              <button class="btn" disabled={busy === g.host || !pasted[g.host]?.trim()}>{t('teamServer.certificate.prove')}</button>
+            </div>
+          </form>
         {/if}
 
         <ul class="teams">
@@ -211,6 +262,11 @@
           <button class="btn" onclick={() => openServers('join', g.host)} data-testid="team-server-join">
             <Icon name="key" size={13} />{t('servers.teams.join')}
           </button>
+          {#if g.managed}
+            <button class="btn" onclick={() => openServers('manage', g.host)} data-testid="team-server-manage">
+              <Icon name="sliders" size={13} />{t('teamServer.title')}
+            </button>
+          {/if}
         </div>
       </section>
     {/each}
@@ -290,6 +346,8 @@
     white-space: nowrap;
     color: var(--soft);
     box-shadow: inset 0 0 0 1px var(--line-2);
+    background: none;
+    animation: none;
   }
   .pill.ok {
     color: var(--run);
@@ -364,6 +422,9 @@
   .acts {
     display: flex;
     gap: 8px;
+  }
+  .acts .field {
+    flex: 1 1 200px;
   }
   .danger-bg {
     background: var(--del);

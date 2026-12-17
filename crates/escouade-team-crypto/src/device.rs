@@ -524,6 +524,41 @@ impl<P: OpenMlsProvider> TeamDevice<P> {
         )
     }
 
+    /// This administrator's word on the certificate of the team's server (`servercert.rs`), signed by its leaf.
+    pub fn sign_server_cert(
+        &self,
+        server: [u8; 16],
+        fingerprint: [u8; 32],
+        at: u64,
+    ) -> Result<crate::ServerCert, Error> {
+        if !self.is_admin()? {
+            return Err(Error::NotAdmin);
+        }
+        crate::ServerCert::sign(
+            &self.group_id()?,
+            server,
+            fingerprint,
+            at,
+            self.signer.to_public_vec(),
+            |bytes| self.signer.sign(bytes).map_err(mls),
+        )
+    }
+
+    /// Whether an administrator of the team, as this device knows it now, signed `cert` for this team.
+    pub fn server_cert_holds(&self, cert: &crate::ServerCert) -> Result<bool, Error> {
+        let roster = self.roster()?;
+        let Some(record) = self.records.get(&self.epoch()?) else {
+            return Ok(false);
+        };
+        let admin = record
+            .members
+            .iter()
+            .filter(|m| m.signature_key == cert.author)
+            .filter_map(|m| Identity::from_bytes(&m.identity).ok())
+            .any(|who| roster.role(&who.member) == Some(crate::Role::Admin));
+        Ok(admin && cert.verify(&self.group_id()?).is_ok())
+    }
+
     /// Who signed a void: its signature good for the team's group (`project` None) or the project's, by a leaf of the
     /// epoch it names as this device holds it. None when this device does not hold that epoch (before it joined) or no
     /// leaf of it has the key; [`Error::BadSignature`] for a signature that does not hold. Whether that leaf was an

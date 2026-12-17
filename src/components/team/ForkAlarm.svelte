@@ -6,6 +6,7 @@
   import type { TeamView } from '../../lib/teams.svelte';
   import { tip } from '../../lib/tip';
   import Icon from '../Icon.svelte';
+  import BlockingEntry from './BlockingEntry.svelte';
   import SixWords from './SixWords.svelte';
 
   let { team, busy = false, onretry, onforget }: { team: TeamView; busy?: boolean; onretry: () => void; onforget: () => void } = $props();
@@ -30,6 +31,7 @@
     {#if team.head.length}
       <SixWords words={team.head} label={t('team.card.head')} hint={t('team.alarm.compare')} />
     {/if}
+    {#if team.blocking}<BlockingEntry teamId={team.id} {...team.blocking} />{/if}
     <div class="acts">
       <button class="btn" disabled={busy} onclick={onretry} use:tip={{ title: t('team.alarm.retryHint') }}>{t('team.alarm.retry')}</button>
       <button class="btn ghost danger" disabled={busy} onclick={onforget}>{t('team.alarm.forget')}</button>

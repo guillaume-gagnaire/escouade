@@ -14,6 +14,7 @@ import { actOnView, reopenView, snoozeView, type Gesture, type InboxItem, type V
 import { inboxViews } from './views.svelte';
 import { takeHandoff } from '../handoff';
 import { forget, openProjects } from '../team-invite';
+import { openServers } from '../servers.svelte';
 
 /** Sends `act` on `v`; the box is read again whatever came of it. Whether it went. */
 export async function act(v: InboxItem, a: ViewAct): Promise<boolean> {
@@ -62,6 +63,11 @@ export function goToSource(v: InboxItem) {
       app.closeInbox();
       app.modal = { kind: 'team', step: 'home', teamId: v.teamAdmission?.team ?? v.teamRequest?.team };
       return;
+    // What a team asks of who runs its server (MT-10): « Gérer le serveur ».
+    case 'serverRecovery':
+    case 'serverEntry':
+      app.closeInbox();
+      return openServers('manage', (v.serverRecovery ?? v.serverEntry)?.server ?? '');
     // A connector cut (RP-5): Réglages de l'espace › Réseau privé.
     case 'connector':
       app.closeInbox();
@@ -89,6 +95,9 @@ export function placeOf(v: InboxItem): { label: string; icon: IconName } | null 
       return null;
     case 'teamAdmission':
       return { label: t('inboxViews.act.team'), icon: 'team' };
+    case 'serverRecovery':
+    case 'serverEntry':
+      return { label: t('inboxViews.act.server'), icon: 'server' };
     case 'review':
       return null;
     case 'connector':
@@ -108,6 +117,21 @@ async function admission(v: InboxItem, letIn: boolean): Promise<boolean> {
     if (opened?.length) app.toast(t('team.admit.opened', { projects: opened.join(', ') }));
   }
   return done;
+}
+
+/** « Retirer l'entrée » (MT-10): gone from the server for good, so confirmed. */
+function removeEntry(v: InboxItem): Promise<boolean> {
+  return new Promise((resolve) => {
+    app.modal = {
+      kind: 'confirm',
+      title: t('teamServer.asks.confirmTitle', { seq: v.serverEntry?.entry.seq ?? 0 }),
+      body: t('teamServer.asks.confirmText'),
+      confirm: t('inboxViews.act.removeEntry'),
+      danger: true,
+      onConfirm: () => void act(v, { act: 'accept' }).then(resolve),
+      onCancel: () => resolve(false),
+    };
+  });
 }
 
 /** « Valider »: as the board's card does it, « Relire avant de valider » first (LR-5). */
@@ -157,6 +181,7 @@ export function run(v: InboxItem, g: Gesture): Promise<boolean> {
     case 'share':
     case 'decline':
       if (v.source === 'teamAdmission') return admission(v, g.id === 'accept');
+      if (v.source === 'serverEntry' && g.id === 'accept') return removeEntry(v);
       return act(v, { act: g.id });
     case 'retarget':
       return act(v, { act: 'retarget', target: v.otherLine ?? '' });

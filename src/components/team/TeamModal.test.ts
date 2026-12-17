@@ -352,6 +352,8 @@ describe('the screens of the team server (TS-3)', () => {
       team_recover: () => ({ team: team({ members: 3, admins: 2 }), words: WORDS }),
     });
     render(TeamModal, { props: { step: 'recover' } });
+    // A token of the host's console, for who has one already (MT-10: else the operator grants, RecoverAsk).
+    await userEvent.click(screen.getByTestId('recover-have-token'));
     const submit = screen.getByRole('button', { name: 'Récupérer l’équipe' });
     await userEvent.type(screen.getByLabelText('Adresse du serveur'), 'team.acme.fr');
     await userEvent.type(screen.getByLabelText(/Jeton de récupération/), 'jeton-de-l-hebergeur');
@@ -381,6 +383,7 @@ describe('the screens of the team server (TS-3)', () => {
   it('tells a rescue sheet without the team’s six words as too old, and sends nothing', async () => {
     const backend = fakeBackend({ team_list: () => [] });
     render(TeamModal, { props: { step: 'recover' } });
+    await userEvent.click(screen.getByTestId('recover-have-token'));
     await fill(screen.getByLabelText('Adresse du serveur'), 'team.acme.fr');
     await fill(screen.getByLabelText(/Jeton de récupération/), 'jeton');
     await fill(screen.getByLabelText(/Les 24 mots/), WORDS.join(' '));

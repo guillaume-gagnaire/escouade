@@ -25,8 +25,12 @@ Environment=ESCOUADE_TEAM_METRICS_LISTEN=127.0.0.1:9464
 # Environment=ESCOUADE_TEAM_DATABASE_URL=postgres://team@/team?host=/run/postgresql
 # Secrets (S3 keys) in a file only root reads:
 # EnvironmentFile=/etc/escouade-team-server/env
+# The update from Escouade (« Gérer le serveur »): the service leaves the signed archive in its data folder and stops;
+# this line, with the rights of root (+), checks its signature again and puts it in place before the next start.
+Environment=ESCOUADE_TEAM_STAGED_UPDATE=1
+ExecStartPre=+/usr/local/bin/escouade-team-server apply-update
 ExecStart=/usr/local/bin/escouade-team-server serve
-Restart=on-failure
+Restart=always
 RestartSec=2
 
 StateDirectory=escouade-team-server

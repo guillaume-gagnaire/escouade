@@ -125,6 +125,33 @@ const TABLE: &[(&str, &str, Line)] = &[
     ("PUT", "/v2/server/teams/{team}/quota", Line::Server),
     ("POST", "/v2/server/teams/{team}/erase", Line::Server),
     ("POST", "/v2/server/certificate/rotate", Line::Server),
+    // What the console did, from Escouade (MT-10).
+    ("GET", "/v2/server/asked", Line::Server),
+    ("POST", "/v2/server/recovery", Line::Server),
+    ("POST", "/v2/server/drop-entry", Line::Server),
+    ("GET", "/v2/server/audit-key", Line::Server),
+    ("GET", "/v2/server/config", Line::Server),
+    ("GET", "/v2/server/update", Line::Server),
+    ("POST", "/v2/server/update", Line::Server),
+    ("GET", "/v2/server/backup", Line::Server),
+    ("POST", "/v2/server/backup", Line::Server),
+    ("DELETE", "/v2/server/backup", Line::Server),
+    ("GET", "/v2/server/backup/{offset}", Line::Server),
+    ("GET", "/v2/server/restore", Line::Server),
+    ("POST", "/v2/server/restore", Line::Server),
+    ("PUT", "/v2/server/restore/{offset}", Line::Server),
+    ("POST", "/v2/server/restore/apply", Line::Server),
+    // A recovery asked and its answer, by the hash of the asker's token: never whether the team is there
+    // (`tests/operate.rs`).
+    ("POST", "/v2/recovery", Line::Open),
+    ("POST", "/v2/recovery/state", Line::Open),
+    // The fingerprints of this server its administrators signed, for a device the old certificate kept away: nothing
+    // else of the team, and never whether it is there (`tests/operate.rs`).
+    ("GET", "/v2/passages/{team}", Line::Open),
+    // The entry that blocks the team, named by its administrator; the server's audit key, for its register.
+    ("GET", "/v2/teams/{team}/blocked", Line::Team),
+    ("POST", "/v2/teams/{team}/blocked", Line::Team),
+    ("GET", "/v2/teams/{team}/audit-key", Line::Team),
     // A team made by an account (MT-4): it makes its own, nothing of another (`a_team_made_by_b_touches_nothing_of_a`).
     ("POST", "/v2/teams", Line::Account),
     ("DELETE", "/v2/teams/{team}", Line::Team),
@@ -498,6 +525,7 @@ impl Team {
             .replace("{slot}", &self.slot)
             .replace("{request}", &hex::encode(self.request))
             .replace("{name}", LEASE)
+            .replace("{offset}", "0")
     }
 
     /// What the team holds, as its administrator reads it: what no device of another team may move.
@@ -1087,7 +1115,7 @@ async fn the_server_s_routes_refuse_every_account_without_its_role(b: Backend) {
         let (status, _) = s.client().status(method.clone(), &path, body()).await;
         assert_eq!(status, StatusCode::UNAUTHORIZED, "{method} {path}");
     }
-    assert!(tried >= 11 * 6, "{tried} tries");
+    assert!(tried >= 26 * 6, "{tried} tries");
     assert_eq!(a.seen().await, before, "nothing of A moved");
     let teams = s.server.app().store.server_teams().await.unwrap();
     assert!(teams

@@ -36,8 +36,8 @@ use escouade_team::crypto::{MemberId, Purpose, RecoveryKey, Role};
 use escouade_team::pairing::{PairCode, Pairing};
 use escouade_team::team::{InvitationInfo, Invited, RefusalAlert, OWN_DEVICE_LIFETIME};
 use escouade_team::{
-    Alarm, ClientError, CryptoError, Error as TeamError, HttpTransport, KeyPlace, Keychain,
-    Options, PairState, Setup, Team, Transport, Vault,
+    Alarm, ClientError, CryptoError, Error as TeamError, KeyPlace, Keychain, Options, PairState,
+    Setup, Team, Transport, Vault,
 };
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
@@ -166,15 +166,6 @@ pub fn address(typed: &str) -> Result<(String, String), String> {
         }
     };
     Ok((base, host))
-}
-
-/// The base of the server a link names: https, but http on this machine.
-fn base_of(host: &str) -> String {
-    if is_loopback(host) {
-        format!("http://{host}")
-    } else {
-        format!("https://{host}")
-    }
 }
 
 /// An invitation link as pasted or opened: `escouade://team/join/<server>/<id>#…` (SR2-08: it never passes through a
@@ -425,9 +416,33 @@ struct Known {
     /// The team protocol of its server when this device entered (MT-3): 2. Absent (0) on a team of protocol 1, which
     /// this Escouade no longer opens: the window says to remove it from this device, and nothing else.
     protocol: u32,
+    /// The entry of a project's journal that raised the alarm (MT-10): what an administrator asks the operator to
+    /// remove.
+    blocking: Option<DropAsked>,
+    /// What this device asked the server's operator to remove, that waits still.
+    drops_asked: Vec<DropAsked>,
     /// `left` (« Quitter ») or `erased` (« Effacer l'équipe », MT-4): the team is over for this device, which reads it
     /// no more and keeps its copies until « Retirer de cet appareil ».
     ended: Option<String>,
+}
+
+/// An entry of a stream, named to the server's operator: a project's (hex), or the team's own (None).
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+struct DropAsked {
+    project: Option<String>,
+    seq: u64,
+}
+
+/// The entry that blocks the team on this device, as an administrator is shown it (MT-10).
+#[derive(Clone, Debug, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct BlockingEntryView {
+    /// The project's stream, hex; None for the team's.
+    pub project: Option<String>,
+    pub seq: u64,
+    /// The operator was asked to remove it, and has not answered.
+    pub asked: bool,
 }
 
 /// The team protocol of a team this device enters now.
@@ -554,6 +569,8 @@ pub struct NullAlertView {
     pub written_at: i64,
     pub found_at: i64,
     pub voided: bool,
+    /// The operator was asked to remove it, and has not answered (MT-10).
+    pub asked: bool,
 }
 
 /// How long an entry the operator removed is shown to an administrator (SR2-02).
@@ -619,6 +636,11 @@ pub struct TeamView {
     pub last_error: Option<String>,
     /// A team of protocol 1 left on this device (MT-3): unreadable to this Escouade, its window says to remove it.
     pub legacy: bool,
+    /// The entry that raised the alarm of a project's journal (MT-10), to an administrator.
+    pub blocking: Option<BlockingEntryView>,
+    /// The server presents another certificate, unsigned by the one pinned, that no administrator vouched for yet
+    /// (MT-10): its fingerprint may be pasted.
+    pub certificate_changed: bool,
     /// `left` or `erased` (MT-4): the copies stay here until « Retirer de cet appareil ».
     pub ended: Option<String>,
 }
@@ -907,6 +929,14 @@ pub struct Teams {
     /// The sessions of this device's servers (protocol 2): one per server, shared by its teams there, with one live
     /// connection.
     servers: escouade_team::ServerSessions,
+    /// The servers (by host) whose certificate changed without the old one's signature, nobody vouching for it yet.
+    changed_certs: Mutex<std::collections::BTreeSet<String>>,
+    /// The certificate this administrator's device last said to each team, since the launch.
+    said_certs: Mutex<BTreeMap<String, [u8; 32]>>,
+    /// The servers this device holds an account on, as last read: its role there, what waits (MT-10).
+    managed: Mutex<BTreeMap<String, team_server::Managed>>,
+    /// The backups and the restorations of servers, by host.
+    transfers: Mutex<BTreeMap<String, TeamServerTransfer>>,
 }
 
 /// Where a reading of a team is told: the team's id (TS-9).
@@ -948,6 +978,20 @@ mod team_code;
 pub use team_code::{CodeGesture, TeamCodeView};
 #[path = "teams_heard.rs"]
 mod team_heard;
+#[path = "teams_reach.rs"]
+mod team_reach;
+#[path = "teams_server.rs"]
+mod team_server;
+pub use team_server::{
+    EntryAskedView, ManagedServer, RecoveryAskedView, ServerManageView, ServerPolicyAsk,
+    TeamServerUpdateView,
+};
+#[path = "teams_asks.rs"]
+mod team_asks;
+pub use team_asks::RecoveryPendingView;
+#[path = "teams_transfer.rs"]
+mod team_transfer;
+pub use team_transfer::TeamServerTransfer;
 #[path = "teams_requests.rs"]
 mod team_requests;
 pub use team_account::{AccountJoinView, AccountPairView};
@@ -1026,6 +1070,10 @@ impl Teams {
             my_name: Mutex::default(),
             seen: Mutex::default(),
             servers: escouade_team::ServerSessions::default(),
+            changed_certs: Mutex::default(),
+            said_certs: Mutex::default(),
+            managed: Mutex::default(),
+            transfers: Mutex::default(),
         };
         let known = teams.known.lock().clone();
         for k in known {
@@ -1057,22 +1105,12 @@ impl Teams {
     }
 
     fn transport(&self, base: &str) -> Result<Arc<dyn Transport>, String> {
-        let settings = (self.settings)();
-        let net = crate::tls::Net::of(&settings);
-        let url = reqwest::Url::parse(base).map_err(|e| e.to_string())?;
-        let host = url.host_str().unwrap_or_default().to_string();
-        // https alone, http to localhost; a server's own certificate pinned, never trusted without a proof (EX-0).
-        let data = self.root.parent().unwrap_or(&self.root);
-        let ready = crate::servertrust::client_for(&settings, data, base)?;
+        // https alone, http to localhost; a server's own certificate pinned, never trusted without a proof (EX-0); its
+        // signed rotations followed (MT-10).
+        let data = self.data();
+        let transport = team_reach::Following::new(base, data.clone(), self.settings.clone())?;
         // Its kind retained (EX-1, § 4.3): a server added as an execution server is not taken as a team's in silence.
-        crate::servertrust::retain_kind(data, base, crate::servertrust::ServerKind::Team)?;
-        let transport = HttpTransport::new(
-            base,
-            ready.client,
-            Some(ready.tls.unwrap_or_else(|| crate::tls::config(&net))),
-            crate::tls::proxy_for(&net, &host),
-        )
-        .map_err(|e| e.to_string())?;
+        crate::servertrust::retain_kind(&data, base, crate::servertrust::ServerKind::Team)?;
         Ok(Arc::new(transport))
     }
 
@@ -1217,6 +1255,8 @@ impl Teams {
             project_proposals: 0,
             last_error: known.last_error.clone(),
             legacy: known.legacy(),
+            blocking: None,
+            certificate_changed: self.changed_certs.lock().contains(&known.host),
             ended: known.ended.clone(),
         };
         let Some(team) = team.filter(|_| joined) else {
@@ -1258,6 +1298,11 @@ impl Teams {
             .collect();
         let admin = view.role == "admin";
         if admin {
+            view.blocking = known.blocking.as_ref().map(|b| BlockingEntryView {
+                project: b.project.clone(),
+                seq: b.seq,
+                asked: known.drops_asked.contains(b),
+            });
             view.project_proposals = escouade_team::proposals::view(team)
                 .map(|p| p.waiting().count())
                 .unwrap_or(0);
@@ -1315,25 +1360,28 @@ impl Teams {
                 dropped_at: a.dropped_at,
             })
             .collect();
-        view.null_alerts = team
-            .null_alerts()
-            .into_iter()
-            .filter(|a| a.found_at as i64 >= shown_after)
-            .map(|a| NullAlertView {
-                project: a.project.map(|p| hex::encode(p.0)),
-                seq: a.seq,
-                epoch: a.epoch,
-                written_by: hex::encode(a.written_by.0),
-                written_by_role: members
-                    .iter()
-                    .find(|(_, _, devices)| devices.contains(&a.written_by))
-                    .map(|(_, role, _)| role_name(*role)),
-                written_by_me: a.written_by == me.device,
-                written_at: a.written_at,
-                found_at: a.found_at as i64,
-                voided: a.voided,
-            })
-            .collect();
+        view.null_alerts =
+            team.null_alerts()
+                .into_iter()
+                .filter(|a| a.found_at as i64 >= shown_after)
+                .map(|a| NullAlertView {
+                    project: a.project.map(|p| hex::encode(p.0)),
+                    seq: a.seq,
+                    epoch: a.epoch,
+                    written_by: hex::encode(a.written_by.0),
+                    written_by_role: members
+                        .iter()
+                        .find(|(_, _, devices)| devices.contains(&a.written_by))
+                        .map(|(_, role, _)| role_name(*role)),
+                    written_by_me: a.written_by == me.device,
+                    written_at: a.written_at,
+                    found_at: a.found_at as i64,
+                    voided: a.voided,
+                    asked: known.drops_asked.iter().any(|d| {
+                        d.seq == a.seq && d.project == a.project.map(|p| hex::encode(p.0))
+                    }),
+                })
+                .collect();
         view
     }
 
@@ -1733,8 +1781,8 @@ impl Teams {
     }
 
     async fn join_by(&self, link: &InviteLink, name: &str) -> Result<TeamView, String> {
-        let host = link.server.clone();
-        let base = base_of(&host);
+        // A link names the host alone: a server pinned is joined in https, on this machine too.
+        let (base, host) = self.base_for(&link.server)?;
         if let Some(k) = self
             .known
             .lock()
@@ -1950,36 +1998,53 @@ impl Teams {
         read
     }
 
+    /// Reads the team; when its server does not answer because its certificate changed, follows the one an
+    /// administrator vouched for and reads once more (MT-10).
     async fn sync_with(&self, id: &str, plan: ReadPlan) -> Result<TeamView, String> {
-        use escouade_team::{audit, breaker, catalog, costs, plugins, settings};
-        let team = self.team(id)?;
         let before = self.view(id).await?;
         // Left or erased (MT-4): nothing of it to read any more.
         if before.ended.is_some() {
             return Ok(before);
         }
+        let mut done = self.read_team(id, &plan).await?;
+        if let Err(TeamError::Client(ClientError::Net(_))) = &done {
+            match self.follow_passage(id).await {
+                team_reach::Passage::Followed => done = self.read_team(id, &plan).await?,
+                team_reach::Passage::Refused(said) => done = Err(TeamError::Refused(said)),
+                team_reach::Passage::Same => {}
+            }
+        }
+        match done {
+            Ok(Reading::Done) => self.after_reading(id, before, Ok(())).await,
+            Ok(Reading::Waits) => {
+                if self.known(id).is_ok_and(|k| k.last_error.is_some()) {
+                    self.update(id, |k| k.last_error = None);
+                }
+                let after = self.view(id).await?;
+                if after != before {
+                    (self.changed)();
+                }
+                Ok(after)
+            }
+            Err(e) => self.after_reading(id, before, Err(e)).await,
+        }
+    }
+
+    async fn read_team(
+        &self,
+        id: &str,
+        plan: &ReadPlan,
+    ) -> Result<Result<Reading, TeamError>, String> {
+        use escouade_team::{audit, breaker, catalog, costs, plugins, settings};
+        let team = self.team(id)?;
+        let mut blocking = None;
         let done = {
             let mut t = team.lock().await;
             // Asked by the code and not in (MT-6): where the request stands, nothing of the team.
-            let plan = match self.hear_asking(id, &mut t, plan).await {
+            let plan = match self.hear_asking(id, &mut t, plan.clone()).await {
                 team_requests::Heard::Read(plan) => plan,
-                heard => {
-                    drop(t);
-                    match heard {
-                        team_requests::Heard::Failed(e) => {
-                            self.failed(id, e);
-                        }
-                        _ if self.known(id).is_ok_and(|k| k.last_error.is_some()) => {
-                            self.update(id, |k| k.last_error = None)
-                        }
-                        _ => {}
-                    }
-                    let after = self.view(id).await?;
-                    if after != before {
-                        (self.changed)();
-                    }
-                    return Ok(after);
-                }
+                team_requests::Heard::Waits => return Ok(Ok(Reading::Waits)),
+                team_requests::Heard::Failed(e) => return Ok(Err(e)),
             };
             let read = t.sync().await;
             if read.is_ok() {
@@ -1996,6 +2061,7 @@ impl Teams {
                 Ok(_) => match t.serve(now()).await {
                     Ok(_) => match sync_projects(&mut t, &plan).await {
                         Ok(()) => {
+                            self.say_certificate(id, &t).await;
                             if plan.reads(&settings::SETTINGS_STREAM.0) {
                                 self.read_settings(id, &mut t).await;
                             }
@@ -2018,13 +2084,32 @@ impl Teams {
                             }
                             Ok(())
                         }
-                        Err(e) => Err(e),
+                        Err((project, e)) => {
+                            blocking = blocking_entry(project, &e);
+                            Err(e)
+                        }
                     },
                     Err(e) => Err(e),
                 },
                 Err(e) => Err(e),
             }
         };
+        if !matches!(done, Err(TeamError::Client(ClientError::Net(_)))) {
+            if self.known(id).is_ok_and(|k| k.blocking != blocking) {
+                self.update(id, |k| k.blocking = blocking);
+            }
+            let t = team.lock().await;
+            self.read_drops_asked(id, &t).await;
+        }
+        Ok(done.map(|()| Reading::Done))
+    }
+
+    async fn after_reading(
+        &self,
+        id: &str,
+        before: TeamView,
+        done: Result<(), TeamError>,
+    ) -> Result<TeamView, String> {
         let read = done.is_ok();
         if read {
             self.tell_requests(id);
@@ -2216,7 +2301,7 @@ impl Teams {
     /// the account keeps its teams, and its other devices keep theirs. `server` is its address, as typed or as a team
     /// names it.
     pub async fn forget_server(&self, server: &str) -> Result<(), String> {
-        let (_, host) = address(server)?;
+        let (base, host) = self.base_for(server)?;
         let ids: Vec<String> = self
             .known
             .lock()
@@ -2228,6 +2313,10 @@ impl Teams {
             self.forget(&id).await?;
         }
         self.vault().forget_server(&host).map_err(|e| say(&e))?;
+        // Its certificate and its kind too: added again, it is proved again (a server installed again at its address).
+        crate::servertrust::forget_pin(&self.data(), &base);
+        self.changed_certs.lock().remove(&host);
+        self.managed.lock().remove(&host);
         (self.changed)();
         Ok(())
     }
@@ -2235,7 +2324,7 @@ impl Teams {
     /// The account of this device on a server (`GET /v2/me`): its devices, and its teams with its role in each, those
     /// on this device marked. Signs in with the device's key for the server, kept since its first team there.
     pub async fn server_account(&self, server: &str) -> Result<ServerAccountView, String> {
-        let (base, host) = address(server)?;
+        let (base, host) = self.base_for(server)?;
         let setup = self.setup(&base, &host)?;
         let me = Team::account(&setup)
             .await
@@ -2283,13 +2372,26 @@ impl Teams {
         let pins = crate::servertrust::pins(&data);
         let net = crate::tls::Net::of(&settings);
         let builder = crate::servertrust::builder_of(&settings);
+        // A server installed again at its address (MT-10): its certificate is another, the one pinned signed nothing. It
+        // is proved as a new one's, apart; the old pin stays until the claim holds.
+        let again = self.refused_now(&base).await.unwrap_or(false);
+        let apart = escouade_cert::PinStore::in_memory();
         let way = escouade_cert::client::Way {
-            pins: &pins,
+            pins: if again { &apart } else { &pins },
             public: crate::tls::verifier(&net),
             builder: &builder,
         };
         let taken =
             escouade_team::claim::claim_for_device(&way, &base, &host, &self.vault(), by).await?;
+        if again {
+            let origin = escouade_cert::verify::origin_of(&base);
+            if let Some((origin, pin)) = origin.and_then(|o| apart.get(&o).map(|p| (o, p))) {
+                pins.set(&origin, Some(pin))
+                    .map_err(|e| ClaimError::Keychain(e.to_string()))?;
+            }
+            self.changed_certs.lock().remove(&host);
+        }
+        self.managed.lock().remove(&host);
         // Its kind retained (EX-1): a team server from now on.
         if let Err(e) =
             crate::servertrust::retain_kind(&data, &base, crate::servertrust::ServerKind::Team)
@@ -2337,11 +2439,13 @@ impl Teams {
     /// back, frames dropped) reads it at once; the watch is what is left when the feed cannot connect.
     pub async fn watch(self: Arc<Self>, every: Duration) {
         loop {
+            // A team under an alarm is read by a gesture alone, but while its administrator waits for the operator to
+            // remove the entry that raised it (MT-10).
             let ids: Vec<String> = self
                 .known
                 .lock()
                 .iter()
-                .filter(|k| k.alarm.is_none() && k.ended.is_none())
+                .filter(|k| k.ended.is_none() && (k.alarm.is_none() || !k.drops_asked.is_empty()))
                 .map(|k| k.id.clone())
                 .collect();
             for id in ids {
@@ -2350,6 +2454,7 @@ impl Teams {
                     let _ = self.sync_heard(&id).await;
                 }
             }
+            self.read_managed(false).await;
             tokio::time::sleep(every).await;
         }
     }
@@ -2495,9 +2600,19 @@ fn code_said(text: &str) -> Result<(), String> {
     }
 }
 
+/// A reading of a team that did not fail.
+enum Reading {
+    Done,
+    /// Asked by the code and not in yet (MT-6): nothing of the team to read.
+    Waits,
+}
+
 /// Reads the projects of the team this device follows (TS-5) and sends what waits: the copies the window will read
 /// (TS-6). A project kept to members this device is not among is left aside.
-async fn sync_projects(t: &mut Team, plan: &ReadPlan) -> Result<(), TeamError> {
+async fn sync_projects(
+    t: &mut Team,
+    plan: &ReadPlan,
+) -> Result<(), (escouade_team::crypto::ProjectId, TeamError)> {
     for project in t.projects() {
         // In the background, a project a frame named alone (`teams_heard.rs`).
         if !plan.reads(&project.0) {
@@ -2505,10 +2620,24 @@ async fn sync_projects(t: &mut Team, plan: &ReadPlan) -> Result<(), TeamError> {
         }
         match t.sync_project(project).await {
             Ok(_) | Err(TeamError::NoAccess) | Err(TeamError::NoProject) => {}
-            Err(e) => return Err(e),
+            Err(e) => return Err((project, e)),
         }
     }
     Ok(())
+}
+
+/// The entry an alarm of a project's journal names, when one does: the one the operator may remove (MT-10).
+fn blocking_entry(project: escouade_team::crypto::ProjectId, e: &TeamError) -> Option<DropAsked> {
+    match e {
+        TeamError::Replayed { seq }
+        | TeamError::Reordered { seq }
+        | TeamError::Equivocation { seq }
+        | TeamError::Forged { seq } => Some(DropAsked {
+            project: Some(hex::encode(project.0)),
+            seq: *seq,
+        }),
+        _ => None,
+    }
 }
 
 /// The synchronization of a team as the status bar says it (§2.5).

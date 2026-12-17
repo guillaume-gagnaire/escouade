@@ -60,6 +60,12 @@ pub enum ViewSource {
     /// the team's name. Or a request by the team code (MT-6), proved by it on this device: « Malik Benali veut entrer
     /// dans Acme ».
     TeamAdmission,
+    /// A recovery asked on a team server this computer's account owns or operates (MT-10): « Une récupération demandée ·
+    /// Accorder · Refuser ». Of no project: its place is the server.
+    ServerRecovery,
+    /// An entry that blocks a team of such a server, its administrators asking to remove it (MT-10): « Retirer l'entrée ·
+    /// Laisser ».
+    ServerEntry,
 }
 
 /// A request to enter a team by one of this device's invitations (TU-6), as its line in « À toi » shows it.
@@ -69,6 +75,22 @@ pub struct TeamAdmissionAsk {
     pub team: String,
     pub team_name: String,
     pub admission: crate::teams::AdmissionView,
+}
+
+/// A recovery asked on a server (MT-10), as its line in « À toi » shows it.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ServerRecoveryAsk {
+    pub server: String,
+    pub recovery: crate::teams::RecoveryAskedView,
+}
+
+/// An entry to remove from a server (MT-10), as its line in « À toi » shows it.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ServerEntryAsk {
+    pub server: String,
+    pub entry: crate::teams::EntryAskedView,
 }
 
 /// The group a view goes in (§ 10.2): « Tes agents se sont arrêtés », « Aujourd'hui », « Plus tôt ».
@@ -144,6 +166,9 @@ pub struct InboxItem {
     pub team_project: Option<crate::teampropose::TeamProjectAsk>,
     /// A request to enter a team (TU-6): its team, and the request with its six words to compare.
     pub team_admission: Option<TeamAdmissionAsk>,
+    /// What a team asks of who runs its server (MT-10).
+    pub server_recovery: Option<ServerRecoveryAsk>,
+    pub server_entry: Option<ServerEntryAsk>,
     /// A request to enter a team by its code (MT-6): its team, who asks and what they say, as this device opened it.
     pub team_request: Option<crate::teams::TeamRequestAsk>,
     /// The state of its source, that a mark holds (`ViewMark::sign`): changed, the mark falls.
@@ -189,6 +214,8 @@ impl InboxItem {
             connector: None,
             team_project: None,
             team_admission: None,
+            server_recovery: None,
+            server_entry: None,
             team_request: None,
             sign: String::new(),
         }
@@ -314,6 +341,7 @@ impl ViewAct {
             (Self::Decline { .. }, S::TeamProposal | S::TeamProject) => true,
             (Self::Accept | Self::Restrict { .. }, S::TeamProject) => true,
             (Self::Accept | Self::Decline { .. }, S::TeamAdmission) => true,
+            (Self::Accept | Self::Decline { .. }, S::ServerRecovery | S::ServerEntry) => true,
             (Self::Take { .. }, S::Handoff) => true,
             _ => false,
         }
@@ -364,6 +392,10 @@ pub(crate) fn not_markable(source: ViewSource, settle: bool) -> Option<String> {
         ViewSource::TeamAdmission => Some(tr!(
             "Faire entrer quelqu’un dans l’équipe, ou le refuser, reste le geste d’un administrateur : cette ligne n’est ni prise en charge ni cochée par un agent.",
             "Letting someone into the team, or refusing them, stays an administrator’s gesture: this line is neither taken in hand nor ticked by an agent."
+        )),
+        ViewSource::ServerRecovery | ViewSource::ServerEntry => Some(tr!(
+            "Répondre à ce qu’une équipe demande à son serveur reste le geste de qui le gère : cette ligne n’est ni prise en charge ni cochée par un agent.",
+            "Answering what a team asks of its server stays the gesture of whoever manages it: this line is neither taken in hand nor ticked by an agent."
         )),
         ViewSource::TeamProject => Some(tr!(
             "Accepter ou refuser le projet qu’un membre propose à l’équipe reste le geste d’un administrateur : cette ligne n’est ni prise en charge ni cochée par un agent.",
@@ -669,6 +701,43 @@ impl Core {
         // The requests to enter a team by one of this device's invitations (TU-6), as it read them last: of no project
         // of this device, their place is the team. Their key holds the six words: other words are another request.
         if let Some(teams) = self.teams_link() {
+            // What waits on the servers this computer's account runs (MT-10), as it read them last.
+            for s in teams.managed() {
+                let place =
+                    |v: &mut InboxItem, team: &str, name: &Option<String>, at: i64, id: &str| {
+                        v.title = name.clone().unwrap_or_else(|| team.to_string());
+                        v.since = at.saturating_mul(1000);
+                        v.sign = id.to_string();
+                    };
+                for r in s.recoveries {
+                    let mut v = InboxItem::new(
+                        format!("serverrecovery:{}:{}", s.server, r.id),
+                        ViewSource::ServerRecovery,
+                        ViewGroup::Today,
+                        ("", &s.server, false),
+                    );
+                    place(&mut v, &r.team, &r.team_name, r.at, &r.id);
+                    v.server_recovery = Some(ServerRecoveryAsk {
+                        server: s.server.clone(),
+                        recovery: r,
+                    });
+                    views.push(v);
+                }
+                for e in s.entries {
+                    let mut v = InboxItem::new(
+                        format!("serverentry:{}:{}", s.server, e.id),
+                        ViewSource::ServerEntry,
+                        ViewGroup::Today,
+                        ("", &s.server, false),
+                    );
+                    place(&mut v, &e.team, &e.team_name, e.asked_at, &e.id);
+                    v.server_entry = Some(ServerEntryAsk {
+                        server: s.server.clone(),
+                        entry: e,
+                    });
+                    views.push(v);
+                }
+            }
             for t in teams.list_known() {
                 for a in teams.admissions_view(&t.id).await {
                     let mut v = InboxItem::new(
@@ -1073,6 +1142,33 @@ impl Core {
                         .map_err(|e| anyhow!(e))?;
                 }
             }
+            // What a team asks of the server this computer's account runs (MT-10): by its window alone, as an admission.
+            ViewAct::Accept | ViewAct::Decline { .. }
+                if matches!(
+                    v.source,
+                    ViewSource::ServerRecovery | ViewSource::ServerEntry
+                ) =>
+            {
+                if !matches!(
+                    crate::remoteapi::current(),
+                    crate::remoteapi::Client::Window
+                ) {
+                    bail!(tr!(
+                        "Un serveur d’équipe se gère depuis l’ordinateur de qui le gère.",
+                        "A team server is managed from the computer of whoever manages it."
+                    ));
+                }
+                let teams = self.teams_link().ok_or_else(|| anyhow!("the teams"))?;
+                let (server, id) = match (&v.server_recovery, &v.server_entry) {
+                    (Some(r), _) => (&r.server, &r.recovery.id),
+                    (_, Some(e)) => (&e.server, &e.entry.id),
+                    _ => bail!("the request"),
+                };
+                teams
+                    .server_settle(server, id, matches!(act, ViewAct::Accept))
+                    .await
+                    .map_err(|e| anyhow!(e))?;
+            }
             ViewAct::Decline { .. } => self.team_proposal_answer(&v, false).await?,
             // Only a project a member proposes is restricted (`fits` refused it above otherwise).
             ViewAct::Restrict { .. } => bail!("restrict"),
@@ -1248,6 +1344,8 @@ impl InboxItem {
             ViewSource::Connector => "connector",
             ViewSource::TeamProject => "teamProject",
             ViewSource::TeamAdmission => "teamAdmission",
+            ViewSource::ServerRecovery => "serverRecovery",
+            ViewSource::ServerEntry => "serverEntry",
         }
     }
 }

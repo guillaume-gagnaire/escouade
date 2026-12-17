@@ -49,7 +49,9 @@ COPY --from=program /out/escouade-team-server /usr/local/bin/escouade-team-serve
 RUN escouade-team-server --version
 USER escouade-team
 VOLUME /data
-ENV ESCOUADE_TEAM_DATA=/data \
+# ESCOUADE_TEAM_IMAGE: its update is a new image, as « Gérer le serveur » says.
+ENV ESCOUADE_TEAM_IMAGE=1 \
+    ESCOUADE_TEAM_DATA=/data \
     ESCOUADE_TEAM_LISTEN=0.0.0.0:8443
 EXPOSE 8443
 STOPSIGNAL SIGTERM
