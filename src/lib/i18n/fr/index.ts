@@ -58,6 +58,7 @@ import teamProjects from './teamProjects';
 import teamDocs from './teamDocs';
 import teamCosts from './teamCosts';
 import teamAudit from './teamAudit';
+import teamEntry from './teamEntry';
 import teamOverseer from './teamOverseer';
 import teamPlugins from './teamPlugins';
 import teamWindow from './teamWindow';
@@ -132,6 +133,7 @@ export const fr = {
   teamDocs,
   teamCosts,
   teamAudit,
+  teamEntry,
   teamOverseer,
   teamPlugins,
   teamWindow,

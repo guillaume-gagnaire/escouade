@@ -176,11 +176,30 @@
               <div class="main">
                 <div class="l1">
                   <b>{team.name}</b>
-                  <span class="pill wait">{t('servers.teams.pending')}</span>
+                  <span class="pill wait" class:err={team.asking?.state === 'otherTeam'}>
+                    {t(
+                      team.asking?.state === 'refused'
+                        ? 'servers.teams.refusedPill'
+                        : team.asking?.state === 'gone'
+                          ? 'servers.teams.gonePill'
+                          : team.asking?.state === 'otherTeam'
+                            ? 'servers.teams.otherPill'
+                            : 'servers.teams.pending',
+                    )}
+                  </span>
                 </div>
-                <span class="l2">{t('servers.teams.pendingLine')}</span>
+                <span class="l2">
+                  {team.asking && team.asking.state !== 'waiting' ? t('servers.teams.overLine') : t('servers.teams.pendingLine')}
+                </span>
               </div>
-              <button class="btn ghost" onclick={() => openTeam(team)}>{t('servers.teams.seeRequest')}</button>
+              <!-- By a code (MT-6), its wait is here; by an invitation, in the team's window. -->
+              <button
+                class="btn ghost"
+                onclick={() => (team.asking ? openServers('join', g.host, { team: team.id }) : openTeam(team))}
+                data-testid="server-request-see"
+              >
+                {t('servers.teams.seeRequest')}
+              </button>
             </li>
           {/each}
         </ul>

@@ -123,6 +123,13 @@
     </dl>
   {/if}
 
+  {#if view.teamRequest}
+    <!-- A request to enter a team (MT-6): their word, whole; here one refuses, the computer lets in. -->
+    <p class="quote" data-testid="entry-message">{view.teamRequest.request.message || t('teamEntry.ask.noMessage')}</p>
+    {#if view.teamRequest.request.oldCode}<p class="tags"><span class="w">{t('teamEntry.ask.oldCode')}</span></p>{/if}
+    <p class="note">{t('teamEntry.ask.onComputer')}</p>
+  {/if}
+
   {#if view.partial || view.conflict || view.blocked || view.target}
     <p class="tags">
       {#if view.target}<span>{t('inboxViews.to', { branch: view.target })}</span>{/if}

@@ -160,7 +160,11 @@
     <ul>
       {#each team.refusals.slice(0, 5) as r (r.invitation)}
         <li>
-          <span class="what">{t('team.admit.refusedItem', { what: refusalWhat(r), date: fDateTime(r.at * 1000) })}</span>
+          <span class="what">
+            {r.asker
+              ? t('teamEntry.alert', { name: r.asker, date: fDateTime(r.at * 1000) })
+              : t('team.admit.refusedItem', { what: refusalWhat(r), date: fDateTime(r.at * 1000) })}
+          </span>
           <span class="st">{refusalBy(r)}</span>
         </li>
       {/each}

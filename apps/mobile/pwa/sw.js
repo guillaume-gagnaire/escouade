@@ -14,7 +14,9 @@
 // - Its notifications (ESC-6, Web Push): the server encrypts each for this browser alone (RFC 8291); the push service
 //   only wakes this worker, which shows what the server said may be shown (what waits, the project, the agent: never a
 //   question's text, a command or a secret) and, touched, opens /m/ on what it announced, by ids alone. Nothing of it
-//   is kept, and it never opens a page out of its scope.
+//   is kept, and it never opens a page out of its scope. A request to enter a team (MT-6) offers « Refuser » and nothing
+//   else: the worker speaks to no server, so it opens the app on that request and says the gesture to it by a message,
+//   never by the address (a link that came from elsewhere refuses nothing).
 
 const VERSION = '__ESCOUADE_SHELL_VERSION__';
 const FILES = __ESCOUADE_SHELL_FILES__;
@@ -70,13 +72,16 @@ self.addEventListener('fetch', (event) => {
 
 const ICON = new URL('icons/icon-192.png', SCOPE).href;
 const ID = /^[A-Za-z0-9_-]{1,80}$/;
+/** The line of « À toi » of a request to enter a team: the team's id and the request's. */
+const ENTRY = /^teamadmission:[0-9a-f]{32}:[0-9a-f]{32}$/;
 
-/** What a notice opens, its ids checked: an agent's conversation, a project's board, or none. */
+/** What a notice opens, its ids checked: an agent's conversation, a project's board, « À toi » (on a line), or none. */
 function targetOf(t) {
   if (!t || typeof t !== 'object') return null;
   if (t.open === 'agent' && ID.test(t.projectId) && ID.test(t.agentId))
     return { open: 'agent', projectId: t.projectId, agentId: t.agentId };
   if (t.open === 'board' && ID.test(t.projectId)) return { open: 'board', projectId: t.projectId };
+  if (t.open === 'inbox') return ENTRY.test(t.key) ? { open: 'inbox', key: t.key } : { open: 'inbox' };
   return null;
 }
 
@@ -84,7 +89,15 @@ function targetOf(t) {
 function urlOf(target) {
   if (!target) return PAGE;
   if (target.open === 'agent') return PAGE + '#agent/' + target.projectId + '/' + target.agentId;
+  if (target.open === 'inbox') return PAGE + (target.key ? '#inbox/' + target.key : '#inbox');
   return PAGE + '#kanban';
+}
+
+/** What replaces what on the phone's screen: one notification an agent, one a request to enter, one for the rest. */
+function tagOf(target) {
+  if (target && target.open === 'agent') return 'agent-' + target.agentId;
+  if (target && target.open === 'inbox') return target.key || 'entries';
+  return 'escouade';
 }
 
 function text(value, most) {
@@ -101,13 +114,16 @@ self.addEventListener('push', (event) => {
   // `userVisibleOnly`: every push shows a notification, at worst « Escouade ».
   const target = targetOf(notice && notice.target);
   const title = text(notice && notice.title, 120) || 'Escouade';
+  const refuse = target && target.open === 'inbox' && target.key ? text(notice.refuse, 40) : '';
   event.waitUntil(
     self.registration.showNotification(title, {
       body: text(notice && notice.body, 200),
       icon: ICON,
       badge: ICON,
-      tag: target && target.open === 'agent' ? 'agent-' + target.agentId : 'escouade',
+      tag: tagOf(target),
       renotify: true,
+      // The only gesture ever offered from the notification: letting someone in is the computer's (M7-C).
+      ...(refuse ? { actions: [{ action: 'refuse', title: refuse }] } : {}),
       data: { target },
     }),
   );
@@ -117,14 +133,20 @@ self.addEventListener('notificationclick', (event) => {
   event.notification.close();
   const target = targetOf(event.notification.data && event.notification.data.target);
   const url = urlOf(target);
+  const message = { escouade: 'open', target };
+  if (event.action === 'refuse' && target && target.open === 'inbox' && target.key) message.act = 'refuse';
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((windows) => {
       const open = windows.find((w) => w.url.startsWith(PAGE));
       if (open) {
-        open.postMessage({ escouade: 'open', target });
+        open.postMessage(message);
         return open.focus();
       }
-      return self.clients.openWindow(url);
+      // The page opened reads what its address names; a gesture is said to it by the message alone.
+      return self.clients.openWindow(url).then((page) => {
+        if (page && message.act) page.postMessage(message);
+        return page;
+      });
     }),
   );
 });

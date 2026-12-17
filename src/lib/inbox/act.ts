@@ -60,7 +60,7 @@ export function goToSource(v: InboxItem) {
     // A request to enter a team (TU-6): the window of the team, at « Membres ».
     case 'teamAdmission':
       app.closeInbox();
-      app.modal = { kind: 'team', step: 'home', teamId: v.teamAdmission?.team };
+      app.modal = { kind: 'team', step: 'home', teamId: v.teamAdmission?.team ?? v.teamRequest?.team };
       return;
     // A connector cut (RP-5): Réglages de l'espace › Réseau privé.
     case 'connector':

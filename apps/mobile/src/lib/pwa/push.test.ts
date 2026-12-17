@@ -2,9 +2,12 @@
 // the subscription given to the server; refused or failed, nothing left half-done; iOS's tab said; cut and forgotten.
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { nav } from '../nav.svelte';
+import { lineOf, nav, wanted } from '../nav.svelte';
+import { phone } from '../phone-spaces.svelte';
 import {
   dropLocalPush,
+  entryAnswer,
+  followNotices,
   fromB64url,
   localStatus,
   openNotice,
@@ -14,6 +17,9 @@ import {
   webPush,
   type PushDeps,
 } from './push.svelte';
+
+const callIn = vi.hoisted(() => vi.fn());
+vi.mock('../phone-spaces.svelte', async (real) => ({ ...(await real<object>()), callIn, refreshSpace: vi.fn(async () => {}) }));
 
 const KEY = 'BP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A8';
 
@@ -187,5 +193,38 @@ describe('a notification touched, the app open', () => {
     for (const bad of [null, 'x', { open: 'agent', projectId: 'p1', agentId: '../a' }, { open: 'url', projectId: 'p' }]) {
       expect(openNotice(bad)).toBe(false);
     }
+  });
+
+  it('opens « À toi » on a request to enter a team, or on the tab when it names none (MT-6)', () => {
+    const key = `teamadmission:${'a'.repeat(32)}:${'b'.repeat(32)}`;
+    nav.tab = 'kanban';
+    expect(openNotice({ open: 'inbox', key })).toBe(true);
+    expect(nav.tab).toBe('inbox');
+    expect(wanted.line).toBe(`server:view:${key}`);
+    wanted.line = null;
+    nav.tab = 'kanban';
+    expect(openNotice({ open: 'inbox', key: 'review:x' })).toBe(true);
+    expect(nav.tab).toBe('inbox');
+    expect(wanted.line).toBeNull();
+    // The address names it too, and nothing else of it is taken.
+    expect(lineOf(`#inbox/${key}`)).toBe(key);
+    expect(lineOf('#inbox/review:x')).toBeNull();
+    expect(lineOf('#agent/p1/a1')).toBeNull();
+  });
+
+  it('« Refuser » of the notification refuses that request, through the box, and says it', async () => {
+    const key = `teamadmission:${'a'.repeat(32)}:${'b'.repeat(32)}`;
+    let heard: (e: unknown) => void = () => {};
+    followNotices({ addEventListener: (_: string, f: unknown) => (heard = f as typeof heard) } as never);
+    phone.spaces = [{ id: 'server', conn: { state: 'open' } }] as never;
+    callIn.mockReset().mockResolvedValue(undefined);
+    heard({ data: { escouade: 'open', target: { open: 'inbox', key }, act: 'refuse' } });
+    await vi.waitFor(() => expect(entryAnswer.said).toBe('Demande refusée.'));
+    expect(callIn.mock.calls).toEqual([['server', 'inbox_view_act', { key, act: { act: 'decline' } }]]);
+    // Any other act, or a key that is not a request's, answers nothing.
+    heard({ data: { escouade: 'open', target: { open: 'inbox', key }, act: 'accept' } });
+    heard({ data: { escouade: 'open', target: { open: 'inbox', key: 'review:x' }, act: 'refuse' } });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(callIn).toHaveBeenCalledTimes(1);
   });
 });

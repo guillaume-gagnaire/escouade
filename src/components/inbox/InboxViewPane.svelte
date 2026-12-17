@@ -14,6 +14,7 @@
   import PrivateMark from '../PrivateMark.svelte';
   import TeamProjectAsk from './TeamProjectAsk.svelte';
   import WhatChanges from './WhatChanges.svelte';
+  import EntryRequest from '../team/EntryRequest.svelte';
   import SixWords from '../team/SixWords.svelte';
   import { gestureLabel, viewTitle } from './view-title';
 
@@ -24,7 +25,7 @@
   // Where it comes from is in the screen's bar.
   let { view, ondone }: { view: InboxItem; ondone?: (v: InboxItem) => void } = $props();
 
-  const gestures = $derived(gesturesOf(view));
+  const gestures = $derived(view.teamRequest ? [] : gesturesOf(view));
   let busy = $state(false);
   let denying = $state(false);
   let rejecting = $state(false);
@@ -111,7 +112,7 @@
       case 'teamProject':
         return t('inboxViews.note.teamProject', { team: view.teamProject?.teamName ?? view.projectName });
       case 'teamAdmission':
-        return t('inboxViews.note.teamAdmission');
+        return view.teamRequest ? '' : t('inboxViews.note.teamAdmission');
     }
   });
 
@@ -240,6 +241,17 @@
     </div>
   {/if}
 
+  {#if view.teamRequest && view.mark?.kind !== 'settled'}
+    <!-- A request by the team code (MT-6), with its own gestures: « Faire entrer », « Refuser » and block. -->
+    <EntryRequest
+      team={view.teamRequest.team}
+      teamName={view.teamRequest.teamName}
+      server={view.teamRequest.server}
+      request={view.teamRequest.request}
+      ondone={() => ondone?.(view)}
+    />
+  {/if}
+
   {#if view.teamProject}
     <TeamProjectAsk
       ask={view.teamProject}
@@ -294,7 +306,7 @@
       {/if}
     </div>
   {/if}
-  {#if view.mark?.kind !== 'settled'}<p class="note">{note}</p>{/if}
+  {#if note && view.mark?.kind !== 'settled'}<p class="note">{note}</p>{/if}
 </section>
 
 <style>

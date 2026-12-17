@@ -44,6 +44,26 @@ export function talkOf(hash: string): string | null {
   return m ? m[1] : null;
 }
 
+const ENTRY = /^teamadmission:[0-9a-f]{32}:[0-9a-f]{32}$/;
+
+/** A line of « À toi » a notification may name: a request to enter a team (MT-6), by its ids alone. */
+export const isEntryKey = (key: unknown): key is string => typeof key === 'string' && ENTRY.test(key);
+
+/** The line of « À toi » a page's address names (`#inbox/<key>`: a notification touched, MT-6), if any. */
+export function lineOf(hash: string): string | null {
+  const key = /^#inbox\/(.+)$/.exec(hash)?.[1];
+  return isEntryKey(key) ? key : null;
+}
+
+/** The line of the thread to unfold as soon as it is there (a notification touched before the box was read). */
+export const wanted = $state<{ line: string | null }>({ line: null });
+
+/** « À toi » on a line of the space, unfolded once the box has it. */
+export function goLine(space: string, key: string): void {
+  goTab('inbox');
+  wanted.line = `${space}:view:${key}`;
+}
+
 export function goTab(tab: Tab): void {
   nav.sheet = null;
   nav.talk = null;

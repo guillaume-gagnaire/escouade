@@ -173,7 +173,8 @@ export function threadOf(spaces: PhoneSpace[], now: number, planTitle: string): 
           key: `${s.id}:view:${v.key}`,
           space,
           project: projectOf(v.projectId, v.projectName),
-          title: v.title,
+          // A request to enter a team (MT-6): who asks, and where, as the computer's box says it.
+          title: v.teamRequest ? t('teamEntry.ask.title', { name: v.teamRequest.request.name, team: v.teamRequest.teamName }) : v.title,
           since: v.since,
           mark: viewMark(v),
           view: v,

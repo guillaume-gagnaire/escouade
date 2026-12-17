@@ -27,6 +27,7 @@ additive run_held_setup, et stranger dans le worktree d’un agent
 additive codexCommands d’un projet
 additive ESC-878 : servers_install, servers_install_state, servers_install_close et servers_coolify_forget, du poste seulement
 additive ESC-863 : team_leave et team_delete, du poste seulement ; ended, facultatif, sur la vue d'une équipe et une équipe connue
+additive ESC-865 : l'entrée par le code (MT-6) : team_code_card, team_ask_by_code et team_ask_cancel servies, team_request_admit, team_request_refuse et team_requests_refuse_old du poste seulement ; asking et requests sur la vue d'une équipe, asker sur un refus, teamRequest sur une ligne de « À toi »
 command account_add_machine computer served e79224ec433547ee
 command account_create computer served b7dd6b68b1d1d571
 command account_key computer served beadf2a621e906e8
@@ -272,7 +273,7 @@ command inbox_track computer served bf88577aa5009c0f
 command inbox_view_act phone served 85e984ca69c46cef
 command inbox_view_reopen phone served 0f1415171b6dc0e0
 command inbox_view_snooze phone served ee536db2bea88368
-command inbox_views phone served d53ae9360bdb766e
+command inbox_views phone served f4bd172be1c5e341
 command inbox_weight computer served b64e03151bdb8238
 command inspect_folder computer served 850a1133cf416070
 command inspect_setup computer served bd99ae2ea4ea089a
@@ -557,7 +558,7 @@ command suggest_worktree_steps computer served 08210841b4adacf1
 command suggest_worktree_steps_at computer served 9a9540a93f664901
 command target_cis computer served fd44c7ac189cb200
 command task_output phone served a8a71daf77769e80
-command team_account_join computer served e1018f0b9bd47b68
+command team_account_join computer served 5bd2ec852136b014
 command team_account_pair_admit computer desk
 command team_account_pair_cancel computer served 4a44325f6bd7bcc9
 command team_account_pair_refuse computer served f6ce113eef048eb1
@@ -565,6 +566,8 @@ command team_account_pair_start computer served f6ce113eef048eb1
 command team_account_pair_step computer served f6ce113eef048eb1
 command team_account_remove_device computer desk
 command team_admit computer desk
+command team_ask_by_code computer served 13d95d891257c9fd
+command team_ask_cancel computer served 8095992b19622bef
 command team_audit computer served 5f28fbe4b124fc5b
 command team_audit_exports computer served ae4f3f5f1cca3346
 command team_audit_machine computer served bb7c103b76c31f8b
@@ -577,6 +580,7 @@ command team_breaker_set computer served d1915718a2521ab1
 command team_breakers computer served 3c31da6df8fd7900
 command team_breakers_retry computer served 3c31da6df8fd7900
 command team_code computer desk
+command team_code_card computer served 4f39b1bd9b6eccda
 command team_code_change computer desk
 command team_confirm_words computer served 87be4ecad549c564
 command team_cost_notice computer served 134756d7afb8e935
@@ -584,9 +588,9 @@ command team_costs computer served 7d4fed2c8005c71a
 command team_costs_ack computer served d2f873151155be37
 command team_costs_send computer served 47458047ddbd9503
 command team_costs_untold computer served 3fc4b5788aed1b5e
-command team_create computer served 5fdc9dcbf3f1e460
+command team_create computer served 209a87ded1d9f50f
 command team_delete computer desk
-command team_dismiss_snapshot computer served 1096d6abe986c229
+command team_dismiss_snapshot computer served d36c047941511339
 command team_docs_choose computer served 541e00c15a87fb38
 command team_docs_status computer served b3095e80103ce0b2
 command team_escrow_new computer served 0ac172e399291549
@@ -595,10 +599,10 @@ command team_forget_server computer served 4a44325f6bd7bcc9
 command team_home computer served d5dd5c89e845875e
 command team_home_preview computer served a836d82fd7cfd828
 command team_invite computer served b4913ec069928922
-command team_join computer served 48fbbbf8c06f147d
+command team_join computer served 23791b72659f5b50
 command team_join_preview computer served 8f8477fcf163c2ca
 command team_leave computer desk
-command team_list computer served 8066dcaac65f31e9
+command team_list computer served 18a9750afa5c8c6e
 command team_machine_remove computer desk
 command team_members computer served f399836b168c3a65
 command team_memory_decide computer served 57d4a5d293bd1c15
@@ -617,7 +621,7 @@ command team_overseer_undo phone served 95e4ced657254e53
 command team_overseer_withdraw phone served 274480655d5b75b8
 command team_own_device computer served 3246c2b1bb19f3bd
 command team_pair_cancel computer served f85be00720b0c22b
-command team_pair_join computer served e40e2e17d5169db3
+command team_pair_join computer served 46219380be4cd5a6
 command team_pair_start computer served f0d775320cc1043d
 command team_pair_step computer served 38f88bc55ad4955a
 command team_plugin_dismiss computer served 016fe64b17d8b3db
@@ -639,9 +643,12 @@ command team_project_put computer served 8b6066ffccb26b80
 command team_project_remove computer served cd608ef67c09d534
 command team_projects computer served 371e30106d55040e
 command team_projects_retry computer served 371e30106d55040e
-command team_recover computer served 9a3e190669123cbb
-command team_refuse computer served 1505816e668293ee
-command team_remove_snapshot computer served 1096d6abe986c229
+command team_recover computer served 2939736bd1aa6582
+command team_refuse computer served 4c852e02ca1e887a
+command team_remove_snapshot computer served d36c047941511339
+command team_request_admit computer desk
+command team_request_refuse computer desk
+command team_requests_refuse_old computer desk
 command team_server_account computer served 07fd378e9c41e5b9
 command team_set_role computer desk
 command team_settings computer served b5a7aad505c92549
@@ -657,7 +664,7 @@ command team_share_follow_ups computer served 67a86728556be0c4
 command team_share_preview computer served b5b4ad4168f5404c
 command team_share_propose computer served 3b70d3fe6fe4c317
 command team_share_resume computer served f8bc5264f7d7558d
-command team_sync computer served a2334b5213c60349
+command team_sync computer served f7b70a0bd70465d1
 command team_sync_status computer served 80449a1ed32da036
 command telemetry_set computer served 44319581b4b6a1ba
 command term_kill computer served c44ee7375d661852

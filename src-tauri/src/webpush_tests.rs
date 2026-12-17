@@ -392,6 +392,42 @@ fn the_notice_says_what_waits_never_its_text() {
     .is_none());
 }
 
+/// MT-6, M7-C: the phone's notification of a request to enter a team says the team, opens its line of « À toi », and
+/// its only gesture is « Refuser ».
+#[test]
+fn the_notice_of_a_request_to_enter_offers_to_refuse_alone() {
+    use crate::i18n::Lang;
+    let key = "teamadmission:aa:bb".to_string();
+    let n = entry_notice("Acme", Some(key.clone()), false, Lang::Fr);
+    assert_eq!(
+        (n.kind.as_str(), n.title.as_str(), n.body.as_str()),
+        ("entry", "Une demande d’entrée attend", "Acme")
+    );
+    let json = serde_json::to_value(&n).unwrap();
+    assert_eq!(json["target"]["open"], "inbox");
+    assert_eq!(json["target"]["key"], key);
+    assert_eq!(json["refuse"], "Refuser");
+    let gestures = json
+        .as_object()
+        .unwrap()
+        .keys()
+        .cloned()
+        .collect::<Vec<_>>();
+    assert!(!gestures
+        .iter()
+        .any(|k| k.contains("admit") || k.contains("accept")));
+    // Several at once: the box, no gesture on one of them.
+    let n = entry_notice("Acme", None, false, Lang::En);
+    assert_eq!(n.target, Some(Target::Inbox { key: None }));
+    assert_eq!(n.refuse, None);
+    // Contentless: not even the team.
+    let n = entry_notice("Acme", Some(key), true, Lang::Fr);
+    assert_eq!(
+        (n.title.as_str(), n.body.as_str()),
+        ("Une demande attend", "")
+    );
+}
+
 #[test]
 fn the_request_goes_to_its_service_encrypted_and_signed() {
     let ua_secret = p256::SecretKey::from_slice(&b64(UA_PRIVATE)).unwrap();
@@ -405,6 +441,7 @@ fn the_request_goes_to_its_service_encrypted_and_signed() {
         title: "Un agent attend ta réponse".into(),
         body: "Escouade · tests-e2e".into(),
         target: None,
+        refuse: None,
         at: 1,
     };
     let client = client().unwrap();
@@ -446,6 +483,7 @@ async fn nothing_is_sent_without_a_subscription_and_an_unknown_kept_one_is_erase
         title: "t".into(),
         body: String::new(),
         target: None,
+        refuse: None,
         at: 1,
     };
     assert!(send_all(&devices, &*store, &notice).await.is_empty());

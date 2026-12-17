@@ -18,6 +18,7 @@ pub mod files;
 pub mod live;
 pub mod metrics;
 pub mod pair;
+pub mod requests;
 pub mod server;
 pub mod tls;
 pub mod transport;
@@ -277,15 +278,20 @@ impl Server {
     /// - **The server's** (MT-2): the claim of a new server (`/v2/claim/challenge`, `/v2/claim`, without a session) and
     ///   its management (`/v2/server/…`, its owner and its operators alone, 403 to any other account).
     /// - **The team code** (MT-5): set, replaced and taken away by an administrator (`/v2/teams/{team}/code`), its card
-    ///   read by its lookup (`/v2/codes/{lookup}`, with a session).
+    ///   read by its lookup (`/v2/codes/{lookup}`, with or without a session).
+    /// - **The requests to enter** (MT-6): an account made by the holder of a code in force (`POST /v2/accounts`), its
+    ///   request (`POST /v2/teams/{team}/requests`, from a device that is not in the team; taken back by
+    ///   `DELETE …/{request}`), which the team's administrators read and answer.
     /// - **A team made, erased, left** (MT-4): `POST /v2/teams` (an account the policy lets, under the ceilings),
     ///   `DELETE /v2/teams/{team}` (its administrator, the server's owner or an operator),
     ///   `DELETE /v2/teams/{team}/members/me` (every device of the account).
-    /// - **To come**, beside them: the requests to enter (`/v2/teams/{team}/requests…`, MT-6). Each one is a
-    ///   `.route` of this function: `tests/isolation.rs` reads them here, and fails on a route it has no line for.
+    /// - Each one is a `.route` of this function: `tests/isolation.rs` reads them here, and fails on a route it has no
+    ///   line for.
     pub fn router(&self) -> Router {
         let limits = &self.app.limits;
         let entry_max = body::Max(limits.max_entry + (4 << 10));
+        // A commit and its Welcome together (MT-6).
+        let entrance_max = body::Max(2 * limits.max_entry + (4 << 10));
         let v2 = Router::new()
             .route("/v2/enroll", post(api::enroll))
             .route("/v2/auth/challenge", post(api::challenge))
@@ -334,7 +340,15 @@ impl Server {
                 "/v2/accounts/devices/{device}/revoke",
                 post(api::account_device_revoke),
             )
-            // A team code's card, by its lookup (MT-5): with a session, at the pace of the pairing by address (§9).
+            // An account, for the holder of a code in force (MT-6, M2-A): without a session, at the rate of the pairing.
+            .route(
+                "/v2/accounts",
+                post(requests::account_new).route_layer(middleware::from_fn_with_state(
+                    self.app.clone(),
+                    limit_pairing,
+                )),
+            )
+            // A team code's card, by its lookup (MT-5): at the pace of the pairing by address (§9).
             .route(
                 "/v2/codes/{lookup}",
                 get(api::code_card).route_layer(middleware::from_fn_with_state(
@@ -346,6 +360,23 @@ impl Server {
             .route(
                 "/v2/teams/{team}/code",
                 put(api::put_code).delete(api::remove_code),
+            )
+            // The requests to enter by the code (MT-6): sent by a device outside the team, answered by an administrator.
+            .route(
+                "/v2/teams/{team}/requests",
+                get(requests::list).post(requests::ask),
+            )
+            .route(
+                "/v2/teams/{team}/requests/{request}",
+                delete(requests::cancel),
+            )
+            .route(
+                "/v2/teams/{team}/requests/{request}/accept",
+                post(requests::accept).layer(Extension(entrance_max)),
+            )
+            .route(
+                "/v2/teams/{team}/requests/{request}/refuse",
+                post(requests::refuse),
             )
             // The claim of a new server (MT-2), without a session: by the pairing's rate, by address.
             .route(

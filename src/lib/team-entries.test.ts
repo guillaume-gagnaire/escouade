@@ -34,8 +34,8 @@ describe('the entries of the teams, in Réglages › Serveurs (MT-7)', () => {
     expect(joining.open).toBe(false);
     openServers('join', 'team.acme.fr');
     expect(adding.open).toBe(false);
-    expect(joining).toEqual({ open: true, server: 'team.acme.fr' });
+    expect(joining).toEqual({ open: true, server: 'team.acme.fr', code: '', team: '' });
     openServers('join');
-    expect(joining).toEqual({ open: true, server: '' });
+    expect(joining).toEqual({ open: true, server: '', code: '', team: '' });
   });
 });

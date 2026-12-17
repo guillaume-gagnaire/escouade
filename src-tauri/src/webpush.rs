@@ -397,6 +397,12 @@ pub enum Target {
     },
     #[serde(rename_all = "camelCase")]
     Board { project_id: String },
+    /// The box « À toi », on the line of this key when there is one (a request to enter a team, MT-6).
+    #[serde(rename_all = "camelCase")]
+    Inbox {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        key: Option<String>,
+    },
 }
 
 /// The text of a notification (M5): what waits, the project and the agent; never what was asked nor answered.
@@ -405,7 +411,7 @@ pub enum Target {
 pub struct Notice {
     /// Its version (1).
     pub v: u8,
-    /// `question`, `done`, `error`, `ticket`.
+    /// `question`, `done`, `error`, `ticket`, `entry` (a request to enter a team).
     pub kind: String,
     pub title: String,
     /// The project and the agent (« Escouade · tests-e2e »), or nothing.
@@ -413,6 +419,10 @@ pub struct Notice {
     /// What it opens, by ids alone.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub target: Option<Target>,
+    /// The only gesture the notification offers, by its label (« Refuser »): a request to enter a team is refused from
+    /// the phone, never let in (M7-C). None: it only opens.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub refuse: Option<String>,
     /// When it was sent (ms).
     pub at: i64,
 }
@@ -491,8 +501,43 @@ pub fn notice_of(
         title,
         body,
         target,
+        refuse: None,
         at: crate::model::now_ms(),
     })
+}
+
+/// The notice of a request to enter a team by its code (MT-6, M7-C): the team's name, never who asks nor their
+/// message. `key` names the line of « À toi » when one request came; « Refuser » is its only gesture.
+pub fn entry_notice(
+    team: &str,
+    key: Option<String>,
+    contentless: bool,
+    lang: crate::i18n::Lang,
+) -> Notice {
+    let (title, body) = if contentless {
+        (
+            tr_in!(lang, "Une demande attend", "A request waits"),
+            String::new(),
+        )
+    } else {
+        (
+            tr_in!(
+                lang,
+                "Une demande d’entrée attend",
+                "A request to enter waits"
+            ),
+            team.chars().take(120).collect(),
+        )
+    };
+    Notice {
+        v: 1,
+        kind: "entry".into(),
+        title,
+        body,
+        refuse: key.is_some().then(|| tr_in!(lang, "Refuser", "Refuse")),
+        target: Some(Target::Inbox { key }),
+        at: crate::model::now_ms(),
+    }
 }
 
 // ---------- the sending (RFC 8030) ----------
@@ -623,6 +668,19 @@ impl crate::core::Core {
         title: &str,
         focus: &crate::model::UiEvent,
     ) {
+        self.web_push_notice(|contentless| {
+            notice_of(kind, title, focus, contentless, crate::i18n::ui())
+        });
+    }
+
+    /// The requests to enter a team (MT-6), pushed the same way.
+    pub(crate) fn web_push_entry(self: &std::sync::Arc<Self>, team: &str, key: Option<String>) {
+        self.web_push_notice(|contentless| {
+            Some(entry_notice(team, key, contentless, crate::i18n::ui()))
+        });
+    }
+
+    fn web_push_notice(self: &std::sync::Arc<Self>, notice: impl FnOnce(bool) -> Option<Notice>) {
         // The alert's path reads the devices' file alone, and the keychain for a browser's device only (never every
         // device's token): a computer with phones of the stores paired pays nothing here.
         let any = crate::remoteapi::devices::browser_ids(&self.data)
@@ -633,7 +691,7 @@ impl crate::core::Core {
         }
         let contentless = self.locks.read().value(crate::locks::CONTENTLESS)
             == Some(&serde_json::Value::Bool(true));
-        let Some(notice) = notice_of(kind, title, focus, contentless, crate::i18n::ui()) else {
+        let Some(notice) = notice(contentless) else {
             return;
         };
         let store = self.secrets.clone();

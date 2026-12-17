@@ -8,7 +8,8 @@
   // with « Ce qu'Escouade a essayé ».
   import { onDestroy, tick } from 'svelte';
   import { t } from '../../lib/i18n';
-  import { adding, recognize, type AddProblem, type Recognition, type Recognized, type Tried, openServers } from '../../lib/servers.svelte';
+  import { adding, openServers, recognize, type AddProblem, type Recognition, type Recognized, type Tried } from '../../lib/servers.svelte';
+  import { readJoin } from '../../lib/team-servers';
   import { app } from '../../lib/state.svelte';
   import Icon from '../Icon.svelte';
   import ClaimServer from './ClaimServer.svelte';
@@ -43,7 +44,11 @@
     try {
       const r = await recognize(typed);
       if (r.outcome === 'link') {
-        // « Rejoindre », prefilled: nothing was sent, the user's gesture is next.
+        // « Rejoindre », prefilled: nothing was sent, the user's gesture is next. A team code's link (MT-6) has its own page.
+        if (readJoin(r.link).kind === 'code') {
+          openServers('join', '', { code: r.link });
+          return;
+        }
         app.modal = { kind: 'team', step: 'join', link: r.link };
         return;
       }

@@ -8,7 +8,7 @@ import App from './App.svelte';
 import { applyAppearance, followSystemTheme, systemTheme } from './lib/appearance';
 import { barsFor, onBackButton, onForeground, platformOf } from './lib/native';
 import { forgetFiles } from './lib/act';
-import { back, followHistory, goTab, openSheet, openTalk, tabOf, talkOf } from './lib/nav.svelte';
+import { back, followHistory, goLine, goTab, lineOf, openSheet, openTalk, tabOf, talkOf } from './lib/nav.svelte';
 import { allSpaces } from './lib/paired';
 import { onSpacesChanged } from './lib/pairing.svelte';
 import { pauseSpaces, resumeSpaces, startSpaces } from './lib/phone-spaces.svelte';
@@ -55,6 +55,9 @@ if (asked) goTab(asked);
 // A notification touched with the app closed (ESC-6): /m/#agent/<project>/<agent>, its conversation opened.
 const talk = pwa ? talkOf(location.hash) : null;
 if (talk) openTalk('server', talk);
+// Or /m/#inbox/<line>: a request to enter a team, unfolded in « À toi » (MT-6). The address answers nothing.
+const line = pwa ? lineOf(location.hash) : null;
+if (line) goLine('server', line);
 // `#nouveau-ticket`: « Nouveau ticket » opened at once (MO-11), the way to try it in development.
 if (location.hash === '#nouveau-ticket') openSheet('ticket');
 onBackButton(back);

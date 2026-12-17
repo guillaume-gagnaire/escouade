@@ -18,7 +18,7 @@ use openmls::prelude::tls_codec::{Deserialize as _, Serialize as _};
 use openmls::prelude::{
     Capabilities, CredentialType, CredentialWithKey, ExtensionType, GroupId, KeyPackage,
     LeafNodeIndex, LeafNodeParameters, MlsGroup, MlsGroupJoinConfig, MlsMessageBodyIn,
-    MlsMessageIn, MlsMessageOut, ProcessedMessageContent, ProtocolVersion, Sender, StagedWelcome,
+    MlsMessageIn, MlsMessageOut, ProcessedMessageContent, Sender, StagedWelcome,
     MIXED_CIPHERTEXT_WIRE_FORMAT_POLICY,
 };
 use openmls_basic_credential::SignatureKeyPair;
@@ -31,6 +31,7 @@ use zeroize::{Zeroize, ZeroizeOnDrop};
 
 use crate::anchor::{Anchor, AnchorGrant};
 use crate::beacon::Beacon;
+use crate::codejoin::{Arriving, CodeAdmission, CodeArrival, CodeRequest, Intro, RequestSecret};
 use crate::content::{ObjectHeader, SealedObject};
 use crate::history::{walk_back, HistoryLink};
 use crate::identity::{DeviceId, DeviceKind, Identity, MemberId, ObjectId, ProjectId};
@@ -46,6 +47,7 @@ use crate::recovery::{
 use crate::roster::{
     EscrowPublic, Genesis, RecoveryPublic, Role, Roster, TeamFingerprint, ROSTER_EXTENSION,
 };
+use crate::teamcode::{CodeKeys, OpenedCard};
 use crate::void::Void;
 use crate::{mls, Error, CIPHERSUITE};
 
@@ -116,6 +118,9 @@ pub enum Change {
     /// Admits an invitee's request, at the hour `now`, with the six words of its [`AdmissionCode`] the person who
     /// invites confirmed were those of the invitee's screen (SR2-08): other words, and nothing is admitted.
     Admit(JoinRequest, String, u64),
+    /// Admits a newcomer who asked with the team code (MT-6), on an administrator's gesture: the request's MAC is
+    /// checked again here, so that no path admits one that does not prove the code.
+    AdmitByCode(CodeAdmission),
 }
 
 /// A request this device may admit, checked (its invitation, its MAC, its KeyPackage and the signature of it, the
@@ -141,6 +146,10 @@ pub struct PendingCommit {
     pub welcome: Option<Vec<u8>>,
     pub invitation_id: Option<[u8; 16]>,
     pub invitation_secret: Option<[u8; 32]>,
+    /// The Welcome left with the commit (an entry by the code, MT-6: one transaction of the server): not sent again
+    /// once the commit is merged.
+    #[serde(default)]
+    pub welcome_sent: bool,
 }
 
 /// What a device keeps beside the MLS group (which its provider's storage holds) and its records (kept one by one):
@@ -154,6 +163,9 @@ pub struct SavedState {
     /// The code of this device's join request (SR2-08), shown until it is in.
     #[serde(default)]
     pub join_code: Option<[u8; 32]>,
+    /// The request by the team code this device waits on (MT-6).
+    #[serde(default)]
+    pub arriving: Option<Arriving>,
     pub removed: bool,
     pub pending: Option<PendingCommit>,
     /// The MLS groups of the projects kept to some members, and their commits waiting (their records are kept
@@ -208,6 +220,25 @@ pub(crate) fn encode(message: &MlsMessageOut) -> Result<Vec<u8>, Error> {
     message.tls_serialize_detached().map_err(mls)
 }
 
+/// The card of the code was signed by a leaf of an administrator of the group entered (§7.1): a card made by someone
+/// who only has the code is refused.
+fn card_signed_by_an_admin(
+    group: &MlsGroup,
+    roster: &Roster,
+    arriving: &Arriving,
+) -> Result<(), Error> {
+    for m in group.members() {
+        let identity = Identity::from_credential(&m.credential)?;
+        if identity.kind == DeviceKind::Device
+            && roster.role(&identity.member) == Some(Role::Admin)
+            && arriving.authors.contains(&hex::encode(&m.signature_key))
+        {
+            return Ok(());
+        }
+    }
+    Err(Error::CardAuthor)
+}
+
 pub(crate) fn decode(bytes: &[u8]) -> Result<MlsMessageIn, Error> {
     MlsMessageIn::tls_deserialize_exact(bytes).map_err(mls)
 }
@@ -223,6 +254,8 @@ pub struct TeamDevice<P: OpenMlsProvider = OpenMlsRustCrypto> {
     joining: Option<InviteLink>,
     /// The code of this device's join request, while it waits (SR2-08).
     join_code: Option<AdmissionCode>,
+    /// The request by the team code it waits on (MT-6).
+    arriving: Option<Arriving>,
     removed: bool,
     pending: Option<PendingCommit>,
     /// The MLS groups of the projects kept to some members (`project.rs`).
@@ -289,6 +322,7 @@ impl<P: OpenMlsProvider> TeamDevice<P> {
             invitations: BTreeMap::new(),
             joining: None,
             join_code: None,
+            arriving: None,
             removed: false,
             pending: None,
             projects: BTreeMap::new(),
@@ -318,6 +352,7 @@ impl<P: OpenMlsProvider> TeamDevice<P> {
             None => None,
         };
         device.join_code = state.join_code.map(AdmissionCode);
+        device.arriving = state.arriving.clone();
         device.removed = state.removed;
         device.pending = state.pending.clone();
         if let Some(id) = &state.group_id {
@@ -352,6 +387,7 @@ impl<P: OpenMlsProvider> TeamDevice<P> {
             invitations: self.invitations.values().cloned().collect(),
             joining: self.joining.as_ref().map(InviteLink::to_url),
             join_code: self.join_code.map(|c| c.0),
+            arriving: self.arriving.clone(),
             removed: self.removed,
             pending: self.pending.clone(),
             projects: self.saved_projects(),
@@ -868,6 +904,7 @@ impl<P: OpenMlsProvider> TeamDevice<P> {
                 self.stage_commit(Vec::new(), leaves, Some(roster), None)
             }
             Change::Admit(request, words, now) => self.stage_admit(request, words, *now),
+            Change::AdmitByCode(admission) => self.stage_admit_by_code(admission),
         }
     }
 
@@ -884,6 +921,11 @@ impl<P: OpenMlsProvider> TeamDevice<P> {
             }
             Change::RemoveDevice(device) => self.leaves_where(|i| i.device == *device)?.is_empty(),
             Change::Rotate | Change::Admit(..) => false,
+            // Another administrator let the same request in: its member is there.
+            Change::AdmitByCode(admission) => {
+                let joiner = self.read_key_package(&admission.request.key_package)?.1;
+                roster.members.contains_key(&joiner.member)
+            }
             Change::SetRole(member, role) => roster.role(member) == Some(*role),
             Change::SetEscrow(escrow) => roster.escrow == *escrow,
             Change::ReplaceRecovery(recovery) => roster.recovery == *recovery,
@@ -948,6 +990,7 @@ impl<P: OpenMlsProvider> TeamDevice<P> {
             welcome,
             invitation_id: invitation.map(|(id, _)| id),
             invitation_secret: invitation.map(|(_, s)| s),
+            welcome_sent: false,
         });
         Ok(Publication {
             commit: Some((from_epoch, commit)),
@@ -989,7 +1032,7 @@ impl<P: OpenMlsProvider> TeamDevice<P> {
             pending.invitation_id,
             pending.invitation_secret.as_ref(),
         ) {
-            (Some(welcome), Some(id), Some(secret)) => {
+            (Some(welcome), Some(id), Some(secret)) if !pending.welcome_sent => {
                 let group = self.group()?;
                 let confirmation = welcome_confirmation(
                     secret,
@@ -1203,8 +1246,8 @@ impl<P: OpenMlsProvider> TeamDevice<P> {
         self.invitations.get_mut(id)
     }
 
-    /// The invitee: makes its KeyPackage and proves the link's secret.
-    pub fn request_join(&mut self, link: &InviteLink) -> Result<JoinRequest, Error> {
+    /// A KeyPackage of this device, TLS-encoded: its private half stays in the provider's storage.
+    fn new_key_package(&self) -> Result<Vec<u8>, Error> {
         let bundle = KeyPackage::builder()
             .leaf_node_capabilities(capabilities())
             .build(
@@ -1214,7 +1257,12 @@ impl<P: OpenMlsProvider> TeamDevice<P> {
                 self.credential_with_key(),
             )
             .map_err(mls)?;
-        let key_package = encode(&MlsMessageOut::from(bundle.key_package().clone()))?;
+        encode(&MlsMessageOut::from(bundle.key_package().clone()))
+    }
+
+    /// The invitee: makes its KeyPackage and proves the link's secret.
+    pub fn request_join(&mut self, link: &InviteLink) -> Result<JoinRequest, Error> {
+        let key_package = self.new_key_package()?;
         self.joining = Some(link.clone());
         self.join_code = Some(AdmissionCode::of(&link.id, &key_package));
         Ok(JoinRequest {
@@ -1291,13 +1339,7 @@ impl<P: OpenMlsProvider> TeamDevice<P> {
             &request.key_package,
             &request.mac,
         )?;
-        let key_package = match decode(&request.key_package)?.extract() {
-            MlsMessageBodyIn::KeyPackage(kp) => kp
-                .validate(self.provider.crypto(), ProtocolVersion::Mls10)
-                .map_err(mls)?,
-            _ => return Err(Error::Encoding("a join request holds a KeyPackage".into())),
-        };
-        let joiner = Identity::from_credential(key_package.leaf_node().credential())?;
+        let (key_package, joiner) = self.read_key_package(&request.key_package)?;
         let mut roster = self.roster()?;
         let new_roster = match &invitation.purpose {
             Purpose::NewMember(role) => {
@@ -1323,6 +1365,153 @@ impl<P: OpenMlsProvider> TeamDevice<P> {
             code: AdmissionCode::of_request(request),
         };
         Ok((admission, key_package, new_roster, invitation))
+    }
+
+    /// A KeyPackage received, its signature checked, and who it says it is.
+    fn read_key_package(&self, bytes: &[u8]) -> Result<(KeyPackage, Identity), Error> {
+        let key_package = self.validate_key_package(bytes)?;
+        let joiner = Identity::from_credential(key_package.leaf_node().credential())?;
+        Ok((key_package, joiner))
+    }
+
+    /// The newcomer by the team code (MT-6): makes its KeyPackage, seals its presentation to the administrators, and
+    /// binds both to the code. What its Welcome is checked against is kept until it is in.
+    pub fn request_by_code(
+        &mut self,
+        keys: &CodeKeys,
+        card: &OpenedCard,
+        intro: &Intro,
+    ) -> Result<CodeRequest, Error> {
+        let request: [u8; 16] = self
+            .provider
+            .rand()
+            .random_array()
+            .map_err(|_| Error::Random)?;
+        let key_package = self.new_key_package()?;
+        let team = card.card.team;
+        let intro = crate::codejoin::seal_intro(
+            self.provider.crypto(),
+            &card.card.requests_key,
+            &team,
+            card.card.requests_epoch,
+            &request,
+            intro,
+        )?;
+        let made = CodeRequest::made(
+            keys,
+            &team,
+            card.card.generation,
+            request,
+            key_package,
+            intro,
+        );
+        self.join_code = Some(made.code());
+        let mut arriving = Arriving {
+            request,
+            team,
+            fingerprint: card.card.fingerprint,
+            secret: RequestSecret(*keys.request),
+            authors: Vec::new(),
+        };
+        arriving.heard(&card.author);
+        self.arriving = Some(arriving);
+        Ok(made)
+    }
+
+    /// The request by the code this device waits on.
+    pub fn arriving(&self) -> Option<&Arriving> {
+        self.arriving.as_ref()
+    }
+
+    /// The card read again while the request waits: the administrator who signed it may have changed. A card of
+    /// another team says nothing.
+    pub fn hear_card(&mut self, card: &OpenedCard) {
+        if let Some(a) = self.arriving.as_mut() {
+            if a.team == card.card.team && a.fingerprint == card.card.fingerprint {
+                a.heard(&card.author);
+            }
+        }
+    }
+
+    /// A request by the code, checked by an administrator's device without staging anything: its MAC first (before
+    /// anything else is read of it), then its KeyPackage and the signature of it, and the member it brings, a new one.
+    pub fn check_code_request(
+        &self,
+        request: &CodeRequest,
+        keys: &CodeKeys,
+        team: &[u8; 16],
+    ) -> Result<CodeArrival, Error> {
+        self.vet_code_request(request, &RequestSecret(*keys.request), team)
+            .map(|(_, joiner)| CodeArrival {
+                joiner,
+                code: request.code(),
+            })
+    }
+
+    fn vet_code_request(
+        &self,
+        request: &CodeRequest,
+        secret: &RequestSecret,
+        team: &[u8; 16],
+    ) -> Result<(KeyPackage, Identity), Error> {
+        crate::codejoin::proven(request, secret, team)?;
+        let (key_package, joiner) = self.read_key_package(&request.key_package)?;
+        if joiner.kind != DeviceKind::Device {
+            return Err(Error::Policy("only a device asks to enter".into()));
+        }
+        if self.roster()?.members.contains_key(&joiner.member)
+            || self.leaves()?.iter().any(|i| i.device == joiner.device)
+        {
+            return Err(Error::Policy("a newcomer brings a new member id".into()));
+        }
+        Ok((key_package, joiner))
+    }
+
+    /// Stages the entry of a request by the code: the publication holds the commit **and** the Welcome with its
+    /// confirmation (the new epoch's authenticator is known before the merge), for the server to take both, and the
+    /// membership, in one transaction.
+    fn stage_admit_by_code(&mut self, admission: &CodeAdmission) -> Result<Publication, Error> {
+        self.require_admin()?;
+        let (key_package, joiner) =
+            self.vet_code_request(&admission.request, &admission.secret, &admission.team)?;
+        let mut roster = self.roster()?;
+        if admission.role == Role::Service {
+            return Err(Error::Policy("a person enters by the code".into()));
+        }
+        roster.members.insert(joiner.member, admission.role);
+        let id = admission.request.request;
+        let mut publication = self.stage_commit(
+            vec![key_package],
+            Vec::new(),
+            Some(roster),
+            Some((id, admission.secret.0)),
+        )?;
+        let group = self.group()?;
+        let group_id = group.group_id().as_slice().to_vec();
+        let confirmation = group.pending_commit().and_then(|staged| {
+            Some(welcome_confirmation(
+                &admission.secret.0,
+                &group_id,
+                staged.group_context().epoch().as_u64(),
+                staged.epoch_authenticator()?.as_slice(),
+            ))
+        });
+        let welcome = self.pending.as_ref().and_then(|p| p.welcome.clone());
+        let (Some(confirmation), Some(welcome)) = (confirmation, welcome) else {
+            self.abandon_pending()?;
+            return Err(Error::Mls("an Add without a Welcome".into()));
+        };
+        if let Some(p) = self.pending.as_mut() {
+            p.welcome_sent = true;
+        }
+        publication.welcome = Some((
+            id,
+            WelcomeDelivery {
+                welcome,
+                confirmation,
+            },
+        ));
+        Ok(publication)
     }
 
     fn stage_admit(
@@ -1354,10 +1543,15 @@ impl<P: OpenMlsProvider> TeamDevice<P> {
         Ok(publication)
     }
 
-    /// The invitee joins by the Welcome: the group must be the team of its link, and the confirmation must prove the
-    /// link's secret. Its history is then read by [`Self::read_history`].
+    /// The invitee joins by the Welcome: the group must be the team of its link (of the card of its code, MT-6), and
+    /// the confirmation must prove the link's secret (the code). Its history is then read by [`Self::read_history`].
     pub fn accept_welcome(&mut self, delivery: &WelcomeDelivery) -> Result<(), Error> {
-        let link = self.joining.clone().ok_or(InvitationError::Unknown)?;
+        let arriving = self.arriving.clone();
+        let (team, secret) = match (&self.joining, &arriving) {
+            (Some(link), _) => (link.team(), RequestSecret(link.secret)),
+            (None, Some(a)) => (TeamFingerprint(a.fingerprint), a.secret.clone()),
+            (None, None) => return Err(InvitationError::Unknown.into()),
+        };
         let welcome = match decode(&delivery.welcome)?.extract() {
             MlsMessageBodyIn::Welcome(welcome) => welcome,
             _ => return Err(Error::Encoding("not a Welcome".into())),
@@ -1366,19 +1560,30 @@ impl<P: OpenMlsProvider> TeamDevice<P> {
             .map_err(mls)?;
         let roster = Roster::from_context(staged.group_context())?;
         let group_id = staged.group_context().group_id().as_slice().to_vec();
-        if TeamFingerprint::of(&group_id, &roster.genesis) != link.team() {
+        if TeamFingerprint::of(&group_id, &roster.genesis) != team {
             return Err(InvitationError::WrongTeam.into());
         }
-        let group = staged.into_group(&self.provider).map_err(mls)?;
-        verify_welcome_confirmation(
-            &link.secret,
+        let mut group = staged.into_group(&self.provider).map_err(mls)?;
+        let checked = verify_welcome_confirmation(
+            &secret.0,
             &group_id,
             group.epoch().as_u64(),
             group.epoch_authenticator().as_slice(),
             &delivery.confirmation,
-        )?;
+        )
+        .map_err(Error::from)
+        .and_then(|()| match (&self.joining, &arriving) {
+            (None, Some(a)) => card_signed_by_an_admin(&group, &roster, a),
+            _ => Ok(()),
+        });
+        if let Err(e) = checked {
+            // Nothing of the group refused stays on the device.
+            let _ = group.delete(self.provider.storage());
+            return Err(e);
+        }
         self.group = Some(group);
         self.joining = None;
+        self.arriving = None;
         self.join_code = None;
         self.enter_epoch()?;
         Ok(())

@@ -501,6 +501,10 @@ export default {
       failed: 'Échec de l’activation : {error}',
     },
   },
+  // « Refuser » touché dans une notification (MT-6).
+  entry: {
+    refused: 'Demande refusée.',
+  },
   error: {
     deskOnly: '{command} se fait au poste.',
   },

@@ -23,10 +23,10 @@ use std::time::{Duration, Instant};
 
 use ed25519_dalek::SigningKey;
 use escouade_audit::event::{
-    self as ev, AccessChanged, Claim as ClaimDetail, ClaimFenced, ClientTooOld, CodeSet,
-    DeviceEnrolled, DeviceKind, DeviceRevoked, DeviceTarget, EnrollToken, Handoff,
-    InvitationTarget, ProjectTarget, RateLimited, RateScope, Recipient, RoleChanged, RoleTarget,
-    ServerTooOld, SessionRefusal, SessionRefused, StreamTarget, TicketTarget, TooLarge,
+    self as ev, AccessChanged, AccountTarget, Claim as ClaimDetail, ClaimFenced, ClientTooOld,
+    CodeSet, DeviceEnrolled, DeviceKind, DeviceRevoked, DeviceTarget, EnrollToken, Handoff,
+    InvitationTarget, ProjectTarget, RateLimited, RateScope, Recipient, RequestTarget, RoleChanged,
+    RoleTarget, ServerTooOld, SessionRefusal, SessionRefused, StreamTarget, TicketTarget, TooLarge,
 };
 use escouade_audit::words::{Ip, Version};
 use escouade_audit::{
@@ -714,6 +714,98 @@ impl Audit {
                 detail: Nothing {},
             },
         );
+    }
+
+    /// An account born of a request with a code in force (MT-6): by its id, the server's event.
+    pub fn account_created(&self, device: &Id, account: &Id, ip: Option<IpAddr>) {
+        self.now(
+            None,
+            Fact::AccountCreated {
+                actor: self.actor(Some(device), ip),
+                target: AccountTarget {
+                    account: id(account),
+                },
+                detail: Nothing {},
+            },
+        );
+    }
+
+    /// A request to enter `team` by its code (MT-6), by the device that asks.
+    pub fn join_requested(&self, by: By, request: &Id) {
+        self.now(
+            Some(&by.team),
+            Fact::JoinRequested {
+                actor: self.actor(Some(&by.device), by.ip),
+                target: RequestTarget {
+                    request: id(request),
+                    device: Some(id(&by.device)),
+                },
+                detail: Nothing {},
+            },
+        );
+    }
+
+    /// A request let in by an administrator (MT-6).
+    pub fn join_accepted(&self, by: By, request: &Id, device: &Id, arrival: Role) {
+        self.now(
+            Some(&by.team),
+            Fact::JoinAccepted {
+                actor: self.actor(Some(&by.device), by.ip),
+                target: RequestTarget {
+                    request: id(request),
+                    device: Some(id(device)),
+                },
+                detail: ev::JoinAccepted {
+                    role: role(arrival),
+                },
+            },
+        );
+    }
+
+    /// A request refused by an administrator, or put aside by their device because it does not prove the code
+    /// (`false_link`); its account blocked besides (`blocked`).
+    pub fn join_refused(
+        &self,
+        by: By,
+        request: &Id,
+        device: &Id,
+        false_link: bool,
+        blocked: Option<&Id>,
+    ) {
+        let actor = self.actor(Some(&by.device), by.ip);
+        let target = RequestTarget {
+            request: id(request),
+            device: Some(id(device)),
+        };
+        let detail = Nothing {};
+        self.now(
+            Some(&by.team),
+            if false_link {
+                Fact::JoinMacFailed {
+                    actor: actor.clone(),
+                    target,
+                    detail,
+                }
+            } else {
+                Fact::JoinRefused {
+                    actor: actor.clone(),
+                    target,
+                    detail,
+                }
+            },
+        );
+        if let Some(account) = blocked {
+            self.now(
+                Some(&by.team),
+                Fact::AccountBlocked {
+                    actor,
+                    target: AccountTarget {
+                        account: id(account),
+                    },
+                    detail: Nothing {},
+                },
+            );
+        }
     }
 
     /// A device's role on the server changed.

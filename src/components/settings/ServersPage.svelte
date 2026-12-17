@@ -33,7 +33,7 @@
   import AddServer from './AddServer.svelte';
   import CreateTeam from './CreateTeam.svelte';
   import InstallServer from './InstallServer.svelte';
-  import JoinWithCode from './JoinWithCode.svelte';
+  import JoinPage from './JoinPage.svelte';
   import TeamServers from './TeamServers.svelte';
   import { teams, type TeamView } from '../../lib/teams.svelte';
   import { app } from '../../lib/state.svelte';
@@ -227,9 +227,7 @@
 {:else if installing.open}
   <InstallServer />
 {:else if joining.open}
-  <div class="joinpage" data-testid="join-page">
-    <JoinWithCode server={joining.server} autofocus />
-  </div>
+  {#key joining.team + joining.code}<JoinPage />{/key}
 {:else if creating.open}
   <CreateTeam server={creating.server} />
 {:else if nothing}
@@ -471,10 +469,7 @@
     color: var(--muted);
     font-size: 12.5px;
   }
-  .joinpage {
-    display: grid;
-    gap: 14px;
-  }
+
   .foot {
     display: flex;
     gap: 8px;

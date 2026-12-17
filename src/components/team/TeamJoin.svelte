@@ -3,6 +3,8 @@
   // six words to check with whoever invites, then the request; an administrator online lets the device in.
   import { untrack } from 'svelte';
   import { t } from '../../lib/i18n';
+  import { openServers } from '../../lib/servers.svelte';
+  import { readJoin } from '../../lib/team-servers';
   import { errorText, teams, teamsApi, type JoinPreview } from '../../lib/teams.svelte';
   import SixWords from './SixWords.svelte';
 
@@ -34,6 +36,11 @@
     if (!text) {
       preview = null;
       previewError = '';
+      return;
+    }
+    // A team code or its link (MT-6) has its own page; nothing is asked before its « Continuer ».
+    if (readJoin(text).kind === 'code') {
+      openServers('join', expected, { code: text });
       return;
     }
     let stale = false;

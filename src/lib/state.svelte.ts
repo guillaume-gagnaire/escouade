@@ -49,6 +49,7 @@ import { hear as discoverHears, seen as discoverSeen } from './discover.svelte';
 import { hear as offersHear } from './offers.svelte';
 import { inboxViews } from './inbox/views.svelte';
 import { follow } from './follow.svelte';
+import { openServers } from './servers.svelte';
 import {
   MAX_PANES,
   activeItem,
@@ -2702,7 +2703,10 @@ class AppState {
         }
       } else if (link.kind === 'overseer') {
         overseer.open = true;
-      } else if (link.kind === 'teamJoin' || link.kind === 'teamCode') {
+      } else if (link.kind === 'teamCode') {
+        // « Rejoindre avec un code » on it (MT-6): nothing is asked of its server before the user's gesture.
+        openServers('join', '', { code: link.link });
+      } else if (link.kind === 'teamJoin') {
         // Joining stays the user's gesture: the link is shown with its server and the team's six words.
         this.modal = { kind: 'team', step: 'join', link: link.link };
       } else this.toast(t('plugins.deepLink.bad', { url: link.url }), 'error');

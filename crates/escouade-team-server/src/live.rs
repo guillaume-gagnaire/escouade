@@ -1,7 +1,8 @@
 //! The live broadcast by WebSocket (`/v2/live`): one connection per device for the whole server (protocol 2,
 //! `docs/TEAM-MULTI.md` §8.1). It listens to each team the device is a member of, and to the teams it enters while
 //! connected; each frame says its `team`. A device receives the new entries of its teams' streams (the team's and every
-//! project's it has access to) as they are numbered; never a frame of a team it is not a member of. Taken out of a
+//! project's it has access to) as they are numbered; never a frame of a team it is not a member of, but the answer to
+//! its own request to enter one (`request`, MT-6: the team's id alone, which its code gave it). Taken out of a
 //! team, it receives `left` for it and hears it no more. A device that falls behind in a team receives `lagged` for
 //! it, and reads again from its last number (`GET …/stream?since=n`). The socket closes when the session ends (4001).
 //! In memory, for one server process.
@@ -35,13 +36,25 @@ pub enum Event {
     Project(Id, Entry),
     /// A ticket of a project taken, renewed or given back (TS-6).
     Claim(Id, Claim),
+    /// The team's requests to enter by its code changed (MT-6): for its administrators, who read them again.
+    Request,
     Revoked(Id),
+}
+
+/// What a device hears apart from its teams' events.
+#[derive(Clone, Copy, Debug)]
+enum Told {
+    /// It entered this team.
+    Joined(Id),
+    /// Its request to enter this team was answered (MT-6).
+    Answered(Id),
 }
 
 /// A frame to a device.
 #[derive(Serialize)]
 pub struct Frame<'a> {
-    /// `team`, `project`, `claim`, `lagged` or `left` (taken out of the team).
+    /// `team`, `project`, `claim`, `request` (to an administrator: the requests to enter the team changed; to the
+    /// device that asked: its own was answered), `lagged` or `left` (taken out of the team).
     pub stream: &'static str,
     /// The team it is of (protocol 2).
     #[serde(with = "serde_bytes")]
@@ -68,7 +81,7 @@ pub struct Hub {
     teams: Mutex<HashMap<Id, broadcast::Sender<Arc<Event>>>>,
     per_device: Mutex<HashMap<Id, u32>>,
     /// The teams a device enters, for its live connections open meanwhile.
-    joins: Mutex<HashMap<Id, broadcast::Sender<Id>>>,
+    joins: Mutex<HashMap<Id, broadcast::Sender<Told>>>,
 }
 
 impl Hub {
@@ -85,17 +98,26 @@ impl Hub {
 
     /// A device entered a team: its live connections open now listen to it too.
     pub fn joined(&self, device: &Id, team: Id) {
+        self.tell(device, Told::Joined(team));
+    }
+
+    /// The request of a device to enter a team was answered (MT-6): told to that device, whatever the answer.
+    pub fn answered(&self, device: &Id, team: Id) {
+        self.tell(device, Told::Answered(team));
+    }
+
+    fn tell(&self, device: &Id, told: Told) {
         if let Some(tx) = self
             .joins
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .get(device)
         {
-            let _ = tx.send(team);
+            let _ = tx.send(told);
         }
     }
 
-    fn joining(&self, device: Id) -> broadcast::Receiver<Id> {
+    fn joining(&self, device: Id) -> broadcast::Receiver<Told> {
         self.joins
             .lock()
             .unwrap_or_else(|e| e.into_inner())
@@ -258,6 +280,16 @@ impl Drop for Listening {
     }
 }
 
+fn request(team: &Id) -> Frame<'_> {
+    Frame {
+        stream: "request",
+        team,
+        project: None,
+        entry: None,
+        claim: None,
+    }
+}
+
 async fn run(app: &Shared, mut socket: WebSocket, signed: Signed) {
     let me = signed.device.id;
     let (tx, mut heard) = mpsc::channel::<Heard>(256);
@@ -289,6 +321,8 @@ async fn run(app: &Shared, mut socket: WebSocket, signed: Signed) {
                             cbor::encode(&Frame { stream: "left", team: &team, project: None, entry: None, claim: None })
                         }
                         Event::Revoked(_) => continue,
+                        Event::Request if role != Role::Admin => continue,
+                        Event::Request => cbor::encode(&request(&team)),
                         Event::Team(entry) => cbor::encode(&Frame { stream: "team", team: &team, project: None, entry: Some(entry), claim: None }),
                         // A project's frames go to the devices that have access to it alone (TS-6).
                         Event::Project(p, _) | Event::Claim(p, _) if !admitted(app, team, *p, me).await => continue,
@@ -308,8 +342,15 @@ async fn run(app: &Shared, mut socket: WebSocket, signed: Signed) {
                 }
                 Metrics::inc(&app.metrics.live_frames);
             }
-            team = joined.recv() => match team {
-                Ok(team) => {
+            told = joined.recv() => match told {
+                Ok(Told::Answered(team)) => {
+                    let bytes = cbor::encode(&request(&team));
+                    if socket.send(Message::Binary(bytes.into())).await.is_err() {
+                        return;
+                    }
+                    Metrics::inc(&app.metrics.live_frames);
+                }
+                Ok(Told::Joined(team)) => {
                     if let Ok(Some(m)) = app.store.member(team, me).await {
                         if m.revoked_at.is_none() {
                             listening.listen(app, team, m.role);

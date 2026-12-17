@@ -398,6 +398,10 @@ export default defineZone('servers', {
     waiting: { one: '{count} request', other: '{count} requests' },
     pending: 'Pending',
     pendingLine: 'Your request is waiting for an administrator',
+    refusedPill: 'Refused',
+    gonePill: 'Expired',
+    otherPill: 'Another team',
+    overLine: 'Your request is over',
     seeRequest: 'See the request',
     left: 'Left',
     erased: 'Erased',
@@ -421,7 +425,6 @@ export default defineZone('servers', {
     go: 'Continue',
     empty: 'Paste the code or the link you got.',
     notLink: 'This is neither a team code nor an escouade://team link.',
-    codeNotYet: 'This Escouade does not open team codes yet. Ask the administrator for an invitation link.',
     needServer: 'A code alone does not say its server: first add the server in “Add a server”.',
   },
   settings: {

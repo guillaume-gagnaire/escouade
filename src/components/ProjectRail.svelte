@@ -15,6 +15,7 @@
   import { inbox } from '../lib/inbox/inbox.svelte';
   import { tip } from '../lib/tip';
   import { initials, waitingOf } from '../lib/team-window';
+  import { isAsking } from '../lib/team-entry';
   import { teams } from '../lib/teams.svelte';
   import type { Project } from '../lib/types';
   import Icon from './Icon.svelte';
@@ -40,6 +41,9 @@
   const first = $derived(app.projects.length === 0);
   const activeId = $derived(app.ui.view === 'project' ? app.ui.activeProject : null);
   const tiles = $derived(app.projects.map((p, i) => ({ p, s: tileState(p), i })));
+  const railTeams = $derived(teams.list.filter((x) => !isAsking(x)));
+  /** Nothing but « + »: no project, no server, no team. A team has its requests to enter in the box « À toi » (MT-6). */
+  const bare = $derived(first && !knowsServers() && !railTeams.length);
   /** The one tile the Tab key reaches: the active one, else the first. */
   const focusId = $derived(app.projects.some((p) => p.id === activeId) ? activeId : (app.projects[0]?.id ?? null));
 
@@ -236,7 +240,7 @@
 <nav class="rail" aria-label={t('nav.rail.label')} data-tip-edge bind:this={nav}>
   <!-- With spaces (ESC-539, S2), this computer stays one even without a project: « Partout » and the box. The spaces
        themselves are in the title bar (ESC-732, direction A): the rail holds the projects of the open space alone. -->
-  {#if !first || knowsServers()}
+  {#if !bare}
     <button
       class="tile global"
       aria-pressed={app.ui.view === 'overview'}
@@ -282,12 +286,13 @@
     {/if}
   {/if}
   <!-- The team's tile (TU-5, borrowed from direction A of docs/TEAM-UX.md): it opens the team's window, with or without a
-       project in hand; its pill counts what waits (the requests to enter). One per team of this device. -->
-  {#each teams.list as team (team.id)}
+       project in hand; its pill counts what waits (the requests to enter). One per team of this device; a team asked by
+       its code (MT-6) has none until an administrator lets this device in. -->
+  {#each railTeams as team (team.id)}
     {@const n = waitingOf(team)}
     <button
       class="tile global team"
-      aria-pressed={app.modal?.kind === 'team' && (app.modal.teamId ?? teams.list[0]?.id) === team.id}
+      aria-pressed={app.modal?.kind === 'team' && (app.modal.teamId ?? railTeams[0]?.id) === team.id}
       aria-label={n ? t('teamWindow.tile.aria', { team: team.name, count: n }) : team.name}
       data-testid="team-tile"
       use:tip={{
@@ -309,7 +314,7 @@
       </span>
     </button>
   {/each}
-  {#if !first || knowsServers()}
+  {#if !bare}
     <div class="sep"></div>
     {#if above}
       <button

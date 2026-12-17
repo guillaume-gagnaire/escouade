@@ -6,7 +6,7 @@ import { cleanup, render, screen, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setLang } from '../../lib/i18n';
-import { adding, creating, type Recognition, type Recognized } from '../../lib/servers.svelte';
+import { adding, creating, joining, type Recognition, type Recognized } from '../../lib/servers.svelte';
 import { app } from '../../lib/state.svelte';
 import { fakeBackend, resetApp } from '../../test/ipc';
 import AddServer from './AddServer.svelte';
@@ -39,6 +39,9 @@ describe('« Ajouter un serveur »', () => {
       // Stopped before the window loads again: what it opens is the core's.
       server_open: () => ({ outcome: 'problem', problem: { kind: 'refused', code: 'x', message: 'stop here' } }),
       servers_view: () => ({ servers: [], active: null, tokensInFile: false, thisDevice: 'DESKTOP-7QK2 · Windows' }),
+      team_code_card: () => {
+        throw 'Ce code ne correspond à aucune équipe de ce serveur.';
+      },
     });
   });
 
@@ -179,15 +182,24 @@ describe('« Ajouter un serveur »', () => {
       'placeholder',
       'XXXX-XXXX-XXXX-XXXX',
     );
-    // A team code: read, said as not opened yet (MT-5, MT-6), nothing sent.
+    // A team code: the core opens its card on that server (MT-6); none of its teams has this one.
     await userEvent.type(within(join).getByRole('textbox'), 'k7q4-m2xz-8prt-w9hb');
     await userEvent.click(within(join).getByRole('button', { name: 'Continuer' }));
-    expect(screen.getByTestId('join-code-said')).toHaveTextContent('Demande à l’administrateur un lien d’invitation.');
+    expect(await screen.findByTestId('join-code-said')).toHaveTextContent('Ce code ne correspond à aucune équipe de ce serveur.');
     await userEvent.click(screen.getByTestId('add-server-create'));
     expect(creating).toMatchObject({ open: true, server: 'team.acme.fr', step: 'name' });
     // « Récupérer une équipe » under the two ways, on its server.
     await userEvent.click(screen.getByRole('button', { name: /Récupérer une équipe avec ta clé de secours/ }));
     expect(app.modal).toEqual({ kind: 'team', step: 'recover', server: 'team.acme.fr' });
+  });
+
+  it('a team code’s link: « Rejoindre avec un code » on it, nothing asked of its server (MT-6)', async () => {
+    const link = 'escouade://team/code/team.acme.fr/K7Q4M2XZ8PRTW9HB';
+    answer = () => ({ outcome: 'link', link });
+    await typeAndGo(link);
+    await vi.waitFor(() => expect(joining).toEqual({ open: true, server: '', code: link, team: '' }));
+    expect(adding.open).toBe(false);
+    expect(backend.called('team_code_card')).toEqual([]);
   });
 
   it('a new execution server without an owner: the claim code of its log, or this computer inscribed', async () => {

@@ -7,6 +7,7 @@ additive ESC-861 : la prise sans console et les routes du serveur
 additive ESC-864 : le code d'équipe (PUT et DELETE /v2/teams/{team}/code, GET /v2/codes/{lookup})
 additive ESC-867 : les appareils du compte (/v2/accounts/devices…)
 additive ESC-863 : les équipes créées sans jeton, effacées, quittées (POST /v2/teams, DELETE /v2/teams/{team}, DELETE /v2/teams/{team}/members/me), et le message leave du flux, qu'un client d'avant met de côté
+additive ESC-865 : la demande d'entrée par le code (POST /v2/accounts, /v2/teams/{team}/requests…), la trame request, requests de /v2/me
 code address -
 code bad_body -
 code bad_cbor -
@@ -20,6 +21,7 @@ code bad_name -
 code bad_role -
 code bad_size -
 code bad_token -
+code blocked -
 code busy -
 code challenge -
 code claim_lost -
@@ -35,6 +37,7 @@ code exists -
 code expired -
 code fence_on_team -
 code forbidden -
+code in_team -
 code internal -
 code key_taken -
 code last_admin -
@@ -44,6 +47,7 @@ code no_access -
 code no_epoch -
 code no_own_certificate -
 code no_owner_key -
+code no_request -
 code not_admin -
 code not_allowed -
 code not_cbor -
@@ -87,10 +91,11 @@ route DELETE /v2/teams/{team}/members/me 4a0f7254eaaf1d4f
 route DELETE /v2/teams/{team}/pair/{slot} bbe02e23c04d19f8
 route DELETE /v2/teams/{team}/projects/{project}/files/{file} b4488e194904a33a
 route DELETE /v2/teams/{team}/projects/{project}/snapshot 18efc0b64d997422
+route DELETE /v2/teams/{team}/requests/{request} dba33d46a98ae0be
 route GET /v2/accounts/devices/pair/{slot}/try 5ac0bd1f306340dc
-route GET /v2/codes/{lookup} cb9dbe51f8a4c20b
+route GET /v2/codes/{lookup} b86b37a1e0fe466a
 route GET /v2/live 1aee8471b0c9ee5b
-route GET /v2/me 5cdab2681f0d6162
+route GET /v2/me 99f7ff7d420f75c4
 route GET /v2/pair/{slot} e261e185c51e6976
 route GET /v2/server/policy 1afdf85f4ce289a2
 route GET /v2/server/roles 13da7d7334acf411
@@ -107,8 +112,10 @@ route GET /v2/teams/{team}/projects/{project}/claims 684e62a067c5f631
 route GET /v2/teams/{team}/projects/{project}/files/{file} 66c2806474118625
 route GET /v2/teams/{team}/projects/{project}/snapshot 76b60eff0eb68977
 route GET /v2/teams/{team}/projects/{project}/stream a15a1e1c30556666
+route GET /v2/teams/{team}/requests 56c860f5fd860e42
 route GET /v2/teams/{team}/snapshots/unreadable 26bf66570c5d0345
 route GET /v2/teams/{team}/stream b69b86e225fb1f26
+route POST /v2/accounts f0f6c353e706d115
 route POST /v2/accounts/devices d531412ddd671ab7
 route POST /v2/accounts/devices/pair 75f586da8d92ce48
 route POST /v2/accounts/devices/pair/{slot}/answer a780f90122effb25
@@ -143,6 +150,9 @@ route POST /v2/teams/{team}/projects/{project}/claims/{ticket}/withdraw d3c69798
 route POST /v2/teams/{team}/projects/{project}/keys 8b17fe732eeff61a
 route POST /v2/teams/{team}/projects/{project}/snapshot/unreadable b9e8d46cab07ebd8
 route POST /v2/teams/{team}/projects/{project}/stream afdb565d85c9f7f1
+route POST /v2/teams/{team}/requests 5e832fb49d16bfe1
+route POST /v2/teams/{team}/requests/{request}/accept 2f9110eb428a0444
+route POST /v2/teams/{team}/requests/{request}/refuse 84822b1ea0f91ac1
 route POST /v2/teams/{team}/stream 0fff2b0c5a28529d
 route PUT /v2/server/policy 73475a2da79a9978
 route PUT /v2/server/teams/{team}/quota 44cf6997d362fdfb
@@ -152,9 +162,11 @@ route PUT /v2/teams/{team}/projects/{project}/access dfecfdfcf5545c59
 route PUT /v2/teams/{team}/projects/{project}/files/{file} ab908b9a5db78a67
 route PUT /v2/teams/{team}/projects/{project}/snapshot eae808223e09adec
 type AccessWire 03d6876604110018
+type AccountAsk 8a156dae2aba18f9
 type AccountDeviceAdded a8af79fc158f83e8
 type AccountDeviceInfo 65894161bcebd7f1
 type AccountDeviceRequest 93ac294dff5501ae
+type AccountMade 5818e14170a5e902
 type AccountPairAnswer 645b772538d2f03a
 type AppendRequest 2865ce6e723e308d
 type Appended b9a7f799ac1692b1
@@ -190,7 +202,8 @@ type Lease 3927463d95c9b12e
 type LeaseAnswer c5b72a16e85f0d0e
 type LeaseFenceWire 9ff4cd896edf68d1
 type LeaveBody 7d0107b3611eb099
-type Me 236f90d9698061ea
+type Me af18a9d97907abd5
+type OwnRequestInfo 70af0503c6a69c2b
 type PairAnswer 8a6d09fb36d77474
 type PairMessage b5708496cd256659
 type PairOpen 7de75a708cf23995
@@ -199,8 +212,14 @@ type PairTake a51afb258424d67b
 type PairTried 8df20eaaa5c8953d
 type PairTry 62ea59fe9908c7bb
 type Problem 0795f874c9de5c82
-type RefusedBody f6ee621c121f05b5
+type RefusedBody 0a9ccca1626eecee
 type Registered fb3ea18e0e492d4c
+type RequestAccept d9a3563494c6761e
+type RequestAccepted 23a63b4ae90b14f7
+type RequestKept c002fad1a260b7bd
+type RequestPost 3ffa729c75cb1cdf
+type RequestRefuse 72d2f979df79e125
+type RequestState ea743a58be8a72df
 type Role 987ff65dcadb94e8
 type RoleRequest e62f10079ad663e2
 type ServerClaimRequest 91364bc0b6011737
@@ -218,3 +237,5 @@ type TokenResponse b011372a6ab885a8
 type UnreadableInfo 253715480df1c52f
 type UnreadableSnapshots 4c9ac21ce41ca85e
 type Usage 2df634f00950844f
+type WaitingRequest 2204cd21a39b7984
+type WaitingRequests 66f3014427c94213

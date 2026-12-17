@@ -11,6 +11,7 @@
 pub mod anchor;
 pub mod auditkey;
 pub mod beacon;
+pub mod codejoin;
 pub mod content;
 pub mod costkey;
 pub mod device;
@@ -30,6 +31,8 @@ pub mod teamcode;
 pub mod void;
 
 #[cfg(test)]
+mod codejoin_tests;
+#[cfg(test)]
 mod tests;
 #[cfg(test)]
 mod vectors;
@@ -39,6 +42,7 @@ use openmls::prelude::Ciphersuite;
 pub use anchor::{Anchor, AnchorGrant};
 pub use auditkey::AuditKey;
 pub use beacon::Beacon;
+pub use codejoin::{Arriving, CodeAdmission, CodeArrival, CodeRequest, Intro, RequestSecret};
 pub use costkey::CostKey;
 pub use device::{
     Admission, Change, Checkpoint, HeadCheck, PendingCommit, Processed, Publication, SavedState,
@@ -101,6 +105,9 @@ pub enum Error {
     NotInProject,
     #[error("the server already holds a commit for this epoch")]
     Conflict,
+    /// The card of the code is signed by no administrator of the team it leads to (MT-6).
+    #[error("the card of this code is not signed by an administrator of the team")]
+    CardAuthor,
     #[error("encoding: {0}")]
     Encoding(String),
     #[error("no randomness")]

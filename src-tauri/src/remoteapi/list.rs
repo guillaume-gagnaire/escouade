@@ -209,6 +209,10 @@ escouade_command::commands! {
         commands::team_refuse,
         commands::team_join_preview,
         commands::team_join,
+        // « Rejoindre avec un code » (MT-6): the newcomer's side; letting someone in is the desktop's, below.
+        commands::team_code_card,
+        commands::team_ask_by_code,
+        commands::team_ask_cancel,
         commands::team_pair_start,
         commands::team_pair_step,
         commands::team_pair_cancel,
@@ -650,6 +654,10 @@ escouade_command::commands! {
         // The team code (MT-5): shown, drawn, disabled, and « Vérifier chaque arrivée », an administrator's gestures.
         commands::team_code,
         commands::team_code_change,
+        // The requests by that code (MT-6): let in, refused, blocked. A phone refuses from « À toi » alone.
+        commands::team_request_admit,
+        commands::team_request_refuse,
+        commands::team_requests_refuse_old,
         // A server's backup sealed into a file of this computer, and opened again (ESC-35): paths of this machine.
         commands::backup_seal_open,
         commands::backup_seal_write,

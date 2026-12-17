@@ -6,6 +6,8 @@ To write an entry: one or two short sentences, for a human reader. What they can
 
 ## [Unreleased]
 
+- Team: with the team code, you see the team, give your name and a word, and ask to enter. An administrator lets you in with one click from “Your turn” or Members; the server reads neither the name nor the word, and cannot forge a request.
+- Team: if “Verify each arrival” is on, the newcomer sends six words that the administrator finds among three suites. You can also refuse, block an account, or refuse at once every request made with the old code; the phone can only refuse.
 - Servers: “Install a server”, in Settings › Servers, deploys a team server or an execution server on your Coolify, shows each step and claims it for you, without a console. Coolify’s token stays in the keychain and is forgotten in one click.
 - Security: before a `git add` or `git commit` accepted on its own, a new or changed git hook (husky, pre-commit, `core.fsmonitor`…) asks once, then goes until it next changes. A repository slipped into the worktree asks too. Thanks to @OshOEz (#71).
 - Security: Gemini CLI, Vibe, Grok Build, Cursor and ACP agents always ask before writing into an agent’s settings folder (`.gemini`, `.vibe`, `.claude`, `.husky`…), even in “Auto edits”. Thanks to @OshOEz (#71).

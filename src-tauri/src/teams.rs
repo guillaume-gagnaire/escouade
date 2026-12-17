@@ -288,6 +288,12 @@ pub fn say(e: &TeamError) -> String {
         TeamError::Crypto(CryptoError::Decrypt) => "Ces mots n’ouvrent pas la dernière clé de secours de l’équipe : est-ce la clé en vigueur ?".into(),
         TeamError::Client(ClientError::Net(m)) => format!("Le serveur d’équipe ne répond pas : {m}"),
         TeamError::TeamProtocol1 => escouade_team::TEAM_PROTOCOL_1.into(),
+        // The entry by the team code (MT-6).
+        TeamError::CodeUnknown => NO_SUCH_CODE.into(),
+        TeamError::AskerBlocked => "Cette équipe ne prend plus de demande de ton compte : un de ses administrateurs l’a bloqué.".into(),
+        TeamError::AlreadyInTeam => "Cet appareil est déjà dans cette équipe, ou sa demande y attend.".into(),
+        TeamError::RequestGone => "Cette demande n’attend plus : un autre administrateur y a répondu, ou elle a été annulée.".into(),
+        TeamError::WordsNeeded => "Cette équipe vérifie chaque arrivée : retrouve d’abord les six mots de la personne.".into(),
         TeamError::Client(ClientError::SignInRefused | ClientError::NotInTeam) => "Le serveur refuse cet appareil : il a été retiré de l’équipe.".into(),
         // The protocols (ESC-856): the side to update, and a function of a newer server than this one, said as such.
         TeamError::Client(
@@ -296,6 +302,9 @@ pub fn say(e: &TeamError) -> String {
             | ClientError::ServerProtocol1
             | ClientError::NotServed),
         ) => c.to_string(),
+        TeamError::Client(c) if c.code() == Some("rate_limited") => {
+            "Trop de demandes à ce serveur d’équipe en peu de temps : réessaie dans une minute.".into()
+        }
         TeamError::Client(c) if c.code() == Some("bad_token") || c.code() == Some("token_used") => {
             "Ce jeton n’est pas (ou plus) valable : il ne sert qu’une fois.".into()
         }
@@ -350,6 +359,9 @@ struct Known {
     signer_name: String,
     /// When the team's server last answered this device (seconds, TS-15: « sans contact depuis N heures »).
     last_contact: Option<u64>,
+    /// The names of those this device let in by the team code, and of the administrators of the card it entered by
+    /// (MT-6), by member (hex): shown in Membres until one of their devices writes its name.
+    arrived: team_requests::Arrived,
     /// The team protocol of its server when this device entered (MT-3): 2. Absent (0) on a team of protocol 1, which
     /// this Escouade no longer opens: the window says to remove it from this device, and nothing else.
     protocol: u32,
@@ -418,6 +430,8 @@ pub struct RefusalView {
     pub by_me: bool,
     /// The role of the member who refused it, when still in the team.
     pub by_role: Option<String>,
+    /// A request by the team code (MT-6): the name its author gave. None for an invitation.
+    pub asker: Option<String>,
     /// Seconds since the epoch.
     pub at: u64,
 }
@@ -528,6 +542,11 @@ pub struct TeamView {
     /// While this device waits to be let in: the six words of its request, for the person who invites to compare
     /// (SR2-08). Empty once in.
     pub join_words: Vec<String>,
+    /// This device asked to enter by the team code and is not in (MT-6): where its request stands.
+    pub asking: Option<AskingView>,
+    /// The requests to enter by the team code, checked on this device (MT-6), an administrator's: they count in the
+    /// team's badge.
+    pub requests: Vec<EntryRequestView>,
     /// The projects' snapshots put aside (SR2-01), the newest first.
     pub snapshot_alerts: Vec<SnapshotAlertView>,
     /// The entries the server's operator removed (SR2-02), an administrator's, the newest first.
@@ -614,7 +633,8 @@ pub struct MachineView {
 pub struct TeamMemberView {
     /// Its id in the roster (hex).
     pub id: String,
-    /// The name a device of theirs wrote in a project of the team; None before they wrote one.
+    /// The name a device of theirs wrote in a project of the team; before they wrote one, the name they asked to enter
+    /// with, on the device that let them in (MT-6); else None.
     pub name: Option<String>,
     /// `admin`, `member` or `service` (a machine of the team).
     pub role: String,
@@ -814,6 +834,14 @@ pub struct Teams {
     cost_members: Mutex<BTreeMap<String, String>>,
     /// What the live feed told of each team since its last reading in the background (ESC-615).
     heard: Mutex<team_heard::HeardMap>,
+    /// The requests to enter each team by its code, as this administrator's device last read and checked them (MT-6).
+    requests: Mutex<BTreeMap<String, Vec<escouade_team::bycode::Demand>>>,
+    /// Those told already, by team.
+    requests_told: Mutex<BTreeMap<String, team_requests::Told>>,
+    /// Told the requests that just came: the core notifies them.
+    on_requests: Mutex<Option<RequestsSink>>,
+    /// Says the name of this computer's user, for the card of a team where no project says it yet.
+    my_name: Mutex<Option<MyName>>,
     /// The last passages the server gave of each team's devices (TU-2), kept for a reading offline.
     seen: Mutex<BTreeMap<String, BTreeMap<[u8; 16], i64>>>,
     /// The sessions of this device's servers (protocol 2): one per server, shared by its teams there, with one live
@@ -860,7 +888,16 @@ mod team_code;
 pub use team_code::{CodeGesture, TeamCodeView};
 #[path = "teams_heard.rs"]
 mod team_heard;
+#[path = "teams_requests.rs"]
+mod team_requests;
 pub use team_account::{AccountJoinView, AccountPairView};
+pub(crate) use team_requests::request_key;
+#[cfg(test)]
+pub(crate) use team_requests::tell_core;
+pub use team_requests::{
+    AskingView, CodeCardView, EntryAnswer, EntryRequestView, MyName, RequestsSink, TeamRequestAsk,
+    NO_SUCH_CODE,
+};
 #[path = "teams_plugins.rs"]
 mod team_plugins;
 pub use team_costs::month_now;
@@ -923,6 +960,10 @@ impl Teams {
             cost_views: Mutex::default(),
             cost_members: Mutex::default(),
             heard: Mutex::default(),
+            requests: Mutex::default(),
+            requests_told: Mutex::default(),
+            on_requests: Mutex::default(),
+            my_name: Mutex::default(),
             seen: Mutex::default(),
             servers: escouade_team::ServerSessions::default(),
         };
@@ -1078,6 +1119,7 @@ impl Teams {
     fn view_of(&self, known: &Known, team: Option<&Team>) -> TeamView {
         // Left or erased (MT-4): in no list of the teams one works in, its window says it alone.
         let joined = known.ended.is_none() && team.is_some_and(|t| t.epoch().is_ok());
+        let asking = team.and_then(team_requests::asking_view);
         let words_pending = self.words.lock().contains_key(&known.id);
         let mut view = TeamView {
             id: known.id.clone(),
@@ -1101,10 +1143,14 @@ impl Teams {
             invitations: Vec::new(),
             admissions: Vec::new(),
             refusals: Vec::new(),
+            // A request by the code says its six words itself, when the team verifies each arrival.
             join_words: team
+                .filter(|_| asking.is_none())
                 .and_then(|t| t.join_words())
                 .map(words)
                 .unwrap_or_default(),
+            asking,
+            requests: self.requests_view(&known.id),
             snapshot_alerts: Vec::new(),
             drop_alerts: Vec::new(),
             null_alerts: Vec::new(),
@@ -1168,6 +1214,7 @@ impl Teams {
                     .iter()
                     .find(|(m, _, _)| *m == r.by)
                     .map(|(_, role, _)| role_name(*role)),
+                asker: r.asker,
                 at: r.at,
             })
             .collect();
@@ -1502,11 +1549,14 @@ impl Teams {
             }
         };
         let me = t.identity();
+        let arrived = self.known(id).map(|k| k.arrived).unwrap_or_default();
         Ok(people
             .into_iter()
             .map(|p| TeamMemberView {
                 id: hex::encode(p.member.0),
-                name: p.name,
+                name: p
+                    .name
+                    .or_else(|| arrived.get(&hex::encode(p.member.0)).cloned()),
                 role: role_name(p.role),
                 me: p.member == me.member,
                 devices: p
@@ -1844,6 +1894,27 @@ impl Teams {
         }
         let done = {
             let mut t = team.lock().await;
+            // Asked by the code and not in (MT-6): where the request stands, nothing of the team.
+            let plan = match self.hear_asking(id, &mut t, plan).await {
+                team_requests::Heard::Read(plan) => plan,
+                heard => {
+                    drop(t);
+                    match heard {
+                        team_requests::Heard::Failed(e) => {
+                            self.failed(id, e);
+                        }
+                        _ if self.known(id).is_ok_and(|k| k.last_error.is_some()) => {
+                            self.update(id, |k| k.last_error = None)
+                        }
+                        _ => {}
+                    }
+                    let after = self.view(id).await?;
+                    if after != before {
+                        (self.changed)();
+                    }
+                    return Ok(after);
+                }
+            };
             let read = t.sync().await;
             if read.is_ok() {
                 // The server answered: its circuit breakers first of all (TS-15), so that one set applies before
@@ -1877,6 +1948,7 @@ impl Teams {
                             // The team code (MT-5): its card follows the administrators and the key.
                             if plan.reads(&escouade_team::teamcode::ARRIVAL_STREAM.0) {
                                 self.read_code(id, &mut t).await;
+                                self.read_requests(id, &mut t).await;
                             }
                             Ok(())
                         }
@@ -1889,6 +1961,7 @@ impl Teams {
         };
         let read = done.is_ok();
         if read {
+            self.tell_requests(id);
             let sink = self.on_projects.lock().clone();
             if let Some(sink) = sink {
                 sink(id);
@@ -2014,6 +2087,7 @@ impl Teams {
         });
         self.forget_settings(id);
         self.forget_breakers(id);
+        self.forget_requests(id);
         log::info!("teams: a team {ended}");
         (self.changed)();
         self.view(id).await
@@ -2035,7 +2109,9 @@ impl Teams {
             let Some(team) = held.take() else { break };
             match Arc::try_unwrap(team) {
                 Ok(team) => {
-                    team.into_inner().forget().map_err(|e| say(&e))?;
+                    let mut team = team.into_inner();
+                    Self::withdraw(&mut team).await;
+                    team.forget().map_err(|e| say(&e))?;
                     break;
                 }
                 Err(team) => {
@@ -2060,6 +2136,7 @@ impl Teams {
         }
         self.forget_settings(id);
         self.forget_breakers(id);
+        self.forget_requests(id);
         self.cost_views.lock().remove(id);
         self.cost_members.lock().remove(id);
         self.known.lock().retain(|k| k.id != id);
@@ -2313,6 +2390,8 @@ pub fn open_for(core: &Arc<crate::core::Core>) -> Arc<Teams> {
             }
         }));
     }
+    // The requests to enter by the team code (MT-6): the computer's notification and the phones'.
+    team_requests::tell_core(&teams, core);
     // The team's signed settings (TS-13): the version in force of each team to the core's locks and projects.
     {
         let core = Arc::downgrade(core);
@@ -2340,19 +2419,18 @@ pub fn watch_every() -> Duration {
         })
 }
 
-/// Reads the projects of the team this device follows (TS-5) and sends what waits: the copies the window will read
-/// (TS-6). A project kept to members this device is not among is left aside.
-/// A team code pasted or opened where an invitation goes (MT-5): recognized and said, never sent. The request it makes
-/// is the next step (MT-6).
+/// A team code where an invitation goes: said, with where it goes (MT-6).
 fn code_said(text: &str) -> Result<(), String> {
     match escouade_team::teamcode::parse_link(text) {
         Some((server, _)) => Err(format!(
-            "C’est le code d’une équipe de {server}. Entrer par un code se fait par une demande qu’un administrateur fait entrer, que cette version n’envoie pas encore : demande-lui une invitation."
+            "C’est le code d’une équipe de {server}, pas une invitation : colle-le dans Réglages › Serveurs › « Rejoindre avec un code »."
         )),
         None => Ok(()),
     }
 }
 
+/// Reads the projects of the team this device follows (TS-5) and sends what waits: the copies the window will read
+/// (TS-6). A project kept to members this device is not among is left aside.
 async fn sync_projects(t: &mut Team, plan: &ReadPlan) -> Result<(), TeamError> {
     for project in t.projects() {
         // In the background, a project a frame named alone (`teams_heard.rs`).

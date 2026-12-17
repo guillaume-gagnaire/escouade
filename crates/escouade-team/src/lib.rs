@@ -54,6 +54,7 @@ pub use keychain::{KeyPlace, Keychain, MemoryKeychain, Vault};
 pub use lease::{LeaseError, LeaseKeeper, LeaseState};
 pub use pairing::{PairCode, PairState};
 pub use storage::{SqliteStorage, StorageError, TeamProvider};
+pub use team::bycode;
 pub use team::{
     Applied, DropAlert, Invited, NullAlert, Options, RefusalAlert, Served, Setup, SnapshotAlert,
     Synced, Team,
@@ -104,6 +105,21 @@ pub enum Error {
     CodeTried,
     #[error("no such code: its time is over, or it served")]
     CodeGone,
+    // === The entry by the team code (MT-6) ===
+    /// The code was replaced, taken away or expired between the card read and the request.
+    #[error("this code finds no team on this server")]
+    CodeUnknown,
+    /// An administrator refused this account's request and blocked it.
+    #[error("this team takes no more requests from this account")]
+    AskerBlocked,
+    #[error("this device is in this team already")]
+    AlreadyInTeam,
+    /// Answered by another administrator, cancelled by its author, or expired.
+    #[error("this request no longer waits")]
+    RequestGone,
+    /// « Vérifier chaque arrivée » is on: the newcomer's six words are to be found among the three suites.
+    #[error("this team verifies each arrival: the newcomer's six words are needed")]
+    WordsNeeded,
     #[error("the server holds no recovery wrap of this team")]
     NoRecoveryWrap,
     // === A project's journal (TS-5) ===

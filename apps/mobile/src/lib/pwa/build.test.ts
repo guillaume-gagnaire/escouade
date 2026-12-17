@@ -246,6 +246,44 @@ describe('the notifications of the service worker (ESC-6)', () => {
     expect(page.postMessage).not.toHaveBeenCalled();
   });
 
+  // A request to enter a team (MT-6, M7-C): « Refuser » is the only gesture; letting in is the computer's.
+  const entry = `teamadmission:${'a'.repeat(32)}:${'b'.repeat(32)}`;
+  const asked = { v: 1, kind: 'entry', title: 'Une demande d’entrée attend', body: 'Acme', refuse: 'Refuser', at: 1 };
+
+  it('offers « Refuser » alone on a request to enter, and nothing on any other notice', async () => {
+    const sw = sandbox(BUNDLE, async (u) => new Response(u));
+    await sw.event(
+      'push',
+      push({ ...asked, target: { open: 'inbox', key: entry }, actions: [{ action: 'admit', title: 'Faire entrer' }] }),
+    );
+    await sw.event('push', push({ ...asked, target: { open: 'inbox' } }));
+    await sw.event('push', push({ ...asked, target: { open: 'inbox', key: '#agent/p1/a1' } }));
+    await sw.event('push', push({ ...notice, refuse: 'Refuser' }));
+    const options = sw.self.registration.showNotification.mock.calls.map((c) => c[1] as Record<string, unknown>);
+    expect(options[0]).toMatchObject({ tag: entry, data: { target: { open: 'inbox', key: entry } } });
+    expect(options.map((o) => o.actions)).toEqual([[{ action: 'refuse', title: 'Refuser' }], undefined, undefined, undefined]);
+    expect(options[2]).toMatchObject({ tag: 'entries', data: { target: { open: 'inbox' } } });
+  });
+
+  it('touched, opens « À toi » on the request; « Refuser » is said by a message, never by the address', async () => {
+    const sw = sandbox(BUNDLE, async (u) => new Response(u));
+    const opened = { postMessage: vi.fn() };
+    sw.self.clients.openWindow.mockResolvedValue(opened as never);
+    const target = { open: 'inbox', key: entry };
+    const touched = (action: string) => ({ action, notification: { close: vi.fn(), data: { target } } });
+    await sw.event('notificationclick', touched(''));
+    expect(sw.self.clients.openWindow).toHaveBeenLastCalledWith(`${O}/m/#inbox/${entry}`);
+    expect(opened.postMessage).not.toHaveBeenCalled();
+    await sw.event('notificationclick', touched('refuse'));
+    expect(sw.self.clients.openWindow).toHaveBeenLastCalledWith(`${O}/m/#inbox/${entry}`);
+    expect(opened.postMessage).toHaveBeenCalledWith({ escouade: 'open', target, act: 'refuse' });
+    // No other action exists: one made up opens the line and answers nothing.
+    const app = { url: `${O}/m/`, postMessage: vi.fn(), focus: vi.fn() };
+    sw.self.clients.windows.push(app);
+    await sw.event('notificationclick', touched('accept'));
+    expect(app.postMessage).toHaveBeenLastCalledWith({ escouade: 'open', target });
+  });
+
   it('still keeps no answer of the API', () => {
     const { code } = sandbox(BUNDLE, async () => new Response('x'));
     const live = code.replace(/^\s*\/\/.*$/gm, '').replace(/\/\*\*.*\*\//g, '');

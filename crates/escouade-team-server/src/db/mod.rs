@@ -691,6 +691,9 @@ pub(crate) const TEAM_TABLES: &[&str] = &[
     "tokens",
     // The team code (MT-5): its lookup and its card go with the team.
     "team_codes",
+    // The requests to enter by the code, and the accounts that may no longer ask (MT-6).
+    "join_requests",
+    "join_blocks",
 ];
 
 /// The schema of the server's own (MT-2), the same words on both bases: the roles of the accounts on the server, and
@@ -723,6 +726,13 @@ pub struct Quotas {
     pub devices: u32,
     pub projects: u32,
 }
+
+/// For what only gives bytes back.
+pub(crate) const NO_QUOTA: Quotas = Quotas {
+    team_bytes: u64::MAX,
+    devices: u32::MAX,
+    projects: u32::MAX,
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TokenKind {
@@ -897,6 +907,18 @@ pub enum StoreError {
     /// The server has its owner already (MT-2): the claim's ways take it no more.
     #[error("this server has its owner already")]
     ServerTaken,
+    /// No code in force has this lookup in this team (MT-6): replaced, taken away, expired, another team's or made up.
+    #[error("no team has this code")]
+    NoCode,
+    /// The request is not there, or it waits no more (MT-6): answered, taken back, seven days over.
+    #[error("this request waits no more")]
+    NoRequest,
+    /// The account is in the team already (MT-6).
+    #[error("this account is in the team already")]
+    InTeam,
+    /// An administrator of the team blocked the account (MT-6).
+    #[error("this account may not ask this team")]
+    Blocked,
     /// This account makes no team here (MT-4): `not_allowed`, `teams_per_account` or `max_teams`.
     #[error("no team made: {0}")]
     NoTeam(&'static str),
@@ -1217,6 +1239,147 @@ pub trait Store: Send + Sync {
     async fn code_by_lookup(&self, lookup: [u8; 16], now: i64) -> Result<Option<(Id, CodeRow)>>;
     /// The team's code as kept, expired or not.
     async fn code_of(&self, team: Id) -> Result<Option<CodeRow>>;
+
+    // The requests to enter by the code (MT-6, `docs/TEAM-MULTI.md` §6.4 to §6.6, §7.3): opaque bytes, which the
+    // administrators' devices check.
+
+    /// Keeps a request of `device` (of `account`) to enter `team`, while the lookup it names is the one of the team's
+    /// code in force ([`StoreError::NoCode`] otherwise, and the request goes to no team). One per account and team: it
+    /// takes the place of the one before. The same request again is answered as the first time. Its bytes count in the
+    /// team's quota until it is answered. Gives when it was first kept.
+    async fn put_request(
+        &self,
+        team: Id,
+        account: Id,
+        device: Id,
+        request: NewRequest,
+        now: i64,
+        quotas: Quotas,
+    ) -> Result<i64>;
+    /// The requests of a team that wait at `now`, the oldest first.
+    async fn requests(&self, team: Id, now: i64) -> Result<Vec<RequestRow>>;
+    /// The requests of a device: those that wait, and those answered for less than [`REQUEST_SECS`].
+    async fn requests_of(&self, device: Id, now: i64) -> Result<Vec<OwnRequest>>;
+    /// Lets a request in: the commit, the Welcome and the membership, in one transaction. A commit whose epoch is
+    /// taken, a request answered meanwhile ([`StoreError::NoRequest`]), a team full: nothing of the three is kept.
+    /// Gives the device let in, the entry of the commit, the entry of the Welcome.
+    async fn accept_request(
+        &self,
+        team: Id,
+        request: Id,
+        entry: Entrance,
+        now: i64,
+        quotas: Quotas,
+        page: Page,
+    ) -> Result<(Id, Entry, Entry)>;
+    /// Refuses a request that waits; `block`: its account asks this team no more. Gives its account and its device, None
+    /// when no such request waits.
+    async fn refuse_request(
+        &self,
+        team: Id,
+        request: Id,
+        block: bool,
+        now: i64,
+    ) -> Result<Option<(Id, Id)>>;
+    /// Takes back a request of `device` that waits: false when it has none of that id in the team.
+    async fn cancel_request(&self, team: Id, request: Id, device: Id) -> Result<bool>;
+}
+
+/// How long a request waits for an administrator, and how long its answer is told to the device that asked: seven days
+/// (`docs/TEAM-MULTI.md` §6.4).
+pub const REQUEST_SECS: i64 = 7 * 24 * 3600;
+
+/// A request as a newcomer's device sends it (MT-6).
+#[derive(Clone, Debug)]
+pub struct NewRequest {
+    pub id: Id,
+    pub lookup: [u8; 16],
+    pub generation: u32,
+    pub key_package: Vec<u8>,
+    pub intro: Vec<u8>,
+    pub mac: Vec<u8>,
+}
+
+/// A request that waits, as the team's administrators read it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RequestRow {
+    pub id: Id,
+    pub device: Id,
+    pub generation: u32,
+    pub key_package: Vec<u8>,
+    pub intro: Vec<u8>,
+    pub mac: Vec<u8>,
+    pub at: i64,
+    /// Its account is in a team of this server already.
+    pub known: bool,
+}
+
+/// Where a request stands.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum RequestState {
+    Waiting,
+    Accepted,
+    Refused,
+}
+
+impl RequestState {
+    pub(crate) fn code(self) -> i64 {
+        match self {
+            RequestState::Waiting => 0,
+            RequestState::Accepted => 1,
+            RequestState::Refused => 2,
+        }
+    }
+
+    pub(crate) fn from_code(c: i64) -> Self {
+        match c {
+            0 => RequestState::Waiting,
+            1 => RequestState::Accepted,
+            _ => RequestState::Refused,
+        }
+    }
+}
+
+/// A request of a device, as `GET /v2/me` tells it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OwnRequest {
+    pub team: Id,
+    pub id: Id,
+    pub at: i64,
+    pub state: RequestState,
+}
+
+/// What lets a request in: an administrator's commit of `epoch`, the Welcome that goes with it, the role of the
+/// membership.
+#[derive(Clone, Debug)]
+pub struct Entrance {
+    pub by: Id,
+    pub epoch: u64,
+    pub commit: Vec<u8>,
+    pub welcome: Vec<u8>,
+    pub role: Role,
+}
+
+impl Entrance {
+    /// The two entries of the team's stream, the commit first.
+    pub(crate) fn entries(self, now: i64) -> (NewEntry, NewEntry, Role) {
+        let entry = |kind, epoch, payload| NewEntry {
+            kind,
+            epoch,
+            device: self.by,
+            at: now,
+            payload,
+            fence: None,
+            lease: None,
+            by_admin: true,
+        };
+        (
+            entry(Kind::Commit, Some(self.epoch), self.commit),
+            entry(Kind::Message, None, self.welcome),
+            self.role,
+        )
+    }
 }
 
 /// A team code as the server keeps it (MT-5): its lookup and its sealed card, never the code.

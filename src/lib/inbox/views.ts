@@ -7,6 +7,7 @@ import { invoke } from '../transport';
 import type { Key } from '../i18n';
 import type { Column, EngineId, PendingRequest, Rhythm } from '../types';
 import type { AdmissionView } from '../teams.svelte';
+import type { TeamRequestAsk } from '../team-entry';
 
 export type ViewSource =
   | 'permission'
@@ -100,6 +101,8 @@ export interface InboxItem {
   teamProject?: TeamProjectAsk | null;
   /** A request to enter a team (TU-6): its team, and the request with the six words to compare. */
   teamAdmission?: TeamAdmissionAsk | null;
+  /** A request to enter a team by its code (MT-6): who asks, what they say, checked on the computer. */
+  teamRequest?: TeamRequestAsk | null;
 }
 
 /** A request to enter a team by one of this device's invitations (TU-6, inboxviews::TeamAdmissionAsk). */

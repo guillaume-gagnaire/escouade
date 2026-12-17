@@ -57,6 +57,7 @@ use crate::storage::{SqliteStorage, TeamProvider, STATE_FILE};
 use crate::wire::{self, DroppedInfo, Entry, Kind, TeamMessage};
 use crate::{CryptoError, Error};
 
+pub mod bycode;
 pub(crate) mod claims;
 mod people;
 mod sync;
@@ -180,6 +181,9 @@ pub struct RefusalAlert {
     pub by: MemberId,
     /// When, seconds since the epoch.
     pub at: u64,
+    /// For a request made with the team code (MT-6), whose `invitation` is its id: the name its author gave.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub asker: Option<String>,
 }
 
 /// What [`Team::serve`] did, an administrator's (or a member's, for their own devices) work.
@@ -352,6 +356,8 @@ struct Meta {
     /// The recovery anchor of the roster, and every member who was an administrator while this device saw it in
     /// place: one of them who is no longer an administrator may still hold it ([`Team::recovery_stale`]).
     anchor_holders: Option<(Vec<u8>, BTreeSet<MemberId>)>,
+    /// This device's request to enter by the team code, until it is in (MT-6).
+    asking: Option<bycode::Asking>,
 }
 
 fn digest(bytes: &[u8]) -> [u8; 32] {
@@ -1762,19 +1768,27 @@ impl Team {
         delivery: &WelcomeDelivery,
         report: &mut Synced,
     ) -> Result<(), Error> {
-        let joining = self
-            .device
-            .saved_state()
-            .joining
-            .and_then(|url| InviteLink::parse(&url).ok());
-        if joining.is_none_or(|l| l.id != invitation) || self.device.group_id().is_ok() {
+        let awaited = match self.device.arriving() {
+            Some(a) => Some(a.request),
+            None => self
+                .device
+                .saved_state()
+                .joining
+                .and_then(|url| InviteLink::parse(&url).ok())
+                .map(|l| l.id),
+        };
+        if awaited != Some(invitation) || self.device.group_id().is_ok() {
             return Ok(());
         }
         if let Err(e) = self.device.accept_welcome(delivery) {
             // A false Welcome (the server's): the invitee asks again (`invite.rs`).
             log::warn!("team: a Welcome refused: {e}");
+            if let Some(a) = self.meta.asking.as_mut() {
+                a.false_welcome();
+            }
             return Ok(());
         }
+        self.meta.asking = None;
         report.joined = true;
         // The commits that came before the Welcome but after its epoch.
         let early = std::mem::take(&mut self.meta.early);
@@ -2317,6 +2331,7 @@ impl Team {
             purpose: body.purpose,
             by: author.member,
             at: body.at,
+            asker: body.asker.as_deref().map(bycode::shown_name),
         });
     }
 
@@ -2866,6 +2881,7 @@ impl Team {
             invitation,
             purpose: purpose.clone(),
             at: now,
+            asker: None,
         };
         let sealed = self.device.seal(
             TEAM_OBJECTS,
@@ -2883,6 +2899,7 @@ impl Team {
                     purpose,
                     by: me,
                     at: now,
+                    asker: None,
                 });
             }
             t.meta.outbox.push(TeamMessage::Refused(sealed));

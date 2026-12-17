@@ -7,9 +7,11 @@
   import { untrack } from 'svelte';
   import { t } from '../../lib/i18n';
   import { placeOf, tabsOf, waitingOf, type AdminPart, type Sub, type Tab } from '../../lib/team-window';
+  import { isAsking } from '../../lib/team-entry';
   import { errorText, teams, teamsApi, type TeamView } from '../../lib/teams.svelte';
   import Icon from '../Icon.svelte';
   import ForkAlarm from './ForkAlarm.svelte';
+  import EntryWaiting from './EntryWaiting.svelte';
   import SixWords from './SixWords.svelte';
   import TeamAdmin from './TeamAdmin.svelte';
   import TeamAudit from './TeamAudit.svelte';
@@ -137,6 +139,11 @@
   <section class="pane" aria-label={team.name} data-testid="team-window">
     <ForkAlarm {team} {busy} onretry={sync} onforget={() => (forgetting = true)} />
     {@render forgetConfirm()}
+  </section>
+{:else if isAsking(team)}
+  <!-- Asked by the team code (MT-6): the same wait as under its server in Réglages › Serveurs. -->
+  <section class="pane" aria-label={team.name} data-testid="team-window">
+    <EntryWaiting {team} onover={() => teams.load()} onopen={() => {}} />
   </section>
 {:else if !team.joined}
   <section class="pane" aria-label={team.name} data-testid="team-window">

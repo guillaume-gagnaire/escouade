@@ -27,7 +27,7 @@ use openmls_traits::OpenMlsProvider;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-use crate::client::ServerSession;
+use crate::client::{code_card, Transport};
 pub use crate::keyring::Alarm;
 use crate::keyring::{self, provider, seal_entry, Ring, Step, Wrap};
 use crate::team::Team;
@@ -639,17 +639,48 @@ pub fn codes_for_requests(team: &Team, now: i64) -> Result<Vec<(u32, TeamCode)>,
     Ok(out)
 }
 
+/// What an administrator's device judges the requests with (MT-6): the codes kept, the pairs of the requests key it
+/// holds (the newest first), and « Vérifier chaque arrivée » as the stream says it.
+pub(crate) struct Judging {
+    pub codes: Vec<KeptCode>,
+    pub keys: Vec<(u64, RequestsKey)>,
+    pub verify: bool,
+}
+
+/// [`Judging`], None when this device cannot judge: it does not hold the requests key, cannot read the book, or the
+/// server shows the stream changed. A request is then neither shown nor dropped: another administrator's device will.
+pub(crate) fn judging(team: &Team, now: i64) -> Result<Option<Judging>, Error> {
+    let state = load(team)?;
+    if state.ring.alarm.is_some() || !state.ring.holds() {
+        return Ok(None);
+    }
+    let Some(mut book) = state.book else {
+        return Ok(None);
+    };
+    book.prune(now);
+    let p = provider();
+    let mut keys = Vec::new();
+    for (epoch, seed) in state.ring.seeds.iter().rev() {
+        keys.push((*epoch, RequestsKey::from_seed(p.crypto(), *seed)?));
+    }
+    Ok(Some(Judging {
+        codes: book.current.into_iter().chain(book.ended).collect(),
+        keys,
+        verify: state.verify,
+    }))
+}
+
 /// The newcomer's side (§6.4): the card of the code typed, asked by its lookup alone and opened under the code and the
 /// team's id the server gave. None for a code that finds nothing on this server (wrong, replaced, taken away, expired:
 /// « Ce code ne correspond à aucune équipe de ce serveur »); an error for a card that does not open or holds as it
-/// should not (the server showing another team under this lookup).
+/// should not (the server showing another team under this lookup). No account is needed, nor made.
 pub async fn open_card(
-    session: &ServerSession,
+    transport: &dyn Transport,
     code: &TeamCode,
     now: i64,
 ) -> Result<Option<OpenedCard>, Error> {
     let keys = code.keys();
-    let Some(found) = session.code_card(&keys.lookup).await? else {
+    let Some(found) = code_card(transport, &keys.lookup).await? else {
         return Ok(None);
     };
     let team: [u8; 16] = found

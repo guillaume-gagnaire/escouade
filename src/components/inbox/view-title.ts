@@ -28,6 +28,8 @@ export function viewTitle(v: InboxItem): string {
       return t('inboxViews.teamProjectTitle', { name: v.by || t('inboxViews.teamProject.someone'), title: v.title });
     // A request to enter a team (TU-6): who comes, and where.
     case 'teamAdmission':
+      // By the team code (MT-6): the name they gave.
+      if (v.teamRequest) return t('teamEntry.ask.title', { name: v.teamRequest.request.name, team: v.teamRequest.teamName });
       return v.teamAdmission?.admission.kind === 'device'
         ? t('inboxViews.teamAdmissionDevice', { team: v.teamAdmission?.teamName ?? v.title })
         : t('inboxViews.teamAdmissionTitle', {

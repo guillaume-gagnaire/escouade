@@ -92,14 +92,35 @@ fn a_link_is_read_pasted_or_opened_and_shown_as_a_qr_code() {
     assert!(svg.contains("<svg") && svg.contains("#000000"));
 }
 
-pub(crate) async fn server() -> (
+type Served = (
     Arc<escouade_team_server::Server>,
     String,
     tokio::task::JoinHandle<()>,
     tempfile::TempDir,
-) {
+);
+
+pub(crate) async fn server() -> Served {
+    server_at(Default::default()).await
+}
+
+/// A server whose rates let pass what several newcomers of one address ask in a few seconds.
+pub(crate) async fn server_unpaced() -> Served {
+    let free = escouade_team_server::config::Rate {
+        per_second: 1e9,
+        burst: 1e9,
+    };
+    server_at(escouade_team_server::config::Rates {
+        per_address: free,
+        per_device: free,
+        pairing: free,
+    })
+    .await
+}
+
+async fn server_at(rates: escouade_team_server::config::Rates) -> Served {
     let dir = tempfile::tempdir().unwrap();
-    let config = escouade_team_server::config::Config::in_folder(dir.path().join("server"));
+    let mut config = escouade_team_server::config::Config::in_folder(dir.path().join("server"));
+    config.rates = rates;
     let server = Arc::new(escouade_team_server::Server::open(config).await.unwrap());
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();

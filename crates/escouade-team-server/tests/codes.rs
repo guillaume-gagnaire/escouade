@@ -141,19 +141,18 @@ async fn a_lookup_replaced_removed_expired_or_unknown_finds_the_same_404(b: Back
         (status, p.error.as_str()),
         (StatusCode::BAD_REQUEST, "expired")
     );
-    // Without a session: nothing.
+    // Without a session (a newcomer has no account yet, MT-6): the same answers, the card for the holder of the code.
     let anonymous = s.client();
-    assert_eq!(
-        anonymous
-            .status(
-                Method::GET,
-                &format!("/v2/codes/{}", hex::encode(replaced)),
-                None
-            )
-            .await
-            .0,
-        StatusCode::UNAUTHORIZED
-    );
+    let fresh: [u8; 16] = random();
+    put(&admin, &code(fresh, b"card", None)).await.ok();
+    for (lookup, status) in [
+        (fresh, StatusCode::OK),
+        (replaced, StatusCode::NOT_FOUND),
+        (random(), StatusCode::NOT_FOUND),
+    ] {
+        let path = format!("/v2/codes/{}", hex::encode(lookup));
+        assert_eq!(anonymous.status(Method::GET, &path, None).await.0, status);
+    }
     s.finish().await;
 }
 

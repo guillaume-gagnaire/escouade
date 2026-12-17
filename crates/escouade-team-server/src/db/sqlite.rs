@@ -168,6 +168,27 @@ CREATE TABLE IF NOT EXISTS team_codes (
     expires_at INTEGER,
     set_at INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS join_requests (
+    team_id BLOB NOT NULL,
+    id BLOB NOT NULL,
+    account_id BLOB NOT NULL,
+    device_id BLOB NOT NULL,
+    generation INTEGER NOT NULL,
+    key_package BLOB NOT NULL,
+    intro BLOB NOT NULL,
+    mac BLOB NOT NULL,
+    at INTEGER NOT NULL,
+    state INTEGER NOT NULL,
+    ended_at INTEGER,
+    PRIMARY KEY (team_id, id)
+);
+CREATE INDEX IF NOT EXISTS join_requests_device ON join_requests(device_id);
+CREATE TABLE IF NOT EXISTS join_blocks (
+    team_id BLOB NOT NULL,
+    account_id BLOB NOT NULL,
+    at INTEGER NOT NULL,
+    PRIMARY KEY (team_id, account_id)
+);
 CREATE INDEX IF NOT EXISTS dropped_team ON dropped_entries(team_id);
 CREATE UNIQUE INDEX IF NOT EXISTS team_live_commits ON team_entries(team_id, epoch)
     WHERE kind = 1 AND voided = 0;
@@ -548,6 +569,232 @@ impl Sqlite {
         .await
         .map_err(backend)?
     }
+}
+
+/// An entry added to a stream, in the transaction of `tx`: its number, its epoch, the quota, the fences.
+fn append_in(
+    tx: &Connection,
+    team: &Id,
+    stream: Stream,
+    entry: NewEntry,
+    quotas: &Quotas,
+    page: Page,
+) -> Result<(Entry, u64)> {
+    let (seq, commits, stored, reserved): (i64, i64, i64, bool) = tx.query_row(
+        "SELECT seq, commits, stored, reserved FROM teams WHERE id = ?1",
+        [team.as_slice()],
+        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get::<_, i64>(3)? != 0)),
+    )?;
+    let size = entry.payload.len() as i64;
+    if (stored + size) as u64 > quotas.team_bytes {
+        return Err(StoreError::Quota);
+    }
+    // A write in the name of a lease's holder (OE-2) passes under its current token alone, its lease not over.
+    if let Some(fence) = &entry.lease {
+        lease_fenced(
+            lease_of(tx, team, &fence.name)?,
+            fence,
+            entry.device,
+            entry.at,
+        )?;
+    }
+    let stands: u64;
+    let out = match stream {
+        Stream::Team => {
+            let is_commit = entry.kind == Kind::Commit;
+            if entry.kind == Kind::Void {
+                let asked = entry.epoch.unwrap_or(u64::MAX);
+                if commits == 0 || asked != commits as u64 - 1 {
+                    return Err(StoreError::Void(
+                        "it is not for the epoch of the last commit",
+                    ));
+                }
+                let n = tx.execute(
+                    "UPDATE team_entries SET voided = 1 WHERE team_id = ?1 AND kind = 1 AND epoch = ?2 AND voided = 0",
+                    params![team.as_slice(), asked as i64],
+                )?;
+                if n == 0 {
+                    return Err(StoreError::Void("the last commit is declared null already"));
+                }
+            }
+            if is_commit {
+                let asked = entry.epoch.unwrap_or(u64::MAX);
+                if asked == commits as u64 && reserved && !entry.by_admin {
+                    return Err(StoreError::Reserved);
+                }
+                if asked != commits as u64 {
+                    let from: Option<i64> = tx
+                        .query_row(
+                            "SELECT seq FROM team_entries WHERE team_id = ?1 AND kind = 1 AND epoch = ?2 AND voided = 0",
+                            params![team.as_slice(), asked as i64],
+                            |r| r.get(0),
+                        )
+                        .optional()?;
+                    let preceding = match from {
+                        Some(from) => {
+                            paginate(
+                                read_entries(tx, team, stream, from as u64, page, true)?,
+                                page,
+                            )
+                            .0
+                        }
+                        None => Vec::new(),
+                    };
+                    return Err(StoreError::EpochTaken {
+                        asked,
+                        expected: commits as u64,
+                        preceding,
+                    });
+                }
+            }
+            stands = commits as u64;
+            let seq = seq + 1;
+            tx.execute(
+                "INSERT INTO team_entries (team_id, seq, kind, epoch, device_id, at, payload)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+                params![
+                    team.as_slice(),
+                    seq,
+                    entry.kind.code(),
+                    entry
+                        .epoch
+                        .filter(|_| entry.kind != Kind::Message)
+                        .map(|e| e as i64),
+                    entry.device.as_slice(),
+                    entry.at,
+                    entry.payload
+                ],
+            )?;
+            let (step, reserved) = match entry.kind {
+                Kind::Commit => (1, false),
+                Kind::Void => (-1, true),
+                Kind::Message => (0, reserved),
+            };
+            tx.execute(
+                "UPDATE teams SET seq = ?2, commits = commits + ?3, stored = stored + ?4, reserved = ?5 WHERE id = ?1",
+                params![team.as_slice(), seq, step, size, reserved as i64],
+            )?;
+            Entry {
+                seq: seq as u64,
+                kind: entry.kind,
+                epoch: entry.epoch.filter(|_| entry.kind != Kind::Message),
+                device: entry.device.to_vec(),
+                at: entry.at,
+                payload: entry.payload,
+            }
+        }
+        Stream::Project(project) => {
+            let current: Option<(i64, i64, bool)> = tx
+                .query_row(
+                    "SELECT seq, commits, reserved FROM projects WHERE team_id = ?1 AND id = ?2",
+                    params![team.as_slice(), project.as_slice()],
+                    |r| Ok((r.get(0)?, r.get(1)?, r.get::<_, i64>(2)? != 0)),
+                )
+                .optional()?;
+            let is_commit = entry.kind == Kind::Commit;
+            // A holder's write passes under the claim's current token alone (TS-6).
+            if let Some(fence) = &entry.fence {
+                let claim = claim_of(tx, team, &project, &fence.ticket)?;
+                let moved = fenced(claim, fence, entry.device)?;
+                put_claim(tx, team, &project, &moved)?;
+            }
+            let project_commits = current.map_or(0, |c| c.1);
+            stands = project_commits as u64;
+            let reserved = current.is_some_and(|c| c.2);
+            if entry.kind == Kind::Void {
+                let asked = entry.epoch.unwrap_or(u64::MAX);
+                if project_commits == 0 || asked != project_commits as u64 - 1 {
+                    return Err(StoreError::Void(
+                        "it is not for the epoch of the last commit",
+                    ));
+                }
+                let n = tx.execute(
+                    "UPDATE project_entries SET voided = 1
+                     WHERE team_id = ?1 AND project_id = ?2 AND kind = 1 AND epoch = ?3 AND voided = 0",
+                    params![team.as_slice(), project.as_slice(), asked as i64],
+                )?;
+                if n == 0 {
+                    return Err(StoreError::Void("the last commit is declared null already"));
+                }
+            }
+            if is_commit {
+                let asked = entry.epoch.unwrap_or(u64::MAX);
+                if asked == project_commits as u64 && reserved && !entry.by_admin {
+                    return Err(StoreError::Reserved);
+                }
+                if asked != project_commits as u64 {
+                    let from: Option<i64> = tx
+                        .query_row(
+                            "SELECT seq FROM project_entries
+                             WHERE team_id = ?1 AND project_id = ?2 AND kind = 1 AND epoch = ?3 AND voided = 0",
+                            params![team.as_slice(), project.as_slice(), asked.min(i64::MAX as u64) as i64],
+                            |r| r.get(0),
+                        )
+                        .optional()?;
+                    let preceding = match from {
+                        Some(from) => {
+                            paginate(
+                                read_entries(tx, team, stream, from as u64, page, true)?,
+                                page,
+                            )
+                            .0
+                        }
+                        None => Vec::new(),
+                    };
+                    return Err(StoreError::EpochTaken {
+                        asked,
+                        expected: project_commits as u64,
+                        preceding,
+                    });
+                }
+            }
+            let current = match current.map(|c| c.0) {
+                Some(s) => s,
+                None => {
+                    register_project(tx, team, &project, quotas)?;
+                    0
+                }
+            };
+            let seq = current + 1;
+            let epoch = entry.epoch.filter(|_| entry.kind != Kind::Message);
+            tx.execute(
+                "INSERT INTO project_entries (team_id, project_id, seq, kind, epoch, device_id, at, payload)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+                params![
+                    team.as_slice(),
+                    project.as_slice(),
+                    seq,
+                    entry.kind.code(),
+                    epoch.map(|e| e as i64),
+                    entry.device.as_slice(),
+                    entry.at,
+                    entry.payload
+                ],
+            )?;
+            let (step, reserved) = match entry.kind {
+                Kind::Commit => (1, false),
+                Kind::Void => (-1, true),
+                Kind::Message => (0, reserved),
+            };
+            tx.execute(
+                "UPDATE projects SET seq = ?3, commits = commits + ?4, reserved = ?5 WHERE team_id = ?1 AND id = ?2",
+                params![team.as_slice(), project.as_slice(), seq, step, reserved as i64],
+            )?;
+            tx.execute(
+                "UPDATE teams SET stored = stored + ?2 WHERE id = ?1",
+                params![team.as_slice(), size],
+            )?;
+            Entry {
+                seq: seq as u64,
+                kind: entry.kind,
+                epoch,
+                device: entry.device.to_vec(),
+                at: entry.at,
+                payload: entry.payload,
+            }
+        }
+    };
+    Ok(with_epoch(out, stands))
 }
 
 fn read_entries(
@@ -1082,195 +1329,9 @@ impl Store for Sqlite {
     ) -> Result<(Entry, u64)> {
         self.run(move |c| {
             let tx = c.transaction_with_behavior(TransactionBehavior::Immediate)?;
-            let (seq, commits, stored, reserved): (i64, i64, i64, bool) = tx.query_row(
-                "SELECT seq, commits, stored, reserved FROM teams WHERE id = ?1",
-                [team.as_slice()],
-                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get::<_, i64>(3)? != 0)),
-            )?;
-            let size = entry.payload.len() as i64;
-            if (stored + size) as u64 > quotas.team_bytes {
-                return Err(StoreError::Quota);
-            }
-            // A write in the name of a lease's holder (OE-2) passes under its current token alone, its lease not over.
-            if let Some(fence) = &entry.lease {
-                lease_fenced(lease_of(&tx, &team, &fence.name)?, fence, entry.device, entry.at)?;
-            }
-            let stands: u64;
-            let out = match stream {
-                Stream::Team => {
-                    let is_commit = entry.kind == Kind::Commit;
-                    if entry.kind == Kind::Void {
-                        let asked = entry.epoch.unwrap_or(u64::MAX);
-                        if commits == 0 || asked != commits as u64 - 1 {
-                            return Err(StoreError::Void("it is not for the epoch of the last commit"));
-                        }
-                        let n = tx.execute(
-                            "UPDATE team_entries SET voided = 1 WHERE team_id = ?1 AND kind = 1 AND epoch = ?2 AND voided = 0",
-                            params![team.as_slice(), asked as i64],
-                        )?;
-                        if n == 0 {
-                            return Err(StoreError::Void("the last commit is declared null already"));
-                        }
-                    }
-                    if is_commit {
-                        let asked = entry.epoch.unwrap_or(u64::MAX);
-                        if asked == commits as u64 && reserved && !entry.by_admin {
-                            return Err(StoreError::Reserved);
-                        }
-                        if asked != commits as u64 {
-                            let from: Option<i64> = tx
-                                .query_row(
-                                    "SELECT seq FROM team_entries WHERE team_id = ?1 AND kind = 1 AND epoch = ?2 AND voided = 0",
-                                    params![team.as_slice(), asked as i64],
-                                    |r| r.get(0),
-                                )
-                                .optional()?;
-                            let preceding = match from {
-                                Some(from) => paginate(read_entries(&tx, &team, stream, from as u64, page, true)?, page).0,
-                                None => Vec::new(),
-                            };
-                            return Err(StoreError::EpochTaken {
-                                asked,
-                                expected: commits as u64,
-                                preceding,
-                            });
-                        }
-                    }
-                    stands = commits as u64;
-                    let seq = seq + 1;
-                    tx.execute(
-                        "INSERT INTO team_entries (team_id, seq, kind, epoch, device_id, at, payload)
-                         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
-                        params![
-                            team.as_slice(),
-                            seq,
-                            entry.kind.code(),
-                            entry.epoch.filter(|_| entry.kind != Kind::Message).map(|e| e as i64),
-                            entry.device.as_slice(),
-                            entry.at,
-                            entry.payload
-                        ],
-                    )?;
-                    let (step, reserved) = match entry.kind {
-                        Kind::Commit => (1, false),
-                        Kind::Void => (-1, true),
-                        Kind::Message => (0, reserved),
-                    };
-                    tx.execute(
-                        "UPDATE teams SET seq = ?2, commits = commits + ?3, stored = stored + ?4, reserved = ?5 WHERE id = ?1",
-                        params![team.as_slice(), seq, step, size, reserved as i64],
-                    )?;
-                    Entry {
-                        seq: seq as u64,
-                        kind: entry.kind,
-                        epoch: entry.epoch.filter(|_| entry.kind != Kind::Message),
-                        device: entry.device.to_vec(),
-                        at: entry.at,
-                        payload: entry.payload,
-                    }
-                }
-                Stream::Project(project) => {
-                    let current: Option<(i64, i64, bool)> = tx
-                        .query_row(
-                            "SELECT seq, commits, reserved FROM projects WHERE team_id = ?1 AND id = ?2",
-                            params![team.as_slice(), project.as_slice()],
-                            |r| Ok((r.get(0)?, r.get(1)?, r.get::<_, i64>(2)? != 0)),
-                        )
-                        .optional()?;
-                    let is_commit = entry.kind == Kind::Commit;
-                    // A holder's write passes under the claim's current token alone (TS-6).
-                    if let Some(fence) = &entry.fence {
-                        let claim = claim_of(&tx, &team, &project, &fence.ticket)?;
-                        let moved = fenced(claim, fence, entry.device)?;
-                        put_claim(&tx, &team, &project, &moved)?;
-                    }
-                    let project_commits = current.map_or(0, |c| c.1);
-                    stands = project_commits as u64;
-                    let reserved = current.is_some_and(|c| c.2);
-                    if entry.kind == Kind::Void {
-                        let asked = entry.epoch.unwrap_or(u64::MAX);
-                        if project_commits == 0 || asked != project_commits as u64 - 1 {
-                            return Err(StoreError::Void("it is not for the epoch of the last commit"));
-                        }
-                        let n = tx.execute(
-                            "UPDATE project_entries SET voided = 1
-                             WHERE team_id = ?1 AND project_id = ?2 AND kind = 1 AND epoch = ?3 AND voided = 0",
-                            params![team.as_slice(), project.as_slice(), asked as i64],
-                        )?;
-                        if n == 0 {
-                            return Err(StoreError::Void("the last commit is declared null already"));
-                        }
-                    }
-                    if is_commit {
-                        let asked = entry.epoch.unwrap_or(u64::MAX);
-                        if asked == project_commits as u64 && reserved && !entry.by_admin {
-                            return Err(StoreError::Reserved);
-                        }
-                        if asked != project_commits as u64 {
-                            let from: Option<i64> = tx
-                                .query_row(
-                                    "SELECT seq FROM project_entries
-                                     WHERE team_id = ?1 AND project_id = ?2 AND kind = 1 AND epoch = ?3 AND voided = 0",
-                                    params![team.as_slice(), project.as_slice(), asked.min(i64::MAX as u64) as i64],
-                                    |r| r.get(0),
-                                )
-                                .optional()?;
-                            let preceding = match from {
-                                Some(from) => paginate(read_entries(&tx, &team, stream, from as u64, page, true)?, page).0,
-                                None => Vec::new(),
-                            };
-                            return Err(StoreError::EpochTaken {
-                                asked,
-                                expected: project_commits as u64,
-                                preceding,
-                            });
-                        }
-                    }
-                    let current = match current.map(|c| c.0) {
-                        Some(s) => s,
-                        None => {
-                            register_project(&tx, &team, &project, &quotas)?;
-                            0
-                        }
-                    };
-                    let seq = current + 1;
-                    let epoch = entry.epoch.filter(|_| entry.kind != Kind::Message);
-                    tx.execute(
-                        "INSERT INTO project_entries (team_id, project_id, seq, kind, epoch, device_id, at, payload)
-                         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
-                        params![
-                            team.as_slice(),
-                            project.as_slice(),
-                            seq,
-                            entry.kind.code(),
-                            epoch.map(|e| e as i64),
-                            entry.device.as_slice(),
-                            entry.at,
-                            entry.payload
-                        ],
-                    )?;
-                    let (step, reserved) = match entry.kind {
-                        Kind::Commit => (1, false),
-                        Kind::Void => (-1, true),
-                        Kind::Message => (0, reserved),
-                    };
-                    tx.execute(
-                        "UPDATE projects SET seq = ?3, commits = commits + ?4, reserved = ?5 WHERE team_id = ?1 AND id = ?2",
-                        params![team.as_slice(), project.as_slice(), seq, step, reserved as i64],
-                    )?;
-                    tx.execute("UPDATE teams SET stored = stored + ?2 WHERE id = ?1", params![team.as_slice(), size])?;
-                    Entry {
-                        seq: seq as u64,
-                        kind: entry.kind,
-                        epoch,
-                        device: entry.device.to_vec(),
-                        at: entry.at,
-                        payload: entry.payload,
-                    }
-                }
-            };
+            let out = append_in(&tx, &team, stream, entry, &quotas, page)?;
             tx.commit()?;
-            Ok(with_epoch(out, stands))
+            Ok(out)
         })
         .await
     }
@@ -2450,6 +2511,284 @@ impl Store for Sqlite {
         })
         .await
     }
+
+    async fn put_request(
+        &self,
+        team: Id,
+        account: Id,
+        device: Id,
+        request: NewRequest,
+        now: i64,
+        quotas: Quotas,
+    ) -> Result<i64> {
+        self.run(move |c| {
+            let tx = c.transaction_with_behavior(TransactionBehavior::Immediate)?;
+            let one = |sql: &str, p: &[&dyn rusqlite::ToSql]| -> Result<bool> {
+                Ok(tx.query_row(sql, p, |_| Ok(())).optional()?.is_some())
+            };
+            let t = team.as_slice();
+            if !one(
+                "SELECT 1 FROM team_codes WHERE team_id = ?1 AND lookup = ?2 AND (expires_at IS NULL OR expires_at > ?3)",
+                &[&t, &request.lookup.as_slice(), &now],
+            )? {
+                return Err(StoreError::NoCode);
+            }
+            if one(
+                "SELECT 1 FROM join_blocks WHERE team_id = ?1 AND account_id = ?2",
+                &[&t, &account.as_slice()],
+            )? {
+                return Err(StoreError::Blocked);
+            }
+            if one(
+                "SELECT 1 FROM memberships m JOIN devices d ON d.id = m.device_id
+                 WHERE m.team_id = ?1 AND d.account_id = ?2 AND m.revoked_at IS NULL",
+                &[&t, &account.as_slice()],
+            )? {
+                return Err(StoreError::InTeam);
+            }
+            let before: Option<(Vec<u8>, i64, i64)> = tx
+                .query_row(
+                    "SELECT device_id, at, state FROM join_requests WHERE team_id = ?1 AND id = ?2",
+                    params![t, request.id.as_slice()],
+                    |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+                )
+                .optional()?;
+            if let Some((by, at, state)) = before {
+                return if by == device.as_slice() && RequestState::from_code(state) == RequestState::Waiting {
+                    Ok(at)
+                } else {
+                    Err(StoreError::Exists)
+                };
+            }
+            // Its account's request before this one, and those whose time is over, leave with their bytes.
+            let gone = "team_id = ?1 AND (account_id = ?2 OR (state = 0 AND at <= ?3) OR ended_at <= ?3)";
+            let cut = now - REQUEST_SECS;
+            let freed: i64 = tx.query_row(
+                &format!("SELECT COALESCE(SUM({REQUEST_BYTES}), 0) FROM join_requests WHERE {gone}"),
+                params![t, account.as_slice(), cut],
+                |r| r.get(0),
+            )?;
+            tx.execute(
+                &format!("DELETE FROM join_requests WHERE {gone}"),
+                params![t, account.as_slice(), cut],
+            )?;
+            charge(&tx, &team, -freed, &quotas)?;
+            let size = request.key_package.len() + request.intro.len() + request.mac.len();
+            charge(&tx, &team, size as i64, &quotas)?;
+            tx.execute(
+                "INSERT INTO join_requests (team_id, id, account_id, device_id, generation, key_package, intro, mac, at, state)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, 0)",
+                params![
+                    t,
+                    request.id.as_slice(),
+                    account.as_slice(),
+                    device.as_slice(),
+                    request.generation as i64,
+                    request.key_package,
+                    request.intro,
+                    request.mac,
+                    now
+                ],
+            )?;
+            tx.commit()?;
+            Ok(now)
+        })
+        .await
+    }
+
+    async fn requests(&self, team: Id, now: i64) -> Result<Vec<RequestRow>> {
+        self.run(move |c| {
+            let mut stmt = c.prepare(
+                "SELECT r.id, r.device_id, r.generation, r.key_package, r.intro, r.mac, r.at,
+                   EXISTS (SELECT 1 FROM memberships m JOIN devices o ON o.id = m.device_id
+                     WHERE o.account_id = r.account_id AND m.team_id <> r.team_id AND m.revoked_at IS NULL)
+                 FROM join_requests r JOIN devices d ON d.id = r.device_id
+                 WHERE r.team_id = ?1 AND r.state = 0 AND r.at > ?2 AND d.revoked_at IS NULL
+                 ORDER BY r.at, r.id",
+            )?;
+            let rows = stmt.query_map(params![team.as_slice(), now - REQUEST_SECS], |r| {
+                Ok((
+                    r.get::<_, Vec<u8>>(0)?,
+                    r.get::<_, Vec<u8>>(1)?,
+                    r.get::<_, i64>(2)?,
+                    r.get(3)?,
+                    r.get(4)?,
+                    r.get(5)?,
+                    r.get(6)?,
+                    r.get::<_, i64>(7)? != 0,
+                ))
+            })?;
+            let mut out = Vec::new();
+            for row in rows {
+                let (id, device, generation, key_package, intro, mac, at, known) = row?;
+                out.push(RequestRow {
+                    id: id_of(id)?,
+                    device: id_of(device)?,
+                    generation: generation as u32,
+                    key_package,
+                    intro,
+                    mac,
+                    at,
+                    known,
+                });
+            }
+            Ok(out)
+        })
+        .await
+    }
+
+    async fn requests_of(&self, device: Id, now: i64) -> Result<Vec<OwnRequest>> {
+        self.run(move |c| {
+            let mut stmt = c.prepare(
+                "SELECT team_id, id, at, state FROM join_requests
+                 WHERE device_id = ?1 AND ((state = 0 AND at > ?2) OR ended_at > ?2) ORDER BY at, id",
+            )?;
+            let rows = stmt.query_map(params![device.as_slice(), now - REQUEST_SECS], |r| {
+                Ok((
+                    r.get::<_, Vec<u8>>(0)?,
+                    r.get::<_, Vec<u8>>(1)?,
+                    r.get(2)?,
+                    r.get::<_, i64>(3)?,
+                ))
+            })?;
+            let mut out = Vec::new();
+            for row in rows {
+                let (team, id, at, state) = row?;
+                out.push(OwnRequest {
+                    team: id_of(team)?,
+                    id: id_of(id)?,
+                    at,
+                    state: RequestState::from_code(state),
+                });
+            }
+            Ok(out)
+        })
+        .await
+    }
+
+    async fn accept_request(
+        &self,
+        team: Id,
+        request: Id,
+        entry: Entrance,
+        now: i64,
+        quotas: Quotas,
+        page: Page,
+    ) -> Result<(Id, Entry, Entry)> {
+        self.run(move |c| {
+            let tx = c.transaction_with_behavior(TransactionBehavior::Immediate)?;
+            let (device, _) = waiting(&tx, &team, &request, now)?.ok_or(StoreError::NoRequest)?;
+            let (commit, welcome, role) = entry.entries(now);
+            let (commit, _) = append_in(&tx, &team, Stream::Team, commit, &quotas, page)?;
+            let (welcome, _) = append_in(&tx, &team, Stream::Team, welcome, &quotas, page)?;
+            let count: i64 = tx.query_row(
+                "SELECT COUNT(*) FROM members WHERE team_id = ?1 AND revoked_at IS NULL",
+                [team.as_slice()],
+                |r| r.get(0),
+            )?;
+            if count >= quotas.devices as i64 {
+                return Err(StoreError::TooMany("devices"));
+            }
+            tx.execute(
+                "INSERT INTO memberships (team_id, device_id, role, created_at) VALUES (?1, ?2, ?3, ?4)
+                 ON CONFLICT (team_id, device_id) DO UPDATE SET role = excluded.role, revoked_at = NULL,
+                   created_at = excluded.created_at",
+                params![team.as_slice(), device.as_slice(), role.as_str(), now],
+            )?;
+            end_request(&tx, &team, &request, RequestState::Accepted, now)?;
+            tx.commit()?;
+            Ok((device, commit, welcome))
+        })
+        .await
+    }
+
+    async fn refuse_request(
+        &self,
+        team: Id,
+        request: Id,
+        block: bool,
+        now: i64,
+    ) -> Result<Option<(Id, Id)>> {
+        self.run(move |c| {
+            let tx = c.transaction_with_behavior(TransactionBehavior::Immediate)?;
+            let Some((device, account)) = waiting(&tx, &team, &request, now)? else {
+                return Ok(None);
+            };
+            end_request(&tx, &team, &request, RequestState::Refused, now)?;
+            if block {
+                tx.execute(
+                    "INSERT INTO join_blocks (team_id, account_id, at) VALUES (?1, ?2, ?3)
+                     ON CONFLICT (team_id, account_id) DO NOTHING",
+                    params![team.as_slice(), account.as_slice(), now],
+                )?;
+            }
+            tx.commit()?;
+            Ok(Some((account, device)))
+        })
+        .await
+    }
+
+    async fn cancel_request(&self, team: Id, request: Id, device: Id) -> Result<bool> {
+        self.run(move |c| {
+            let tx = c.transaction_with_behavior(TransactionBehavior::Immediate)?;
+            let mine: Option<i64> = tx
+                .query_row(
+                    &format!(
+                        "SELECT {REQUEST_BYTES} FROM join_requests
+                         WHERE team_id = ?1 AND id = ?2 AND device_id = ?3 AND state = 0"
+                    ),
+                    params![team.as_slice(), request.as_slice(), device.as_slice()],
+                    |r| r.get(0),
+                )
+                .optional()?;
+            let Some(size) = mine else { return Ok(false) };
+            tx.execute(
+                "DELETE FROM join_requests WHERE team_id = ?1 AND id = ?2",
+                params![team.as_slice(), request.as_slice()],
+            )?;
+            charge(&tx, &team, -size, &NO_QUOTA)?;
+            tx.commit()?;
+            Ok(true)
+        })
+        .await
+    }
+}
+
+/// The bytes of a request, as they count in the quota.
+const REQUEST_BYTES: &str = "LENGTH(key_package) + LENGTH(intro) + LENGTH(mac)";
+
+/// A request that waits at `now`, its device not revoked: its device and its account.
+fn waiting(c: &Connection, team: &Id, request: &Id, now: i64) -> Result<Option<(Id, Id)>> {
+    let row: Option<(Vec<u8>, Vec<u8>)> = c
+        .query_row(
+            "SELECT r.device_id, r.account_id FROM join_requests r JOIN devices d ON d.id = r.device_id
+             WHERE r.team_id = ?1 AND r.id = ?2 AND r.state = 0 AND r.at > ?3 AND d.revoked_at IS NULL",
+            params![team.as_slice(), request.as_slice(), now - REQUEST_SECS],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .optional()?;
+    row.map(|(d, a)| Ok((id_of(d)?, id_of(a)?))).transpose()
+}
+
+/// A request answered: its bytes leave, its answer stays for the device that asked.
+fn end_request(
+    c: &Connection,
+    team: &Id,
+    request: &Id,
+    state: RequestState,
+    now: i64,
+) -> Result<()> {
+    let size: i64 = c.query_row(
+        &format!("SELECT {REQUEST_BYTES} FROM join_requests WHERE team_id = ?1 AND id = ?2"),
+        params![team.as_slice(), request.as_slice()],
+        |r| r.get(0),
+    )?;
+    c.execute(
+        "UPDATE join_requests SET state = ?3, ended_at = ?4, key_package = X'', intro = X'', mac = X''
+         WHERE team_id = ?1 AND id = ?2",
+        params![team.as_slice(), request.as_slice(), state.code(), now],
+    )?;
+    charge(c, team, -size, &NO_QUOTA)
 }
 
 fn code_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<(Id, CodeRow)> {

@@ -119,6 +119,122 @@ pub struct Me {
     pub device: Vec<u8>,
     pub devices: Vec<AccountDeviceInfo>,
     pub teams: Vec<TeamInfo>,
+    /// The device's requests to enter a team by its code (MT-6): those that wait, and those answered for less than
+    /// seven days. Empty from a server of before.
+    #[serde(default)]
+    pub requests: Vec<OwnRequestInfo>,
+}
+
+/// A request of this device, and where it stands.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct OwnRequestInfo {
+    #[serde(with = "serde_bytes")]
+    pub team: Vec<u8>,
+    #[serde(with = "serde_bytes")]
+    pub id: Vec<u8>,
+    pub at: i64,
+    pub state: RequestState,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RequestState {
+    Waiting,
+    Accepted,
+    Refused,
+}
+
+/// `POST /v2/accounts` (MT-6): a new device's key and the lookup of a code in force, which proves it has one.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct AccountAsk {
+    #[serde(with = "serde_bytes")]
+    pub public_key: Vec<u8>,
+    #[serde(with = "serde_bytes")]
+    pub lookup: Vec<u8>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct AccountMade {
+    #[serde(with = "serde_bytes")]
+    pub account: Vec<u8>,
+    #[serde(with = "serde_bytes")]
+    pub device: Vec<u8>,
+}
+
+/// `POST /v2/teams/{t}/requests`: a request to enter by the code (`escouade_team_crypto::CodeRequest`).
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct RequestPost {
+    #[serde(with = "serde_bytes")]
+    pub id: Vec<u8>,
+    #[serde(with = "serde_bytes")]
+    pub lookup: Vec<u8>,
+    pub gen: u32,
+    #[serde(with = "serde_bytes")]
+    pub key_package: Vec<u8>,
+    #[serde(with = "serde_bytes")]
+    pub intro: Vec<u8>,
+    #[serde(with = "serde_bytes")]
+    pub mac: Vec<u8>,
+}
+
+/// Since when the server keeps it, and until when it waits (seconds).
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+pub struct RequestKept {
+    pub at: i64,
+    pub expires: i64,
+}
+
+/// `GET /v2/teams/{t}/requests`, an administrator's.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct WaitingRequests {
+    pub requests: Vec<WaitingRequest>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct WaitingRequest {
+    #[serde(with = "serde_bytes")]
+    pub id: Vec<u8>,
+    /// The device that asks: the one its KeyPackage must name.
+    #[serde(with = "serde_bytes")]
+    pub device: Vec<u8>,
+    pub gen: u32,
+    #[serde(with = "serde_bytes")]
+    pub key_package: Vec<u8>,
+    #[serde(with = "serde_bytes")]
+    pub intro: Vec<u8>,
+    #[serde(with = "serde_bytes")]
+    pub mac: Vec<u8>,
+    pub at: i64,
+    /// Its account is in a team of this server already.
+    pub known: bool,
+}
+
+/// `POST /v2/teams/{t}/requests/{r}/accept`: the commit, the Welcome and the membership, together or not at all.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct RequestAccept {
+    pub epoch: u64,
+    #[serde(with = "serde_bytes")]
+    pub commit: Vec<u8>,
+    #[serde(with = "serde_bytes")]
+    pub welcome: Vec<u8>,
+    pub role: Role,
+}
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+pub struct RequestAccepted {
+    pub commit: u64,
+    pub welcome: u64,
+}
+
+/// `POST /v2/teams/{t}/requests/{r}/refuse`.
+#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize)]
+pub struct RequestRefuse {
+    /// Its account asks this team no more.
+    #[serde(default)]
+    pub block: bool,
+    /// This device put it aside unseen: it does not prove the code.
+    #[serde(default)]
+    pub mac_failed: bool,
 }
 
 /// A device of the account.
@@ -570,7 +686,8 @@ pub struct Problem {
 /// A frame of `/v2/live`.
 #[derive(Debug, Deserialize)]
 pub struct Frame {
-    /// `team`, `project`, `claim`, `lagged` or `left` (the device taken out of the team).
+    /// `team`, `project`, `claim`, `request` (the requests to enter the team changed, or this device's was answered),
+    /// `lagged` or `left` (the device taken out of the team).
     pub stream: String,
     /// The team it is of (protocol 2): the live connection is the device's, for all its teams on the server.
     #[serde(default, with = "opt_bytes")]
@@ -676,6 +793,9 @@ pub struct RefusedBody {
     pub purpose: escouade_team_crypto::Purpose,
     /// When, seconds since the epoch.
     pub at: u64,
+    /// For a request made with the team code (MT-6): the name its author gave.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub asker: Option<String>,
 }
 
 /// What a [`TeamMessage::TokenRequest`] holds, once opened.

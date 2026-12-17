@@ -12,8 +12,9 @@
  */
 
 import { t } from '$shared/lib/i18n';
-import { goTab, openTalk } from '../nav.svelte';
-import { callIn } from '../phone-spaces.svelte';
+import { failText } from '../act';
+import { goLine, goTab, isEntryKey, openTalk } from '../nav.svelte';
+import { callIn, phone, refreshSpace, stateOf } from '../phone-spaces.svelte';
 import { isIos } from './mode';
 
 export type PushStatus = 'unsupported' | 'ios-install' | 'denied' | 'off' | 'on';
@@ -182,17 +183,26 @@ export async function dropLocalPush(d: PushDeps = D()): Promise<void> {
 
 /** What a touched notification opens (`pwa/sw.js`): its target, checked as the worker checks it. */
 export interface NoticeTarget {
-  open: 'agent' | 'board';
-  projectId: string;
+  open: 'agent' | 'board' | 'inbox';
+  projectId?: string;
   agentId?: string;
+  /** The line of « À toi » (a request to enter a team). */
+  key?: string;
 }
 
 const ID = /^[A-Za-z0-9_-]{1,80}$/;
 
-/** A touched notification's target opened in the app: the agent's conversation, or the Kanban; anything else ignored. */
+/** A touched notification's target opened in the app: the agent's conversation, the Kanban, or « À toi » (on its line);
+ * anything else ignored. */
 export function openNotice(target: unknown, space = 'server'): boolean {
   const tg = target as Partial<NoticeTarget> | null;
-  if (!tg || typeof tg !== 'object' || !ID.test(String(tg.projectId ?? ''))) return false;
+  if (!tg || typeof tg !== 'object') return false;
+  if (tg.open === 'inbox') {
+    if (isEntryKey(tg.key)) goLine(space, tg.key);
+    else goTab('inbox');
+    return true;
+  }
+  if (!ID.test(String(tg.projectId ?? ''))) return false;
   if (tg.open === 'agent' && ID.test(String(tg.agentId ?? ''))) {
     openTalk(space, tg.agentId!);
     return true;
@@ -207,6 +217,27 @@ export function openNotice(target: unknown, space = 'server'): boolean {
 /** The worker's word when a notification is touched and the app is open already (it focuses it, then says what). */
 export function followNotices(workers: Pick<ServiceWorkerContainer, 'addEventListener'> | null = navigator.serviceWorker ?? null): void {
   workers?.addEventListener('message', (e: MessageEvent) => {
-    if (e.data && e.data.escouade === 'open') openNotice(e.data.target);
+    if (!e.data || e.data.escouade !== 'open' || !openNotice(e.data.target)) return;
+    if (e.data.act === 'refuse' && isEntryKey(e.data.target.key)) void refuseEntry(e.data.target.key);
   });
+}
+
+/** What « Refuser » of a notification came to, said above the thread. */
+export const entryAnswer = $state<{ said: string | null }>({ said: null });
+
+/** « Refuser » touched in a notification (MT-6, M7-C): the request to enter refused, as the line's button does; its
+ * account is not barred. Nothing lets anyone in from here. */
+export async function refuseEntry(key: string, space = 'server'): Promise<void> {
+  entryAnswer.said = null;
+  // The app the notification just opened connects first; past this, the call says what is wrong.
+  const open = () => phone.spaces.some((s) => s.id === space && stateOf(s) === 'open');
+  for (let i = 0; i < 100 && !open(); i++) await new Promise((r) => setTimeout(r, 200));
+  try {
+    await callIn(space, 'inbox_view_act', { key, act: { act: 'decline' } });
+    entryAnswer.said = t('mobile.entry.refused');
+  } catch (e) {
+    entryAnswer.said = failText(e);
+  } finally {
+    void refreshSpace(space);
+  }
 }

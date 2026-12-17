@@ -783,6 +783,55 @@ pub async fn pair_take(
     Ok(Some(ok_cbor::<PairAnswer>(reply)?.sealed))
 }
 
+/// `GET /v2/codes/{lookup}` (MT-5): the card of the team code whose lookup this is, with its team; None for a lookup
+/// that finds nothing (wrong, replaced, taken away or expired: the server does not tell them apart). Asked without a
+/// session: a newcomer has no account before their request goes (MT-6).
+pub async fn code_card(
+    transport: &dyn Transport,
+    lookup: &[u8; 16],
+) -> Result<Option<CodeCard>, ClientError> {
+    let reply = transport
+        .call(Call {
+            method: Method::Get,
+            path: format!("/v2/codes/{}", hex::encode(lookup)),
+            content_type: None,
+            body: Vec::new(),
+            token: None,
+        })
+        .await?;
+    match refused_as(&reply, "not_found") {
+        true => Ok(None),
+        false => ok_cbor(reply).map(Some),
+    }
+}
+
+/// `POST /v2/accounts` (MT-6): an account and its device for the holder of a code in force; None for another lookup.
+pub async fn open_account(
+    transport: &dyn Transport,
+    lookup: &[u8; 16],
+    key: &SigningKey,
+) -> Result<Option<AccountMade>, ClientError> {
+    let reply = transport
+        .call(cbor_call(
+            Method::Post,
+            "/v2/accounts".into(),
+            &AccountAsk {
+                public_key: key.verifying_key().to_bytes().to_vec(),
+                lookup: lookup.to_vec(),
+            },
+        ))
+        .await?;
+    match refused_as(&reply, "not_found") {
+        true => Ok(None),
+        false => ok_cbor(reply).map(Some),
+    }
+}
+
+/// Whether the server refused with this word (a route it does not have is another refusal, [`ClientError::NotServed`]).
+fn refused_as(reply: &Reply, word: &str) -> bool {
+    !(200..300).contains(&reply.status) && refusal(reply).code() == Some(word)
+}
+
 fn cbor_call(method: Method, path: String, body: &impl serde::Serialize) -> Call {
     Call {
         method,
@@ -924,22 +973,46 @@ impl ServerSession {
         ok_cbor(reply).map(Some)
     }
 
-    /// `GET /v2/codes/{lookup}` (MT-5): the card of the team code whose lookup this is, with its team; None for a
-    /// lookup that finds nothing (wrong, replaced, taken away or expired: the server does not tell them apart).
-    pub async fn code_card(&self, lookup: &[u8; 16]) -> Result<Option<CodeCard>, ClientError> {
+    /// `POST /v2/teams/{t}/requests` (MT-6): this device asks to enter a team it is not in.
+    pub async fn ask(
+        &self,
+        team: &[u8; 16],
+        request: &RequestPost,
+    ) -> Result<RequestKept, ClientError> {
+        let reply = self
+            .authed(cbor_call(
+                Method::Post,
+                format!("/v2/teams/{}/requests", hex::encode(team)),
+                request,
+            ))
+            .await?;
+        ok_cbor(reply)
+    }
+
+    /// « Annuler la demande »: true when it waited still.
+    pub async fn cancel_request(
+        &self,
+        team: &[u8; 16],
+        request: &[u8; 16],
+    ) -> Result<bool, ClientError> {
         let reply = self
             .authed(Call {
-                method: Method::Get,
-                path: format!("/v2/codes/{}", hex::encode(lookup)),
+                method: Method::Delete,
+                path: format!(
+                    "/v2/teams/{}/requests/{}",
+                    hex::encode(team),
+                    hex::encode(request)
+                ),
                 content_type: None,
                 body: Vec::new(),
                 token: None,
             })
             .await?;
-        if reply.status == 404 {
-            return Ok(None);
+        match reply.status {
+            204 => Ok(true),
+            404 => Ok(false),
+            _ => Err(refusal(&reply)),
         }
-        ok_cbor(reply).map(Some)
     }
 
     /// The sealed answer, and the grant: the SHA-256 of the token it holds, and the teams the new device enters.
@@ -1335,6 +1408,55 @@ impl ServerClient {
         match reply.status {
             204 => Ok(true),
             404 => Ok(false),
+            _ => Err(refusal(&reply)),
+        }
+    }
+
+    // === The requests to enter by the code (MT-6), the side of an administrator ===
+
+    pub async fn requests(&self) -> Result<Vec<WaitingRequest>, ClientError> {
+        let reply = self
+            .authed(Call {
+                method: Method::Get,
+                path: "/requests".into(),
+                content_type: None,
+                body: Vec::new(),
+                token: None,
+            })
+            .await?;
+        Ok(ok_cbor::<WaitingRequests>(reply)?.requests)
+    }
+
+    /// The commit that adds the newcomer, its Welcome and its membership, in one transaction of the server.
+    pub async fn accept_request(
+        &self,
+        request: &[u8; 16],
+        accept: &RequestAccept,
+    ) -> Result<RequestAccepted, ClientError> {
+        let reply = self
+            .authed(cbor_call(
+                Method::Post,
+                format!("/requests/{}/accept", hex::encode(request)),
+                accept,
+            ))
+            .await?;
+        ok_cbor(reply)
+    }
+
+    pub async fn refuse_request(
+        &self,
+        request: &[u8; 16],
+        refuse: &RequestRefuse,
+    ) -> Result<(), ClientError> {
+        let reply = self
+            .authed(cbor_call(
+                Method::Post,
+                format!("/requests/{}/refuse", hex::encode(request)),
+                refuse,
+            ))
+            .await?;
+        match reply.status {
+            204 => Ok(()),
             _ => Err(refusal(&reply)),
         }
     }
@@ -2090,6 +2212,8 @@ pub enum LiveEvent {
     Project([u8; 16], Entry),
     /// A ticket of a project taken, renewed or given back (TS-6).
     Claim([u8; 16], Claim),
+    /// The requests to enter the team changed (an administrator's device), or this device's own was answered (MT-6).
+    Request,
     /// The server dropped frames of this team for this device (it fell behind): read the streams again.
     Lagged,
     /// The device is revoked, or taken out of this team (`left`): the feed stops.
@@ -2284,6 +2408,7 @@ fn sorted(f: Frame) -> Option<([u8; 16], LiveEvent)> {
         "claim" => LiveEvent::Claim(project(f.project)?, f.claim?),
         "team" => LiveEvent::Team(f.entry?),
         "project" => LiveEvent::Project(project(f.project)?, f.entry?),
+        "request" => LiveEvent::Request,
         "lagged" => LiveEvent::Lagged,
         "left" => LiveEvent::Revoked,
         _ => return None,

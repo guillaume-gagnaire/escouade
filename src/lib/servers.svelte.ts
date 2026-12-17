@@ -74,9 +74,15 @@ export const adding = $state<{ open: boolean; address: string }>({ open: false, 
 
 /**
  * « Rejoindre avec un code » open in Réglages › Serveurs (MT-7, docs/TEAM-MULTI.md § 6.4): under a team server
- * (`server`, its host), or from « Rejoindre une équipe… » with none (a link says its server).
+ * (`server`, its host), or from « Rejoindre une équipe… » with none (a link says its server). `code` is what it opens
+ * on (a link of the system, MT-6), read once the user says so; `team`, the request sent, whose wait it shows.
  */
-export const joining = $state<{ open: boolean; server: string }>({ open: false, server: '' });
+export const joining = $state<{ open: boolean; server: string; code: string; team: string }>({
+  open: false,
+  server: '',
+  code: '',
+  team: '',
+});
 
 /**
  * « Créer une équipe » open in Réglages › Serveurs (MT-4, docs/TEAM-MULTI.md § 6.2, design/team-multi `creer`) under its
@@ -92,16 +98,22 @@ export const creating = $state<{ open: boolean; server: string; step: 'name' | '
 
 /**
  * Réglages › Serveurs (MT-7, § 12.2): where the entries of the teams go — the list (« Toutes les équipes »,
- * « À découvrir »), « Ajouter un serveur », « Rejoindre avec un code » (under `server` when given), or « Créer une
- * équipe » under `server` (MT-4).
+ * « À découvrir »), « Ajouter un serveur », « Rejoindre avec un code » (under `server` when given, on a code or on
+ * the request of a team), or « Créer une équipe » under `server` (MT-4).
  */
-export function openServers(gesture: 'list' | 'add' | 'join' | 'create' = 'list', server = ''): void {
+export function openServers(
+  gesture: 'list' | 'add' | 'join' | 'create' = 'list',
+  server = '',
+  on: { code?: string; team?: string } = {},
+): void {
   if (gesture === 'add') return openConnect();
   installing.open = false;
   adding.open = false;
   adding.address = '';
   joining.open = gesture === 'join';
   joining.server = gesture === 'join' ? server : '';
+  joining.code = (gesture === 'join' && on.code) || '';
+  joining.team = (gesture === 'join' && on.team) || '';
   Object.assign(creating, { open: gesture === 'create', server: gesture === 'create' ? server : '', step: 'name', name: '' });
   app.modal = { kind: 'settings', page: 'servers' };
 }

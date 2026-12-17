@@ -24,6 +24,7 @@
   import TeamAdmissions from './TeamAdmissions.svelte';
   import TeamAlerts from './TeamAlerts.svelte';
   import TeamCode from './TeamCode.svelte';
+  import TeamEntries from './TeamEntries.svelte';
   import TeamLeave from './TeamLeave.svelte';
   import TeamMachines from './TeamMachines.svelte';
 
@@ -155,6 +156,9 @@
       <button class="btn primary" onclick={oninvite}><Icon name="plus" size={13} />{t('teamWindow.members.invite')}</button>
     {/if}
   </header>
+
+  <!-- The requests by the team code (MT-6). -->
+  {#if admin}<TeamEntries {team} />{/if}
 
   <!-- Always there: once a request is let in, it says what opened to the newcomer (TU-6). -->
   <TeamAdmissions {team} label={t('teamWindow.members.todo')} />

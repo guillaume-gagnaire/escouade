@@ -37,6 +37,10 @@ Un RSSI veut répondre à quelques questions : qui est entré, avec quels appare
 | `recovery.used` | S1 (`recovery-token`) et S2 | 5 | la clé de secours a servi |
 | `escrow.set`, `escrow.removed` | S2 | 4 | la clé de séquestre de l'organisation (C7-B) |
 | `code.set`, `code.removed` | S1 | 3 | le code d'équipe posé, remplacé ou désactivé (MT-5, `TEAM-MULTI.md` §9) : le rôle d'arrivée, l'expiration, qui l'a fait ; jamais le code ni son empreinte de recherche |
+| `join.requested` | S1 | 2 | une demande d'entrée par le code d'équipe (MT-6, `TEAM-MULTI.md` §7.3) : son id et l'appareil qui demande ; jamais le nom ni le mot du nouveau venu, que le serveur ne lit pas |
+| `join.accepted`, `join.refused` | S1 | 3 | la réponse d'un administrateur à une demande, et le rôle d'arrivée d'une demande acceptée |
+| `join.mac_failed` | S1 (signalé par l'appareil de l'administrateur) | 4 | une demande au lien faux, écartée sans être montrée : elle ne prouve pas le code |
+| `account.blocked` | S1 | 4 | un compte qu'un administrateur empêche de redemander à entrer dans son équipe |
 | `team.fork`, `team.rollback` | S2 et S3 | 5 | un appareil a vu deux versions de l'équipe, ou un retour en arrière (l'alerte de fourche) |
 
 ### 1.2 Les accès au serveur
@@ -51,6 +55,7 @@ Un RSSI veut répondre à quelques questions : qui est entré, avec quels appare
 | `request.too_large` | S1 | 2 | un corps refusé pour sa taille (413), et la taille la plus grande que prend la route (AU-2) |
 | `project.access.changed` | S1 et S2 | 3 | qui a accès à un projet (ouvert à l'équipe, ou une liste d'appareils) |
 | `server.claimed` | S1 | 4 | un serveur d'équipe neuf pris par son propriétaire (MT-2) : l'appareil, la voie (la clé inscrite `ESCOUADE_OWNER`, ou le code du journal) ; jamais le code ni la clé |
+| `account.created` | S1 | 2 | un compte né d'une demande avec un code en vigueur (MT-6, `TEAM-MULTI.md` M2) : son id, rien de plus |
 | `server.policy` | S1 | 4 | le propriétaire ou un opérateur a changé la politique, les quotas, les opérateurs ou les comptes qui créent des équipes, ou suspendu, repris, borné ou effacé une équipe (MT-2) : des ids seulement |
 | `server.certificate.rotated` | S1 | 4 | le certificat propre du serveur renouvelé par le propriétaire ou un opérateur (MT-2), signé par l'ancienne clé |
 

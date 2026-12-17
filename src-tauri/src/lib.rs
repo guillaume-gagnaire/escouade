@@ -486,6 +486,8 @@ mod teams;
 #[cfg(test)]
 mod teams_members_tests;
 #[cfg(test)]
+mod teams_requests_tests;
+#[cfg(test)]
 mod teams_tests;
 mod teamshare;
 mod telemetry;

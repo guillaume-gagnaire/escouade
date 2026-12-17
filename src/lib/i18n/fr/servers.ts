@@ -408,6 +408,10 @@ export default {
     waiting: { one: '{count} demande', other: '{count} demandes' },
     pending: 'En attente',
     pendingLine: 'Ta demande attend un administrateur',
+    refusedPill: 'Refusée',
+    gonePill: 'Expirée',
+    otherPill: 'Autre équipe',
+    overLine: 'Ta demande est terminée',
     seeRequest: 'Voir la demande',
     left: 'Quittée',
     erased: 'Effacée',
@@ -431,7 +435,7 @@ export default {
     go: 'Continuer',
     empty: 'Colle le code ou le lien reçu.',
     notLink: 'Ce n’est ni un code d’équipe ni un lien escouade://team.',
-    codeNotYet: 'Cet Escouade n’ouvre pas encore les codes d’équipe. Demande à l’administrateur un lien d’invitation.',
+
     needServer: 'Un code seul ne dit pas son serveur : ajoute d’abord le serveur dans « Ajouter un serveur ».',
   },
   settings: {

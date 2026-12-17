@@ -2,7 +2,7 @@
 title: "Entrer dans une équipe"
 subject: "serveur-equipe"
 sources: ["docs/TEAM-SERVER.md","crates/escouade-team/README.md","crates/escouade-team-server/README.md","crates/escouade-team-crypto/README.md","Revue de sécurité de la 2.3 (ESC-625), SR2-08 : la vérification hors bande à l'admission","Revue de sécurité de la 2.3 (ESC-625), SR2-05 : le relais d'appairage"]
-tickets: ["ESC-61","ESC-461","ESC-632","ESC-633","ESC-634","ESC-639","ESC-606","ESC-863","ESC-864","ESC-866"]
+tickets: ["ESC-61","ESC-461","ESC-632","ESC-633","ESC-634","ESC-639","ESC-606","ESC-863","ESC-864","ESC-865","ESC-866"]
 decisions: [173,286,288,329,332,342]
 compared: null
 ---
@@ -19,6 +19,7 @@ Créer une équipe sur un serveur d'équipe, y inviter, y ajouter ses autres app
 | « Rejoindre ou créer une équipe… » de l'accueil sans projet | « Ajouter un serveur » |
 | Aide › « À découvrir » | Réglages › Serveurs |
 | Un lien `escouade://team/join/…` | inchangé : « Rejoindre une équipe » sur le lien |
+| Un lien `escouade://team/code/…` | Réglages › Serveurs, « Rejoindre avec un code » sur le lien (MT-6) |
 | La tuile de chaque équipe, sa fenêtre à onglets | inchangées : c'est là qu'on vit dans l'équipe |
 | Réglages › Général d'un espace › « L'équipe de … » | inchangé : la machine d'exécution qui entre dans une équipe |
 
@@ -56,6 +57,10 @@ Créer une équipe sur un serveur d'équipe, y inviter, y ajouter ses autres app
 - **Le lien seul ne fait entrer personne** : chaque demande est confirmée par les six mots de son code (voir « Le code de six mots »). Un lien qui fuit (un courriel transféré, une messagerie, une capture d'écran) ne donne donc à qui l'a qu'une demande que la personne qui invite refuse.
 - Après « Créer le lien », l'écran d'invitation reste ouvert sur les demandes qui arrivent, avec leurs six mots.
 - Les invitations de l'équipe sont listées sur sa carte : ouverte (jusqu'à quand), en attente d'un administrateur, utilisée, expirée, annulée (« Annulée : les mots différaient »).
+
+## Entrer par le code d'équipe
+
+Le chemin ordinaire depuis MT-6 : un seul code pour toute l'équipe, que chacun peut recevoir, au lieu d'un lien par personne. Le nouveau venu tape le code, voit l'équipe, donne son nom et un mot, et demande à entrer ; un administrateur lit sa demande dans « À toi » et le fait entrer **en un clic**, sans mots à comparer, sauf si l'équipe a allumé « Vérifier chaque arrivée ». Le détail, la preuve par le code et le risque qui reste sont dans « Plusieurs équipes sur un serveur ». Le lien d'invitation reste utile pour choisir d'avance les projets de la personne, ou pour prouver qui elle est par les six mots.
 
 ## Le code de six mots
 

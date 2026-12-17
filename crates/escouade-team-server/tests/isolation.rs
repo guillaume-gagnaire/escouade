@@ -65,7 +65,25 @@ const TABLE: &[(&str, &str, Line)] = &[
     ("GET", "/join/{id}", Line::Open),
     // A team code's card by its lookup (MT-5): what it tells is the card of the code one holds, nothing of a team one
     // has no code of (`a_code_lookup_says_nothing_of_a_code_of_a`).
-    ("GET", "/v2/codes/{lookup}", Line::Account),
+    ("GET", "/v2/codes/{lookup}", Line::Open),
+    // An account, for the holder of a code in force (MT-6): nothing of a team.
+    ("POST", "/v2/accounts", Line::Open),
+    // A request to enter, from a device outside the team by nature: it goes to the team of its code, and to no other
+    // (`requests.rs`, `a_request_with_the_code_of_b_never_reaches_a`).
+    ("POST", "/v2/teams/{team}/requests", Line::Account),
+    ("GET", "/v2/teams/{team}/requests", Line::Team),
+    // Taken back by the device that asked alone: 404 to any other.
+    ("DELETE", "/v2/teams/{team}/requests/{request}", Line::Team),
+    (
+        "POST",
+        "/v2/teams/{team}/requests/{request}/accept",
+        Line::Team,
+    ),
+    (
+        "POST",
+        "/v2/teams/{team}/requests/{request}/refuse",
+        Line::Team,
+    ),
     // The team code: set, replaced, taken away by an administrator of the team (MT-5).
     ("PUT", "/v2/teams/{team}/code", Line::Team),
     ("DELETE", "/v2/teams/{team}/code", Line::Team),
@@ -310,12 +328,14 @@ fn the_table_holds_every_route_of_the_router_and_no_other() {
             "{path}"
         );
     }
-    // A team's route carries the team in its path, and only those.
-    for (_, path, line) in TABLE {
+    // A team's route carries the team in its path, and only those; but one, by which a device outside the team asks to
+    // enter it (MT-6).
+    for (method, path, line) in TABLE {
+        let asks = (*method, *path) == ("POST", "/v2/teams/{team}/requests");
         assert_eq!(
-            path.starts_with("/v2/teams/{team}"),
+            path.starts_with("/v2/teams/{team}") && !asks,
             *line == Line::Team,
-            "{path}"
+            "{method} {path}"
         );
     }
 }
@@ -332,6 +352,8 @@ struct Team {
     slot: String,
     /// The lookup of the team's code (MT-5).
     lookup: [u8; 16],
+    /// A request to enter it that waits (MT-6).
+    request: [u8; 16],
 }
 
 const LEASE: &str = "overseer";
@@ -428,6 +450,25 @@ impl Team {
             .await
             .ok();
         assert!(!kept.replaced);
+        // A request to enter by the code, waiting (MT-6).
+        let request: [u8; 16] = random();
+        let asked: Answer<RequestKept> = s
+            .new_account()
+            .await
+            .client
+            .post(
+                &format!("/v2/teams/{}/requests", admin.team_hex()),
+                &RequestPost {
+                    id: request.to_vec(),
+                    lookup: lookup.to_vec(),
+                    gen: 1,
+                    key_package: b"a KeyPackage".to_vec(),
+                    intro: b"a sealed presentation".to_vec(),
+                    mac: vec![7; 32],
+                },
+            )
+            .await;
+        asked.ok();
         Team {
             admin,
             member,
@@ -438,6 +479,7 @@ impl Team {
             ticket,
             slot: opened.slot,
             lookup,
+            request,
         }
     }
 
@@ -454,6 +496,7 @@ impl Team {
             .replace("{ticket}", &hex::encode(self.ticket))
             .replace("{device}", &self.member.id_hex())
             .replace("{slot}", &self.slot)
+            .replace("{request}", &hex::encode(self.request))
             .replace("{name}", LEASE)
     }
 
@@ -506,9 +549,15 @@ impl Team {
             .get(&format!("/v2/codes/{}", hex::encode(self.lookup)))
             .await;
         let code = said(code);
+        let requests: WaitingRequests = a.client.get("/v2/teams/:t/requests").await.ok();
+        let requests: Vec<_> = requests
+            .requests
+            .iter()
+            .map(|r| hex::encode(&r.id))
+            .collect();
         format!(
             "devices {devices:?}\nteam {:?}\nproject {:?}\nsnapshot {:?}\nclaims {:?}\nlease {:?}\nusage {}\n\
-             file {:?}\nproject file {:?}\nslot {tried}\ncode {code}",
+             file {:?}\nproject file {:?}\nslot {tried}\ncode {code}\nrequests {requests:?}",
             team.entries.iter().map(|e| e.seq).collect::<Vec<_>>(),
             project.entries.iter().map(|e| e.seq).collect::<Vec<_>>(),
             said(snapshot),

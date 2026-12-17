@@ -6502,7 +6502,72 @@ pub async fn team_code_change(
         "verify" => CodeGesture::Verify(on.unwrap_or(false)),
         _ => return Err("Ce geste du code d'équipe n'existe pas.".to_string()),
     };
-    teams.code_change(&team, gesture).await
+    // A gesture: a passing 429 is waited out, where its first reading was refused at once (two teams made in a row).
+    escouade_team::client::patiently(teams.code_change(&team, gesture)).await
+}
+
+/// « Rejoindre avec un code » (MT-6): the team the code opens on its server, before anything is asked of it.
+#[tauri::command]
+pub async fn team_code_card(
+    teams: TeamsState<'_>,
+    server: String,
+    code: String,
+) -> Res<crate::teams::CodeCardView> {
+    escouade_team::client::patiently(teams.code_card(&server, &code)).await
+}
+
+/// « Demander à entrer » (MT-6): the request bound to the code, its name and message sealed for the administrators.
+#[tauri::command]
+pub async fn team_ask_by_code(
+    core: CoreState<'_>,
+    teams: TeamsState<'_>,
+    server: String,
+    code: String,
+    name: String,
+    message: String,
+) -> Res<crate::teams::TeamView> {
+    let team = escouade_team::client::patiently(teams.ask_by_code(&server, &code, &name, &message))
+        .await?;
+    core.discover_done(crate::model::Discovery::Team);
+    Ok(team)
+}
+
+/// « Annuler la demande » (MT-6), and the removal of one that is over.
+#[tauri::command]
+pub async fn team_ask_cancel(teams: TeamsState<'_>, team: String) -> Res<()> {
+    teams.ask_cancel(&team).await
+}
+
+/// « Faire entrer » (MT-6): a request by the team code, let in by an administrator in front of the desktop. `words`
+/// is the suite chosen among the three when the team verifies each arrival, empty for « Aucune de ces suites ».
+#[tauri::command]
+pub async fn team_request_admit(
+    teams: TeamsState<'_>,
+    team: String,
+    request: String,
+    words: Option<String>,
+) -> Res<crate::teams::EntryAnswer> {
+    escouade_team::client::patiently(teams.request_admit(&team, &request, words.as_deref())).await
+}
+
+/// « Refuser », and « Refuser et bloquer ce compte » (MT-6). The desktop's: a phone refuses from « À toi ».
+#[tauri::command]
+pub async fn team_request_refuse(
+    teams: TeamsState<'_>,
+    team: String,
+    request: String,
+    block: bool,
+) -> Res<crate::teams::TeamView> {
+    escouade_team::client::patiently(teams.request_refuse(&team, &request, block)).await
+}
+
+/// « Refuser toutes celles de l'ancien code » (MT-6). The desktop's.
+#[tauri::command]
+pub async fn team_requests_refuse_old(
+    teams: TeamsState<'_>,
+    team: String,
+) -> Res<crate::teams::TeamView> {
+    escouade_team::client::patiently(teams.requests_refuse_old(&team)).await
 }
 
 #[tauri::command]

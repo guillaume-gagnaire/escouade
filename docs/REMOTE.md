@@ -605,6 +605,8 @@ Elles agissent sur le cœur, quelle que soit la machine du client :
 - `team_account_pair_refuse` : « Les mots diffèrent » : rien n’entre, les invitations du code annulées
 - `team_account_pair_start` : « Ajouter un appareil à mon compte » (MT-8) : un code court pour toutes les équipes du compte
 - `team_account_pair_step`
+- `team_ask_by_code` : « Demander à entrer » (MT-6) : la demande liée au code, le nom et le mot scellés pour les administrateurs
+- `team_ask_cancel` : « Annuler la demande » (MT-6)
 - `team_audit`
 - `team_audit_exports`
 - `team_audit_machine`
@@ -616,6 +618,7 @@ Elles agissent sur le cœur, quelle que soit la machine du client :
 - `team_breaker_set`
 - `team_breakers`
 - `team_breakers_retry`
+- `team_code_card` : « Rejoindre avec un code » (MT-6) : l’équipe que le code ouvre, avant de rien demander
 - `team_confirm_words`
 - `team_cost_notice`
 - `team_costs`
@@ -838,6 +841,9 @@ Refusées à distance avec l'erreur `desk-only` : le client les fait chez lui.
 - `team_delete` : « Effacer l’équipe » de son serveur, son nom tapé (MT-4), un geste d’administrateur sans retour, jamais à distance
 - `team_leave` : « Quitter l’équipe » avec tous les appareils du compte (MT-4), jamais à distance
 - `team_machine_remove` : retirer une machine de l’équipe (OE-1), un geste d’administrateur comme l’admission, jamais à distance
+- `team_request_admit` : « Faire entrer » qui demande par le code d’équipe (MT-6), un geste d’administrateur, jamais à distance
+- `team_request_refuse` : « Refuser », « Refuser et bloquer ce compte » (MT-6), jamais à distance ; un téléphone refuse depuis « À toi » (`inbox_view_act`), sans voir les trois suites de six mots
+- `team_requests_refuse_old` : « Refuser toutes celles de l’ancien code » (MT-6), jamais à distance
 - `team_set_role` : changer le rôle d’un membre de l’équipe (TU-2), un geste d’administrateur comme l’admission, jamais à distance
 - `update_check` : l’updater du client : le client et le serveur ont chacun le leur
 - `update_close` : l’updater du client : le client et le serveur ont chacun le leur

@@ -375,7 +375,7 @@ describe('ProjectRail', () => {
     // « Rejoindre une équipe… » (MT-7, docs/TEAM-MULTI.md § 12.2): Réglages › Serveurs on « Rejoindre avec un code ».
     items[4].onClick!();
     expect(app.modal).toEqual({ kind: 'settings', page: 'servers' });
-    expect(joining).toEqual({ open: true, server: '' });
+    expect(joining).toEqual({ open: true, server: '', team: '', code: '' });
     expect(adding.open).toBe(false);
     joining.open = false;
     items[0].onClick!();
@@ -569,6 +569,19 @@ describe('the team’s tile', () => {
     await userEvent.click(tile);
     expect(app.modal).toEqual({ kind: 'team', teamId: 'acme' });
     expect(tile).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('keeps the box « À toi » in reach without a project: a request to enter the team waits there (MT-6)', () => {
+    resetApp({ projects: [] });
+    fakeBackend();
+    app.settings.mcpEnabled = true;
+    teams.list = [acme(1)];
+    const { unmount } = render(ProjectRail);
+    expect(screen.getByTestId('inbox-tile')).toBeInTheDocument();
+    unmount();
+    teams.list = [];
+    render(ProjectRail);
+    expect(screen.queryByTestId('inbox-tile')).toBeNull();
   });
 
   it('has no pill when nothing waits, and no tile without a team', async () => {

@@ -239,6 +239,22 @@ pub struct InvitationTarget {
     pub invitation: Id,
 }
 
+/// A request to enter a team by its code (MT-6): its id and the device that asks, never the name nor the message.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RequestTarget {
+    pub request: Id,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub device: Option<Id>,
+}
+
+/// An account of the server (MT-6).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AccountTarget {
+    pub account: Id,
+}
+
 /// Keys of `.escouade.yml`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -443,6 +459,10 @@ detail!(
         #[serde(default, skip_serializing_if = "Option::is_none")]
         expires: Option<Time>,
     }
+);
+detail!(
+    /// The role a request was let in with (MT-6).
+    JoinAccepted { role: Role }
 );
 detail!(
     /// The heads a device saw for one epoch (a fork), or the head it went back to.
@@ -721,6 +741,14 @@ events! {
     /// A team code set or replaced (MT-5, `docs/TEAM-MULTI.md` §9): never the code, nor its lookup.
     CodeSet = "code.set", 3, Nothing, CodeSet;
     CodeRemoved = "code.removed", 3, Nothing, Nothing;
+    /// A request to enter by the code (MT-6, `docs/TEAM-MULTI.md` §7.3): sent, let in with its role, refused.
+    JoinRequested = "join.requested", 2, RequestTarget, Nothing;
+    JoinAccepted = "join.accepted", 3, RequestTarget, JoinAccepted;
+    JoinRefused = "join.refused", 3, RequestTarget, Nothing;
+    /// A request an administrator's device put aside unseen: it does not prove the code (its MAC is false).
+    JoinMacFailed = "join.mac_failed", 4, RequestTarget, Nothing;
+    /// An account an administrator barred from asking their team again.
+    AccountBlocked = "account.blocked", 4, AccountTarget, Nothing;
     TeamFork = "team.fork", 5, Nothing, ForkDetail;
     TeamRollback = "team.rollback", 5, Nothing, ForkDetail;
     // 1.2 The accesses to the server.
@@ -737,6 +765,8 @@ events! {
     ServerClaimed = "server.claimed", 4, Nothing, ServerClaimed;
     /// The owner or an operator changed the server's policy, its quotas, its operators, or a team (MT-2).
     ServerPolicy = "server.policy", 4, ServerTarget, ServerPolicy;
+    /// An account born of a gesture that needs one (M2-A, MT-6): a request with a code in force.
+    AccountCreated = "account.created", 2, AccountTarget, Nothing;
     /// The server's own certificate rotated by its owner or an operator (MT-2), signed by the old key.
     ServerCertificateRotated = "server.certificate.rotated", 4, Nothing, Nothing;
     /// S1's word of an entry written to a stream (§3.1): the anchor holds its number, its epoch and the fingerprint of

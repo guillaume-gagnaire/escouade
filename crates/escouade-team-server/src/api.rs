@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 use crate::auth::{self, Authed, Signed};
 use crate::db::{
     lease_name_ok, Claim, ClaimAsk, Enrollee, Entry, Fence, Kind, Lease, LeaseAsk, LeaseFence,
-    NewEntry, Page, Quotas, Role, Snapshot, StoreError, Stream,
+    NewEntry, Page, Quotas, RequestState, Role, Snapshot, StoreError, Stream,
 };
 use crate::live::Event;
 use crate::metrics::Metrics;
@@ -55,7 +55,7 @@ pub mod wire {
     }
 
     /// `GET /v2/me`: the account of the device signed in, its devices, and its teams with its role in each (the
-    /// device's own memberships). The requests waiting come with MT-6.
+    /// device's own memberships), and its requests to enter a team (MT-6).
     #[derive(Debug, Serialize, Deserialize)]
     pub struct Me {
         #[serde(with = "serde_bytes")]
@@ -64,6 +64,121 @@ pub mod wire {
         pub device: Vec<u8>,
         pub devices: Vec<AccountDeviceInfo>,
         pub teams: Vec<TeamInfo>,
+        /// The requests of the device (MT-6): those that wait, and those answered for less than seven days.
+        #[serde(default)]
+        pub requests: Vec<OwnRequestInfo>,
+    }
+
+    /// A request of the device signed in, and where it stands.
+    #[derive(Clone, Debug, Serialize, Deserialize)]
+    pub struct OwnRequestInfo {
+        #[serde(with = "serde_bytes")]
+        pub team: Vec<u8>,
+        #[serde(with = "serde_bytes")]
+        pub id: Vec<u8>,
+        /// When the server kept it (seconds since 1970).
+        pub at: i64,
+        pub state: RequestState,
+    }
+
+    /// `POST /v2/accounts` (MT-6, M2-A): a new device's key, and the lookup of a code in force, without which no
+    /// account is made.
+    #[derive(Debug, Serialize, Deserialize)]
+    pub struct AccountAsk {
+        #[serde(with = "serde_bytes")]
+        pub public_key: Vec<u8>,
+        #[serde(with = "serde_bytes")]
+        pub lookup: Vec<u8>,
+    }
+
+    /// The account made, and its first device.
+    #[derive(Debug, Serialize, Deserialize)]
+    pub struct AccountMade {
+        #[serde(with = "serde_bytes")]
+        pub account: Vec<u8>,
+        #[serde(with = "serde_bytes")]
+        pub device: Vec<u8>,
+    }
+
+    /// `POST /v2/teams/{t}/requests` (MT-6): a request to enter by the code. The server reads its lookup, the rest is
+    /// the administrators' devices' to check: the MAC binds the KeyPackage and the sealed presentation to the code.
+    #[derive(Debug, Serialize, Deserialize)]
+    pub struct RequestPost {
+        #[serde(with = "serde_bytes")]
+        pub id: Vec<u8>,
+        #[serde(with = "serde_bytes")]
+        pub lookup: Vec<u8>,
+        /// The code's generation.
+        pub gen: u32,
+        #[serde(with = "serde_bytes")]
+        pub key_package: Vec<u8>,
+        /// The name and the message, sealed to the requests key of the team.
+        #[serde(with = "serde_bytes")]
+        pub intro: Vec<u8>,
+        #[serde(with = "serde_bytes")]
+        pub mac: Vec<u8>,
+    }
+
+    /// The request kept: since when, and until when it waits.
+    #[derive(Debug, Serialize, Deserialize)]
+    pub struct RequestKept {
+        pub at: i64,
+        pub expires: i64,
+    }
+
+    /// `GET /v2/teams/{t}/requests`: the requests that wait, for an administrator's device to check.
+    #[derive(Debug, Serialize, Deserialize)]
+    pub struct WaitingRequests {
+        pub requests: Vec<WaitingRequest>,
+    }
+
+    #[derive(Clone, Debug, Serialize, Deserialize)]
+    pub struct WaitingRequest {
+        #[serde(with = "serde_bytes")]
+        pub id: Vec<u8>,
+        /// The device that asks, on the server: the one its KeyPackage must name.
+        #[serde(with = "serde_bytes")]
+        pub device: Vec<u8>,
+        pub gen: u32,
+        #[serde(with = "serde_bytes")]
+        pub key_package: Vec<u8>,
+        #[serde(with = "serde_bytes")]
+        pub intro: Vec<u8>,
+        #[serde(with = "serde_bytes")]
+        pub mac: Vec<u8>,
+        pub at: i64,
+        /// Its account is in a team of this server already (never which).
+        pub known: bool,
+    }
+
+    /// `POST /v2/teams/{t}/requests/{r}/accept`: the commit that adds the device, the Welcome that goes with it, the
+    /// role of its membership: all of it or nothing.
+    #[derive(Debug, Serialize, Deserialize)]
+    pub struct RequestAccept {
+        pub epoch: u64,
+        #[serde(with = "serde_bytes")]
+        pub commit: Vec<u8>,
+        #[serde(with = "serde_bytes")]
+        pub welcome: Vec<u8>,
+        pub role: Role,
+    }
+
+    /// The numbers of the two entries in the team's stream.
+    #[derive(Debug, Serialize, Deserialize)]
+    pub struct RequestAccepted {
+        pub commit: u64,
+        pub welcome: u64,
+    }
+
+    /// `POST /v2/teams/{t}/requests/{r}/refuse`.
+    #[derive(Debug, Default, Serialize, Deserialize)]
+    pub struct RequestRefuse {
+        /// Its account asks this team no more.
+        #[serde(default)]
+        pub block: bool,
+        /// The administrator's device put it aside unseen: it does not prove the code.
+        #[serde(default)]
+        pub mac_failed: bool,
     }
 
     /// A device of the account.
@@ -552,12 +667,12 @@ fn device_id(bytes: &[u8]) -> Result<Id, Problem> {
     id_from(bytes).ok_or_else(|| Problem::bad_request("bad_id", "an id is 16 bytes"))
 }
 
-fn path_id(text: &str) -> Result<Id, Problem> {
+pub(crate) fn path_id(text: &str) -> Result<Id, Problem> {
     id_from_hex(text)
         .ok_or_else(|| Problem::bad_request("bad_id", "an id is 32 hexadecimal digits"))
 }
 
-fn store_problem(e: StoreError) -> Problem {
+pub(crate) fn store_problem(e: StoreError) -> Problem {
     match e {
         StoreError::BadToken => Problem::new(
             StatusCode::UNAUTHORIZED,
@@ -695,6 +810,23 @@ fn store_problem(e: StoreError) -> Problem {
             "taken",
             "this server has its owner already",
         ),
+        // A lookup of no team, of another, replaced, taken away or expired: the same 404 (§6.4).
+        StoreError::NoCode => Problem::not_found(),
+        StoreError::NoRequest => Problem::new(
+            StatusCode::CONFLICT,
+            "no_request",
+            "this request waits no more: it was answered, taken back, or its seven days are over",
+        ),
+        StoreError::InTeam => Problem::new(
+            StatusCode::CONFLICT,
+            "in_team",
+            "this account is in the team already",
+        ),
+        StoreError::Blocked => Problem::new(
+            StatusCode::FORBIDDEN,
+            "blocked",
+            "an administrator of the team barred this account from asking again",
+        ),
     }
 }
 
@@ -737,7 +869,7 @@ impl crate::App {
         Ok(q)
     }
 
-    fn page(&self, limit: Option<u32>) -> Page {
+    pub(crate) fn page(&self, limit: Option<u32>) -> Page {
         Page {
             entries: limit
                 .unwrap_or(self.limits.page_entries)
@@ -936,7 +1068,21 @@ pub async fn me(State(app): State<Shared>, signed: Signed) -> Result<Cbor<Me>, P
         .memberships(signed.device.id)
         .await
         .map_err(store_problem)?;
+    let requests = app
+        .store
+        .requests_of(signed.device.id, now())
+        .await
+        .map_err(store_problem)?;
     Ok(Cbor(Me {
+        requests: requests
+            .into_iter()
+            .map(|r| OwnRequestInfo {
+                team: r.team.to_vec(),
+                id: r.id.to_vec(),
+                at: r.at,
+                state: r.state,
+            })
+            .collect(),
         account: signed.device.account.to_vec(),
         device: signed.device.id.to_vec(),
         devices: devices
@@ -1251,10 +1397,11 @@ pub struct InLookup {
 
 /// `GET /v2/codes/{lookup}`: the card of the code whose lookup this is, with its team. A lookup nobody set, one
 /// replaced or taken away, one expired, one that is not 32 hexadecimal digits: the same 404, which says nothing of
-/// which (§6.4).
+/// which (§6.4). Without a session too (MT-6): the newcomer reads the card before anything of them is on the server
+/// (M2-A: their account is born when they ask to enter). The lookup, 80 bits drawn by a device, is the proof.
 pub async fn code_card(
     State(app): State<Shared>,
-    _signed: Signed,
+    _signed: Option<Signed>,
     Path(InLookup { lookup }): Path<InLookup>,
 ) -> Result<Cbor<CodeCard>, Problem> {
     let Some(lookup) = id_from_hex(&lookup) else {

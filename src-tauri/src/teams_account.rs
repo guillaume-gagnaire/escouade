@@ -9,7 +9,7 @@
 use std::sync::Arc;
 
 use escouade_team::account::{self, AccountAdmission, AccountPairState, AccountPairing};
-use escouade_team::{HttpTransport, PairCode, Team, Transport};
+use escouade_team::{PairCode, Team};
 use serde::Serialize;
 
 use super::{
@@ -56,7 +56,7 @@ pub(super) type AccountPairings =
 
 impl Teams {
     /// The teams of this device on `host`, open, in the order of their ids (they are locked in that order).
-    fn teams_on(&self, host: &str) -> Vec<(String, Shared)> {
+    async fn teams_on(&self, host: &str) -> Vec<(String, Shared)> {
         let ids: Vec<(String, String)> = self
             .known
             .lock()
@@ -64,10 +64,15 @@ impl Teams {
             .filter(|k| k.host.eq_ignore_ascii_case(host) && !k.legacy() && k.ended.is_none())
             .map(|k| (k.id.clone(), k.name.clone()))
             .collect();
-        let mut out: Vec<(String, Shared)> = ids
-            .into_iter()
-            .filter_map(|(id, _)| self.team(&id).ok().map(|t| (id, t)))
-            .collect();
+        let mut out: Vec<(String, Shared)> = Vec::new();
+        for (id, _) in ids {
+            let Ok(t) = self.team(&id) else { continue };
+            // One this device only asked to enter (MT-6) has nothing to give.
+            let asking = t.lock().await.asking().is_some();
+            if !asking {
+                out.push((id, t));
+            }
+        }
         out.sort_by(|a, b| a.0.cmp(&b.0));
         out
     }
@@ -85,14 +90,14 @@ impl Teams {
             .collect()
     }
 
-    fn data_folder(&self) -> std::path::PathBuf {
+    pub(super) fn data_folder(&self) -> std::path::PathBuf {
         self.root.parent().unwrap_or(&self.root).to_path_buf()
     }
 
     /// « Ajouter un appareil à mon compte »: a short code for the account of this device on `server`.
     pub async fn account_pair_start(&self, server: &str) -> Result<AccountPairView, String> {
         let (base, host) = address(server)?;
-        if self.teams_on(&host).is_empty() {
+        if self.teams_on(&host).await.is_empty() {
             return Err("Cet appareil n’est dans aucune équipe de ce serveur.".into());
         }
         let setup = self.setup(&base, &host)?;
@@ -133,7 +138,7 @@ impl Teams {
         let session = account::session(&setup)
             .map_err(|e| say(&e))?
             .ok_or_else(|| "Cet appareil n’a pas de compte sur ce serveur.".to_string())?;
-        let shared = self.teams_on(&host);
+        let shared = self.teams_on(&host).await;
         let mut guards = Vec::new();
         for (_, t) in &shared {
             guards.push(t.lock().await);
@@ -189,7 +194,7 @@ impl Teams {
             .admission
             .clone()
             .ok_or_else(|| "Le nouvel appareil n’a pas encore demandé à entrer.".to_string())?;
-        let shared = self.teams_on(&host);
+        let shared = self.teams_on(&host).await;
         let mut guards = Vec::new();
         for (_, t) in &shared {
             guards.push(t.lock().await);
@@ -215,7 +220,7 @@ impl Teams {
             .cloned()
             .ok_or_else(|| "Aucun code en cours pour ce serveur.".to_string())?;
         let mut u = under.lock().await;
-        let shared = self.teams_on(&host);
+        let shared = self.teams_on(&host).await;
         let mut guards = Vec::new();
         for (_, t) in &shared {
             guards.push(t.lock().await);
@@ -259,26 +264,7 @@ impl Teams {
         let data = self.data_folder();
         // The PAKE's messages carry nothing secret: a server's own certificate not pinned yet is spoken to, for them
         // alone, pinned in memory to what it presents; its pin comes in the answer, and is checked against it.
-        let (transport, seen): (Arc<dyn Transport>, Option<escouade_cert::Own>) =
-            if base.starts_with("https://") {
-                match crate::servertrust::reach(&settings, &data, &base).await? {
-                    escouade_cert::client::Reached::Ready(_) => (self.transport(&base)?, None),
-                    escouade_cert::client::Reached::NeedsProof { own, .. } => {
-                        let ready = crate::servertrust::client_seen(&settings, &base, &own)?;
-                        let net = crate::tls::Net::of(&settings);
-                        let t = HttpTransport::new(
-                            &base,
-                            ready.client,
-                            ready.tls,
-                            crate::tls::proxy_for(&net, &host),
-                        )
-                        .map_err(|e| e.to_string())?;
-                        (Arc::new(t), Some(own))
-                    }
-                }
-            } else {
-                (self.transport(&base)?, None)
-            };
+        let (transport, seen) = self.first_transport(&base, &host).await?;
         let gift = account::fetch_gift(&*transport, &code, PAIR_WAIT)
             .await
             .map_err(|e| say(&e))?;
@@ -355,7 +341,7 @@ impl Teams {
         let session = account::session(&setup)
             .map_err(|e| say(&e))?
             .ok_or_else(|| "Cet appareil n’a pas de compte sur ce serveur.".to_string())?;
-        let shared = self.teams_on(&host);
+        let shared = self.teams_on(&host).await;
         let mut guards = Vec::new();
         for (_, t) in &shared {
             guards.push(t.lock().await);

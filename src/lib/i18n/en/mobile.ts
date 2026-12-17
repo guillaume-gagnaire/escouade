@@ -485,6 +485,9 @@ export default defineZone('mobile', {
       failed: 'Could not turn them on: {error}',
     },
   },
+  entry: {
+    refused: 'Request refused.',
+  },
   error: {
     deskOnly: '{command} is done on the computer.',
   },

@@ -29,6 +29,7 @@
   import { initials } from '../../lib/team-window';
   import { tip } from '../../lib/tip';
   import { teams, type Created, type TeamView } from '../../lib/teams.svelte';
+  import { isAsking } from '../../lib/team-entry';
   import Modal from '../modals/Modal.svelte';
   import RecoveryWords from './RecoveryWords.svelte';
   import TeamDevice from './TeamDevice.svelte';
@@ -83,7 +84,7 @@
   /** The steps the team's window shows, at one of its tabs (TU-5). */
   const WINDOW: TeamStep[] = ['home', 'projects', 'settings', 'costs', 'plugins', 'breakers', 'audit', 'overseer'];
   /** The team the window shows: the one asked, else the first of this device; none, the list and the ways in. */
-  const shown = $derived(WINDOW.includes(step) ? (teamId ? teams.byId(teamId) : teams.list[0]) : undefined);
+  const shown = $derived(WINDOW.includes(step) ? (teamId ? teams.byId(teamId) : teams.list.find((x) => !isAsking(x))) : undefined);
 
   // Opened on the list (`teams`), or on a team's window with no team on this computer: Réglages › Serveurs, where the
   // teams and their ways in are (MT-7, § 12.2). A team asked but not read yet waits for the list.

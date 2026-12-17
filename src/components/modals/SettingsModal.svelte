@@ -17,6 +17,7 @@
   import { pageOfPartShown } from '../../lib/settings-pages';
   import { rowElement } from '../../lib/settings-search';
   import { app } from '../../lib/state.svelte';
+  import { teams } from '../../lib/teams.svelte';
   import { applyTheme } from '../../lib/theme';
   import AboutPage from '../settings/AboutPage.svelte';
   import AccountsTab from '../settings/AccountsTab.svelte';
@@ -219,8 +220,18 @@
                 {joining.server || t('servers.join.crumb')}
               </span>
             </button>
-            <h1 id="settings-title">{t('servers.join.title')}</h1>
-            <p>{t('servers.join.intro')}</p>
+            {@const asked = joining.team ? teams.byId(joining.team) : undefined}
+            {#if asked?.asking?.state === 'waiting'}
+              <!-- The request sent (MT-6, design/team-multi `attente`, `b-attente`). -->
+              <h1 id="settings-title">{t('teamEntry.wait.title', { team: asked.name })}</h1>
+              <p>{asked.asking.words.length ? t('teamEntry.wait.leadVerify', { team: asked.name }) : t('teamEntry.wait.lead')}</p>
+            {:else if joining.team}
+              <h1 id="settings-title">{asked?.name ?? t('servers.join.title')}</h1>
+              {#if asked}<p>{t('teamEntry.card.on', { server: asked.server })}</p>{/if}
+            {:else}
+              <h1 id="settings-title">{t('servers.join.title')}</h1>
+              <p>{t('servers.join.intro')}</p>
+            {/if}
           {:else if info.id === 'servers' && creating.open}
             <!-- « Créer une équipe » (MT-4), under its server: its crumb back to the list. -->
             <button class="crumb" onclick={() => (creating.open = false)} data-testid="create-back">

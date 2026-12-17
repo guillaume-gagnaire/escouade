@@ -10,7 +10,8 @@
   import type { WindowAsk } from '$shared/lib/types';
   import { reopenAsk, seeAsk } from '../lib/act';
   import { clock, currentThread, hasDot, markSeen, openNext } from '../lib/feed.svelte';
-  import { nav, unfold } from '../lib/nav.svelte';
+  import { nav, unfold, wanted } from '../lib/nav.svelte';
+  import { entryAnswer } from '../lib/pwa/push.svelte';
   import { ALL, countsOnlySpaces, phone, shownSpaces, stateOf } from '../lib/phone-spaces.svelte';
   import { GROUPS, waitingLines, type Group, type Line as L, type SpaceRef } from '../lib/thread';
   import Empty from './Empty.svelte';
@@ -54,6 +55,7 @@
 
   function toggle(l: L) {
     gone = false;
+    entryAnswer.said = null;
     if (nav.open === l.key) return unfold(null);
     unfold(l.key);
     markSeen(l);
@@ -69,6 +71,16 @@
       gone = true;
       unfold(null);
     }
+  });
+
+  // The line a notification named (MT-6): unfolded once the box has it, and brought into view.
+  $effect(() => {
+    const key = wanted.line;
+    if (!key || !GROUPS.some((g) => thread[g].some((l) => l.key === key))) return;
+    wanted.line = null;
+    gone = false;
+    unfold(key);
+    queueMicrotask(() => document.querySelector(`[data-key="${CSS.escape(key)}"]`)?.scrollIntoView?.({ block: 'nearest' }));
   });
 
   // An unfolded line, seen in the state it is in now (it changed while open): its dot stays off.
@@ -111,7 +123,8 @@
 {#each stale as s (s.id)}
   <p class="note stale" data-testid="stale">{t('mobile.thread.stale', { time: fTime(s.at), name: s.name })}</p>
 {/each}
-{#if gone}<p class="note" role="status">{t('mobile.thread.settled')}</p>{/if}
+{#if entryAnswer.said}<p class="note" role="status" data-testid="entry-answer">{entryAnswer.said}</p>{/if}
+{#if gone && !entryAnswer.said}<p class="note" role="status">{t('mobile.thread.settled')}</p>{/if}
 
 {#each GROUPS as g (g)}
   {#if thread[g].length}

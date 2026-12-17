@@ -171,7 +171,16 @@ pub struct Lies {
     pub card_swap: Option<wire::CodeCard>,
     /// Flips a byte of the card answered to `GET /v2/codes/…`.
     pub card_flip: bool,
+    /// Changes the requests to enter answered to an administrator's device (MT-6).
+    pub requests_edit: Option<RequestsEdit>,
+    /// Serves this payload in place of the team's entry of this number.
+    pub team_payload: Option<(u64, Vec<u8>)>,
+    /// Answers a network error after letting the next entry by the code in (the device does not hear back).
+    pub lose_accept_answer: bool,
 }
+
+/// What the lying server does to the requests it answers.
+pub type RequestsEdit = Box<dyn Fn(&mut wire::WaitingRequests) + Send>;
 
 /// A transport around the real one: honest until the test sets its lies; it can hold the next commit until the
 /// test lets it go, and counts the refused commits.
@@ -227,7 +236,11 @@ impl Liar {
 
     fn lie(&self, reply: &mut Reply) {
         let lies = self.lies.lock().unwrap();
-        if lies.hide_after.is_none() && lies.swap_commit.is_none() && lies.flip.is_none() {
+        if lies.hide_after.is_none()
+            && lies.swap_commit.is_none()
+            && lies.flip.is_none()
+            && lies.team_payload.is_none()
+        {
             return;
         }
         let Ok(mut page) = wire::decode::<Entries>(&reply.body) else {
@@ -245,6 +258,9 @@ impl Liar {
             }
             if lies.flip == Some(e.seq) {
                 e.payload[0] ^= 1;
+            }
+            if let Some((_, payload)) = lies.team_payload.as_ref().filter(|(n, _)| *n == e.seq) {
+                e.payload = payload.clone();
             }
         }
         reply.body = wire::encode(&page);
@@ -374,6 +390,8 @@ impl Transport for Liar {
         let rest = in_team(&call.path).unwrap_or_default().to_string();
         let team_read = call.method == Method::Get && rest.starts_with("/stream");
         let project_path = call.path.clone();
+        let requests_read = call.method == Method::Get && rest == "/requests";
+        let accept = rest.starts_with("/requests/") && rest.ends_with("/accept");
         let project_read = call.method == Method::Get
             && rest.starts_with("/projects/")
             && rest.contains("/stream");
@@ -404,6 +422,19 @@ impl Transport for Liar {
         }
         if team_read && reply.status == 200 {
             self.lie(&mut reply);
+        }
+        if requests_read && reply.status == 200 {
+            if let Some(edit) = &self.lies.lock().unwrap().requests_edit {
+                let mut page: wire::WaitingRequests = wire::decode(&reply.body).unwrap();
+                edit(&mut page);
+                reply.body = wire::encode(&page);
+            }
+        }
+        if accept && reply.status == 200 {
+            let mut lies = self.lies.lock().unwrap();
+            if std::mem::take(&mut lies.lose_accept_answer) {
+                return Err(ClientError::Net("the answer was lost".into()));
+            }
         }
         if code_read {
             let lies = self.lies.lock().unwrap();

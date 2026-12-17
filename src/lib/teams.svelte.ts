@@ -6,6 +6,7 @@ import { invoke } from './transport';
 import { teamSettingsApi, type TeamSettingsView } from './team-settings';
 import { teamBreakersApi, type BreakersView } from './team-breakers';
 import { teamCostsApi } from './team-costs';
+import type { AskingView, EntryRequestView } from './team-entry';
 import { app } from './state.svelte';
 import { inboxViews } from './inbox/views.svelte';
 
@@ -46,6 +47,8 @@ export interface RefusalView {
   kind: 'member' | 'device';
   byMe: boolean;
   byRole: 'admin' | 'member' | null;
+  /** A request by the team code (MT-6): the name its author gave; none for an invitation. */
+  asker?: string | null;
   /** Seconds since the epoch. */
   at: number;
 }
@@ -128,6 +131,10 @@ export interface TeamView {
   refusals: RefusalView[];
   /** While this device waits to be let in: the six words of its request, to tell the person who invites. */
   joinWords: string[];
+  /** This device asked to enter by the team code and is not in (MT-6). */
+  asking?: AskingView | null;
+  /** The requests to enter by the team code, checked on this computer, an administrator's (MT-6). */
+  requests?: EntryRequestView[];
   /** The projects' snapshots put aside (SR2-01), the newest first. */
   snapshotAlerts: SnapshotAlertView[];
   dropAlerts: DropAlertView[];
@@ -357,7 +364,12 @@ class Teams {
   /** A request to enter came or went (TU-6): « À toi » reads its lines again. The box may have been read before the
    *  teams opened, at the start, and the backend tells no change then. */
   private requestsMoved() {
-    const mark = this.list.flatMap((t) => (t.admissions ?? []).map((a) => `${t.id}:${a.invitation}:${a.words.join('-')}`)).join('|');
+    const mark = this.list
+      .flatMap((t) => [
+        ...(t.admissions ?? []).map((a) => `${t.id}:${a.invitation}:${a.words.join('-')}`),
+        ...(t.requests ?? []).map((r) => `${t.id}:${r.id}:${r.oldCode}:${r.verify}`),
+      ])
+      .join('|');
     if (mark === this.requests) return;
     this.requests = mark;
     if (app.settings?.mcpEnabled) inboxViews.soon();

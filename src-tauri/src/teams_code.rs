@@ -33,8 +33,9 @@ fn expiry_at(expiry: Expiry) -> Option<i64> {
 impl Teams {
     /// What the card says beside the code: the team's name on this device, its administrators by name, the server's
     /// pinned certificate (None for a server with a public certificate).
-    fn code_context(&self, id: &str, t: &mut escouade_team::Team) -> Context {
+    pub(super) fn code_context(&self, id: &str, t: &mut escouade_team::Team) -> Context {
         let known = self.known(id).ok();
+        let me = t.identity().member;
         let admins = t
             .people()
             .map(|people| {
@@ -43,7 +44,10 @@ impl Teams {
                     .filter(|p| p.role == Role::Admin)
                     .map(|p| CardAdmin {
                         member: hex::encode(p.member.0),
-                        name: p.name.unwrap_or_default(),
+                        name: p
+                            .name
+                            .or_else(|| self.name_known(id, p.member, p.member == me))
+                            .unwrap_or_default(),
                     })
                     .collect()
             })

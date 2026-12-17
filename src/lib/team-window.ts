@@ -67,9 +67,9 @@ export function placeOf(step: string, admin: boolean): { tab: Tab; sub: Sub | nu
 }
 
 /** What waits in a team, for the pill of its tile and of « Membres »: the requests to enter. */
-export function waitingOf(team: Pick<TeamView, 'admissions' | 'joined' | 'alarm'>): number {
+export function waitingOf(team: Pick<TeamView, 'admissions' | 'joined' | 'alarm' | 'requests'>): number {
   if (!team.joined || team.alarm) return 0;
-  return team.admissions?.length ?? 0;
+  return (team.admissions?.length ?? 0) + (team.requests?.length ?? 0);
 }
 
 /** The letters of a plaque: « Acme » → « A », « Léa Moreau » → « LM ». */

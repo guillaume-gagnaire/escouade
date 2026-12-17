@@ -6,6 +6,8 @@ Pour écrire une entrée : une ou deux phrases courtes, pour un lecteur humain. 
 
 ## [Non publié]
 
+- Équipe : avec le code d’équipe, on voit l’équipe, on donne son nom et un mot, et on demande à entrer. Un administrateur fait entrer en un clic depuis « À toi » ou Membres ; le serveur ne lit ni le nom ni le mot, et ne peut pas fabriquer une demande.
+- Équipe : si « Vérifier chaque arrivée » est allumé, le nouveau venu envoie six mots que l’administrateur retrouve parmi trois suites. On peut aussi refuser, bloquer un compte, ou refuser d’un coup les demandes faites avec l’ancien code ; le téléphone, lui, ne peut que refuser.
 - Serveurs : « Installer un serveur », dans Réglages › Serveurs, déploie un serveur d’équipe ou d’exécution sur ton Coolify, montre chaque étape et le prend pour toi, sans console. Le jeton de Coolify reste dans le trousseau et s’oublie d’un clic.
 - Sécurité : avant un `git add` ou un `git commit` accepté d’office, un hook git nouveau ou modifié (husky, pre-commit, `core.fsmonitor`…) demande une fois, puis passe jusqu’à sa prochaine modification. Un dépôt glissé dans le worktree demande aussi. Merci à @OshOEz (#71).
 - Sécurité : Gemini CLI, Vibe, Grok Build, Cursor et les agents ACP demandent toujours avant d’écrire dans un dossier de réglages d’agent (`.gemini`, `.vibe`, `.claude`, `.husky`…), même en « Édits auto ». Merci à @OshOEz (#71).

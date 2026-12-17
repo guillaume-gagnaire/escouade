@@ -68,8 +68,8 @@ async fn newcomer(w: &World) -> (Place, Team) {
     (p, t)
 }
 
-async fn open(t: &Team, code: &TeamCode) -> Option<escouade_team::crypto::OpenedCard> {
-    teamcode::open_card(t.client().server(), code, now())
+async fn open(p: &Place, code: &TeamCode) -> Option<escouade_team::crypto::OpenedCard> {
+    teamcode::open_card(&*p.liar, code, now())
         .await
         .expect("the card is asked")
 }
@@ -104,7 +104,7 @@ async fn the_server_sees_only_the_lookup_of_the_code(backend: Backend) {
     let (pa, pb) = (w.place(), w.place());
     let mut alice = w.create(&pa, member(1)).await;
     let mut bob = w.join(&mut alice, &pb, member(2), Role::Member).await;
-    let (pn, newcomer) = newcomer(&w).await;
+    let (pn, _newcomer) = newcomer(&w).await;
     for p in [&pa, &pb, &pn] {
         *p.liar.seen.lock().unwrap() = Some(Vec::new());
     }
@@ -124,12 +124,12 @@ async fn the_server_sees_only_the_lookup_of_the_code(backend: Backend) {
     change(&mut alice, Gesture::Verify(true)).await;
     let v = change(&mut alice, new_code()).await;
     codes.push(code_of(&v));
-    assert!(open(&newcomer, &codes[1]).await.is_some());
-    assert!(open(&newcomer, &codes[0]).await.is_none());
+    assert!(open(&pn, &codes[1]).await.is_some());
+    assert!(open(&pn, &codes[0]).await.is_none());
     change(&mut alice, Gesture::Disable).await;
     let v = change(&mut alice, new_code()).await;
     codes.push(code_of(&v));
-    assert!(open(&newcomer, &codes[2]).await.is_some());
+    assert!(open(&pn, &codes[2]).await.is_some());
     read(&mut bob).await;
     read(&mut alice).await;
 
@@ -199,7 +199,7 @@ async fn the_card_carries_its_fields_and_is_refused_changed_or_under_another_cod
     )
     .await;
     let code = code_of(&v);
-    let opened = open(&newcomer, &code).await.expect("the card opens");
+    let opened = open(&pn, &code).await.expect("the card opens");
     let card = &opened.card;
     assert_eq!(card.team, alice.id());
     assert_eq!(card.name, "Acme");
@@ -217,23 +217,14 @@ async fn the_card_carries_its_fields_and_is_refused_changed_or_under_another_cod
     assert_eq!(opened.author, alice.device().signature_key());
 
     // Another code: nothing on this server.
-    assert!(open(&newcomer, &TeamCode::from_bytes([3; 10]))
-        .await
-        .is_none());
+    assert!(open(&pn, &TeamCode::from_bytes([3; 10])).await.is_none());
 
     // The server changes a byte of the card: refused.
     pn.liar.lies.lock().unwrap().card_flip = true;
-    assert!(
-        teamcode::open_card(newcomer.client().server(), &code, now())
-            .await
-            .is_err()
-    );
+    assert!(teamcode::open_card(&*pn.liar, &code, now()).await.is_err());
     pn.liar.lies.lock().unwrap().card_flip = false;
     // The server says the card is another team's (the associated data): refused.
-    let real = newcomer
-        .client()
-        .server()
-        .code_card(&code.keys().lookup)
+    let real = escouade_team::client::code_card(&*pn.liar, &code.keys().lookup)
         .await
         .unwrap()
         .unwrap();
@@ -241,31 +232,20 @@ async fn the_card_carries_its_fields_and_is_refused_changed_or_under_another_cod
         team: newcomer.id().to_vec(),
         ..real.clone()
     });
-    assert!(
-        teamcode::open_card(newcomer.client().server(), &code, now())
-            .await
-            .is_err()
-    );
+    assert!(teamcode::open_card(&*pn.liar, &code, now()).await.is_err());
     // The server serves under this lookup the card of another team's code: it does not open under this code.
     let pb = w.place();
     let mut other = w.create(&pb, member(5)).await;
     read(&mut other).await;
     let theirs = code_of(&change(&mut other, new_code()).await);
-    let their_card = newcomer
-        .client()
-        .server()
-        .code_card(&theirs.keys().lookup)
+    let their_card = escouade_team::client::code_card(&*pn.liar, &theirs.keys().lookup)
         .await
         .unwrap()
         .unwrap();
     pn.liar.lies.lock().unwrap().card_swap = Some(their_card);
-    assert!(
-        teamcode::open_card(newcomer.client().server(), &code, now())
-            .await
-            .is_err()
-    );
+    assert!(teamcode::open_card(&*pn.liar, &code, now()).await.is_err());
     pn.liar.lies.lock().unwrap().card_swap = None;
-    assert!(open(&newcomer, &code).await.is_some());
+    assert!(open(&pn, &code).await.is_some());
     w.finish().await;
 }
 
@@ -275,7 +255,7 @@ async fn set_replace_disable_and_expire_with_the_generation(backend: Backend) {
     let w = World::on(&backend).await;
     let pa = w.place();
     let mut alice = w.create(&pa, member(1)).await;
-    let (_pn, newcomer) = newcomer(&w).await;
+    let (pn, _newcomer) = newcomer(&w).await;
     let v = read(&mut alice).await;
     assert!(v.code.is_none(), "no code until an administrator sets one");
     assert!(v.holds, "the administrator's device holds the requests key");
@@ -284,7 +264,7 @@ async fn set_replace_disable_and_expire_with_the_generation(backend: Backend) {
     let first = code_of(&v);
     assert_eq!(v.code.as_ref().unwrap().generation, 1);
     assert!(v.published);
-    assert!(open(&newcomer, &first).await.is_some());
+    assert!(open(&pn, &first).await.is_some());
 
     // In place: the same code, the same generation, the card made again.
     let v = change(
@@ -297,7 +277,7 @@ async fn set_replace_disable_and_expire_with_the_generation(backend: Backend) {
     .await;
     assert_eq!(code_of(&v), first);
     assert_eq!(v.code.as_ref().unwrap().generation, 1);
-    let card = open(&newcomer, &first).await.unwrap().card;
+    let card = open(&pn, &first).await.unwrap().card;
     assert_eq!(card.role, Arrival::Admin);
     assert!(card.expires.is_some());
 
@@ -306,8 +286,8 @@ async fn set_replace_disable_and_expire_with_the_generation(backend: Backend) {
     let second = code_of(&v);
     assert_ne!(second, first);
     assert_eq!(v.code.as_ref().unwrap().generation, 2);
-    assert!(open(&newcomer, &first).await.is_none());
-    assert_eq!(open(&newcomer, &second).await.unwrap().card.generation, 2);
+    assert!(open(&pn, &first).await.is_none());
+    assert_eq!(open(&pn, &second).await.unwrap().card.generation, 2);
     assert_eq!(v.ended.len(), 1);
     assert_eq!(v.ended[0].generation, 1);
     let kept = teamcode::codes_for_requests(&alice, now()).unwrap();
@@ -322,7 +302,7 @@ async fn set_replace_disable_and_expire_with_the_generation(backend: Backend) {
     assert!(v.code.is_none());
     assert!(!v.published);
     assert_eq!(v.ended.len(), 2);
-    assert!(open(&newcomer, &second).await.is_none());
+    assert!(open(&pn, &second).await.is_none());
     // A gesture on no code is refused; a new one is generation 3.
     assert!(teamcode::change(
         &mut alice,
@@ -347,9 +327,9 @@ async fn set_replace_disable_and_expire_with_the_generation(backend: Backend) {
     )
     .await;
     let third = code_of(&v);
-    assert!(open(&newcomer, &third).await.is_some());
+    assert!(open(&pn, &third).await.is_some());
     tokio::time::sleep(Duration::from_millis(2_100)).await;
-    assert!(open(&newcomer, &third).await.is_none());
+    assert!(open(&pn, &third).await.is_none());
     let v = read(&mut alice).await;
     assert!(v.code.as_ref().unwrap().expired);
     // An expiry already past is refused.
@@ -438,12 +418,12 @@ async fn verify_each_arrival_is_off_by_default_in_the_stream_and_on_the_card_out
     let (pa, pb) = (w.place(), w.place());
     let mut alice = w.create(&pa, member(1)).await;
     let mut bob = w.join(&mut alice, &pb, member(2), Role::Member).await;
-    let (_pn, newcomer) = newcomer(&w).await;
+    let (pn, _newcomer) = newcomer(&w).await;
     read(&mut alice).await;
     let code = code_of(&change(&mut alice, new_code()).await);
     assert!(!read(&mut bob).await.verify_arrivals, "off by default");
     assert!(!teamcode::verifies_arrivals(&alice).unwrap());
-    assert!(!open(&newcomer, &code).await.unwrap().card.verify_arrivals);
+    assert!(!open(&pn, &code).await.unwrap().card.verify_arrivals);
 
     let v = change(&mut alice, Gesture::Verify(true)).await;
     assert!(v.verify_arrivals);
@@ -452,7 +432,7 @@ async fn verify_each_arrival_is_off_by_default_in_the_stream_and_on_the_card_out
         "a member reads it in the stream"
     );
     assert!(
-        open(&newcomer, &code).await.unwrap().card.verify_arrivals,
+        open(&pn, &code).await.unwrap().card.verify_arrivals,
         "and the card says it"
     );
 
@@ -460,7 +440,7 @@ async fn verify_each_arrival_is_off_by_default_in_the_stream_and_on_the_card_out
     let v = change(&mut alice, Gesture::Verify(false)).await;
     assert!(!v.verify_arrivals);
     assert!(!read(&mut bob).await.verify_arrivals);
-    assert!(!open(&newcomer, &code).await.unwrap().card.verify_arrivals);
+    assert!(!open(&pn, &code).await.unwrap().card.verify_arrivals);
     assert!(
         change(&mut alice, Gesture::Verify(true))
             .await
@@ -499,7 +479,7 @@ async fn verify_each_arrival_is_off_by_default_in_the_stream_and_on_the_card_out
     assert!(b.verify_arrivals, "and so does the member's");
     assert_eq!(b.refused, 2);
     assert!(teamcode::verifies_arrivals(&alice).unwrap());
-    assert!(open(&newcomer, &code).await.unwrap().card.verify_arrivals);
+    assert!(open(&pn, &code).await.unwrap().card.verify_arrivals);
     w.finish().await;
 }
 

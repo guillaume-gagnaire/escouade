@@ -57,7 +57,8 @@ pub enum ViewSource {
     TeamProject,
     /// A request to enter one of this device's teams by one of its invitations (TU-6), waiting for its six words to be
     /// compared: « Nouveau membre dans Acme · Faire entrer · Refuser ». Of no project of this device: its project is
-    /// the team's name.
+    /// the team's name. Or a request by the team code (MT-6), proved by it on this device: « Malik Benali veut entrer
+    /// dans Acme ».
     TeamAdmission,
 }
 
@@ -143,6 +144,8 @@ pub struct InboxItem {
     pub team_project: Option<crate::teampropose::TeamProjectAsk>,
     /// A request to enter a team (TU-6): its team, and the request with its six words to compare.
     pub team_admission: Option<TeamAdmissionAsk>,
+    /// A request to enter a team by its code (MT-6): its team, who asks and what they say, as this device opened it.
+    pub team_request: Option<crate::teams::TeamRequestAsk>,
     /// The state of its source, that a mark holds (`ViewMark::sign`): changed, the mark falls.
     #[serde(skip)]
     pub(crate) sign: String,
@@ -186,6 +189,7 @@ impl InboxItem {
             connector: None,
             team_project: None,
             team_admission: None,
+            team_request: None,
             sign: String::new(),
         }
     }
@@ -687,6 +691,27 @@ impl Core {
                     });
                     views.push(v);
                 }
+                // Those by the team code (MT-6), an administrator's: shown once proved on this device.
+                let server = teams.place_of(&t.id).map(|p| p.1).unwrap_or_default();
+                for r in teams.requests_view(&t.id) {
+                    let mut v = InboxItem::new(
+                        crate::teams::request_key(&t.id, &r.id),
+                        ViewSource::TeamAdmission,
+                        ViewGroup::Today,
+                        ("", &t.name, false),
+                    );
+                    v.title = first_line(&r.name);
+                    v.since = r.at.saturating_mul(1000);
+                    v.by = Some(r.name.clone());
+                    v.sign = r.id.clone();
+                    v.team_request = Some(crate::teams::TeamRequestAsk {
+                        team: t.id.clone(),
+                        team_name: t.name.clone(),
+                        server: server.clone(),
+                        request: r,
+                    });
+                    views.push(v);
+                }
             }
         }
         for sv in self.scheduled_views() {
@@ -1003,29 +1028,47 @@ impl Core {
             // A request to enter a team (TU-6): « Faire entrer » with the six words shown (the desktop's only, as
             // `team_admit`), or « Refuser ».
             ViewAct::Accept | ViewAct::Decline { .. } if v.source == ViewSource::TeamAdmission => {
-                let ask = v
-                    .team_admission
-                    .as_ref()
-                    .ok_or_else(|| anyhow!("the request"))?;
                 let teams = self.teams_link().ok_or_else(|| anyhow!("the teams"))?;
-                let a = &ask.admission;
-                if matches!(act, ViewAct::Accept) {
-                    if !matches!(
+                let accept = matches!(act, ViewAct::Accept);
+                if accept
+                    && !matches!(
                         crate::remoteapi::current(),
                         crate::remoteapi::Client::Window
-                    ) {
-                        bail!(tr!(
-                            "On fait entrer quelqu’un depuis l’ordinateur, les six mots sous les yeux.",
-                            "Someone is let in from the computer, the six words before your eyes."
-                        ));
+                    )
+                {
+                    bail!(tr!(
+                        "On fait entrer quelqu’un depuis l’ordinateur.",
+                        "Someone is let in from the computer."
+                    ));
+                }
+                // By the team code (MT-6): one click, refused here when the team verifies each arrival (the words are
+                // found on the request itself, `team_request_admit`).
+                if let Some(ask) = v.team_request.as_ref() {
+                    let id = &ask.request.id;
+                    if accept {
+                        escouade_team::client::patiently(teams.request_admit(&ask.team, id, None))
+                            .await
+                            .map_err(|e| anyhow!(e))?;
+                    } else {
+                        escouade_team::client::patiently(
+                            teams.request_refuse(&ask.team, id, false),
+                        )
+                        .await
+                        .map_err(|e| anyhow!(e))?;
                     }
+                } else if let (Some(ask), true) = (v.team_admission.as_ref(), accept) {
+                    let a = &ask.admission;
                     teams
                         .admit(&ask.team, &a.invitation, &a.words)
                         .await
                         .map_err(|e| anyhow!(e))?;
                 } else {
+                    let ask = v
+                        .team_admission
+                        .as_ref()
+                        .ok_or_else(|| anyhow!("the request"))?;
                     teams
-                        .refuse(&ask.team, &a.invitation)
+                        .refuse(&ask.team, &ask.admission.invitation)
                         .await
                         .map_err(|e| anyhow!(e))?;
                 }

@@ -793,6 +793,7 @@ fn shape() -> BTreeSet<String> {
         ("live", server("live.rs")),
         ("claim", server("claim.rs")),
         ("server", server("server.rs")),
+        ("requests", server("requests.rs")),
     ]
     .into_iter()
     .collect();

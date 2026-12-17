@@ -1,8 +1,8 @@
 ---
 title: "Plusieurs équipes sur un serveur"
 subject: "serveur-equipe"
-sources: ["docs/TEAM-MULTI.md §3, §6.2, §6.3, §6.7, §7.1, §7.3, §9, §10.1, §17 (MT-1, MT-3, MT-4, MT-5, MT-8)","crates/escouade-team-crypto/src/teamcode.rs, crates/escouade-team-crypto/vectors/team-code-v1.json","crates/escouade-team/src/teamcode.rs","crates/escouade-team-server/src/api.rs (les routes du code)","src-tauri/src/teams_code.rs, src/components/team/TeamCode.svelte","crates/escouade-team/src/account.rs","crates/escouade-team-server/src/pair.rs","crates/escouade-team-server/tests/accounts.rs","src-tauri/src/teams_account.rs, src/components/settings/TeamAccountDevices.svelte","crates/escouade-team-server/tests/teams.rs, crates/escouade-team/tests/departure.rs (créer, quitter, effacer)","src/components/settings/CreateTeam.svelte, src/components/team/TeamLeave.svelte"]
-tickets: ["ESC-859","ESC-863","ESC-864","ESC-867"]
+sources: ["docs/TEAM-MULTI.md §3, §6.2 à §6.7, §7, §9, §10.1, §17 (MT-1, MT-3, MT-4, MT-5, MT-6, MT-8)","crates/escouade-team-crypto/src/teamcode.rs, crates/escouade-team-crypto/vectors/team-code-v1.json","crates/escouade-team/src/teamcode.rs","crates/escouade-team-server/src/api.rs (les routes du code)","src-tauri/src/teams_code.rs, src/components/team/TeamCode.svelte","crates/escouade-team-crypto/src/codejoin.rs, crates/escouade-team/src/team/bycode.rs","crates/escouade-team-server/src/requests.rs, crates/escouade-team-server/tests/requests.rs","src-tauri/src/teams_requests.rs, src/components/settings/JoinWithCode.svelte, src/components/team/EntryWaiting.svelte, src/components/team/EntryRequest.svelte, tests/e2e/team-code.spec.ts","crates/escouade-team/src/account.rs","crates/escouade-team-server/src/pair.rs","crates/escouade-team-server/tests/accounts.rs","src-tauri/src/teams_account.rs, src/components/settings/TeamAccountDevices.svelte","crates/escouade-team-server/tests/teams.rs, crates/escouade-team/tests/departure.rs (créer, quitter, effacer)","src/components/settings/CreateTeam.svelte, src/components/team/TeamLeave.svelte"]
+tickets: ["ESC-859","ESC-863","ESC-864","ESC-865","ESC-867"]
 decisions: []
 compared: null
 ---
@@ -20,7 +20,7 @@ Un serveur d'équipe (protocole 2) porte plusieurs équipes. Un appareil y a un 
 
 ## Quitter une équipe (MT-4)
 
-- **Membres › « Quitter Acme »**, après confirmation : **tous les appareils du compte** sortent de l'équipe. Sur cet appareil, l'équipe n'est plus lue, ses réglages signés et ses coupe-circuits n'y valent plus, et **les copies restent** jusqu'à « Retirer de cet appareil », que sa fenêtre propose. Sous son serveur, elle est marquée « Quittée ». Le compte garde ses autres équipes.
+- **Membres › « Quitter Acme »**, après confirmation : **tous les appareils du compte** sortent de l'équipe. Sur cet appareil, l'équipe n'est plus lue, ses réglages signés et ses coupe-circuits n'y valent plus, et **les copies restent** jusqu'à « Retirer de cet appareil », que sa fenêtre propose. Sous son serveur, elle est marquée « Quittée ». Le compte garde ses autres équipes. On y revient par son code, comme un nouveau venu.
 - **Le dernier administrateur ne part pas** : `409 last_admin`, « C'est le dernier administrateur de l'équipe : nomme d'abord quelqu'un d'autre administrateur. » Il peut aussi effacer l'équipe. Les autres appareils du même compte ne comptent pas : il faut un administrateur d'un autre compte.
 - **L'ordre.** Un appareil ne peut pas retirer sa propre feuille d'un groupe MLS, et seul un administrateur change le registre. Le départ se fait donc en trois temps : l'appareil écrit son départ, signé, dans le flux de l'équipe ; le serveur retire aussitôt tous les appareils du compte (`DELETE /v2/teams/{team}/members/me`), qui ne lisent plus rien ; puis l'appareil d'un administrateur en ligne retire la personne du groupe **par un seul commit**, et les clés tournent. Cet appareil ne le fait que si le départ est signé par un appareil de la personne elle-même **et** que le serveur montre tous ses appareils sortis. Entre les deux, la personne est encore listée dans Membres, sans accès au serveur.
 - Une machine de l'équipe ne part pas d'elle-même : un administrateur la retire.
@@ -44,10 +44,10 @@ Un serveur d'équipe (protocole 2) porte plusieurs équipes. Un appareil y a un 
 
 ## La carte
 
-- Ce qu'un nouveau venu lit avec le code, et rien d'autre : le nom de l'équipe, son identifiant de groupe et ses six mots, ses administrateurs (membre et nom), la clé publique des demandes et son époque, la génération du code, le rôle d'arrivée, l'expiration, « Vérifier chaque arrivée », **l'empreinte du certificat du serveur** (la clé épinglée, absente pour un serveur à certificat public) et sa date.
+- Ce qu'un nouveau venu lit avec le code, et rien d'autre : le nom de l'équipe, son identifiant de groupe et ses six mots, ses administrateurs (membre et nom : celui que leurs appareils ont écrit dans un projet de l'équipe, sinon celui sous lequel ils sont arrivés ou, pour soi, celui des réglages d'Escouade), la clé publique des demandes et son époque, la génération du code, le rôle d'arrivée, l'expiration, « Vérifier chaque arrivée », **l'empreinte du certificat du serveur** (la clé épinglée, absente pour un serveur à certificat public) et sa date.
 - **Signée** par la feuille de l'appareil de l'administrateur qui l'a faite, puis **scellée** sous la clé de la carte (XChaCha20-Poly1305, l'identifiant de l'équipe en données associées), 8 Kio au plus.
 - Posée sur le serveur sous l'empreinte de recherche seule (`PUT /v2/teams/{team}/code`, un administrateur), retirée par « Désactiver » (`DELETE`). L'appareil d'un administrateur la refait et la repose à chaque lecture de l'équipe où ce qu'elle dit a changé (le code, son rôle ou son expiration, le réglage, les administrateurs, la clé des demandes, le certificat).
-- Lue par `GET /v2/codes/{lookup}` (avec une session, au rythme de l'appairage : une toutes les 5 s par adresse, rafale de 10). Un code inconnu, remplacé, désactivé, expiré ou malformé reçoit la même réponse : 404.
+- Lue par `GET /v2/codes/{lookup}` (sans session : un nouveau venu la lit avant d'avoir un compte ; au rythme de l'appairage : une toutes les 5 s par adresse, rafale de 10). Un code inconnu, remplacé, désactivé, expiré ou malformé reçoit la même réponse : 404.
 - **Refusée** chez le nouveau venu si elle ne s'ouvre pas sous son code, si le serveur l'a changée, la sert pour une autre équipe, ou sert sous cette empreinte la carte d'une autre équipe : « Ce code ne correspond à aucune équipe de ce serveur ».
 - Le journal d'audit du serveur dit `code.set` (posé ou remplacé, avec le rôle et l'expiration) et `code.removed`, jamais le code ni son empreinte.
 
@@ -55,8 +55,39 @@ Un serveur d'équipe (protocole 2) porte plusieurs équipes. Un appareil y a un 
 
 - **Membres › « Code d'équipe »**, aux administrateurs : le code en quatre groupes et sa génération, son expiration et le rôle d'arrivée ; « Copier l'invitation » (« Rejoins Acme dans Escouade : team.acme.fr, code K7Q4-M2XZ-8PRT-W9HB » et le lien) et « Copier le lien » ; « Nouveau code » (l'ancien ne trouve plus l'équipe, gardé sept jours pour ses demandes), « Désactiver » (après confirmation), « Expire » (Jamais, 24 h, 7 jours, 30 jours ; un code expiré reste affiché, « Expiré »), « Arrivée comme » (Membre par défaut, ou Administrateur). Sous le code : « Le code ne fait entrer personne. Chaque demande, liée à ce code, attend qu'un administrateur la fasse entrer. » Sans code : « Créer un code ». Sur l'appareil d'un administrateur qui n'a pas encore la clé des demandes, le panneau dit d'attendre un autre administrateur en ligne.
 - **Réglages › « Vérifier chaque arrivée »**, coupé d'office : un interrupteur pour l'administrateur (« Le nouveau venu t'envoie six mots, que tu retrouves parmi trois suites avant de le faire entrer. »), lu par les membres. Il vit dans le flux chiffré de l'équipe, signé, et sur la carte : le serveur ne peut ni le couper ni le forger.
-- **Le lien** `escouade://team/code/<serveur>/<code>` s'ouvre dans l'app, sur « Rejoindre une équipe » avec le lien rempli. Le journal de l'app n'en garde que le serveur ; un lien illisible est dit sans son code. La demande d'entrée par le code (le compte du nouveau venu, la demande liée au code, l'admission) vient avec MT-6 : d'ici là, la fenêtre reconnaît le code et dit de demander une invitation.
+- **Le lien** `escouade://team/code/<serveur>/<code>` s'ouvre dans Réglages › Serveurs, sur « Rejoindre avec un code », le champ rempli. Rien n'est demandé au serveur du lien avant « Continuer ». Le journal de l'app n'en garde que le serveur ; un lien illisible est dit sans son code.
 - Ces gestes sont ceux du bureau seul (`desk`), refusés à distance.
+
+## Demander à entrer (MT-6)
+
+- **« Rejoindre avec un code »** (Réglages › Serveurs, sous un serveur ; le lien se colle aussi dans « Ajouter un serveur ») : le code ouvre la carte, et l'écran montre l'équipe, son serveur, ses administrateurs et ses six mots. « Le code ouvre la carte de l'équipe : c'est bien elle. » Une carte qui ne s'ouvre pas : « Ce code ne correspond à aucune équipe de ce serveur. »
+- Le nouveau venu donne **son nom** et, s'il veut, **un mot pour les administrateurs**, puis « Demander à entrer ». Son compte sur le serveur naît à ce moment, pas avant (M2-A), et seulement parce que son code est en vigueur.
+- **Ce qui part** : le KeyPackage MLS de l'appareil (signé par sa feuille), le nom et le mot **scellés par HPKE** pour la clé des demandes (les seuls administrateurs les lisent, jamais le serveur), et un **HMAC-SHA-256** sous la clé de demande tirée du code. Il porte sur l'équipe, la génération du code, l'id de la demande, le KeyPackage et l'empreinte de la présentation scellée.
+- **L'attente**, relue en direct, sept jours au plus : « En attente de validation », avec l'heure et l'expiration, et « Annuler la demande ». Rien d'autre à faire, pas de mots. L'équipe a allumé « Vérifier chaque arrivée » : l'écran montre en plus les **six mots de la demande** et « Copier les six mots », à envoyer à un administrateur par un canal où il reconnaît la personne. La page se ferme sans rien perdre : la demande reste sous le serveur, « En attente », puis « Refusée », « Expirée » ou « Autre équipe ». Tant qu'elle attend, l'équipe n'a pas de tuile dans la barre des projets. La carte est relue toutes les dix minutes au plus, et toujours juste avant d'entrer.
+- Une demande par compte et par équipe : une nouvelle remplace celle qui attendait.
+
+## Faire entrer (MT-6)
+
+- **Vérifiée avant d'être montrée.** L'appareil de l'administrateur refait le MAC avec le code qu'il garde (celui en vigueur, ou un code remplacé depuis moins de sept jours), puis vérifie la signature du KeyPackage et que c'est bien l'appareil connu du serveur. Une demande faite sans le code, ou dont le KeyPackage, la présentation, la génération ou l'id ont été changés en route, est écartée sans être montrée ; le serveur le note `join.mac_failed` dans l'audit. Un appareil d'administrateur qui n'a pas encore la clé des demandes ne juge rien.
+- **Où elle arrive** : « À toi » (« Malik Benali veut entrer dans Acme »), Membres › « À traiter », et la pastille de la tuile de l'équipe. L'ordinateur et les téléphones abonnés sont prévenus (« Une demande d'entrée attend », le nom de l'équipe, jamais celui de la personne ni son mot), une fois toutes les dix minutes au plus par équipe. La tuile « À toi » se montre dès qu'on a une équipe, même sans projet ouvert.
+- **Ce qu'elle dit** : le nom et le mot, déchiffrés sur le poste ; le rôle d'arrivée ; « Par le code d'équipe », ou « Faite avec l'ancien code » ; « Nouveau sur team.acme.fr » ou « Déjà dans une équipe de team.acme.fr » ; « Liée au code d'équipe : vérifié sur ce poste. »
+- **« Faire entrer Malik », en un clic.** Une ligne le rappelle : « Le code peut avoir circulé : si tu ne reconnais pas Malik, refuse. »
+- **Avec « Vérifier chaque arrivée »** : « Quels sont les six mots que Malik t'a envoyés ? », trois suites de six mots (la vraie, calculée sur ce que le poste a reçu, et deux tirées au hasard ici, dans un ordre au hasard), puis « Aucune de ces suites ». Le bouton reste éteint tant que rien n'est choisi, et l'app ne dit pas laquelle est la vraie. La bonne suite fait entrer ; une autre, ou aucune, refuse et le dit : « Les mots ne sont pas les siens : la demande est refusée. Ce n'est peut-être pas la bonne personne. » Tous les administrateurs le lisent dans Membres. L'option est lue dans le flux chiffré et signé de l'équipe, jamais dans une réponse du serveur ; les trois suites ne quittent pas le poste.
+- **« Refuser »**, ou **« Refuser et bloquer ce compte »** (ce compte ne demande plus à cette équipe). Après « Nouveau code », **« Refuser toutes celles de l'ancien code »** en un geste.
+- **Un geste de l'ordinateur.** Ni le MCP, ni un téléphone, ni l'Overseer d'équipe ne font entrer. Le téléphone lit la demande et la refuse ; sa notification n'offre que « Refuser », qui ouvre l'app et refuse cette demande.
+- **L'entrée est d'un bloc** : le commit `Add`, le `Welcome` et l'appartenance vont au serveur dans une transaction, tout ou rien. Le rôle est celui du code avec lequel la demande a été faite.
+- **Le nouveau venu vérifie le `Welcome`** : l'empreinte du groupe doit être celle de la carte. Sinon il n'entre pas : « Le serveur montre une autre équipe que celle du code. »
+- Les projets ouverts à toute l'équipe lui sont ouverts ; ceux gardés à quelques membres restent fermés jusqu'à ce qu'on l'y ajoute.
+
+## Le risque qui reste
+
+Le code prouve que la demande vient de quelqu'un qui l'a reçu, et que le serveur n'y a pas touché. **Il ne prouve pas qui est cette personne** : si le code fuit, un inconnu peut demander à entrer sous un nom connu, et il entre si un administrateur clique sans y regarder. Trois parades :
+
+- refuser qui on ne reconnaît pas ;
+- « Nouveau code » ou « Désactiver » dès qu'un code a circulé ;
+- « Vérifier chaque arrivée » pour une équipe sensible : l'identité tient alors au canal par lequel la personne envoie ses six mots.
+
+Qui a le code sans être entré voit le nom de l'équipe et ceux de ses administrateurs, rien de son contenu. Les plafonds de demandes par compte, par adresse et par équipe viennent avec MT-9.
 
 ## Les appareils du compte
 

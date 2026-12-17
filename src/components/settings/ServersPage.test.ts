@@ -286,7 +286,7 @@ describe('Réglages › Serveurs', () => {
     creating.open = false;
     await userEvent.click(await screen.findByTestId('team-server-join'));
     expect(app.modal).toEqual({ kind: 'settings', page: 'servers' });
-    expect(joining).toEqual({ open: true, server: 'team.acme.fr' });
+    expect(joining).toEqual({ open: true, server: 'team.acme.fr', code: '', team: '' });
     // « Rejoindre avec un code » in place of the list: the code or the link, an invitation link on to « Rejoindre ».
     const page = await screen.findByTestId('join-page');
     const link = 'escouade://team/join/team.acme.fr/00112233445566778899aabbccddeeff#s=AAAA&t=BBBB';

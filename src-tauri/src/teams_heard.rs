@@ -29,6 +29,8 @@ pub(super) fn told(e: &LiveEvent) -> Option<Told> {
     match e {
         LiveEvent::Connected | LiveEvent::Lagged => Some(Told::All),
         LiveEvent::Project(p, _) => Some(Told::Stream(*p)),
+        // A request to enter, for an administrator, or the answer to one's own (MT-6).
+        LiveEvent::Request => Some(Told::Stream(escouade_team::teamcode::ARRIVAL_STREAM.0)),
         LiveEvent::Team(_) | LiveEvent::Claim(..) | LiveEvent::Revoked => None,
     }
 }

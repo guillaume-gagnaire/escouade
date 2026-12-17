@@ -484,7 +484,7 @@ impl<P: OpenMlsProvider> TeamDevice<P> {
         Ok(identity)
     }
 
-    fn validate_key_package(&self, bytes: &[u8]) -> Result<KeyPackage, Error> {
+    pub(crate) fn validate_key_package(&self, bytes: &[u8]) -> Result<KeyPackage, Error> {
         match decode(bytes)?.extract() {
             MlsMessageBodyIn::KeyPackage(kp) => kp
                 .validate(self.provider.crypto(), ProtocolVersion::Mls10)
@@ -701,6 +701,7 @@ impl<P: OpenMlsProvider> TeamDevice<P> {
             welcome,
             invitation_id: None,
             invitation_secret: None,
+            welcome_sent: false,
         });
         Ok(Some(ProjectPublication {
             commit: Some((from_epoch, commit)),
