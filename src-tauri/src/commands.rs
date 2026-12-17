@@ -6369,7 +6369,7 @@ pub fn team_confirm_words(
 /// A new recovery key for the team (an administrator's): its 24 words, shown once.
 #[tauri::command]
 pub async fn team_new_recovery(teams: TeamsState<'_>, team: String) -> Res<Vec<String>> {
-    teams.new_recovery(&team).await
+    escouade_team::client::patiently(teams.new_recovery(&team)).await
 }
 
 /// Invites a new member: `member` or `admin`, for `hours` (72 by default), one use.
@@ -6380,13 +6380,13 @@ pub async fn team_invite(
     role: String,
     hours: Option<u64>,
 ) -> Res<crate::teams::InviteView> {
-    teams.invite(&team, &role, hours).await
+    escouade_team::client::patiently(teams.invite(&team, &role, hours)).await
 }
 
 /// The QR code of another device of one's own (an hour).
 #[tauri::command]
 pub async fn team_own_device(teams: TeamsState<'_>, team: String) -> Res<crate::teams::InviteView> {
-    teams.own_device(&team).await
+    escouade_team::client::patiently(teams.own_device(&team)).await
 }
 
 /// « Les mots sont les mêmes » (SR2-08): admits the request of one of this device's invitations, with the six words
@@ -6398,7 +6398,7 @@ pub async fn team_admit(
     invitation: String,
     words: Vec<String>,
 ) -> Res<crate::teams::TeamView> {
-    teams.admit(&team, &invitation, &words).await
+    escouade_team::client::patiently(teams.admit(&team, &invitation, &words)).await
 }
 
 /// « Les mots diffèrent » (SR2-08): the request refused, the invitation cancelled, the administrators told.
@@ -6408,7 +6408,7 @@ pub async fn team_refuse(
     team: String,
     invitation: String,
 ) -> Res<crate::teams::TeamView> {
-    teams.refuse(&team, &invitation).await
+    escouade_team::client::patiently(teams.refuse(&team, &invitation)).await
 }
 
 /// What an invitation link says, before joining: its server, the team's six words.
@@ -6448,7 +6448,7 @@ pub async fn team_machine_remove(
     team: String,
     machine: String,
 ) -> Res<crate::teams::TeamView> {
-    teams.remove_machine(&team, &machine).await
+    escouade_team::client::patiently(teams.remove_machine(&team, &machine)).await
 }
 
 /// The members of the team (TU-2): their names, their devices with their type and last passage, their role.
@@ -6468,7 +6468,7 @@ pub async fn team_set_role(
     member: String,
     role: String,
 ) -> Res<crate::teams::TeamView> {
-    teams.set_role(&team, &member, &role).await
+    escouade_team::client::patiently(teams.set_role(&team, &member, &role)).await
 }
 
 /// « Retirer » on a person of Membres (ESC-910), the team code replaced with it when `new_code`. An administrator's, the
@@ -6772,7 +6772,7 @@ pub async fn team_dismiss_snapshot(
 /// « Retirer de cet appareil ». Refused to the last administrator.
 #[tauri::command]
 pub async fn team_leave(teams: TeamsState<'_>, team: String) -> Res<crate::teams::TeamView> {
-    teams.leave(&team).await
+    escouade_team::client::patiently(teams.leave(&team)).await
 }
 
 /// « Effacer l'équipe » (MT-4), an administrator's: its name typed back, then everything its server keeps of it goes.
@@ -6782,7 +6782,7 @@ pub async fn team_delete(
     team: String,
     name: String,
 ) -> Res<crate::teams::TeamView> {
-    teams.delete(&team, &name).await
+    escouade_team::client::patiently(teams.delete(&team, &name)).await
 }
 
 /// Forgets the team on this device.

@@ -687,6 +687,14 @@ fn enrolled(r: EnrollResponse) -> Result<Enrolled, ClientError> {
     })
 }
 
+/// A refusal of a route of the team itself: as for its stream, 404 says the device is out of it, or that the team is gone.
+fn out_of_team(reply: &Reply) -> ClientError {
+    match refusal(reply) {
+        ClientError::Refused { status: 404, .. } => ClientError::NotInTeam,
+        e => e,
+    }
+}
+
 /// An answer that is not a success, as an error.
 pub(crate) fn refusal(reply: &Reply) -> ClientError {
     let problem: Option<Problem> = wire::decode(&reply.body).ok();
@@ -1428,7 +1436,7 @@ impl ServerClient {
                 "/devices/enrollments".into(),
                 &EnrollmentRequest {
                     expires_in,
-                    token_hash: None,
+                    ..Default::default()
                 },
             ))
             .await?;
@@ -1442,6 +1450,25 @@ impl ServerClient {
         hash: [u8; 32],
         expires_in: u64,
     ) -> Result<u64, ClientError> {
+        self.register(hash, expires_in, None).await
+    }
+
+    /// The same for the invitation of a member's device (ESC-914): 409 `asker_gone` once it is out of the team.
+    pub async fn register_token_of(
+        &self,
+        device: &[u8; 16],
+        hash: [u8; 32],
+        expires_in: u64,
+    ) -> Result<u64, ClientError> {
+        self.register(hash, expires_in, Some(device.to_vec())).await
+    }
+
+    async fn register(
+        &self,
+        hash: [u8; 32],
+        expires_in: u64,
+        device: Option<Vec<u8>>,
+    ) -> Result<u64, ClientError> {
         let reply = self
             .authed(cbor_call(
                 Method::Post,
@@ -1449,6 +1476,7 @@ impl ServerClient {
                 &EnrollmentRequest {
                     expires_in: Some(expires_in),
                     token_hash: Some(hash.to_vec()),
+                    device,
                 },
             ))
             .await?;
@@ -1688,11 +1716,7 @@ impl ServerClient {
             .await?;
         match reply.status {
             204 => Ok(()),
-            _ => match refusal(&reply) {
-                // As for the team's stream: 404 says the device is out of it, or that the team is gone.
-                ClientError::Refused { status: 404, .. } => Err(ClientError::NotInTeam),
-                e => Err(e),
-            },
+            _ => Err(out_of_team(&reply)),
         }
     }
 
@@ -1706,6 +1730,27 @@ impl ServerClient {
     /// account would stay.
     pub async fn leave_team(&self) -> Result<(), ClientError> {
         self.delete("/members/me").await
+    }
+
+    /// Takes the people of these devices out of the team (ESC-914): every device of their accounts, in this team alone,
+    /// their open invitations with them. An administrator's; asked again, the same answer.
+    pub async fn remove_members(&self, devices: &[[u8; 16]]) -> Result<MemberRemoved, ClientError> {
+        let reply = self
+            .authed(cbor_call(
+                Method::Post,
+                "/members/remove".into(),
+                &MemberRemove {
+                    devices: devices
+                        .iter()
+                        .map(|d| serde_bytes::ByteBuf::from(d.to_vec()))
+                        .collect(),
+                },
+            ))
+            .await?;
+        match reply.status {
+            200 => ok_cbor(reply),
+            _ => Err(out_of_team(&reply)),
+        }
     }
 
     async fn append(

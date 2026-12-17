@@ -116,7 +116,7 @@ async fn a_device_taken_out_does_not_return_by_an_older_token(b: Backend) {
     let alice = s.new_team().await;
     let bob = s.add_device(&alice).await;
     let store = &s.server.app().store;
-    let (team, maker) = (id(&alice.team), Some(id(&alice.id)));
+    let (team, maker) = (id(&alice.team), Some(id(&alice.id).into()));
     let at = now();
     let quotas = Quotas {
         team_bytes: 1 << 20,
@@ -166,7 +166,7 @@ async fn a_token_is_made_by_an_administrator_still_in_place(b: Backend) {
     let store = &s.server.app().store;
     for device in [&member, &gone, &stranger] {
         let hash: [u8; 32] = random();
-        let (team, maker) = (Some(id(&alice.team)), Some(id(&device.id)));
+        let (team, maker) = (Some(id(&alice.team)), Some(id(&device.id).into()));
         let made = store
             .add_token(hash, TokenKind::Device, team, maker, None, now())
             .await;

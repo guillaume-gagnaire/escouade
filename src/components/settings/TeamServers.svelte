@@ -234,7 +234,9 @@
               <div class="main">
                 <div class="l1">
                   <b>{team.name}</b>
-                  <span class="pill">{team.ended === 'erased' ? t('servers.teams.erased') : t('servers.teams.left')}</span>
+                  <span class="pill">
+                    {t(team.ended === 'removed' ? 'servers.teams.outPill' : `servers.teams.${team.ended ?? 'left'}`)}
+                  </span>
                 </div>
                 <span class="l2">{t('servers.teams.endedLine')}</span>
               </div>

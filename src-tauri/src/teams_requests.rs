@@ -408,7 +408,14 @@ impl Teams {
         if self.waits_or_in(&id).await {
             return Err(say(&TeamError::AlreadyInTeam));
         }
-        if self.known(&id).is_ok() {
+        if let Ok(k) = self.known(&id) {
+            // Taken out of it (ESC-914): its copies stay until « Retirer de cet appareil ».
+            if let Some(first) = k
+                .over_first()
+                .filter(|_| k.ended.as_deref() == Some("removed"))
+            {
+                return Err(first);
+            }
             self.forget(&id).await?;
         }
         let setup = self.setup(&base, &host)?;

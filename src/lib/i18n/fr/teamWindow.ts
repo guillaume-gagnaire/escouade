@@ -61,7 +61,7 @@ export default {
     removeCodeUnread: 'Cet appareil ne lit pas encore le code d’équipe. Quand il s’affichera, fais « Nouveau code ».',
     removed: '{name} n’est plus dans l’équipe.',
     removedCode: '{name} n’est plus dans l’équipe, et le code est remplacé.',
-    removedNoCode: '{name} n’est plus dans l’équipe, mais le code n’a pas été remplacé : fais « Nouveau code ». {error}',
+    removedNoCode: '{name} n’est plus dans l’équipe. Le code n’est pas encore remplacé : Escouade réessaie tout seul. {error}',
     noDevice: 'Aucun appareil',
     loading: 'Lecture des membres…',
     thisDevice: 'Cet appareil',

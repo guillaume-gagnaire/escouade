@@ -81,19 +81,23 @@ const ACME_TEAMS = [
   team({ name: 'Lab', joined: false, role: 'none' }),
 ];
 
-describe('a team left or erased (MT-4)', () => {
+describe('a team left, erased, or one is no longer in (MT-4, ESC-914)', () => {
   afterEach(cleanup);
-  it('stays under its server until its copies are removed, neither entered nor waiting', async () => {
+  it.each([
+    ['left', 'Quittée'],
+    ['erased', 'Effacée'],
+    ['removed', 'Plus membre'],
+  ] as const)('%s: stays under its server until its copies are removed, neither entered nor waiting', async (ended, pill) => {
     setLang('fr');
     resetApp();
     adding.open = joining.open = creating.open = false;
     teams.list = [];
     teams.loaded = false;
-    view([], false, [team({ name: 'Atlas', joined: false, role: 'none', ended: 'erased' })]);
+    view([], false, [team({ name: 'Atlas', joined: false, role: 'none', ended })]);
     render(ServersPage);
     const row = await screen.findByTestId('server-ended');
     expect(row).toHaveTextContent('Atlas');
-    expect(row).toHaveTextContent('Effacée');
+    expect(row).toHaveTextContent(pill);
     expect(row).toHaveTextContent('Ses copies restent sur ce poste');
     expect(screen.queryByTestId('server-request')).toBeNull();
     expect(screen.getByTestId('team-server-create')).toBeVisible();

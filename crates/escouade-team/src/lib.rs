@@ -97,6 +97,10 @@ pub enum Error {
     Refused(String),
     #[error("other commits keep taking the epoch: try again later")]
     Busy,
+    /// An administrator of the roster the server does not take for one yet (ESC-914): another administrator's device
+    /// puts its role in step.
+    #[error("this device is not an administrator on the server yet: try again in a moment")]
+    RoleNotInStep,
     #[error("this invitation was already used: ask its administrator for a new one")]
     InvitationUsed,
     #[error("this invitation is unknown to the server, expired, or not registered yet by an administrator")]

@@ -302,10 +302,18 @@ impl Team {
                 return Err(Error::NoAccess);
             }
             if self.device.project_pending(&project).is_some() {
-                // Sent without an answer: the stream says how it went.
+                // Sent without an answer: the stream says how it went. Not in it once read to its end: the server never
+                // had it (ESC-914).
                 self.read_project(project).await?;
+                if self.device.project_pending(&project).is_some() {
+                    self.step(|t| Ok(t.device.project_abandon(&project)?))?;
+                }
                 continue;
             }
+            let members = match &members {
+                Some(_) => members.clone(),
+                None => self.members_gone_from(&project)?,
+            };
             let staged = self.step(|t| {
                 if force && members.is_none() {
                     return Ok(Some(
@@ -330,6 +338,23 @@ impl Team {
             }
         }
         Err(Error::Busy)
+    }
+
+    /// The members of a project kept to some, without those who are no longer in the team, when there are any (ESC-914):
+    /// an administrator's device takes their names out with their devices, so that nobody finds the project again by
+    /// coming back. None when there is nothing to take out, or for another to do.
+    fn members_gone_from(&self, project: &ProjectId) -> Result<Option<BTreeSet<MemberId>>, Error> {
+        if !self.device.is_admin()? {
+            return Ok(None);
+        }
+        let team = self.device.roster()?;
+        let before = self.project_members(project)?;
+        let here: BTreeSet<MemberId> = before
+            .iter()
+            .filter(|m| team.role(m).is_some())
+            .copied()
+            .collect();
+        Ok((here != before && here.contains(&self.identity().member)).then_some(here))
     }
 
     /// Sends a project's staged commit: merged once the server took it (its Welcome and history link then go in the

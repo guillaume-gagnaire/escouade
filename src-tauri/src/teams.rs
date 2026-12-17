@@ -364,6 +364,10 @@ pub fn say(e: &TeamError) -> String {
             "Ce serveur montre une autre équipe que celle de ton lien : rien n’a été envoyé. Préviens qui t’a donné le lien.",
             "This server shows another team than the one of your link: nothing was sent. Tell whoever gave you the link."
         ),
+        TeamError::RoleNotInStep => tr!(
+            "Le serveur ne te connaît pas encore comme administrateur : il l’apprend quand un autre administrateur ouvre Escouade. Réessaie dans un moment.",
+            "The server does not know you as an administrator yet: it learns it when another administrator opens Escouade. Try again in a moment."
+        ),
         TeamError::AskerBlocked => "Cette équipe ne prend plus de demande de ton compte : un de ses administrateurs l’a bloqué.".into(),
         TeamError::AlreadyInTeam => "Cet appareil est déjà dans cette équipe, ou sa demande y attend.".into(),
         TeamError::RequestGone => "Cette demande n’attend plus : un autre administrateur y a répondu, ou elle a été annulée.".into(),
@@ -444,9 +448,12 @@ struct Known {
     blocking: Option<DropAsked>,
     /// What this device asked the server's operator to remove, that waits still.
     drops_asked: Vec<DropAsked>,
-    /// `left` (« Quitter ») or `erased` (« Effacer l'équipe », MT-4): the team is over for this device, which reads it
-    /// no more and keeps its copies until « Retirer de cet appareil ».
+    /// `left` (« Quitter »), `erased` (« Effacer l'équipe », MT-4) or `removed` (taken out by an administrator, or the
+    /// team erased by another: ESC-914): the team is over for this device, which reads it no more and keeps its copies
+    /// until « Retirer de cet appareil ».
     ended: Option<String>,
+    /// The removals this administrator's device asked for that are not ended (ESC-914).
+    removing: Vec<team_removal::Removing>,
 }
 
 /// An entry of a stream, named to the server's operator: a project's (hex), or the team's own (None).
@@ -477,10 +484,25 @@ impl Known {
         self.protocol < TEAM_PROTOCOL
     }
 
-    /// What a gesture on a team left or erased answers.
+    /// What entering again a team that is over here answers: its copies go by a gesture of their own.
+    fn over_first(&self) -> Option<String> {
+        let over = self.over()?;
+        Some(tr!(
+            "{} Fais d’abord « Retirer de cet appareil », puis reprends ton lien ou ton code.",
+            "{} First choose “Remove from this device”, then use your link or your code again.",
+            over
+        ))
+    }
+
+    /// What a gesture on a team that is over answers.
     fn over(&self) -> Option<String> {
         Some(match self.ended.as_deref()? {
             "erased" => format!("L’équipe « {} » est effacée de son serveur.", self.name),
+            "removed" => tr!(
+                "Tu ne fais plus partie de l’équipe « {} ».",
+                "You are no longer in the team “{}”.",
+                self.name
+            ),
             _ => format!("Tu as quitté l’équipe « {} ».", self.name),
         })
     }
@@ -737,15 +759,6 @@ pub struct MachineView {
     pub me: bool,
 }
 
-/// What « Retirer » gave (ESC-910): the person is out; `code_error` says why the team code was not replaced, when it was
-/// asked.
-#[derive(Clone, Debug, Serialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
-pub struct MemberRemoved {
-    pub team: TeamView,
-    pub code_error: Option<String>,
-}
-
 /// A member of the team as the page « Équipe » shows them (TU-2): read from the signed journal (role, devices), the
 /// projects (name, type of each device) and the server (the day of each device's last passage).
 #[derive(Clone, Debug, Serialize, PartialEq, Eq)]
@@ -979,6 +992,8 @@ pub struct Teams {
     managed: Mutex<BTreeMap<String, team_server::Managed>>,
     /// The backups and the restorations of servers, by host.
     transfers: Mutex<BTreeMap<String, TeamServerTransfer>>,
+    /// Held by « Retirer » while it works: a reading does not end the same removal meanwhile (ESC-914).
+    removals: tokio::sync::Mutex<()>,
 }
 
 /// Where a reading of a team is told: the team's id (TS-9).
@@ -1022,6 +1037,9 @@ pub use team_code::{CodeGesture, TeamCodeView};
 mod team_heard;
 #[path = "teams_reach.rs"]
 mod team_reach;
+#[path = "teams_removal.rs"]
+mod team_removal;
+pub use team_removal::MemberRemoved;
 #[path = "teams_server.rs"]
 mod team_server;
 pub use team_server::{
@@ -1121,6 +1139,7 @@ impl Teams {
             said_certs: Mutex::default(),
             managed: Mutex::default(),
             transfers: Mutex::default(),
+            removals: Default::default(),
         };
         let known = teams.known.lock().clone();
         for k in known {
@@ -1686,58 +1705,6 @@ impl Teams {
         self.view(id).await
     }
 
-    /// « Retirer » on a person (ESC-910): an administrator takes them out, cut on the server first, then out of the group
-    /// (a new epoch). With `new_code`, the team code in force is replaced after: they may know it. The person is out
-    /// whatever happens to the code, and why it was not replaced is said.
-    pub async fn remove_member(
-        &self,
-        id: &str,
-        member: &str,
-        new_code: bool,
-    ) -> Result<MemberRemoved, String> {
-        self.unblocked(id)?;
-        let not_in = || {
-            tr!(
-                "Cette personne n’est pas de l’équipe.",
-                "This person is not of the team."
-            )
-        };
-        let member = MemberId(hex_id(member.trim()).map_err(|_| not_in())?);
-        let team = self.team(id)?;
-        {
-            let mut t = team.lock().await;
-            if !t.is_admin().unwrap_or(false) {
-                return Err(tr!(
-                    "Seul un administrateur de l’équipe en retire quelqu’un.",
-                    "Only an administrator of the team removes someone from it."
-                ));
-            }
-            if member == t.identity().member {
-                return Err(tr!(
-                    "Pour partir toi-même, fais « Quitter » en bas de Membres.",
-                    "To go yourself, use “Leave” at the bottom of Members."
-                ));
-            }
-            match t.roster().map_err(|e| say(&e))?.role(&member) {
-                Some(Role::Admin | Role::Member) => {}
-                Some(_) | None => return Err(not_in()),
-            }
-            t.remove_member(member)
-                .await
-                .map_err(|e| self.failed(id, e))?;
-            let _ = t.serve(now()).await;
-        }
-        (self.changed)();
-        let code_error = match new_code {
-            true => self.code_change(id, CodeGesture::Renew).await.err(),
-            false => None,
-        };
-        Ok(MemberRemoved {
-            team: self.view(id).await?,
-            code_error,
-        })
-    }
-
     /// The members of the team (TU-2): people first, then the machines of the team, each with their devices, their
     /// type and their last passage. The server is asked for the passages; offline, the last ones it gave are shown.
     pub async fn members(&self, id: &str) -> Result<Vec<TeamMemberView>, String> {
@@ -1887,10 +1854,10 @@ impl Teams {
             .iter()
             .find(|k| k.fingerprint == words_of(link.team().words()))
         {
-            return Err(format!(
-                "Cet appareil est déjà dans l’équipe « {} ».",
-                k.name
-            ));
+            // Over here, its copies still there: they are not replaced in silence.
+            return Err(k.over_first().unwrap_or_else(|| {
+                format!("Cet appareil est déjà dans l’équipe « {} ».", k.name)
+            }));
         }
         let setup = self.setup(&base, &host)?;
         let mut team = Team::join_link(setup, link).await.map_err(|e| say(&e))?;
@@ -2069,7 +2036,18 @@ impl Teams {
             }
         }
         match done {
-            Ok(Reading::Done) => self.after_reading(id, before, Ok(())).await,
+            Ok(Reading::Done) => {
+                let read = self.after_reading(id, before, Ok(())).await;
+                if self.known(id).is_ok_and(|k| !k.removing.is_empty()) {
+                    self.finish_removals(id).await;
+                    return self.view(id).await;
+                }
+                read
+            }
+            // Taken out of the team, or the team gone (ESC-914): over here, neither an error nor an alarm.
+            Err(e) if self.no_longer_in(id, &e).await => {
+                self.over(id, Ok(()), "removed", say).await
+            }
             Ok(Reading::Waits) => {
                 if self.known(id).is_ok_and(|k| k.last_error.is_some()) {
                     self.update(id, |k| k.last_error = None);
@@ -2286,14 +2264,22 @@ impl Teams {
         }
         self.pairings.lock().remove(id);
         self.words.lock().remove(id);
+        let mut said = false;
         self.update(id, |k| {
-            k.ended = Some(ended.into());
+            // « Quitter » and « Effacer » made here stand: the server tells this device too that it is out, and a
+            // reading under way finds it a moment after them.
+            if ended != "removed" || k.ended.is_none() {
+                k.ended = Some(ended.into());
+                said = true;
+            }
             k.last_error = None;
         });
         self.forget_settings(id);
         self.forget_breakers(id);
         self.forget_requests(id);
-        log::info!("teams: a team {ended}");
+        if said {
+            log::info!("teams: a team {ended}");
+        }
         (self.changed)();
         self.view(id).await
     }
@@ -2551,8 +2537,16 @@ impl Teams {
         let me = Arc::downgrade(self);
         let key = id.to_string();
         let handle = tokio::spawn(async move {
+            // Out of the team (ESC-914): the reading that says so is a task of its own, for it stops this one.
+            let revoked = |me: &std::sync::Weak<Teams>| {
+                if let Some(teams) = me.upgrade() {
+                    let key = key.clone();
+                    tokio::spawn(async move { teams.sync_heard(&key).await });
+                }
+            };
             while let Some(event) = feed.next().await {
                 if event == escouade_team::LiveEvent::Revoked {
+                    revoked(&me);
                     break;
                 }
                 let claim =
@@ -2565,7 +2559,11 @@ impl Teams {
                 // A burst of frames is read once.
                 for _ in 0..50 {
                     match tokio::time::timeout(Duration::from_millis(100), feed.next()).await {
-                        Ok(Some(escouade_team::LiveEvent::Revoked)) | Ok(None) => return,
+                        Ok(Some(escouade_team::LiveEvent::Revoked)) => {
+                            revoked(&me);
+                            return;
+                        }
+                        Ok(None) => return,
                         Ok(Some(e)) => {
                             let c = claim(&e);
                             claims |= c;

@@ -109,7 +109,12 @@ Le code ne fait entrer personne, et le serveur ne le connaît pas. Qui l’a voi
 
 ### Retirer quelqu’un
 
-Dans Membres, un administrateur clique « Retirer » sur la carte de la personne. Ses appareils ne lisent plus rien de ce qui s’écrit ensuite. « Nouveau code d’équipe » est coché d’office, puisqu’elle connaît peut-être l’ancien : donne le nouveau à qui doit encore entrer.
+Dans Membres, un administrateur clique « Retirer » sur la carte de la personne. Tous ses appareils sortent de l’équipe et de ses projets, et ne lisent plus rien de ce qui s’écrit ensuite ; ses invitations ouvertes ne servent plus. Ses autres équipes du serveur ne changent pas.
+
+- « Nouveau code d’équipe » est coché d’office, puisqu’elle connaît peut-être l’ancien : donne le nouveau à qui doit encore entrer.
+- **Coupé en route** (réseau, app fermée) ? Escouade finit le retrait à la prochaine lecture de l’équipe. Tu peux aussi refaire le geste.
+- **Un administrateur** a peut-être gardé la [clé de secours](team/join#la-cle-de-secours). Après son retrait, « Refaire la clé de secours » en donne une nouvelle, et l’ancienne ne sert plus.
+- **Chez la personne**, Escouade dit qu’elle ne fait plus partie de l’équipe. Ses copies restent sur son poste jusqu’à « Retirer de cet appareil ». Pour revenir, elle demande un code ou un lien, et un administrateur décide.
 
 ### Faire entrer quelqu’un
 
@@ -177,6 +182,7 @@ Celui qui crée l’équipe en devient le propriétaire et reçoit sa **clé de 
 - Note-les à la création avec les six mots de l’équipe, montrés en dessous : imprime-les, ou garde-les dans le gestionnaire de mots de passe de l’organisation. Jamais dans un message. La récupération demande les 24 mots et les six mots.
 - Tant qu’ils ne sont pas confirmés, Membres le dit. Si l’app a été fermée avant, les mots sont perdus : « Nouvelle clé de secours… », dans Administration, en fait une autre.
 - Une récupération donne une nouvelle clé de secours ; l’ancienne n’ouvre plus rien.
+- Un administrateur est parti ? Membres propose « Refaire la clé de secours ».
 
 Un simple membre n’a pas de clé de secours à garder.
 

@@ -554,16 +554,15 @@ async fn a_member_removed_takes_the_code_they_know_with_them() {
             known = code().await;
             assert!(known.expires.is_some(), "one for administrators stops");
         }
-        // Neither by a member, nor oneself, nor someone who is not of the team.
+        // Neither by a member, nor oneself.
         assert!(malik
             .remove_member(&p.id, &of(false), true)
             .await
             .unwrap_err()
             .contains("Seul un administrateur"));
-        for (who, said) in [(of(false), "Quitter"), ("00".repeat(16), "pas de l’équipe")] {
-            let no = p.alice.remove_member(&p.id, &who, true).await.unwrap_err();
-            assert!(no.contains(said), "{no}");
-        }
+        let no = p.alice.remove_member(&p.id, &of(false), true).await;
+        let no = no.unwrap_err();
+        assert!(no.contains("Quitter"), "{no}");
         let done = p
             .alice
             .remove_member(&p.id, &of(true), new_code)

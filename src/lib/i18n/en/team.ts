@@ -36,7 +36,8 @@ export default defineZone('team', {
     secondAdmin: 'Only one administrator. Name a second so the team doesn’t depend on one device.',
     keysInFile: 'Keychain unavailable: keys are in a file only you can read.',
     wordsPending: 'The recovery key was not confirmed.',
-    recoveryStale: 'An administrator left since the last recovery key. Create a new key and print it.',
+    recoveryStale: 'An administrator left and may have kept the recovery key. Make a new one: the old one will stop working.',
+    renewRecovery: 'Make a new recovery key',
     recoveryOutdated: 'This recovery key is too old to recover the team. Create a new key and print it.',
     wordsLost: 'Recovery key never confirmed. Create a new one and write it down.',
     showWords: 'See the 24 words again',
@@ -48,6 +49,8 @@ export default defineZone('team', {
     legacy:
       'This team comes from a team server of an earlier version (protocol 1): this version of Escouade no longer opens it. Remove it from this device.',
     left: 'You left “{name}”. Its copies stay on this device until you remove them.',
+    removed:
+      'You are no longer in “{name}”. Its copies stay on this device until you remove them. To come back, ask an administrator for a code or a link.',
     erased: '“{name}” is erased from {server}. Its copies stay on this device until you remove them.',
     forgetConfirm: 'Remove “{name}” from this device? Its keys will be erased here.',
     error: 'Failed: {error}',
@@ -97,7 +100,7 @@ export default defineZone('team', {
   },
   nulls: {
     title: 'Null commits',
-    lead: 'A device sent a commit the team’s rules refuse. If it wasn’t a mistake, remove the device or the member.',
+    lead: 'A device sent a commit the team’s rules refuse. If it wasn’t a mistake, use “Remove” on its author, in Members.',
     team: 'Team · epoch {epoch}',
     item: '{project} · epoch {epoch}',
     found: 'Found on {date}',

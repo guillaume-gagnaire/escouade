@@ -517,6 +517,7 @@ impl Server {
             )
             .route("/v2/teams/{team}", delete(server::delete_team))
             .route("/v2/teams/{team}/members/me", delete(api::leave_team))
+            .route("/v2/teams/{team}/members/remove", post(api::remove_members))
             .route(
                 "/v2/passages/{team}",
                 get(operate::passages).route_layer(middleware::from_fn_with_state(

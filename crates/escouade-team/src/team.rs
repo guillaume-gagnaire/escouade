@@ -1826,6 +1826,11 @@ impl Team {
             if self.device.is_removed() {
                 return Err(CryptoError::NotInTeam.into());
             }
+            // A commit sent without hearing back, which the stream read to its end does not have: the server never had
+            // it (ESC-914).
+            if self.device.pending().is_some() {
+                self.step(|t| Ok(t.device.abandon_pending()?))?;
+            }
             if self.device.is_done(&change)? {
                 return Ok(Applied::AlreadyDone);
             }
@@ -1872,9 +1877,11 @@ impl Team {
         self.apply(Change::SetRole(member, role)).await
     }
 
-    /// Removes a member (an administrator): the server cuts their devices first (their sessions and live
-    /// connections end), then the commit takes them out of the group and the roster, a new epoch that they do not
-    /// have (the rotation of a departure, C8-A).
+    /// Removes a member (an administrator): the server takes them out first, every device of their accounts at once, those
+    /// the group never had too, with their open invitations and the devices these let in that the group did not take
+    /// (ESC-914); then the commit takes them out of the group and the roster, a new epoch that they do not have (the
+    /// rotation of a departure, C8-A). Asked again after a cut, it ends what is left; someone who is out already is
+    /// [`Applied::AlreadyDone`].
     pub async fn remove_member(&mut self, member: MemberId) -> Result<Applied, Error> {
         self.sync().await?;
         if !self.device.is_admin()? {
@@ -1885,17 +1892,107 @@ impl Team {
                 "a member does not remove themself here".into(),
             ));
         }
-        let devices: Vec<DeviceId> = self
-            .device
-            .leaves()?
-            .into_iter()
-            .filter(|i| i.member == member && i.kind == DeviceKind::Device)
-            .map(|i| i.device)
-            .collect();
-        for d in devices {
-            self.cut(&d).await?;
+        // Until the group shows no device of theirs the server was not asked about: one may enter meanwhile.
+        let mut asked = BTreeSet::new();
+        loop {
+            let theirs: Vec<DeviceId> = self
+                .device
+                .leaves()?
+                .into_iter()
+                .filter(|i| i.member == member && i.kind == DeviceKind::Device)
+                .map(|i| i.device)
+                .filter(|d| !asked.contains(d))
+                .collect();
+            if theirs.is_empty() {
+                break;
+            }
+            asked.extend(theirs.iter().copied());
+            self.take_out(theirs).await?;
         }
         self.apply(Change::RemoveMember(member)).await
+    }
+
+    /// Whether the server has none of this member's devices in the team any more, as the group knows them: a removal cut
+    /// before its commit is to be ended (ESC-914).
+    pub async fn out_on_the_server(&self, member: MemberId) -> Result<bool, Error> {
+        let open: BTreeSet<Vec<u8>> = self
+            .client
+            .devices()
+            .await?
+            .into_iter()
+            .filter(|d| !d.revoked)
+            .map(|d| d.id)
+            .collect();
+        Ok(!self
+            .device
+            .leaves()?
+            .iter()
+            .any(|l| l.member == member && open.contains(l.device.0.as_slice())))
+    }
+
+    /// Takes people out of the team on the server, by the devices the group knows of them, then those their open
+    /// invitations let in that the group never took: nobody is left to compare their six words. Then the stream, read
+    /// again.
+    async fn take_out(&mut self, devices: Vec<DeviceId>) -> Result<(), Error> {
+        let me = self.identity().device;
+        let mut named: Vec<[u8; 16]> = devices.iter().map(|d| d.0).collect();
+        while !named.is_empty() {
+            let invited = match self.client.remove_members(&named).await {
+                Ok(said) => said.invited,
+                // Of this device's own account (a team brought back by its recovery key on the machine of the member who
+                // goes): its other devices go one by one, this one stays.
+                Err(e) if e.code() == Some("self") => {
+                    for d in named.drain(..).filter(|d| *d != me.0) {
+                        self.client.revoke(&d).await?;
+                    }
+                    Vec::new()
+                }
+                Err(ClientError::Refused { status: 403, .. }) => {
+                    return Err(self.not_admin().await)
+                }
+                Err(e) => return Err(e.into()),
+            };
+            self.sync().await?;
+            let group: BTreeSet<[u8; 16]> =
+                self.device.leaves()?.iter().map(|l| l.device.0).collect();
+            let waiting: Vec<[u8; 16]> = invited
+                .iter()
+                .filter_map(|d| <[u8; 16]>::try_from(d.as_slice()).ok())
+                .filter(|d| !group.contains(d))
+                .collect();
+            named.clear();
+            if waiting.is_empty() {
+                continue;
+            }
+            // One on the account of a member who stays goes alone, not their account.
+            let listed = self.client.devices().await?;
+            let account = |d: &[u8; 16]| {
+                let of = listed.iter().find(|l| l.id == *d);
+                of.and_then(|l| l.account.clone())
+            };
+            let stay: BTreeSet<Vec<u8>> = group.iter().filter_map(account).collect();
+            for d in waiting {
+                if account(&d).is_some_and(|a| stay.contains(&a)) {
+                    self.client.revoke(&d).await?;
+                } else {
+                    named.push(d);
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Why the server no longer takes this device for an administrator (ESC-914): out of the team, or no longer one, as
+    /// the stream read again says; else its role there is not in step yet, and an administrator's device puts it so.
+    async fn not_admin(&mut self) -> Error {
+        match self.sync().await {
+            Err(e) => e,
+            Ok(_) => match self.device.is_admin() {
+                Err(e) => e.into(),
+                Ok(false) => CryptoError::NotAdmin.into(),
+                Ok(true) => Error::RoleNotInStep,
+            },
+        }
     }
 
     /// Leaves the team (MT-4) with every device of this member's account. A device does not take itself out of an MLS
@@ -2314,9 +2411,18 @@ impl Team {
             }
             match self
                 .client
-                .register_token(body.hash, body.expires_in.min(DEFAULT_LIFETIME))
+                .register_token_of(
+                    &author.device.0,
+                    body.hash,
+                    body.expires_in.min(DEFAULT_LIFETIME),
+                )
                 .await
             {
+                // Its author was taken out of the team meanwhile (ESC-914).
+                Err(e) if e.code() == Some("asker_gone") => {
+                    self.step(drop_it)?;
+                    continue;
+                }
                 Ok(_) => {}
                 Err(e) if e.code() == Some("exists") => {}
                 // Not an administrator of the server: another will.

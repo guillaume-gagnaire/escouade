@@ -35,7 +35,7 @@ export interface TeamMemberView {
   devices: TeamDeviceView[];
 }
 
-/** What « Retirer » gave: the person is out; `codeError` says why the code was not replaced, when it was asked. */
+/** What « Retirer » gave: the person is out; `codeError` says why the code is not replaced yet, when it was asked. */
 export interface MemberRemoved {
   team: TeamView;
   codeError: string | null;

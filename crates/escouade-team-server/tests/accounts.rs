@@ -496,6 +496,7 @@ async fn a_device_nobody_admits_in_time_is_taken_out(b: Backend) {
             escouade_team_server::db::Waiting {
                 until: now - 1,
                 grant: token_hash(&token),
+                by: a.id.as_slice().try_into().unwrap(),
             },
             now - 1800,
             s.server.app().quotas(),

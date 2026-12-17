@@ -4,7 +4,8 @@
   // an administrator changes (`team_set_role`, TU-2; the last administrator keeps theirs, and the refusal is said) —,
   // the machines of the team, this device (add one of yours, read the team again, take it off this device), then
   // leaving the team or erasing it (TeamLeave, MT-4). An administrator also takes a person out, with the team code they may
-  // know replaced in the same gesture unless they say otherwise (ESC-910).
+  // know replaced in the same gesture unless they say otherwise (ESC-910); after an administrator, the recovery key to
+  // make again (ESC-914).
   import { untrack } from 'svelte';
   import { t } from '../../lib/i18n';
   import { fDateTime } from '../../lib/format';
@@ -23,6 +24,7 @@
   } from '../../lib/team-window';
   import { errorText, teams, teamsApi, type InvitationView, type TeamView } from '../../lib/teams.svelte';
   import Icon from '../Icon.svelte';
+  import RecoveryStale from './RecoveryStale.svelte';
   import TeamAdmissions from './TeamAdmissions.svelte';
   import TeamAlerts from './TeamAlerts.svelte';
   import TeamCode from './TeamCode.svelte';
@@ -36,6 +38,7 @@
     ondevice,
     onenroll,
     onforgotten,
+    onwords,
     now = Date.now(),
   }: {
     team: TeamView;
@@ -43,6 +46,8 @@
     ondevice: () => void;
     onenroll: () => void;
     onforgotten: () => void;
+    /** A new recovery key: its 24 words, to show once. */
+    onwords: (words: string[]) => void;
     now?: number;
   } = $props();
 
@@ -112,8 +117,11 @@
   let code = $state<TeamCodeView | null>(null);
   let newCode = $state(true);
   let removeError = $state('');
-  /** The person is out, the code not replaced: what to do. */
+  /** The person is out, the code not replaced yet. */
   let codeKept = $state('');
+  /** An administrator was just taken out: the recovery key is spoken of beside it. */
+  let adminOut = $state(false);
+  const keyHere = $derived(adminOut && team.recoveryStale);
   let taking = $state(false);
   /** A code that still opens the team, as this device reads it. */
   const live = $derived(!!code?.view.code && !code.view.code.expired);
@@ -125,6 +133,7 @@
     removing = m.id;
     removeError = '';
     codeKept = '';
+    adminOut = false;
     told = '';
     newCode = true;
     code = null;
@@ -144,6 +153,7 @@
     try {
       const done = await teamWindowApi.remove(team.id, m.id, asked);
       removing = null;
+      adminOut = m.role === 'admin';
       teams.put(done.team);
       if (done.codeError) codeKept = t('teamWindow.members.removedNoCode', { name, error: done.codeError });
       else told = t(asked ? 'teamWindow.members.removedCode' : 'teamWindow.members.removed', { name });
@@ -192,7 +202,7 @@
 </script>
 
 <section class="page" aria-label={team.name} data-testid="team-members">
-  <TeamAlerts {team} />
+  <TeamAlerts {team} {onwords} stale={!keyHere} />
 
   <header class="head">
     <div class="tx">
@@ -322,6 +332,7 @@
       </ul>
       {#if told}<p class="told" role="status">{told}</p>{/if}
       {#if codeKept}<p class="error" role="alert">{codeKept}</p>{/if}
+      {#if keyHere}<div class="key"><RecoveryStale {team} {onwords} /></div>{/if}
     {/if}
   </section>
 
@@ -402,6 +413,9 @@
   .told {
     margin-top: 8px;
     color: var(--soft);
+  }
+  .key {
+    margin-top: 8px;
   }
   .invs ul {
     display: flex;

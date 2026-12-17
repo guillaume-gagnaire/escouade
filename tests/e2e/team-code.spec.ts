@@ -8,7 +8,9 @@
 //
 // The team the link names (ESC-910): a link whose team is not the one the server shows is refused before anything is asked,
 // a link of before too; a code typed has its six words compared first. Then Léa removes Malik from Acme, « Nouveau code »
-// ticked from the start: the link he had opens nothing any more.
+// ticked from the start: the link he had opens nothing any more. His app says he is no longer of it (ESC-914), without an
+// alarm nor an error; Bureau d'études goes on, and Acme's copies stay until « Retirer de cet appareil ».
+// Last, removed from Bureau d'études as an administrator: Léa is offered to make the recovery key again.
 //
 // The team server's port: the worktree's `ESCOUADE_PORT_BASE` + 9 (the specs run one at a time), else one the system
 // gives. With ESCOUADE_E2E_SHOTS=<folder>, the screens are captured there, dark and light.
@@ -22,7 +24,7 @@ import type { Locator, Page } from '@playwright/test';
 import { expect, test } from './fixture';
 import { ask, codeOf, inBox, ipc, makeCode, paste } from './team-entry';
 import { hasTestTeam } from './team-server-bin';
-import { openTeam } from './team-window';
+import { openServers, openTeam } from './team-window';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const TEAM_SERVER = path.join(ROOT, 'src-tauri', 'target', 'debug', `escouade-team-server${process.platform === 'win32' ? '.exe' : ''}`);
@@ -109,6 +111,9 @@ interface TeamRead {
   id: string;
   name: string;
   joined: boolean;
+  ended?: string | null;
+  alarm?: unknown;
+  lastError?: string | null;
   members: number;
   fingerprint: string[];
   requests?: { id: string; suites: string[] }[];
@@ -263,11 +268,60 @@ test('a newcomer asks with the team code; let in with one click, then by the six
   await expect(members.getByTestId('team-code-value')).not.toHaveText(codeOf(acme.link), { timeout: 30_000 });
   expect((await listed(page, acme.id))?.members).toBe(1);
   await page.keyboard.press('Escape');
+
+  // His app says it on its own, and the team he is still in goes on.
+  await expect.poll(async () => (await listed(malik, acme.id))?.ended, { timeout: 30_000 }).toBe('removed');
+  expect(await listed(malik, acme.id)).toMatchObject({ joined: false, alarm: null, lastError: null });
+  expect(await listed(malik, bureau.id)).toMatchObject({ joined: true, alarm: null, lastError: null });
+  const servers = await openServers(malik);
+  const row = servers.getByTestId('server-ended');
+  await expect(row).toContainText(acme.name);
+  await expect(row).toContainText('Plus membre');
+  await expect(row).toContainText('Ses copies restent sur ce poste');
+  await shot(malik, 'retire-serveurs');
+  await row.getByRole('button', { name: 'Ouvrir' }).click();
+  const over = malik.getByTestId('team-ended');
+  await expect(over).toContainText('Tu ne fais plus partie de « Acme ».');
+  await expect(malik.getByRole('alert')).toHaveCount(0);
+  await shot(malik, 'retire-fenetre');
+  // Read again and again by the watch (every 800 ms): the same, and the copies there.
+  const copies = path.join(malikData, 'teams', acme.id);
+  await malik.waitForTimeout(3_000);
+  expect(await listed(malik, acme.id)).toMatchObject({ ended: 'removed', alarm: null, lastError: null });
+  expect(fs.existsSync(copies)).toBe(true);
+  await malik.getByRole('button', { name: 'Retirer de cet appareil' }).click();
+  await malik.getByRole('alertdialog').getByRole('button', { name: 'Retirer de cet appareil' }).click();
+  await expect.poll(() => fs.existsSync(copies), { timeout: 30_000 }).toBe(false);
+  await expect(malik.getByTestId('team-tile')).toHaveCount(1);
+  expect(await listed(malik, acme.id)).toBeUndefined();
+  await malik.keyboard.press('Escape');
+
   const last = await paste(malik, acme.link);
   await expect(last.getByTestId('join-code-said')).toContainText('Ce code ne correspond à aucune équipe de ce serveur', {
     timeout: 30_000,
   });
   await malik.keyboard.press('Escape');
+
+  // 4. An administrator taken out may have kept the recovery key: « Refaire la clé de secours », beside the removal.
+  const people = await openTeam(page, { name: bureau.name, tab: 'Membres' });
+  await people.getByRole('combobox', { name: 'Rôle de Malik Benali' }).selectOption('admin');
+  await expect(people).toContainText('Malik Benali est maintenant Administrateur.', { timeout: 30_000 });
+  await people.getByRole('button', { name: 'Retirer Malik Benali de l’équipe' }).click();
+  const sure = people.getByRole('alertdialog');
+  await expect(sure).not.toContainText('clé de secours');
+  await sure.getByRole('button', { name: 'Retirer', exact: true }).click();
+  const stale = people.getByTestId('recovery-stale');
+  await expect(stale).toContainText('il a peut-être gardé la clé de secours', { timeout: 30_000 });
+  await stale.scrollIntoViewIfNeeded();
+  await shot(page, 'retirer-admin');
+  await stale.getByRole('button', { name: 'Refaire la clé de secours' }).click();
+  await expect(
+    page
+      .getByRole('dialog')
+      .getByRole('listitem')
+      .filter({ hasText: /^\s*24/ }),
+  ).toHaveCount(1, { timeout: 30_000 });
+  await expect.poll(async () => (await listed(malik, bureau.id))?.ended, { timeout: 30_000 }).toBe('removed');
 
   // The keychain keeps nothing of the test.
   for (const p of [page, malik]) for (const t of await ipc<TeamRead[]>(p, 'team_list')) await ipc(p, 'team_forget', { team: t.id });

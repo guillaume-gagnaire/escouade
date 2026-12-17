@@ -432,6 +432,7 @@ export default {
     seeRequest: 'Voir la demande',
     left: 'Quittée',
     erased: 'Effacée',
+    outPill: 'Plus membre',
     endedLine: 'Ses copies restent sur ce poste',
     create: 'Créer une équipe',
     join: 'Rejoindre avec un code',

@@ -120,6 +120,7 @@ async fn second_device(s: &TestServer, d: &Device) -> Device {
             escouade_team_server::db::Waiting {
                 until: escouade_team_server::util::now() + 600,
                 grant,
+                by: d.id.as_slice().try_into().unwrap(),
             },
             escouade_team_server::util::now(),
             escouade_team_server::db::Quotas {

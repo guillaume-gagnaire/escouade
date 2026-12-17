@@ -537,6 +537,7 @@ mod tests {
                 &encode(&EnrollmentRequest {
                     expires_in: Some(60),
                     token_hash: Some(vec![7; 32]),
+                    ..Default::default()
                 }),
             );
             write(

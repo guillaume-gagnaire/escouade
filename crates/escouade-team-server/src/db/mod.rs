@@ -92,6 +92,95 @@ pub struct Waiting {
     pub until: i64,
     /// The SHA-256 of the token it entered with: what the device that added it knows it by.
     pub grant: [u8; 32],
+    /// The device that added it: the new one goes in no team this one is no longer in (ESC-914).
+    pub by: Id,
+}
+
+/// Who makes an enrolment token: the administrator's device that registers it, and the device it is of when that is
+/// another one (the invitation of a member, ESC-914).
+#[derive(Clone, Copy, Debug)]
+pub struct Maker {
+    pub by: Id,
+    pub asked: Option<Id>,
+}
+
+impl From<Id> for Maker {
+    fn from(by: Id) -> Maker {
+        Maker { by, asked: None }
+    }
+}
+
+/// What a removal did (ESC-914): the devices that were still in the team, and those still in it that came by an
+/// invitation of the person taken out (the administrator's app knows whether the team's group took them).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Removal {
+    pub removed: Vec<Id>,
+    pub invited: Vec<Id>,
+}
+
+/// A device whose place in a team ends, and whether it was one of its administrators.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Leaving {
+    pub device: Id,
+    pub admin: bool,
+}
+
+/// A device's place in a team, over or not, as a removal reads it ([`PLACES`]).
+pub(crate) struct Place {
+    pub device: Id,
+    pub account: Id,
+    pub role: Role,
+    pub over: bool,
+    pub invited_by: Option<Id>,
+}
+
+/// The places of a team ({team}).
+pub(crate) const PLACES: &str =
+    "SELECT m.device_id, d.account_id, m.role, COALESCE(m.revoked_at, d.revoked_at), m.invited_by
+    FROM memberships m JOIN devices d ON d.id = m.device_id WHERE m.team_id = {team} ORDER BY m.device_id";
+
+/// Who leaves the team with the devices `named`, asked by the administrator's device `by`: every device of their
+/// accounts, the places over included. A device the team never had is passed over, its answer the same.
+pub(crate) fn who_leaves(
+    places: &[Place],
+    by: &Id,
+    named: &[Id],
+) -> Result<(Vec<Leaving>, Removal)> {
+    let admin = places
+        .iter()
+        .find(|p| p.device == *by && !p.over && p.role == Role::Admin)
+        .ok_or(StoreError::NotAdmin)?;
+    let accounts: std::collections::HashSet<Id> = places
+        .iter()
+        .filter(|p| named.contains(&p.device))
+        .map(|p| p.account)
+        .collect();
+    if accounts.contains(&admin.account) {
+        return Err(StoreError::Themself);
+    }
+    let (theirs, others): (Vec<&Place>, Vec<&Place>) =
+        places.iter().partition(|p| accounts.contains(&p.account));
+    let leaving = theirs
+        .iter()
+        .map(|p| Leaving {
+            device: p.device,
+            admin: !p.over && p.role == Role::Admin,
+        })
+        .collect();
+    let theirs_by = |by: Option<Id>| by.is_some_and(|by| theirs.iter().any(|t| t.device == by));
+    let removal = Removal {
+        removed: theirs
+            .iter()
+            .filter(|p| !p.over)
+            .map(|p| p.device)
+            .collect(),
+        invited: others
+            .iter()
+            .filter(|p| !p.over && theirs_by(p.invited_by))
+            .map(|p| p.device)
+            .collect(),
+    };
+    Ok((leaving, removal))
 }
 
 /// A team a device is a member of, with its role there on the server (in step with the team's MLS roster).
@@ -352,6 +441,16 @@ impl Access {
 
     pub(crate) fn devices_bytes(&self) -> Vec<u8> {
         self.devices.concat()
+    }
+
+    /// The bytes of a list without the devices `gone`; None when none of them was there.
+    pub(crate) fn bytes_without(bytes: &[u8], gone: &[Leaving]) -> Option<Vec<u8>> {
+        let mut access = Access::from_parts(false, bytes);
+        let before = access.devices.len();
+        access
+            .devices
+            .retain(|d| !gone.iter().any(|g| g.device == *d));
+        (access.devices.len() < before).then(|| access.devices_bytes())
     }
 
     pub(crate) fn from_parts(everyone: bool, bytes: &[u8]) -> Access {
@@ -873,6 +972,7 @@ pub(crate) const COPIED: &[(&str, &[(&str, Col)])] = &[
             ("role", Col::Text),
             ("created_at", Col::Int),
             ("revoked_at", Col::Int),
+            ("invited_by", Col::Blob),
         ],
     ),
     (
@@ -887,6 +987,8 @@ pub(crate) const COPIED: &[(&str, &[(&str, Col)])] = &[
             ("reused_at", Col::Int),
             // Without it, a token would outlive the administrator who made it on the server restored.
             ("created_by", Col::Blob),
+            // The same for the member whose invitation it is.
+            ("asked_by", Col::Blob),
         ],
     ),
     (
@@ -1227,9 +1329,30 @@ pub(crate) const END_TOKENS: &str =
     "DELETE FROM tokens WHERE team_id = {team} AND kind = 1 AND used_at IS NULL
     AND (created_by = {device} OR created_by IS NULL)";
 
-/// Whether a token does not bring back `before`, revoked: an enrolment token made before it was taken out of the team.
-pub(crate) fn kept_out(before: &Device, kind: TokenKind, created_at: i64) -> bool {
-    kind == TokenKind::Device && before.revoked_at.is_some_and(|at| created_at < at)
+/// Ends the open invitations of a device whose place in a team ends, whatever its role ({team}, {device}, ESC-914).
+pub(crate) const END_INVITATIONS: &str =
+    "DELETE FROM tokens WHERE team_id = {team} AND kind = 1 AND used_at IS NULL AND asked_by = {device}";
+
+/// Since when the account of {device} is out of {team} with all its devices: no row while one is in it, NULL when none
+/// ever was.
+pub(crate) const ACCOUNT_OUT: &str =
+    "SELECT MAX(m.revoked_at) FROM members m JOIN devices d ON d.id = m.id
+    WHERE m.team_id = {team} AND d.account_id = (SELECT account_id FROM devices WHERE id = {device})
+    HAVING COUNT(CASE WHEN m.revoked_at IS NULL THEN 1 END) = 0";
+
+/// Whether a token does not bring a device back: an enrolment token made before the device was taken out of the team
+/// (`before`, its place), or its whole account (`account_out`, ESC-914: none of its other devices comes by it either).
+pub(crate) fn kept_out(
+    before: Option<&Device>,
+    account_out: Option<i64>,
+    kind: TokenKind,
+    created_at: i64,
+) -> bool {
+    let device_out = before.and_then(|m| m.revoked_at);
+    kind == TokenKind::Device
+        && device_out
+            .max(account_out)
+            .is_some_and(|at| created_at < at)
 }
 
 /// Whether the device {device} is an administrator of {team} now: who may make a token.
@@ -1295,6 +1418,12 @@ pub enum StoreError {
     /// Only an administrator changes who has access to a project.
     #[error("an administrator's")]
     NotAdmin,
+    /// A removal that names the device of the administrator who asks, or another of their account (ESC-914).
+    #[error("one leaves a team, one does not remove oneself")]
+    Themself,
+    /// A token of a device that is no longer in the team (ESC-914).
+    #[error("the device this token is of is not in the team")]
+    AskerGone,
     /// Another device holds the ticket.
     #[error("the ticket is taken")]
     Taken(Claim),
@@ -1376,13 +1505,14 @@ pub trait Store: Send + Sync {
     async fn ping(&self) -> Result<()>;
 
     /// Keeps a token. `by`: the administrator's device that makes it, checked in the same transaction (`NotAdmin`), so
-    /// that none is made once its role is over; None for the operator's.
+    /// that none is made once its role is over; None for the operator's. The device it is of is checked there too
+    /// (`AskerGone`): the invitation of a person taken out is not registered after them.
     async fn add_token(
         &self,
         hash: [u8; 32],
         kind: TokenKind,
         team: Option<Id>,
-        by: Option<Id>,
+        by: Option<Maker>,
         expires_at: Option<i64>,
         now: i64,
     ) -> Result<()>;
@@ -1392,8 +1522,8 @@ pub trait Store: Send + Sync {
     async fn cancel_token(&self, team: Id, hash: [u8; 32]) -> Result<bool>;
     /// Uses a token once: a device token makes a member of its team, a recovery token an administrator of its team. A
     /// new device comes with its account; a device signed in joins with its own (a device that is a member already
-    /// keeps its role, a revoked membership comes back, but not by an enrolment token made before it was revoked:
-    /// `BadToken`, and the token is not spent). A used token stays, used, until its time is over (then a
+    /// keeps its role, a revoked membership comes back, but not by an enrolment token made before it was revoked, or
+    /// before its whole account was: `BadToken`, and the token is not spent). A used token stays, used, until its time is over (then a
     /// week): a second use is `TokenUsed`, and noted for the team's administrators (`token_alerts`). Answers the
     /// member and the sort of the token it used.
     async fn enroll(
@@ -1428,7 +1558,8 @@ pub trait Store: Send + Sync {
     async fn revoke(&self, team: Id, device: Id, now: i64) -> Result<bool>;
     /// MT-8: a new device of `account` (`KeyTaken` when the key has a device already), and its memberships of `teams`,
     /// in one go: a team at its quota of devices refuses it all (`TooMany`). It waits for its admission
-    /// ([`Store::admit_account_device`]), a member of each team meanwhile, whatever the role it will have.
+    /// ([`Store::admit_account_device`]), a member of each team meanwhile, whatever the role it will have. A team the
+    /// device that adds it (`waiting.by`) is no longer in is passed over (ESC-914).
     async fn add_account_device(
         &self,
         account: Id,
@@ -1687,6 +1818,11 @@ pub trait Store: Send + Sync {
     /// The account leaves the team (MT-4): every device of it out of the team, at once. [`StoreError::LastAdmin`] when
     /// no administrator of another account would stay. The devices taken out.
     async fn leave_team(&self, team: Id, account: Id, now: i64) -> Result<Vec<Id>>;
+    /// An administrator's device `by` takes out of the team the accounts of the devices `named` (ESC-914): every device
+    /// of them, in one transaction, with their open invitations and their place in the projects kept to some members.
+    /// Their other teams are as before. `NotAdmin` when `by` is no longer an administrator (of two who take each other
+    /// out, one stays), `Themself` when one of the accounts is its own. Again, it answers the same and changes nothing.
+    async fn remove_members(&self, team: Id, by: Id, named: Vec<Id>, now: i64) -> Result<Removal>;
 
     // The team code (MT-5, `docs/TEAM-MULTI.md` §7.1, §10.1): the server keeps its lookup and its sealed card, never
     // the code.
@@ -1843,6 +1979,8 @@ pub(crate) const ERASE_ACCOUNT: &[&str] = &[
     "DELETE FROM memberships WHERE device_id IN (SELECT id FROM devices WHERE account_id = {id})",
     // Its tokens that did not serve ended with its roles ([`END_TOKENS`]): the others no longer say who made them.
     "UPDATE tokens SET created_by = NULL WHERE created_by IN (SELECT id FROM devices WHERE account_id = {id})",
+    "UPDATE tokens SET asked_by = NULL WHERE asked_by IN (SELECT id FROM devices WHERE account_id = {id})",
+    "UPDATE memberships SET invited_by = NULL WHERE invited_by IN (SELECT id FROM devices WHERE account_id = {id})",
     "DELETE FROM devices WHERE account_id = {id}",
     "UPDATE teams SET created_by = NULL WHERE created_by = {id}",
     "DELETE FROM accounts WHERE id = {id}",

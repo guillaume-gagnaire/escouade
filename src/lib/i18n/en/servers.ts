@@ -422,6 +422,7 @@ export default defineZone('servers', {
     seeRequest: 'See the request',
     left: 'Left',
     erased: 'Erased',
+    outPill: 'Not a member',
     endedLine: 'Its copies stay on this computer',
     create: 'Create a team',
     join: 'Join with a code',

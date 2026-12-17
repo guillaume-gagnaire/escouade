@@ -40,7 +40,8 @@ export default {
     keysInFile: 'Trousseau indisponible : les clés sont dans un fichier lisible par toi seul.',
     wordsPending: 'La clé de secours n’a pas été confirmée.',
     wordsLost: 'Clé de secours jamais confirmée. Crées-en une nouvelle et note-la.',
-    recoveryStale: 'Un administrateur est parti depuis la dernière clé de secours. Crée une nouvelle clé et imprime-la.',
+    recoveryStale: 'Un administrateur est parti : il a peut-être gardé la clé de secours. Refais-la : l’ancienne ne servira plus.',
+    renewRecovery: 'Refaire la clé de secours',
     recoveryOutdated: 'Cette clé de secours est trop ancienne pour récupérer l’équipe. Crée une nouvelle clé et imprime-la.',
     showWords: 'Revoir les 24 mots',
     newRecovery: 'Nouvelle clé de secours',
@@ -51,6 +52,8 @@ export default {
     legacy:
       'Cette équipe vient d’un serveur d’équipe d’une version d’avant (protocole 1) : cette version d’Escouade ne l’ouvre plus. Retire-la de cet appareil.',
     left: 'Tu as quitté « {name} ». Ses copies restent sur cet appareil jusqu’à ce que tu les retires.',
+    removed:
+      'Tu ne fais plus partie de « {name} ». Ses copies restent sur cet appareil jusqu’à ce que tu les retires. Pour y revenir, demande un code ou un lien à un administrateur.',
     erased: '« {name} » est effacée de {server}. Ses copies restent sur cet appareil jusqu’à ce que tu les retires.',
     forgetConfirm: 'Retirer « {name} » de cet appareil ? Ses clés y seront effacées.',
     error: 'Échec : {error}',
@@ -100,7 +103,7 @@ export default {
   },
   nulls: {
     title: 'Commits nuls',
-    lead: 'Un appareil a envoyé un commit hors des règles de l’équipe. Si ce n’est pas une erreur, retire l’appareil ou le membre.',
+    lead: 'Un appareil a envoyé un commit hors des règles de l’équipe. Si ce n’est pas une erreur, fais « Retirer » sur son auteur, dans Membres.',
     team: 'Équipe · époque {epoch}',
     item: '{project} · époque {epoch}',
     found: 'Trouvé le {date}',

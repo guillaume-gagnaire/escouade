@@ -210,8 +210,10 @@ describe('the window of the team (TU-5)', () => {
     expect(await within(confirm).findByTestId('remove-new-code')).toBeChecked();
     await userEvent.click(within(confirm).getByRole('button', { name: 'Retirer' }));
     expect(
-      await screen.findByText(/le code n’a pas été remplacé : fais « Nouveau code »\. Le serveur ne répond pas\./),
+      await screen.findByText(/Le code n’est pas encore remplacé : Escouade réessaie tout seul\. Le serveur ne répond pas\./),
     ).toBeInTheDocument();
+    // A member held no recovery key: not a word of it.
+    expect(screen.queryByTestId('recovery-stale')).toBeNull();
 
     // A code this device does not read yet: said, nothing to tick.
     held = code({ holds: false, code: null });
@@ -226,6 +228,45 @@ describe('the window of the team (TU-5)', () => {
     expect(await within(confirm).findByTestId('remove-new-code')).toBeChecked();
     await userEvent.click(within(confirm).getByRole('button', { name: 'Retirer' }));
     await waitFor(() => expect(be.called('team_member_remove').at(-1)?.args).toMatchObject({ newCode: true }));
+  });
+
+  it('offers to make the recovery key again once an administrator is taken out (ESC-914)', async () => {
+    const be = backend({
+      team_code: () => {
+        throw 'none';
+      },
+      team_member_remove: () => ({ team: team({ recoveryStale: true }), codeError: null }),
+      team_new_recovery: () => Array.from({ length: 24 }, (_, i) => `mot${i}`),
+    });
+    render(TeamModal);
+    expect(screen.queryByTestId('recovery-stale')).toBeNull();
+    await userEvent.click(await screen.findByRole('button', { name: 'Retirer Hugo Lefèvre de l’équipe' }));
+    const confirm = await screen.findByRole('alertdialog', { name: 'Retirer Hugo Lefèvre de l’équipe' });
+    // The confirmation says no more than for a member.
+    expect(confirm).not.toHaveTextContent('secours');
+    await waitFor(() => expect(within(confirm).getByRole('button', { name: 'Retirer' })).toBeEnabled());
+    await userEvent.click(within(confirm).getByRole('button', { name: 'Retirer' }));
+    // Once, beside what was just done.
+    const stale = await screen.findByTestId('recovery-stale');
+    expect(stale).toHaveTextContent('Un administrateur est parti : il a peut-être gardé la clé de secours.');
+    expect(be.called('team_new_recovery')).toHaveLength(0);
+    await userEvent.click(within(stale).getByRole('button', { name: 'Refaire la clé de secours' }));
+    expect(be.called('team_new_recovery')[0].args).toEqual({ team: ID });
+    expect(await screen.findByText('mot23')).toBeInTheDocument();
+  });
+
+  it('says to a person taken out that they are, their copies there until they remove them (ESC-914)', async () => {
+    const be = backend({ team_forget: () => null }, team({ joined: false, role: 'none', ended: 'removed' }));
+    render(TeamModal);
+    const said = await screen.findByTestId('team-ended');
+    expect(said).toHaveTextContent('Tu ne fais plus partie de « Acme »');
+    expect(said).toHaveTextContent('Ses copies restent sur cet appareil');
+    expect(screen.queryByRole('tab')).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(be.called('team_members')).toHaveLength(0);
+    await userEvent.click(screen.getByRole('button', { name: 'Retirer de cet appareil' }));
+    await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Retirer de cet appareil' }));
+    await waitFor(() => expect(be.called('team_forget')[0]?.args).toEqual({ team: ID }));
   });
 
   it('lets an administrator change a role, and says the refusal of the last administrator', async () => {

@@ -60,7 +60,7 @@ export default defineZone('teamWindow', {
     removeCodeUnread: 'This device does not read the team code yet. Once it shows, use “New code”.',
     removed: '{name} is no longer in the team.',
     removedCode: '{name} is no longer in the team, and the code is replaced.',
-    removedNoCode: '{name} is no longer in the team, but the code was not replaced: use “New code”. {error}',
+    removedNoCode: '{name} is no longer in the team. The code is not replaced yet: Escouade tries again on its own. {error}',
     noDevice: 'No device',
     loading: 'Reading the members…',
     thisDevice: 'This device',

@@ -74,4 +74,4 @@ Your devices’ keys are in the system keychain (the Windows Credential Manager,
 
 ## Leaving a team
 
-In Members, “Leave” takes all your devices out of the team; “Remove from this device” then erases its state and keys from this machine. What you wrote in the team stays there: it belongs to the team. Your account on the server is erased after 30 days with no team and no request.
+In Members, “Leave” takes all your devices out of the team; “Remove from this device” then erases its state and keys from this machine. If an administrator removes you, the copies on this machine stay until you do the same. What you wrote in the team stays there: it belongs to the team. Your account on the server is erased after 30 days with no team and no request.

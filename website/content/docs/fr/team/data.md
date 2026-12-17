@@ -74,4 +74,4 @@ Les clés de tes appareils sont dans le trousseau du système (le gestionnaire d
 
 ## Partir d’une équipe
 
-Dans Membres, « Quitter » sort tous tes appareils de l’équipe ; « Retirer de cet appareil » efface ensuite de ce poste son état et ses clés. Ce que tu as écrit dans l’équipe y reste : c’est à l’équipe. Ton compte sur le serveur s’efface après 30 jours sans équipe ni demande.
+Dans Membres, « Quitter » sort tous tes appareils de l’équipe ; « Retirer de cet appareil » efface ensuite de ce poste son état et ses clés. Si un administrateur te retire, les copies de ce poste restent de même jusqu’à ce geste. Ce que tu as écrit dans l’équipe y reste : c’est à l’équipe. Ton compte sur le serveur s’efface après 30 jours sans équipe ni demande.

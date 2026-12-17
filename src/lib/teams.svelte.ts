@@ -166,8 +166,11 @@ export interface TeamView {
   pinsLost?: boolean;
   /** A device refused or given up is still in the account there: the server did not answer yet (ESC-909). */
   accountOwed?: boolean;
-  /** « Quitter » or « Effacer l'équipe » (MT-4): nothing of it is read any more, its copies stay until it is removed here. */
-  ended?: 'left' | 'erased' | null;
+  /**
+   * « Quitter », « Effacer l'équipe » (MT-4), or taken out of it (ESC-914): nothing of it is read any more, its copies
+   * stay until it is removed here.
+   */
+  ended?: 'left' | 'erased' | 'removed' | null;
 }
 
 /** This device's account on a team server (`GET /v2/me`, MT-3). */

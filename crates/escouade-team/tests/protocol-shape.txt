@@ -12,11 +12,14 @@ additive ESC-869 : récupération demandée, entrée bloquante signalée, clé d
 additive ESC-905 : rien sur le fil ; les pages, les instantanés et le direct comptés dans le budget de mémoire (une place prise répond 429 rate_limited, une entrée trop grande pour une trame donne lagged)
 additive ESC-906 : les jetons d'inscription d'une équipe listés et annulés par ses administrateurs (GET /v2/teams/{team}/devices/enrollments, DELETE /v2/teams/{team}/devices/enrollments/{enrollment})
 additive ESC-909 : l'appareil ajouté au compte attend son admission (POST /v2/accounts/devices/entries/{grant}/admit et …/revoke, pending dans /v2/me et dans l'ouverture d'un code, admits dans la réponse scellée)
+additive ESC-914 : une personne retirée de l'équipe avec tous ses appareils (members/remove), et l'appareil dont une invitation est, au champ device de son enregistrement
 code address -
 code app_too_old -
+code asker_gone -
 code bad_body -
 code bad_cbor -
 code bad_device -
+code bad_devices -
 code bad_hash -
 code bad_id -
 code bad_key -
@@ -167,12 +170,13 @@ route POST /v2/server/teams/{team}/suspend e13c7d814cd60d56
 route POST /v2/server/update 2c4f4b8717ac621c
 route POST /v2/teams 0cb29f2791364306
 route POST /v2/teams/{team}/blocked 0aea14f067eb0168
-route POST /v2/teams/{team}/devices/enrollments 85850f1c219f8c0d
+route POST /v2/teams/{team}/devices/enrollments b8e725cd38516ec6
 route POST /v2/teams/{team}/devices/{device}/revoke 2cd862a3af5db30a
 route POST /v2/teams/{team}/devices/{device}/role 485191d001619c0f
 route POST /v2/teams/{team}/leases/{name} 4a744338495f425d
 route POST /v2/teams/{team}/leases/{name}/release 50fb34f6184ac60e
 route POST /v2/teams/{team}/leases/{name}/renew 50fb34f6184ac60e
+route POST /v2/teams/{team}/members/remove 5af2b49e7f440b55
 route POST /v2/teams/{team}/pair 3572ff42921cdc19
 route POST /v2/teams/{team}/pair/{slot}/answer a1afb0fda77c1f21
 route POST /v2/teams/{team}/projects/{project}/claims/{ticket} 496545b58fb1c8f6
@@ -227,7 +231,7 @@ type DroppedInfo ae8b25042f2a621c
 type EnrollRequest cf223112e9f3c008
 type EnrollResponse 0764b12b47ba84bd
 type EnrollmentInfo 05201f14d766a5c6
-type EnrollmentRequest fa5806c555807857
+type EnrollmentRequest 81b95de9892de0cc
 type Enrollments 1246d5d156fc5aec
 type Entries 5db45a33e15bf931
 type EntriesAsked a3eef9154840abe0
@@ -247,6 +251,8 @@ type LeaseAnswer c5b72a16e85f0d0e
 type LeaseFenceWire 9ff4cd896edf68d1
 type LeaveBody 7d0107b3611eb099
 type Me 1b280e6eee17b59a
+type MemberRemove ee61d02395f487ea
+type MemberRemoved 819e9e8a28921b96
 type OwnRequestInfo 70af0503c6a69c2b
 type PairAnswer 8a6d09fb36d77474
 type PairMessage b5708496cd256659

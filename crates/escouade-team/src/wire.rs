@@ -296,6 +296,24 @@ pub struct EnrollmentRequest {
     /// The SHA-256 of a token this device made (an invitation's, `invite::server_token`): the server registers it.
     #[serde(default, with = "opt_bytes", skip_serializing_if = "Option::is_none")]
     pub token_hash: Option<Vec<u8>>,
+    /// The device whose invitation it is, when an administrator registers a member's (ESC-914): the invitation ends
+    /// with that device's place in the team. 409 `asker_gone` when it has none any more.
+    #[serde(default, with = "opt_bytes", skip_serializing_if = "Option::is_none")]
+    pub device: Option<Vec<u8>>,
+}
+
+/// `POST /v2/teams/{t}/members/remove` (ESC-914): the devices of the person taken out, as the team's group knows them.
+/// The server takes out every device of their accounts.
+#[derive(Debug, Default, Serialize, Deserialize)]
+pub struct MemberRemove {
+    pub devices: Vec<serde_bytes::ByteBuf>,
+}
+
+/// The devices that were still in the team, and those still in it that came by an invitation of the person.
+#[derive(Debug, Default, Serialize, Deserialize)]
+pub struct MemberRemoved {
+    pub removed: Vec<serde_bytes::ByteBuf>,
+    pub invited: Vec<serde_bytes::ByteBuf>,
 }
 
 #[derive(Debug, Serialize, Deserialize)]

@@ -247,6 +247,24 @@ pub mod wire {
         /// `#`, which the server never sees). The answer then carries no token.
         #[serde(default, with = "opt_bytes", skip_serializing_if = "Option::is_none")]
         pub token_hash: Option<Vec<u8>>,
+        /// The device this invitation is of, when an administrator registers a member's (ESC-914): it ends with that
+        /// device's place in the team, and 409 `asker_gone` when it has none any more.
+        #[serde(default, with = "opt_bytes", skip_serializing_if = "Option::is_none")]
+        pub device: Option<Vec<u8>>,
+    }
+
+    /// `POST /v2/teams/{t}/members/remove` (ESC-914): the devices of the person the team's group knows. The server
+    /// takes out every device of their accounts.
+    #[derive(Debug, Default, Serialize, Deserialize)]
+    pub struct MemberRemove {
+        pub devices: Vec<serde_bytes::ByteBuf>,
+    }
+
+    /// The devices that were still in the team, and those still in it that came by an invitation of the person.
+    #[derive(Debug, Default, Serialize, Deserialize)]
+    pub struct MemberRemoved {
+        pub removed: Vec<serde_bytes::ByteBuf>,
+        pub invited: Vec<serde_bytes::ByteBuf>,
     }
 
     /// The token's SHA-256 the administrator gave, registered.
@@ -782,6 +800,15 @@ pub(crate) fn store_problem(e: StoreError) -> Problem {
             "no_access",
             "this device has no access to this project",
         ),
+        StoreError::Themself => Problem::bad_request(
+            "self",
+            "an administrator leaves the team, and does not remove themself",
+        ),
+        StoreError::AskerGone => Problem::new(
+            StatusCode::CONFLICT,
+            "asker_gone",
+            "the device this invitation is of is no longer in the team",
+        ),
         StoreError::NotAdmin => Problem::new(
             StatusCode::FORBIDDEN,
             "not_admin",
@@ -1146,6 +1173,50 @@ pub async fn leave_team(State(app): State<Shared>, authed: Authed) -> Result<Sta
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// `POST /v2/teams/{team}/members/remove` (ESC-914): an administrator takes a person out of the team: every device of
+/// the accounts of the devices named, at once, as a departure does ([`leave_team`]), with their open invitations and
+/// their place in the projects kept to some members. Their other teams are as before. 400 `self` when one of the
+/// accounts is the administrator's own. Again, the same answer: a removal cut midway is asked again.
+pub async fn remove_members(
+    State(app): State<Shared>,
+    authed: Authed,
+    Cbor(req): Cbor<MemberRemove>,
+) -> Result<Cbor<MemberRemoved>, Problem> {
+    if !authed.is_admin() {
+        return Err(Problem::forbidden("only an administrator removes a person"));
+    }
+    if req.devices.is_empty() || req.devices.len() > app.limits.max_devices as usize {
+        return Err(Problem::bad_request(
+            "bad_devices",
+            "no device, or too many",
+        ));
+    }
+    let named = req
+        .devices
+        .iter()
+        .map(|d| device_id(d))
+        .collect::<Result<Vec<Id>, Problem>>()?;
+    let team = authed.device.team;
+    let removal = app
+        .store
+        .remove_members(team, authed.device.id, named, now())
+        .await
+        .map_err(store_problem)?;
+    for device in &removal.removed {
+        app.hub.publish(&team, Event::Revoked(*device));
+        app.audit.revoked(authed.by(), device);
+    }
+    let listed = |ids: Vec<Id>| {
+        ids.into_iter()
+            .map(|d| serde_bytes::ByteBuf::from(d.to_vec()))
+            .collect()
+    };
+    Ok(Cbor(MemberRemoved {
+        removed: listed(removal.removed),
+        invited: listed(removal.invited),
+    }))
+}
+
 /// `GET /v2/me`: the account of the device signed in, its devices, and the device's teams with its role in each. Never
 /// a team of another device of the account: each device has its own memberships.
 pub async fn me(State(app): State<Shared>, signed: Signed) -> Result<Cbor<Me>, Problem> {
@@ -1308,7 +1379,10 @@ pub async fn create_enrollment(
             hash,
             crate::db::TokenKind::Device,
             Some(authed.device.team),
-            Some(authed.device.id),
+            Some(crate::db::Maker {
+                by: authed.device.id,
+                asked: req.device.as_deref().map(device_id).transpose()?,
+            }),
             Some(now() + ttl.as_secs() as i64),
             now(),
         )
@@ -1926,10 +2000,11 @@ pub async fn account_device_add(
         .add_account_device(
             grant.account,
             public_key,
-            teams.clone(),
+            teams,
             crate::db::Waiting {
                 until: now + WAITING_SECS,
                 grant: hash,
+                by: by.id,
             },
             now,
             app.quotas(),
@@ -1944,6 +2019,15 @@ pub async fn account_device_add(
             .map_err(store_problem)?;
         return Err(refused());
     }
+    // Those it is in: a team its account was taken out of meanwhile is none (ESC-914).
+    let teams: Vec<Id> = app
+        .store
+        .memberships(device.id)
+        .await
+        .map_err(store_problem)?
+        .into_iter()
+        .map(|m| m.team)
+        .collect();
     for team in &teams {
         app.audit.enrolled(
             &crate::db::Device {

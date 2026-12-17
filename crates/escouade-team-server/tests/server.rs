@@ -223,6 +223,7 @@ async fn an_administrator_adds_a_device_and_revokes_it(b: Backend) {
             &EnrollmentRequest {
                 expires_in: Some(1),
                 token_hash: None,
+                ..Default::default()
             },
         )
         .await

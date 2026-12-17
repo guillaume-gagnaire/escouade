@@ -95,6 +95,7 @@ pub(super) const ROUTES: &[(&str, &str)] = &[
     ("POST", "/v2/teams"),
     ("DELETE", "/v2/teams/{team}"),
     ("DELETE", "/v2/teams/{team}/members/me"),
+    ("POST", "/v2/teams/{team}/members/remove"),
     ("GET", "/v2/teams/{team}/devices"),
     ("GET", "/v2/teams/{team}/devices/enrollments"),
     ("POST", "/v2/teams/{team}/devices/enrollments"),
@@ -361,11 +362,13 @@ impl Bench {
     async fn waits(&self, secrets: &mut Secrets, team: Id, by: &Dev) -> [u8; 32] {
         let app = self.server.app();
         let now = crate::util::now();
-        let by = app.store.device(by.id).await.expect("the base");
+        let opener = by.id;
+        let by = app.store.device(opener).await.expect("the base");
         let (public, grant): ([u8; 32], [u8; 32]) = (random(), random());
         let waiting = Waiting {
             until: now + 600,
             grant,
+            by: opener,
         };
         let made = app
             .store
@@ -797,6 +800,19 @@ fn body_of(s: &Step<'_>, me: &Side, by: &Dev, named: &Named<'_>) -> Vec<u8> {
             mac_failed: s.n & 2 == 2,
         }),
         "/v2/teams/{team}/devices/{device}/role" => encode(&RoleRequest { role }),
+        // The invitation of a device: of the sender's team, or of the other's.
+        "/v2/teams/{team}/devices/enrollments" => encode(&EnrollmentRequest {
+            device: yes.then(|| device.to_vec()),
+            ..Default::default()
+        }),
+        // A person taken out (ESC-914), by their device; a device nobody has with it.
+        "/v2/teams/{team}/members/remove" => encode(&MemberRemove {
+            devices: [Some(device), yes.then(random)]
+                .into_iter()
+                .flatten()
+                .map(|d: Id| ByteBuf::from(d.to_vec()))
+                .collect(),
+        }),
         "/v2/teams/{team}/stream" | "/v2/teams/{team}/projects/{project}/stream" => {
             let commit = n == 3;
             // The stream of the server's certificate is given to whoever asks: a word on it, never a content.

@@ -44,6 +44,7 @@ CREATE TABLE IF NOT EXISTS memberships (
     role TEXT NOT NULL,
     created_at BIGINT NOT NULL,
     revoked_at BIGINT,
+    invited_by BYTEA,
     PRIMARY KEY (team_id, device_id)
 );
 CREATE INDEX IF NOT EXISTS memberships_device ON memberships(device_id);
@@ -59,7 +60,8 @@ CREATE TABLE IF NOT EXISTS tokens (
     expires_at BIGINT,
     used_at BIGINT,
     reused_at BIGINT,
-    created_by BYTEA
+    created_by BYTEA,
+    asked_by BYTEA
 );
 CREATE TABLE IF NOT EXISTS team_entries (
     team_id BYTEA NOT NULL,
@@ -545,6 +547,78 @@ async fn end_tokens(tx: &tokio_postgres::Transaction<'_>, team: &Id, device: &Id
     Ok(())
 }
 
+/// Ends the place of devices in a team: their memberships, the tokens they made as administrators and their open
+/// invitations, and their place in the projects kept to some members (ESC-914). The team's row is locked by the caller.
+async fn take_out(
+    tx: &tokio_postgres::Transaction<'_>,
+    team: &Id,
+    gone: &[Leaving],
+    now: i64,
+) -> Result<()> {
+    let invitations = END_INVITATIONS
+        .replace("{team}", "$1")
+        .replace("{device}", "$2");
+    for leaving in gone {
+        tx.execute(
+            "UPDATE memberships SET revoked_at = COALESCE(revoked_at, $3) WHERE device_id = $1 AND team_id = $2",
+            &[&leaving.device.as_slice(), &team.as_slice(), &now],
+        )
+        .await?;
+        if leaving.admin {
+            end_tokens(tx, team, &leaving.device).await?;
+        }
+        tx.execute(
+            &invitations,
+            &[&team.as_slice(), &leaving.device.as_slice()],
+        )
+        .await?;
+    }
+    let mut freed: i64 = 0;
+    let lists = tx
+        .query(
+            "SELECT project_id, devices FROM project_access WHERE team_id = $1 AND LENGTH(devices) > 0",
+            &[&team.as_slice()],
+        )
+        .await?;
+    for row in lists {
+        let (project, list): (Vec<u8>, Vec<u8>) = (row.get(0), row.get(1));
+        let Some(left) = Access::bytes_without(&list, gone) else {
+            continue;
+        };
+        freed += (list.len() - left.len()) as i64;
+        tx.execute(
+            "UPDATE project_access SET devices = $3 WHERE team_id = $1 AND project_id = $2",
+            &[&team.as_slice(), &project, &left],
+        )
+        .await?;
+    }
+    if freed > 0 {
+        tx.execute(
+            "UPDATE teams SET stored = GREATEST(stored - $2, 0) WHERE id = $1",
+            &[&team.as_slice(), &freed],
+        )
+        .await?;
+    }
+    Ok(())
+}
+
+async fn places(tx: &tokio_postgres::Transaction<'_>, team: &Id) -> Result<Vec<Place>> {
+    let rows = tx
+        .query(&PLACES.replace("{team}", "$1"), &[&team.as_slice()])
+        .await?;
+    rows.iter()
+        .map(|r| {
+            Ok(Place {
+                device: id_of(r.get(0))?,
+                account: id_of(r.get(1))?,
+                role: Role::parse(r.get(2)),
+                over: r.get::<_, Option<i64>>(3).is_some(),
+                invited_by: r.get::<_, Option<Vec<u8>>>(4).map(id_of).transpose()?,
+            })
+        })
+        .collect()
+}
+
 async fn member_of(
     c: &impl tokio_postgres::GenericClient,
     team: &Id,
@@ -955,7 +1029,8 @@ impl Store for Postgres {
             .await?;
         // Added to a base of protocol 2 made before: a team suspended by the operator, and its own quota (MT-2); since
         // when an account is empty, and the bytes of a code counted in the quota (MT-9); who made a token; a device that
-        // waits for its admission, and the token it entered with (ESC-909). One batch, one transaction.
+        // waits for its admission, and the token it entered with (ESC-909); whose invitation a token is, and by whose a
+        // member came (ESC-914). One batch, one transaction.
         client
             .batch_execute(&format!(
                 "ALTER TABLE teams ADD COLUMN IF NOT EXISTS suspended_at BIGINT;
@@ -963,6 +1038,8 @@ impl Store for Postgres {
                  ALTER TABLE accounts ADD COLUMN IF NOT EXISTS idle_since BIGINT;
                  ALTER TABLE team_codes ADD COLUMN IF NOT EXISTS bytes BIGINT NOT NULL DEFAULT 0;
                  ALTER TABLE tokens ADD COLUMN IF NOT EXISTS created_by BYTEA;
+                 ALTER TABLE tokens ADD COLUMN IF NOT EXISTS asked_by BYTEA;
+                 ALTER TABLE memberships ADD COLUMN IF NOT EXISTS invited_by BYTEA;
                  ALTER TABLE devices ADD COLUMN IF NOT EXISTS pending_until BIGINT;
                  ALTER TABLE devices ADD COLUMN IF NOT EXISTS grant_hash BYTEA;
                  {COUNT_CODES}"
@@ -981,31 +1058,47 @@ impl Store for Postgres {
         hash: [u8; 32],
         kind: TokenKind,
         team: Option<Id>,
-        by: Option<Id>,
+        by: Option<Maker>,
         expires_at: Option<i64>,
         now: i64,
     ) -> Result<()> {
         let kind: i64 = kind.code();
         let mut client = self.client.lock().await;
         let tx = client.transaction().await?;
-        if let Some(by) = &by {
+        if let Some(maker) = &by {
             let team = team.as_ref().ok_or(StoreError::NotAdmin)?;
             // The team's row, locked: a role that ends counts before the token, or after it and ends it.
             lock_team(&tx, team).await?;
             let sql = IS_ADMIN.replace("{team}", "$1").replace("{device}", "$2");
             if tx
-                .query_opt(&sql, &[&team.as_slice(), &by.as_slice()])
+                .query_opt(&sql, &[&team.as_slice(), &maker.by.as_slice()])
                 .await?
                 .is_none()
             {
                 return Err(StoreError::NotAdmin);
             }
+            if let Some(asked) = &maker.asked {
+                let asker = member_of(&tx, team, asked).await?;
+                if asker.is_none_or(|m| m.revoked_at.is_some()) {
+                    return Err(StoreError::AskerGone);
+                }
+            }
         }
-        let (team, by) = (team.map(|t| t.to_vec()), by.map(|d| d.to_vec()));
+        let team = team.map(|t| t.to_vec());
+        let asked = by.and_then(|m| m.asked).map(|d| d.to_vec());
+        let by = by.map(|m| m.by.to_vec());
         tx.execute(
-            "INSERT INTO tokens (hash, kind, team_id, created_at, expires_at, created_by)
-             VALUES ($1, $2, $3, $4, $5, $6)",
-            &[&hash.as_slice(), &kind, &team, &now, &expires_at, &by],
+            "INSERT INTO tokens (hash, kind, team_id, created_at, expires_at, created_by, asked_by)
+             VALUES ($1, $2, $3, $4, $5, $6, $7)",
+            &[
+                &hash.as_slice(),
+                &kind,
+                &team,
+                &now,
+                &expires_at,
+                &by,
+                &asked,
+            ],
         )
         .await?;
         tx.commit().await?;
@@ -1059,7 +1152,8 @@ impl Store for Postgres {
         let tx = client.transaction().await?;
         let Some(token) = tx
             .query_opt(
-                "SELECT kind, team_id, expires_at, used_at, created_at FROM tokens WHERE hash = $1 FOR UPDATE",
+                "SELECT kind, team_id, expires_at, used_at, created_at, COALESCE(asked_by, created_by)
+                 FROM tokens WHERE hash = $1 FOR UPDATE",
                 &[&hash.as_slice()],
             )
             .await?
@@ -1070,6 +1164,7 @@ impl Store for Postgres {
         let team: Option<Vec<u8>> = token.get(1);
         let expires_at: Option<i64> = token.get(2);
         let used_at: Option<i64> = token.get(3);
+        let invited_by: Option<Vec<u8>> = token.get(5);
         if used_at.is_some() {
             tx.execute(
                 "UPDATE tokens SET reused_at = $2 WHERE hash = $1",
@@ -1100,10 +1195,16 @@ impl Store for Postgres {
             Enrollee::Signed(id) => id,
         };
         let before = member_of(&tx, &team, &device).await?;
-        if before
-            .as_ref()
-            .is_some_and(|m| kept_out(m, kind, token.get(4)))
-        {
+        let account_out: Option<i64> = tx
+            .query_opt(
+                &ACCOUNT_OUT
+                    .replace("{team}", "$1")
+                    .replace("{device}", "$2"),
+                &[&team.as_slice(), &device.as_slice()],
+            )
+            .await?
+            .and_then(|r| r.get(0));
+        if kept_out(before.as_ref(), account_out, kind, token.get(4)) {
             return Err(StoreError::BadToken);
         }
         let role = match before {
@@ -1135,10 +1236,11 @@ impl Store for Postgres {
             }
         };
         tx.execute(
-            "INSERT INTO memberships (team_id, device_id, role, created_at) VALUES ($1, $2, $3, $4)
+            "INSERT INTO memberships (team_id, device_id, role, created_at, invited_by) VALUES ($1, $2, $3, $4, $5)
              ON CONFLICT (team_id, device_id) DO UPDATE SET role = excluded.role, revoked_at = NULL,
+               invited_by = CASE WHEN memberships.revoked_at IS NULL THEN memberships.invited_by ELSE excluded.invited_by END,
                created_at = CASE WHEN memberships.revoked_at IS NULL THEN memberships.created_at ELSE excluded.created_at END",
-            &[&team.as_slice(), &device.as_slice(), &role.as_str(), &now],
+            &[&team.as_slice(), &device.as_slice(), &role.as_str(), &now, &invited_by],
         )
         .await?;
         // Kept used, not deleted: a second use is told apart from an unknown token.
@@ -1294,14 +1396,8 @@ impl Store for Postgres {
                 return Err(StoreError::LastAdmin);
             }
         }
-        tx.execute(
-            "UPDATE memberships SET revoked_at = COALESCE(revoked_at, $3) WHERE device_id = $1 AND team_id = $2",
-            &[&device.as_slice(), &team.as_slice(), &now],
-        )
-        .await?;
-        if Role::parse(&role) == Role::Admin {
-            end_tokens(&tx, &team, &device).await?;
-        }
+        let admin = Role::parse(&role) == Role::Admin;
+        take_out(&tx, &team, &[Leaving { device, admin }], now).await?;
         tx.commit().await?;
         Ok(true)
     }
@@ -1348,6 +1444,10 @@ impl Store for Postgres {
                 &[&team.as_slice()],
             )
             .await?;
+            let opener = member_of(&tx, team, &waiting.by).await?;
+            if opener.is_none_or(|m| m.revoked_at.is_some()) {
+                continue;
+            }
             let count: i64 = tx
                 .query_one(
                     "SELECT COUNT(*) FROM members WHERE team_id = $1 AND revoked_at IS NULL",
@@ -1504,14 +1604,10 @@ impl Store for Postgres {
                 }
             }
         }
-        for (team, _) in teams.iter().filter(|(_, r)| *r == Role::Admin) {
-            end_tokens(&tx, team, &device).await?;
+        for (team, role) in &teams {
+            let admin = *role == Role::Admin;
+            take_out(&tx, team, &[Leaving { device, admin }], now).await?;
         }
-        tx.execute(
-            "UPDATE memberships SET revoked_at = COALESCE(revoked_at, $2) WHERE device_id = $1",
-            &[&device.as_slice(), &now],
-        )
-        .await?;
         tx.execute(
             "UPDATE devices SET revoked_at = $2 WHERE id = $1",
             &[&device.as_slice(), &now],
@@ -2806,7 +2902,10 @@ impl Store for Postgres {
         for row in rows {
             let is_admin = Role::parse(row.get(1)) == Role::Admin;
             if row.get::<_, Vec<u8>>(2) == account {
-                leaving.push((id_of(row.get(0))?, is_admin));
+                leaving.push(Leaving {
+                    device: id_of(row.get(0))?,
+                    admin: is_admin,
+                });
                 admin |= is_admin;
             } else {
                 kept |= is_admin;
@@ -2815,18 +2914,20 @@ impl Store for Postgres {
         if admin && !kept {
             return Err(StoreError::LastAdmin);
         }
-        for (device, is_admin) in &leaving {
-            tx.execute(
-                "UPDATE memberships SET revoked_at = $3 WHERE device_id = $1 AND team_id = $2 AND revoked_at IS NULL",
-                &[&device.as_slice(), &team.as_slice(), &now],
-            )
-            .await?;
-            if *is_admin {
-                end_tokens(&tx, &team, device).await?;
-            }
-        }
+        take_out(&tx, &team, &leaving, now).await?;
         tx.commit().await?;
-        Ok(leaving.into_iter().map(|(d, _)| d).collect())
+        Ok(leaving.into_iter().map(|l| l.device).collect())
+    }
+
+    async fn remove_members(&self, team: Id, by: Id, named: Vec<Id>, now: i64) -> Result<Removal> {
+        let mut client = self.client.lock().await;
+        let tx = client.transaction().await?;
+        // The team's row, locked: of two administrators who take each other out, the second is no longer one.
+        lock_team(&tx, &team).await?;
+        let (leaving, removal) = who_leaves(&places(&tx, &team).await?, &by, &named)?;
+        take_out(&tx, &team, &leaving, now).await?;
+        tx.commit().await?;
+        Ok(removal)
     }
 
     async fn put_code(&self, team: Id, code: CodeRow, now: i64, quotas: Quotas) -> Result<bool> {

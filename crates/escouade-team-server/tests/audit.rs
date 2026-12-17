@@ -160,6 +160,7 @@ async fn a_whole_journey_goes_out_in_opaque_ids_without_content_nor_secret(b: Ba
             &EnrollmentRequest {
                 expires_in: None,
                 token_hash: Some(token_hash(&invite).to_vec()),
+                ..Default::default()
             },
         )
         .await

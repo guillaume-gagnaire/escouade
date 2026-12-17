@@ -317,6 +317,7 @@ async fn an_enrolment_token_lasts_at_most_its_bound_and_is_short(b: Backend) {
             &EnrollmentRequest {
                 expires_in: Some(1_000_000_000),
                 token_hash: None,
+                ..Default::default()
             },
         )
         .await
@@ -330,6 +331,7 @@ async fn an_enrolment_token_lasts_at_most_its_bound_and_is_short(b: Backend) {
             &EnrollmentRequest {
                 expires_in: None,
                 token_hash: Some(vec![1; 31]),
+                ..Default::default()
             },
         )
         .await

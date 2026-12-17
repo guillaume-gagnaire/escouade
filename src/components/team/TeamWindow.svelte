@@ -3,7 +3,8 @@
   // administrators alone, Administration. A tab can show one of the full screens of before in its place (the history of
   // the settings, the plugins, the Overseer, the costs…), with « Retour » to the tab. A team whose server showed an
   // alarm shows only the alarm; a team not entered yet, the six words of its request; a team of protocol 1 left on this
-  // device (MT-3), or one left or erased (MT-4), only that it is to remove.
+  // device (MT-3), or one left, erased (MT-4) or this device is no longer
+  // in (ESC-914), only that it is to remove.
   import { untrack } from 'svelte';
   import { t } from '../../lib/i18n';
   import { placeOf, tabsOf, waitingOf, type AdminPart, type Sub, type Tab } from '../../lib/team-window';
@@ -128,7 +129,7 @@
 {:else if team.ended}
   <section class="pane" aria-label={team.name} data-testid="team-window">
     <p class="note" data-testid="team-ended">
-      {t(team.ended === 'erased' ? 'team.card.erased' : 'team.card.left', { name: team.name, server: team.server })}
+      {t(`team.card.${team.ended}`, { name: team.name, server: team.server })}
     </p>
     <div class="acts">
       <button class="btn ghost" onclick={() => (forgetting = true)}>{t('team.card.forget')}</button>
@@ -207,6 +208,7 @@
           ondevice={() => onstep('device', team.id)}
           onenroll={() => onstep('machine', team.id)}
           onforgotten={() => onstep('home')}
+          {onwords}
         />
       {:else if tab === 'projects'}
         <TeamProjects teamId={team.id} />

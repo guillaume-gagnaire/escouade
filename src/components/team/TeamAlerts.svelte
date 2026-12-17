@@ -17,8 +17,18 @@
   import { app } from '../../lib/state.svelte';
   import Icon from '../Icon.svelte';
   import BlockingEntry from './BlockingEntry.svelte';
+  import RecoveryStale from './RecoveryStale.svelte';
 
-  let { team }: { team: TeamView } = $props();
+  let {
+    team,
+    onwords,
+    stale = true,
+  }: {
+    team: TeamView;
+    onwords: (words: string[]) => void;
+    /** The recovery key to make again is said here, unless the page says it elsewhere. */
+    stale?: boolean;
+  } = $props();
 
   let busy = $state(false);
   let failure = $state('');
@@ -185,8 +195,8 @@
 {/if}
 {#if admin && team.recoveryOutdated}
   <p class="advice" role="alert">{t('team.card.recoveryOutdated')}</p>
-{:else if admin && team.recoveryStale}
-  <p class="advice">{t('team.card.recoveryStale')}</p>
+{:else if admin && team.recoveryStale && stale}
+  <RecoveryStale {team} {onwords} />
 {/if}
 {#if failure}<p class="error" role="alert">{failure}</p>{/if}
 

@@ -28,6 +28,7 @@ async fn register(admin: &Device, token: &str, expires_in: Option<u64>) -> Answe
             &EnrollmentRequest {
                 expires_in,
                 token_hash: Some(token_hash(token).to_vec()),
+                ..Default::default()
             },
         )
         .await
@@ -52,6 +53,7 @@ async fn a_token_made_by_the_administrator_enrols_once_and_its_reuse_is_told(b: 
             &EnrollmentRequest {
                 expires_in: None,
                 token_hash: Some(vec![1; 31]),
+                ..Default::default()
             },
         )
         .await;

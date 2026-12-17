@@ -44,6 +44,7 @@ CREATE TABLE IF NOT EXISTS memberships (
     role TEXT NOT NULL,
     created_at INTEGER NOT NULL,
     revoked_at INTEGER,
+    invited_by BLOB,
     PRIMARY KEY (team_id, device_id)
 );
 CREATE INDEX IF NOT EXISTS memberships_device ON memberships(device_id);
@@ -59,7 +60,8 @@ CREATE TABLE IF NOT EXISTS tokens (
     expires_at INTEGER,
     used_at INTEGER,
     reused_at INTEGER,
-    created_by BLOB
+    created_by BLOB,
+    asked_by BLOB
 );
 CREATE TABLE IF NOT EXISTS team_entries (
     team_id BLOB NOT NULL,
@@ -553,6 +555,64 @@ fn end_tokens(c: &Connection, team: &Id, device: &Id) -> Result<()> {
     Ok(())
 }
 
+/// Ends the place of devices in a team: their memberships, the tokens they made as administrators and their open
+/// invitations, and their place in the projects kept to some members (ESC-914).
+fn take_out(c: &Connection, team: &Id, gone: &[Leaving], now: i64) -> Result<()> {
+    let invitations = END_INVITATIONS
+        .replace("{team}", "?1")
+        .replace("{device}", "?2");
+    for leaving in gone {
+        c.execute(
+            "UPDATE memberships SET revoked_at = COALESCE(revoked_at, ?3) WHERE device_id = ?1 AND team_id = ?2",
+            params![leaving.device.as_slice(), team.as_slice(), now],
+        )?;
+        if leaving.admin {
+            end_tokens(c, team, &leaving.device)?;
+        }
+        c.execute(&invitations, [team.as_slice(), leaving.device.as_slice()])?;
+    }
+    let mut freed = 0;
+    let lists: Vec<(Vec<u8>, Vec<u8>)> = c
+        .prepare_cached(
+            "SELECT project_id, devices FROM project_access WHERE team_id = ?1 AND LENGTH(devices) > 0",
+        )?
+        .query_map([team.as_slice()], |r| Ok((r.get(0)?, r.get(1)?)))?
+        .collect::<rusqlite::Result<_>>()?;
+    for (project, list) in lists {
+        let Some(left) = Access::bytes_without(&list, gone) else {
+            continue;
+        };
+        freed += (list.len() - left.len()) as i64;
+        c.execute(
+            "UPDATE project_access SET devices = ?3 WHERE team_id = ?1 AND project_id = ?2",
+            params![team.as_slice(), project, left],
+        )?;
+    }
+    if freed > 0 {
+        c.execute(
+            "UPDATE teams SET stored = MAX(stored - ?2, 0) WHERE id = ?1",
+            params![team.as_slice(), freed],
+        )?;
+    }
+    Ok(())
+}
+
+fn places(c: &Connection, team: &Id) -> Result<Vec<Place>> {
+    let mut stmt = c.prepare_cached(&PLACES.replace("{team}", "?1"))?;
+    let mut rows = stmt.query([team.as_slice()])?;
+    let mut out = Vec::new();
+    while let Some(r) = rows.next()? {
+        out.push(Place {
+            device: id_of(r.get(0)?)?,
+            account: id_of(r.get(1)?)?,
+            role: Role::parse(&r.get::<_, String>(2)?),
+            over: r.get::<_, Option<i64>>(3)?.is_some(),
+            invited_by: r.get::<_, Option<Vec<u8>>>(4)?.map(id_of).transpose()?,
+        });
+    }
+    Ok(out)
+}
+
 fn member_of(c: &Connection, team: &Id, device: &Id) -> Result<Option<Device>> {
     c.query_row(
         &format!("SELECT {DEVICE_COLUMNS} FROM members WHERE team_id = ?1 AND id = ?2"),
@@ -925,33 +985,39 @@ impl Store for Sqlite {
         hash: [u8; 32],
         kind: TokenKind,
         team: Option<Id>,
-        by: Option<Id>,
+        by: Option<Maker>,
         expires_at: Option<i64>,
         now: i64,
     ) -> Result<()> {
         let kind = kind.code();
         self.run(move |c| {
             let tx = c.transaction_with_behavior(TransactionBehavior::Immediate)?;
-            if let Some(by) = &by {
+            if let Some(maker) = &by {
                 let team = team.as_ref().ok_or(StoreError::NotAdmin)?;
                 let sql = IS_ADMIN.replace("{team}", "?1").replace("{device}", "?2");
                 if !tx
                     .prepare_cached(&sql)?
-                    .exists([team.as_slice(), by.as_slice()])?
+                    .exists([team.as_slice(), maker.by.as_slice()])?
                 {
                     return Err(StoreError::NotAdmin);
                 }
+                if let Some(asked) = &maker.asked {
+                    if member_of(&tx, team, asked)?.is_none_or(|m| m.revoked_at.is_some()) {
+                        return Err(StoreError::AskerGone);
+                    }
+                }
             }
             tx.execute(
-                "INSERT INTO tokens (hash, kind, team_id, created_at, expires_at, created_by)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                "INSERT INTO tokens (hash, kind, team_id, created_at, expires_at, created_by, asked_by)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
                 params![
                     hash.as_slice(),
                     kind,
                     team.as_ref().map(|t| t.as_slice()),
                     now,
                     expires_at,
-                    by.as_ref().map(|d| d.as_slice())
+                    by.as_ref().map(|m| m.by.as_slice()),
+                    by.as_ref().and_then(|m| m.asked.as_ref()).map(|d| d.as_slice())
                 ],
             )?;
             tx.commit()?;
@@ -1002,15 +1068,16 @@ impl Store for Sqlite {
     ) -> Result<(Device, TokenKind)> {
         self.run(move |c| {
             let tx = c.transaction_with_behavior(TransactionBehavior::Immediate)?;
-            type Row = (i64, Option<Vec<u8>>, Option<i64>, Option<i64>, i64);
+            type Row = (i64, Option<Vec<u8>>, Option<i64>, Option<i64>, i64, Option<Vec<u8>>);
             let token: Option<Row> = tx
                 .query_row(
-                    "SELECT kind, team_id, expires_at, used_at, created_at FROM tokens WHERE hash = ?1",
+                    "SELECT kind, team_id, expires_at, used_at, created_at, COALESCE(asked_by, created_by)
+                     FROM tokens WHERE hash = ?1",
                     [hash.as_slice()],
-                    |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
+                    |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?)),
                 )
                 .optional()?;
-            let Some((kind, team, expires_at, used_at, created_at)) = token else {
+            let Some((kind, team, expires_at, used_at, created_at, invited_by)) = token else {
                 return Err(StoreError::BadToken);
             };
             if used_at.is_some() {
@@ -1031,7 +1098,14 @@ impl Store for Sqlite {
                 Enrollee::Signed(id) => id,
             };
             let before = member_of(&tx, &team, &device)?;
-            if before.as_ref().is_some_and(|m| kept_out(m, kind, created_at)) {
+            let account_out: Option<Option<i64>> = tx
+                .query_row(
+                    &ACCOUNT_OUT.replace("{team}", "?1").replace("{device}", "?2"),
+                    [team.as_slice(), device.as_slice()],
+                    |r| r.get(0),
+                )
+                .optional()?;
+            if kept_out(before.as_ref(), account_out.flatten(), kind, created_at) {
                 return Err(StoreError::BadToken);
             }
             let role = match &before {
@@ -1053,10 +1127,11 @@ impl Store for Sqlite {
                 }
             };
             tx.execute(
-                "INSERT INTO memberships (team_id, device_id, role, created_at) VALUES (?1, ?2, ?3, ?4)
+                "INSERT INTO memberships (team_id, device_id, role, created_at, invited_by) VALUES (?1, ?2, ?3, ?4, ?5)
                  ON CONFLICT (team_id, device_id) DO UPDATE SET role = excluded.role, revoked_at = NULL,
+                   invited_by = CASE WHEN memberships.revoked_at IS NULL THEN memberships.invited_by ELSE excluded.invited_by END,
                    created_at = CASE WHEN memberships.revoked_at IS NULL THEN memberships.created_at ELSE excluded.created_at END",
-                params![team.as_slice(), device.as_slice(), role.as_str(), now],
+                params![team.as_slice(), device.as_slice(), role.as_str(), now, invited_by],
             )?;
             // Kept used, not deleted: a second use is told apart from an unknown token.
             tx.execute("UPDATE tokens SET used_at = ?2 WHERE hash = ?1", params![hash.as_slice(), now])?;
@@ -1207,13 +1282,8 @@ impl Store for Sqlite {
                     return Err(StoreError::LastAdmin);
                 }
             }
-            tx.execute(
-                "UPDATE memberships SET revoked_at = COALESCE(revoked_at, ?3) WHERE device_id = ?1 AND team_id = ?2",
-                params![device.as_slice(), team.as_slice(), now],
-            )?;
-            if Role::parse(&role) == Role::Admin {
-                end_tokens(&tx, &team, &device)?;
-            }
+            let admin = Role::parse(&role) == Role::Admin;
+            take_out(&tx, &team, &[Leaving { device, admin }], now)?;
             tx.commit()?;
             Ok(true)
         })
@@ -1256,6 +1326,9 @@ impl Store for Sqlite {
                 ],
             )?;
             for team in &teams {
+                if member_of(&tx, team, &waiting.by)?.is_none_or(|m| m.revoked_at.is_some()) {
+                    continue;
+                }
                 let count: i64 = tx.query_row(
                     "SELECT COUNT(*) FROM members WHERE team_id = ?1 AND revoked_at IS NULL",
                     [team.as_slice()],
@@ -1406,13 +1479,10 @@ impl Store for Sqlite {
                     }
                 }
             }
-            for (team, _) in teams.iter().filter(|(_, r)| *r == Role::Admin) {
-                end_tokens(&tx, team, &device)?;
+            for (team, role) in &teams {
+                let admin = *role == Role::Admin;
+                take_out(&tx, team, &[Leaving { device, admin }], now)?;
             }
-            tx.execute(
-                "UPDATE memberships SET revoked_at = COALESCE(revoked_at, ?2) WHERE device_id = ?1",
-                params![device.as_slice(), now],
-            )?;
             tx.execute(
                 "UPDATE devices SET revoked_at = ?2 WHERE id = ?1",
                 params![device.as_slice(), now],
@@ -2627,7 +2697,10 @@ impl Store for Sqlite {
                     let (device, role, of) = r?;
                     let is_admin = Role::parse(&role) == Role::Admin;
                     if of == account {
-                        leaving.push((id_of(device)?, is_admin));
+                        leaving.push(Leaving {
+                            device: id_of(device)?,
+                            admin: is_admin,
+                        });
                         admin |= is_admin;
                     } else {
                         kept |= is_admin;
@@ -2637,17 +2710,20 @@ impl Store for Sqlite {
             if admin && !kept {
                 return Err(StoreError::LastAdmin);
             }
-            for (device, is_admin) in &leaving {
-                tx.execute(
-                    "UPDATE memberships SET revoked_at = ?3 WHERE device_id = ?1 AND team_id = ?2 AND revoked_at IS NULL",
-                    params![device.as_slice(), team.as_slice(), now],
-                )?;
-                if *is_admin {
-                    end_tokens(&tx, &team, device)?;
-                }
-            }
+            take_out(&tx, &team, &leaving, now)?;
             tx.commit()?;
-            Ok(leaving.into_iter().map(|(d, _)| d).collect())
+            Ok(leaving.into_iter().map(|l| l.device).collect())
+        })
+        .await
+    }
+
+    async fn remove_members(&self, team: Id, by: Id, named: Vec<Id>, now: i64) -> Result<Removal> {
+        self.run(move |c| {
+            let tx = c.transaction_with_behavior(TransactionBehavior::Immediate)?;
+            let (leaving, removal) = who_leaves(&places(&tx, &team)?, &by, &named)?;
+            take_out(&tx, &team, &leaving, now)?;
+            tx.commit()?;
+            Ok(removal)
         })
         .await
     }
@@ -3374,7 +3450,8 @@ pub(crate) fn check_copy(path: &Path) -> Result<()> {
 
 /// The columns added to a base of protocol 2 made before: a team suspended by the operator, and its own quota (MT-2);
 /// since when an account is empty, and the bytes of a code counted in the quota (MT-9); who made a token; a device that
-/// waits for its admission, and the token it entered with (ESC-909). The one list: a server's base
+/// waits for its admission, and the token it entered with (ESC-909); whose invitation a token is, and by whose a member
+/// came (ESC-914). The one list: a server's base
 /// (`migrate`) and the copy of a PostgreSQL one (`new_copy`) get the same columns, those a backup carries (`COPIED`).
 const ADDED: &[(&str, &str, &str)] = &[
     ("teams", "suspended_at", "INTEGER"),
@@ -3382,6 +3459,8 @@ const ADDED: &[(&str, &str, &str)] = &[
     ("accounts", "idle_since", "INTEGER"),
     ("team_codes", "bytes", "INTEGER NOT NULL DEFAULT 0"),
     ("tokens", "created_by", "BLOB"),
+    ("tokens", "asked_by", "BLOB"),
+    ("memberships", "invited_by", "BLOB"),
     ("devices", "pending_until", "INTEGER"),
     ("devices", "grant_hash", "BLOB"),
 ];

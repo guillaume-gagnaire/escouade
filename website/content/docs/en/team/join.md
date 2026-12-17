@@ -109,7 +109,12 @@ The code lets nobody in, and the server doesn’t know it. Whoever has it sees t
 
 ### Remove someone
 
-In Members, an administrator clicks “Remove” on the person’s card. Their devices read nothing of what is written from then on. “New team code” is ticked from the start, since they may know the old one: give the new one to whoever still has to join.
+In Members, an administrator clicks “Remove” on the person’s card. All their devices leave the team and its projects, and read nothing of what is written from then on; their open invitations stop working. Their other teams on the server don’t change.
+
+- “New team code” is ticked from the start, since they may know the old one: give the new one to whoever still has to join.
+- **Cut midway** (network, app closed)? Escouade finishes the removal the next time it reads the team. You can also do it again.
+- **An administrator** may have kept the [recovery key](team/join#the-recovery-key). After their removal, “Make a new recovery key” gives a new one, and the old one stops working.
+- **On the person’s side**, Escouade says they are no longer in the team. Their copies stay on their computer until “Remove from this device”. To come back, they ask for a code or a link, and an administrator decides.
 
 ### Let someone in
 
@@ -178,6 +183,7 @@ Whoever creates the team becomes its owner and gets its **recovery key**: 24 wor
 - Write them down with the team’s six words, shown under them: the recovery asks for the 24 words and the six words.
 - As long as they are not confirmed, Members says so. If the app was closed before, the words are lost: “New recovery key…”, in Administration, makes another one.
 - A recovery gives a new recovery key; the old one no longer opens anything.
+- An administrator left? Members offers “Make a new recovery key”.
 
 A plain member has no recovery key to keep.
 

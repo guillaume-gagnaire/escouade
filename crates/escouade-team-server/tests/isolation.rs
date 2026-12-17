@@ -169,6 +169,7 @@ const TABLE: &[(&str, &str, Line)] = &[
     ("POST", "/v2/teams", Line::Account),
     ("DELETE", "/v2/teams/{team}", Line::Team),
     ("DELETE", "/v2/teams/{team}/members/me", Line::Team),
+    ("POST", "/v2/teams/{team}/members/remove", Line::Team),
     ("GET", "/v2/teams/{team}/devices", Line::Team),
     ("GET", "/v2/teams/{team}/devices/enrollments", Line::Team),
     ("POST", "/v2/teams/{team}/devices/enrollments", Line::Team),
@@ -900,6 +901,7 @@ async fn the_account_routes_of_b_touch_nothing_of_a(b: Backend) {
             Waiting {
                 until: now() + 600,
                 grant,
+                by: a.admin.id.as_slice().try_into().unwrap(),
             },
             now(),
             s.server.app().quotas(),
@@ -1022,6 +1024,7 @@ async fn a_device_that_waits_for_its_admission_has_no_right_on_any_route(b: Back
             Waiting {
                 until: now() + 600,
                 grant,
+                by: owner.id.as_slice().try_into().unwrap(),
             },
             now(),
             s.server.app().quotas(),
