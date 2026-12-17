@@ -132,8 +132,14 @@ async fn server_at(rates: escouade_team_server::config::Rates) -> Served {
 }
 
 /// The person who invites compares the six words of the request with the invitee's screen, and says they are the
-/// same (SR2-08): the only way in. Then the invitee reads its Welcome.
+/// same (SR2-08): the only way in. Then the invitee reads its Welcome. Patient with the server's 429s, as a gesture of
+/// the window: a test that let several devices in one after the other emptied the inviter's bucket on the CI's Mac, and
+/// a reading was refused (run 49278752179, `admit`: 429 `rate_limited`, three times out of three).
 pub(crate) async fn let_in(inviter: &Teams, invitee: &Teams, id: &str) {
+    escouade_team::client::patiently(let_in_now(inviter, invitee, id)).await
+}
+
+async fn let_in_now(inviter: &Teams, invitee: &Teams, id: &str) {
     let shown = inviter.sync(id).await.unwrap().admissions;
     assert_eq!(shown.len(), 1, "one request waits for its six words");
     let theirs = invitee.sync(id).await.unwrap();

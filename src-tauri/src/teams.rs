@@ -1486,9 +1486,15 @@ impl Teams {
         let team = self.team(id)?;
         {
             let mut t = team.lock().await;
-            t.admit_invitation(invitation, &shown.join(" "), now())
-                .await
-                .map_err(|e| self.failed(id, e))?;
+            // A gesture: a passing 429 of the server is waited out, where a reading of the admission was refused at once
+            // (the CI's Mac, ESC-897).
+            escouade_team::client::patiently(t.admit_invitation(
+                invitation,
+                &shown.join(" "),
+                now(),
+            ))
+            .await
+            .map_err(|e| self.failed(id, e))?;
             // The invitee's Welcome is in the stream; the next reading says it to the window.
             let _ = t.serve(now()).await;
         }

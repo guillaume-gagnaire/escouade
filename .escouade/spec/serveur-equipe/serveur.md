@@ -2,7 +2,7 @@
 title: "Le serveur d'équipe"
 subject: "serveur-equipe"
 sources: ["docs/TEAM-SERVER.md","crates/escouade-team-server/README.md","crates/escouade-team-crypto/README.md","crates/escouade-team/README.md","crates/escouade-team-server/Dockerfile","crates/escouade-team-server/deploy/coolify.yml",".github/workflows/release.yml","website/content/docs/fr/team/install.md","Revue de sécurité de la 2.3 (ESC-625), SR2-05, SR2-06, SR2-07 : le serveur d'équipe borné","Revue de sécurité de la 2.3 (ESC-625), SR2-04, SR2-10 à SR2-13 : quotas, journaux, jeton d'init, révoqués, dernier administrateur","docs/TEAM-AUDIT.md §3.1, §4.4 (AU-2, ESC-609 : les options du serveur et sa clé d'audit)","docs/TEAM-MULTI.md §3, §8, §10.1 (MT-1, ESC-859 : plusieurs équipes par serveur, protocole 2)","docs/TEAM-MULTI.md §3.2, §5, §9, §14 (MT-2, ESC-861 : le propriétaire, les opérateurs, la politique et les quotas)"]
-tickets: ["ESC-456","ESC-458","ESC-461","ESC-466","ESC-586","ESC-637","ESC-633","ESC-636","ESC-635","ESC-639","ESC-638","ESC-642","ESC-609","ESC-856","ESC-859","ESC-872","ESC-862","ESC-861","ESC-867"]
+tickets: ["ESC-456","ESC-458","ESC-461","ESC-466","ESC-586","ESC-637","ESC-633","ESC-636","ESC-635","ESC-639","ESC-638","ESC-642","ESC-609","ESC-856","ESC-859","ESC-872","ESC-862","ESC-861","ESC-867","ESC-897"]
 decisions: [167,168,173,178,369,371,286,314,330,332,340,344,360]
 compared: null
 ---
@@ -99,6 +99,8 @@ Un binaire à part, `escouade-team-server`, que l'équipe héberge elle-même (D
   - **Effacé par son auteur ou un administrateur seulement** : l'effacement est définitif. Un autre membre est refusé. Le dépôt d'une passation est donc effacé par qui passe la main, quand l'offre est finie (prise ou abandonnée).
   - **Les fichiers de la route sans projet** ne sont rattachés à rien : seuls leur auteur et les administrateurs les lisent et les effacent, et leur lecture sous un projet les y rattache.
 - La diffusion en direct par WebSocket : **une connexion par appareil**, abonnée à toutes ses équipes ; chaque trame dit son équipe, et une trame ne part qu'aux membres de son équipe (celles d'un projet, qu'à ceux qui y ont accès). Un appareil retiré d'une équipe reçoit « quitté » pour elle, puis plus rien d'elle ; une équipe qu'il rejoint s'ajoute à sa connexion.
+  - **Abonnée avant de répondre** (ESC-897) : le serveur abonne la connexion à ses équipes, puis répond 101. Ce qui est publié dès l'ouverture est donc entendu, et ce qui l'a été avant est dans les flux, que l'appareil relit à ce moment. Les équipes sont relues une fois l'abonnement pris : une équipe dont l'appareil vient d'être retiré n'est pas écoutée. Si elles ne se lisent pas, le serveur répond une erreur HTTP, et l'app réessaie.
+  - **Rien ne reste abonné sans fin** : une ouverture qui n'aboutit pas rend sa place (quatre connexions par appareil) et ses abonnements quand la connexion tombe, au plus tard après 60 s de silence.
 
 ## Le protocole et les défenses
 

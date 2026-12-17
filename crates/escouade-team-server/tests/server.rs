@@ -619,8 +619,6 @@ async fn the_live_connection_receives_the_new_entries(b: Backend) {
     let outsider = s.new_team().await;
     let mut bob_live = bob.live(&s).await;
     let mut outsider_live = outsider.live(&s).await;
-    // Give the subscriptions a moment.
-    tokio::time::sleep(Duration::from_millis(100)).await;
 
     alice.message(b"one").await;
     let project = random::<16>();

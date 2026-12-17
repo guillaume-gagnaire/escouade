@@ -5,6 +5,8 @@
 //! its own request to enter one (`request`, MT-6: the team's id alone, which its code gave it). Taken out of a
 //! team, it receives `left` for it and hears it no more. A device that falls behind in a team receives `lagged` for
 //! it, and reads again from its last number (`GET …/stream?since=n`). The socket closes when the session ends (4001).
+//! It is subscribed to its teams **before** the server answers 101 (ESC-897): what is published once it is open is heard,
+//! and what came before is in the streams the device reads then.
 //! In memory, for one server process.
 
 use std::collections::HashMap;
@@ -18,8 +20,9 @@ use axum::response::{IntoResponse, Response};
 use serde::Serialize;
 use tokio::sync::{broadcast, mpsc};
 
+use crate::api::store_problem;
 use crate::auth::Signed;
-use crate::db::{Claim, Entry, Role};
+use crate::db::{Claim, Entry, Role, StoreError};
 use crate::metrics::Metrics;
 use crate::transport::{cbor, Problem};
 use crate::util::Id;
@@ -155,6 +158,15 @@ impl Hub {
             .contains_key(device)
     }
 
+    /// How many live connections listen to the team now.
+    pub fn listeners(&self, team: &Id) -> usize {
+        self.teams
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(team)
+            .map_or(0, |tx| tx.receiver_count())
+    }
+
     fn enter(&self, device: Id, max: u32) -> bool {
         let mut map = self.per_device.lock().unwrap_or_else(|e| e.into_inner());
         let n = map.entry(device).or_default();
@@ -192,13 +204,20 @@ pub async fn upgrade(State(app): State<Shared>, signed: Signed, ws: WebSocketUpg
         app: app.clone(),
         device: signed.device.id,
     };
+    // Before the 101, so that nothing published from there on is missed. Should the handshake never end, the listener
+    // closes the connection once silent (`transport::listen`, `idle_timeout`): the closure below is dropped without
+    // having run, and its place and its subscriptions with it. Until then its events wait in bounded channels.
+    let ears = match Ears::open(&app, signed.device.id).await {
+        Ok(ears) => ears,
+        Err(e) => return store_problem(e).into_response(),
+    };
     // The client sends nothing but pings and a close: its frames stay small.
     ws.max_message_size(16 << 10)
         .max_frame_size(16 << 10)
         .on_upgrade(move |socket| async move {
             let _seat = seat;
             app.metrics.live_connections.fetch_add(1, Ordering::Relaxed);
-            run(&app, socket, signed).await;
+            run(&app, socket, signed, ears).await;
             app.metrics.live_connections.fetch_sub(1, Ordering::Relaxed);
         })
         .into_response()
@@ -244,11 +263,11 @@ struct Listening {
 }
 
 impl Listening {
-    fn listen(&mut self, app: &Shared, team: Id, role: Role) {
+    /// Forwards what `rx`, the team's channel, hears from now on.
+    fn listen(&mut self, team: Id, role: Role, mut rx: broadcast::Receiver<Arc<Event>>) {
         if self.teams.contains_key(&team) {
             return;
         }
-        let mut rx = app.hub.subscribe(team);
         let tx = self.tx.clone();
         let task = tokio::spawn(async move {
             loop {
@@ -263,6 +282,25 @@ impl Listening {
             }
         });
         self.teams.insert(team, (role, task));
+    }
+
+    /// Listens to each team the device is a member of. Their channels are taken first, then its teams are read again,
+    /// and that reading counts: a team it was taken out of before its channel was taken (its `Revoked` not heard) is
+    /// not listened to. One it entered meanwhile comes by `joined`.
+    async fn listen_to_all(&mut self, app: &Shared, me: Id) -> Result<(), StoreError> {
+        let mut channels: HashMap<Id, _> = app
+            .store
+            .memberships(me)
+            .await?
+            .into_iter()
+            .map(|m| (m.team, app.hub.subscribe(m.team)))
+            .collect();
+        for m in app.store.memberships(me).await? {
+            if let Some(rx) = channels.remove(&m.team) {
+                self.listen(m.team, m.role, rx);
+            }
+        }
+        Ok(())
     }
 
     fn stop(&mut self, team: &Id) {
@@ -290,24 +328,40 @@ fn request(team: &Id) -> Frame<'_> {
     }
 }
 
-async fn run(app: &Shared, mut socket: WebSocket, signed: Signed) {
-    let me = signed.device.id;
-    let (tx, mut heard) = mpsc::channel::<Heard>(256);
-    let mut listening = Listening {
-        teams: HashMap::new(),
-        tx,
-    };
-    // The teams it enters while connected (an invitation taken signed in), heard before its teams are read: none is
-    // missed between the two.
-    let mut joined = app.hub.joining(me);
-    match app.store.memberships(me).await {
-        Ok(teams) => {
-            for m in teams {
-                listening.listen(app, m.team, m.role);
-            }
-        }
-        Err(_) => return,
+/// What a connection hears by: its teams' channels, and the teams it enters while connected. Dropped, it hears nothing
+/// more and its tasks stop.
+struct Ears {
+    listening: Listening,
+    heard: mpsc::Receiver<Heard>,
+    joined: broadcast::Receiver<Told>,
+}
+
+impl Ears {
+    async fn open(app: &Shared, me: Id) -> Result<Ears, StoreError> {
+        let (tx, heard) = mpsc::channel::<Heard>(256);
+        // The teams it enters while connected (an invitation taken signed in), heard before its teams are read: none is
+        // missed between the two.
+        let joined = app.hub.joining(me);
+        let mut listening = Listening {
+            teams: HashMap::new(),
+            tx,
+        };
+        listening.listen_to_all(app, me).await?;
+        Ok(Ears {
+            listening,
+            heard,
+            joined,
+        })
     }
+}
+
+async fn run(app: &Shared, mut socket: WebSocket, signed: Signed, ears: Ears) {
+    let me = signed.device.id;
+    let Ears {
+        mut listening,
+        mut heard,
+        mut joined,
+    } = ears;
     let deadline = tokio::time::Instant::from_std(signed.expires);
     loop {
         tokio::select! {
@@ -351,19 +405,17 @@ async fn run(app: &Shared, mut socket: WebSocket, signed: Signed) {
                     Metrics::inc(&app.metrics.live_frames);
                 }
                 Ok(Told::Joined(team)) => {
+                    // Its channel first, then whether it still is a member: a revocation is seen by one or the other.
+                    let rx = app.hub.subscribe(team);
                     if let Ok(Some(m)) = app.store.member(team, me).await {
                         if m.revoked_at.is_none() {
-                            listening.listen(app, team, m.role);
+                            listening.listen(team, m.role, rx);
                         }
                     }
                 }
                 Err(broadcast::error::RecvError::Lagged(_)) => {
                     // Missed some: its teams read again.
-                    if let Ok(teams) = app.store.memberships(me).await {
-                        for m in teams {
-                            listening.listen(app, m.team, m.role);
-                        }
-                    }
+                    let _ = listening.listen_to_all(app, me).await;
                 }
                 Err(broadcast::error::RecvError::Closed) => return,
             },

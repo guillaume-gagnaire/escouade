@@ -232,6 +232,54 @@ async fn a_role_is_changed_by_an_administrator_and_the_last_one_stays() {
     .await;
 }
 
+/// Readings in a row, until the server refuses the device one and its client waits.
+async fn made_to_wait(of: &Teams, id: &str) {
+    let shared = of.team(id).unwrap();
+    let waits = || async { shared.lock().await.client().rate_wait().is_some() };
+    for _ in 0..400 {
+        if waits().await {
+            return;
+        }
+        let _ = of.sync(id).await;
+    }
+    assert!(waits().await, "the server never asked the device to wait");
+}
+
+/// ESC-897: « Les mots sont les mêmes » while the server makes the device wait lets the person in all the same: the
+/// gesture waits the 429 out. Impatient, one of its readings was refused at once (the CI's Mac).
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_admission_confirmed_while_the_server_makes_the_device_wait_lets_the_person_in() {
+    let (server, host, _task, dir) = crate::teamboard::tests::server_with(|c| {
+        c.rates.per_device = escouade_team_server::config::Rate {
+            per_second: 1.0,
+            burst: 400.0,
+        }
+    })
+    .await;
+    let store = Arc::new(MemoryStore::default());
+    let alice = teams(&dir.path().join("a"), store.clone());
+    let bob = teams(&dir.path().join("b"), store.clone());
+    let token = server.new_team_token().await.unwrap();
+    let id = alice
+        .create(&host, &token, "ACME", None)
+        .await
+        .unwrap()
+        .team
+        .id;
+    let invite = alice.invite(&id, "member", None).await.unwrap();
+    bob.join(&invite.url, "").await.unwrap();
+    let shown = alice.sync(&id).await.unwrap().admissions;
+    assert_eq!(shown.len(), 1);
+    made_to_wait(&alice, &id).await;
+
+    let after = alice
+        .admit(&id, &shown[0].invitation, &shown[0].words)
+        .await
+        .unwrap();
+    assert!(after.admissions.is_empty());
+    assert!(bob.sync(&id).await.unwrap().joined);
+}
+
 /// ESC-72: opening « Membres » while the server makes the device wait (its bucket emptied by what it just did, as on
 /// the CI's Mac) still shows each device's last passage: the reading waits the 429 out. Impatient, it was refused at
 /// once and the window showed no passage at all, the last ones read being none the first time. Alice's device gets
@@ -258,19 +306,7 @@ async fn the_members_read_while_the_server_makes_the_device_wait_have_their_last
     let invite = alice.invite(&id, "member", None).await.unwrap();
     bob.join(&invite.url, "").await.unwrap();
     let_in(&alice, &bob, &id).await;
-    // Alice's readings in a row, until the server refuses her device one and her client waits.
-    let shared = alice.team(&id).unwrap();
-    let waits = || async { shared.lock().await.client().rate_wait().is_some() };
-    for _ in 0..400 {
-        if waits().await {
-            break;
-        }
-        let _ = alice.sync(&id).await;
-    }
-    assert!(
-        waits().await,
-        "the server never asked Alice's device to wait"
-    );
+    made_to_wait(&alice, &id).await;
 
     let list = alice.members(&id).await.unwrap();
     assert_eq!(list.len(), 2);

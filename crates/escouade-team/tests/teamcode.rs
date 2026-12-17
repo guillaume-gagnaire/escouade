@@ -317,19 +317,27 @@ async fn set_replace_disable_and_expire_with_the_generation(backend: Backend) {
     let v = change(&mut alice, new_code()).await;
     assert_eq!(v.code.as_ref().unwrap().generation, 3);
 
-    // Expire: a code of one second finds nothing once past, and says it is expired.
+    // Expire: a code of a few seconds finds nothing once past, and says it is expired. A few, not one: the second may
+    // turn before the server gets the gesture, which refuses an expiry already past.
+    let expires = now() + 3;
     let v = change(
         &mut alice,
         Gesture::Settings {
             role: Arrival::Member,
-            expires: Some(now() + 1),
+            expires: Some(expires),
         },
     )
     .await;
     let third = code_of(&v);
-    assert!(open(&pn, &third).await.is_some());
-    tokio::time::sleep(Duration::from_millis(2_100)).await;
-    assert!(open(&pn, &third).await.is_none());
+    loop {
+        let asked = now();
+        if open(&pn, &third).await.is_none() {
+            break;
+        }
+        assert!(asked < expires, "an expired code still opens its card");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert!(now() >= expires, "the card opens until the code expires");
     let v = read(&mut alice).await;
     assert!(v.code.as_ref().unwrap().expired);
     // An expiry already past is refused.

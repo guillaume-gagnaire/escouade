@@ -22,6 +22,7 @@ To write an entry: one or two short sentences, for a human reader. What they can
 - Team: a team is created from Settings › Servers in three steps: its name, its recovery key, its code. The server no longer has to hand out a token: its owner chooses who may create teams, and how many.
 - Team: in Members, “Leave” takes all your devices out of a team, and an administrator can erase it from the server by typing its name. The copies stay on each computer until you remove them.
 - Codex: the cache temperature now also prices the savings and a cold message on GPT-6.3 Astra, GPT-6.2 Sol, GPT-6.2 Astra and GPT-6.1 Terra; GPT-5.6 Sol is back at its listed price.
+- Team: a message or a change sent just as a teammate reconnects reaches them at once, instead of waiting for the next reading. Letting someone in no longer fails when the server asks the device to wait a moment.
 
 ## [2.3.0-beta.24] — 2026-12-13
 

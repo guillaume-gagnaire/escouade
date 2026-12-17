@@ -22,6 +22,7 @@ Pour écrire une entrée : une ou deux phrases courtes, pour un lecteur humain. 
 - Équipe : une équipe se crée depuis Réglages › Serveurs en trois étapes : son nom, sa clé de secours, son code. Le serveur n’a plus besoin de donner de jeton : son propriétaire choisit qui peut en créer, et combien.
 - Équipe : dans Membres, « Quitter » sort tous tes appareils d’une équipe, et un administrateur peut l’effacer du serveur en tapant son nom. Les copies restent sur chaque poste jusqu’à ce que tu les retires.
 - Codex : la température du cache chiffre aussi l’économie et le prix d’un message à froid sur GPT-6.3 Astra, GPT-6.2 Sol, GPT-6.2 Astra et GPT-6.1 Terra ; GPT-5.6 Sol reprend son prix publié.
+- Équipe : un message ou un changement envoyé juste à la reconnexion d’un collègue lui arrive aussitôt, au lieu d’attendre la relecture suivante. Faire entrer quelqu’un n’échoue plus quand le serveur demande à l’appareil de patienter un instant.
 
 ## [2.3.0-beta.24] — 2026-12-13
 
