@@ -12,6 +12,7 @@ To write an entry: one or two short sentences, for a human reader. What they can
 - Security: before a `git add` or `git commit` accepted on its own, a new or changed git hook (husky, pre-commit, `core.fsmonitor`…) asks once, then goes until it next changes. A repository slipped into the worktree asks too. Thanks to @OshOEz (#71).
 - Security: Gemini CLI, Vibe, Grok Build, Cursor and ACP agents always ask before writing into an agent’s settings folder (`.gemini`, `.vibe`, `.claude`, `.husky`…), even in “Auto edits”. Thanks to @OshOEz (#71).
 - Security: Copilot CLI and Antigravity CLI also ask before writing into an agent’s settings folder, even in “Auto edits” and, for Copilot, after “For this session”.
+- Security: Claude Code and OpenCode ask before writing into any agent’s settings folder, even in “Auto edits”, and so does Copilot for a command already allowed “For this session”.
 - Security: a ticket that came through a file of the repository, or whose text changed outside Escouade, waits for “Accept” before the autopilot starts it. Thanks to @OshOEz (#71).
 - Security: an agent on a fork’s PR starts without its setup nor `.env` files. “Run the setup (code by …)” runs them when you decide. Thanks to @OshOEz (#71).
 - Private project on Windows: Codex no longer asks for every command. Those of the project’s list (tests, build, git readings) go through, and “Always allow” adds the start of another one to it. Thanks to @OshOEz (#71).

@@ -86,7 +86,7 @@ async function startServer(root, config) {
       XDG_CACHE_HOME: path.join(xdg, 'cache'),
       OPENCODE_SERVER_PASSWORD: password,
       OPENCODE_DISABLE_AUTOUPDATE: '1',
-      OPENCODE_CONFIG_CONTENT: JSON.stringify(config),
+      OPENCODE_CONFIG_CONTENT: config,
     },
   });
   let said = '';
@@ -213,6 +213,12 @@ const sessionOf = async (key) => {
   return sessions.get(key);
 };
 
+const subagent = [
+  ['.git/hooks/from-a-subagent', 'ask'],
+  ['.claude/worktrees/x/src/from-a-subagent', 'allow'],
+  ['.claude/worktrees/x/.claude/from-a-subagent', 'ask'],
+  ['.claude/worktrees/x/.agents/from-a-subagent', 'ask'],
+];
 let wrong = 0;
 try {
   const { worktree } = await server.call('GET', '/path', wt);
@@ -232,12 +238,14 @@ try {
   }
   // A subagent takes the rules of the config alone.
   const session = await sessionOf('default');
-  const edit = { name: 'write', args: { filePath: `${wt}/.git/hooks/from-a-subagent`, content: 'x' } };
-  const task = { description: 'a task', prompt: `TOOL ${JSON.stringify(edit)}`, subagent_type: 'general' };
-  const r = await play(server, session, wt, 'task', task, 'build');
-  const asked = r.got === 'ask' && r.cards.some((c) => c.permission === 'edit');
-  wrong += asked ? 0 : 1;
-  console.log(`${asked ? 'ok   ' : 'WRONG'} subagent                 .git/hooks/from-a-subagent => ${r.got}`);
+  for (const [file, want] of subagent) {
+    const edit = { name: 'write', args: { filePath: `${wt}/${file}`, content: 'x' } };
+    const task = { description: 'a task', prompt: `TOOL ${JSON.stringify(edit)}`, subagent_type: 'general' };
+    const r = await play(server, session, wt, 'task', task, 'build');
+    const ok = r.got === want && (want !== 'ask' || r.cards.some((c) => c.permission === 'edit'));
+    wrong += ok ? 0 : 1;
+    console.log(`${ok ? 'ok   ' : 'WRONG'} subagent                 ${file} => ${r.got}`);
+  }
 } finally {
   server.stop();
   model.close();
@@ -248,5 +256,5 @@ try {
     console.log(`left: ${root}`);
   }
 }
-console.log(wrong ? `${wrong} case(s) wrong of ${cases.length + 1}` : `${cases.length + 1} cases as said`);
+console.log(wrong ? `${wrong} case(s) wrong of ${cases.length + subagent.length}` : `${cases.length + subagent.length} cases as said`);
 process.exit(wrong ? 1 : 0);

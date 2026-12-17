@@ -39,7 +39,7 @@ Commands, the web (`webfetch`, `websearch`) and paths outside the agent’s fold
 
 **The plain forms of git**, the only ones accepted in Accept edits: `git add <paths>`, `git add -A`, `-u`, `--all`, `--update`, `git commit -m <message>` and `-am <message>`, with nothing else. A second option, a redirection, or what a shell would expand or unquote (`$`, a backquote, `{`, `^`, `%`…) goes to a card.
 
-**Always a card, but in Bypass**: a change of what git or OpenCode run or take as rules, `.git` (a file in a worktree), `.opencode`, `opencode.json` and `opencode.jsonc`, `.husky`, `.githooks`, at any depth, under Windows’ short names and its streams too. A plugin of `.opencode/plugin` runs at the next start of the folder’s instance, an `opencode.json` gives a subagent its rules, a hook runs at the next `git commit`.
+**Always a card, but in Bypass**: a change of what git, OpenCode or another agent run or take as rules, `.git` (a file in a worktree), `.opencode`, `opencode.json` and `opencode.jsonc`, `.husky`, `.githooks`, `.claude`, `.gemini`, `.vibe`, `.cursor`, `.agents`, `.mcp.json` and `.goose*`, at any depth, under Windows’ short names (any name with a `~`) and its streams too. A plugin of `.opencode/plugin` runs at the next start of the folder’s instance, an `opencode.json` gives a subagent its rules, a hook runs at the next `git commit`, and another agent’s settings, its hooks and MCP servers, at its next start. The files of a worktree under `.claude/worktrees/` follow the mode like any other; these names still ask there.
 
 **A discussion**: every change and every command refused by OpenCode itself, never a card; an MCP server’s tools stay.
 

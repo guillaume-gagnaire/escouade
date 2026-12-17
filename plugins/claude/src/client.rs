@@ -1,7 +1,9 @@
 //! The client of `claude` (stream-json and its control protocol, docs/PROTOCOL.md), a state machine without a process of
 //! its own: what it is asked turns into lines to write, what the process wrote into items. The core runs the process.
 
+use crate::kept;
 use crate::translate::Translator;
+use crate::words::said;
 use escouade_plugin_protocol::engine::{
     AnswerPermission, Asked, Attach, EnvVar, Item, Launch, LaunchParams, RemoteLink, StartAt,
 };
@@ -169,6 +171,19 @@ pub fn initialize_line(id: &str) -> String {
     request_line(id, json!({ "subtype": "initialize" }))
 }
 
+/// The id of the hook that tells each write and each command before it runs (`kept`).
+const KEPT_HOOK: &str = "kept";
+
+/// The first request of an agent's process: `initialize`, with the hook of `kept`. Left without an answer (this plugin
+/// starting again), Claude Code does not run the call, and says so to the model.
+fn agent_initialize_line(id: &str) -> String {
+    let hook = json!({ "matcher": kept::MATCHER, "hookCallbackIds": [KEPT_HOOK], "timeout": 30 });
+    request_line(
+        id,
+        json!({ "subtype": "initialize", "hooks": { "PreToolUse": [hook] } }),
+    )
+}
+
 /// The request of its account's quota (`get_usage`): Claude Code reads it with its own sign-in, the endpoint asked at
 /// most once a minute for every process of the account's folder (docs/PROTOCOL.md, « Ce que vaut `get_usage` »).
 pub fn usage_line(id: &str) -> String {
@@ -207,6 +222,10 @@ enum Waiting {
 pub struct Agent {
     translator: Translator,
     lang: String,
+    /// Its folder, as Escouade knows it.
+    cwd: String,
+    /// Whether its process has the rules « ask » of `kept`; None: a plugin started again does not know.
+    ruled: Option<bool>,
     next_id: u64,
     waiting: HashMap<String, Waiting>,
 }
@@ -216,6 +235,8 @@ impl Agent {
         Self {
             translator: Translator::default(),
             lang: a.lang.clone(),
+            cwd: a.cwd.clone(),
+            ruled: None,
             next_id: 1,
             waiting: HashMap::new(),
         }
@@ -224,6 +245,7 @@ impl Agent {
     /// Given again (after a restart, a change): what the plugin cannot know by itself.
     pub fn attach(&mut self, a: &Attach) {
         self.lang = a.lang.clone();
+        self.cwd = a.cwd.clone();
     }
 
     fn id(&mut self) -> String {
@@ -236,12 +258,14 @@ impl Agent {
     pub fn launch(&mut self, p: &LaunchParams) -> Launch {
         let id = self.id();
         self.waiting.insert(id.clone(), Waiting::Initialize);
+        self.cwd = p.cwd.clone();
+        self.ruled = Some(false);
         Launch {
             args: launch_args(p),
             env: vec![artifacts_on()],
             fence_applied: !p.fence.is_empty() && p.settings.is_some(),
             read_only: p.read_only,
-            writes: vec![initialize_line(&id)],
+            writes: vec![agent_initialize_line(&id)],
             ..Launch::default()
         }
     }
@@ -257,11 +281,65 @@ impl Agent {
             }
             match escouade_plugin_protocol::json_line(&line) {
                 Ok(f) if f["type"] == "control_response" => self.answered(&f["response"], &mut out),
+                Ok(f)
+                    if f["type"] == "control_request"
+                        && f["request"]["subtype"] == "hook_callback" =>
+                {
+                    let lines = self.hooked(&f);
+                    out.extend(lines.into_iter().map(|line| Item::Write { line }));
+                }
                 Ok(f) => self.translator.frame(&f, &self.lang, &mut out),
                 Err(_) => out.push(Item::Said { line }),
             }
         }
         out
+    }
+
+    /// The answer to the hook of a call about to run: it asks when it writes in a folder of an agent's configuration
+    /// (`kept::asks`), but in Bypass; else nothing, and Claude Code decides as it would.
+    ///
+    /// Its rules « ask » go first. In Auto, Claude Code's classifier decides of the folders it protects by itself
+    /// (`.claude`, `.husky`, `.mcp.json`) whatever a hook says, and only a rule holds; in Bypass a rule would still ask, so
+    /// it goes away (both tried on 2.1.348). Set at the call, they follow the mode however it changed.
+    fn hooked(&mut self, f: &Value) -> Vec<String> {
+        let call = &f["request"]["input"];
+        let text = |k: &str| call[k].as_str().unwrap_or_default();
+        let kept = kept::asks(
+            text("tool_name"),
+            &call["tool_input"],
+            text("cwd"),
+            &self.cwd,
+        );
+        let asks = kept && text("permission_mode") != "bypassPermissions";
+        let mut lines = Vec::new();
+        if kept && self.ruled != Some(asks) {
+            self.ruled = Some(asks);
+            let rules = asks.then(|| json!({ "ask": kept::file_rules() }));
+            let id = self.id();
+            lines.push(request_line(
+                &id,
+                json!({ "subtype": "apply_flag_settings", "settings": { "permissions": rules } }),
+            ));
+        }
+        let answer = if asks {
+            let reason = said(
+                &self.lang,
+                "Écrit dans un dossier de réglages d’agent (.claude, .gemini, .husky, .mcp.json…) : ce qui y est lancerait des commandes au prochain démarrage d’un agent.",
+                "Writes in a folder of an agent’s settings (.claude, .gemini, .husky, .mcp.json…): what is there would run commands at the next start of an agent.",
+            );
+            json!({ "hookSpecificOutput": {
+                "hookEventName": "PreToolUse",
+                "permissionDecision": "ask",
+                "permissionDecisionReason": reason,
+            } })
+        } else {
+            json!({})
+        };
+        lines.push(respond(
+            f["request_id"].as_str().unwrap_or_default(),
+            answer,
+        ));
+        lines
     }
 
     /// The answer to one of its requests.

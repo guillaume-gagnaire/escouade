@@ -143,6 +143,8 @@ pub struct Agent {
     /// The user allowed its writes « Pour cette session », kept here and not given to Copilot, whose approval would cover
     /// `.git` and the agents' configuration too (`words::kept`). Lost with the plugin: asked again.
     writes_allowed: bool,
+    /// Its commands allowed « Pour cette session », by their identifiers: kept here for the same reason.
+    commands_allowed: HashSet<String>,
     /// A discussion of the Docs tab.
     read_only: bool,
     /// Its account has a folder of its own (`COPILOT_HOME`): not its Principal.
@@ -196,6 +198,7 @@ impl Agent {
             escouade: false,
             fence: a.fence.clone(),
             writes_allowed: false,
+            commands_allowed: HashSet::new(),
             read_only: a.read_only,
             own_home: false,
             auth_type: Value::Null,
@@ -405,6 +408,7 @@ impl Agent {
             discussion: self.read_only,
             fenced: !self.fence.is_empty(),
             writes_allowed: self.writes_allowed,
+            commands_allowed: &self.commands_allowed,
             process: true,
             lang: &self.lang,
             resumed: self.resumed.as_deref(),
@@ -903,6 +907,13 @@ impl Agent {
                 && !paths.iter().any(|p| words::kept(p, &self.cwd))
             {
                 self.writes_allowed = true;
+            }
+            if r["kind"] == "shell"
+                && r["canOfferSessionApproval"] != false
+                && !words::may_write_kept(r, &self.cwd)
+            {
+                self.commands_allowed
+                    .extend(words::commands_of(r).into_iter().map(String::from));
             }
             words::session_approval(&asked.data)
         } else if a.allow {

@@ -39,10 +39,24 @@ Everything else is Claude Code’s. What it doesn’t ask, it does without a car
 | Mode | Without a card |
 |---|---|
 | Ask | Reads in the agent’s folder and in the folders given by `--add-dir` (attached files, the ticket’s files), and what your Claude Code rules allow. |
-| Accept edits | The same, and writes in the agent’s folder. |
+| Accept edits | The same, and writes in the agent’s folder, but in the agents’ settings (below). |
 | Plan | Reads: Claude Code changes nothing before you approve the plan. |
-| Auto | What Claude Code’s classifier deems safe. |
+| Auto | What Claude Code’s classifier deems safe, but in the agents’ settings. |
 | Bypass | Everything, but what its deny rules forbid. |
+
+## The agents’ settings always ask
+
+Writing in `.claude`, `.gemini`, `.vibe`, `.cursor`, `.opencode`, `.agents`, `.husky`, `.githooks`, `.mcp.json` or `.goose*`, at any depth, always gets a card, but in Bypass: what is written there (a hook, an MCP server) runs at the next start of an agent. By itself, Claude Code does so for `.claude`, `.husky` and `.mcp.json` alone.
+
+To do so the plugin sets, in the session only, a `PreToolUse` hook and “ask” rules. It writes nothing in your settings nor in the project’s. The hook sees the tools that write a file and the commands that name one of these folders (`cp`, `mv`, `rm`, `sed -i`, `tee`, `Set-Content`…, a redirection). A rule of yours that allows doesn’t undo it, and the card doesn’t offer “Always allow”.
+
+A worktree kept under `.claude/worktrees/<name>/` is no such settings: a subagent isolated in its worktree writes its files there as anywhere. The settings it holds (`.claude/worktrees/x/.claude`, `.mcp.json`…) always ask.
+
+Its limits:
+
+- a script that writes there by itself is not seen;
+- in Auto, a command that writes in `.claude`, `.husky` or `.mcp.json` is still judged by Claude Code’s classifier; the tools that write a file ask;
+- in the Claude Code view, only the rules are set, at launch: a redirection (`echo … > .gemini/settings.json`) is not seen there, and changing the mode in the terminal doesn’t change them.
 
 ## The fence of a private project
 

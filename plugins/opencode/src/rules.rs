@@ -70,7 +70,7 @@ pub fn rules(mode: &str, fence: &[String], worktree: Option<&str>) -> Value {
     let mut all = vec![rule("bash", "*", bash)];
     all.extend(git_rules(git, guard));
     all.push(rule("edit", "*", edit));
-    all.extend(kept_paths().map(|p| rule("edit", &p, guard)));
+    all.extend(kept_rules(edit, guard).map(|(p, action)| rule("edit", &p, action)));
     all.push(rule("webfetch", "*", web));
     all.push(rule("websearch", "*", web));
     all.push(rule("external_directory", "*", outside));
@@ -121,35 +121,56 @@ fn git_rules(git: &str, guard: &str) -> Vec<Value> {
 /// What git or OpenCode run or take as rules, whatever the file is called on (ESC-364): a hook or a
 /// `.git/config` at the next `git commit`, a file of `.opencode` (a plugin, a tool, an agent) or an
 /// `opencode.json` (`plugin`, `mcp`, `permission`) at the next start of the folder's instance.
-/// `.husky` and `.githooks` are where `core.hooksPath` points by habit. The last two are the short
-/// names of Windows, which reach `.git` and `.opencode` as well (`GIT~1/hooks/x`, tried).
-const KEPT: [&str; 8] = [
+/// `.husky` and `.githooks` are where `core.hooksPath` points by habit. Then what any other agent runs
+/// at its next start there, its hooks and its MCP servers (the names of `escouade_acp::in_config_folder`,
+/// ESC-896). The last is the short names of Windows, which reach them all as well (`GIT~1/hooks/x`,
+/// tried; `CLAUDE~1`, and `CL3A9F~1` once four names begin alike): any `~`, no pattern saying « digits ».
+///
+/// `.claude` is first: its worktrees (`WORKTREES`) are let go right after it, and every other name asks in them too.
+const KEPT: [&str; 14] = [
+    ".claude",
     ".git",
     ".opencode",
     "opencode.json",
     "opencode.jsonc",
     ".husky",
     ".githooks",
-    "git*~*",
-    "openco*~*",
+    ".gemini",
+    ".vibe",
+    ".cursor",
+    ".agents",
+    ".mcp.json",
+    ".goose*",
+    "*~*",
 ];
 
 /// `KEPT` as a file or a folder, at the root or below it (out of a repository OpenCode judges from
 /// `/`: all is below), and any `:`, which no relative path has but a stream of Windows
 /// (`.git::$INDEX_ALLOCATION/hooks/x` reaches `.git`, tried; `.git./` and `.git /` do not, OpenCode
 /// makes such a folder as it is spelled).
-fn kept_paths() -> impl Iterator<Item = String> {
-    KEPT.iter()
-        .flat_map(|p| {
-            [
-                p.to_string(),
-                format!("{p}/*"),
-                format!("*/{p}"),
-                format!("*/{p}/*"),
-            ]
-        })
-        .chain(["*:*".to_string()])
+///
+/// Each with its action: `guard`, but `edit`, that of any file of the mode, for a worktree under `.claude`.
+fn kept_rules<'a>(edit: &'a str, guard: &'a str) -> impl Iterator<Item = (String, &'a str)> {
+    let forms = |p: &str| {
+        [
+            p.to_string(),
+            format!("{p}/*"),
+            format!("*/{p}"),
+            format!("*/{p}/*"),
+        ]
+    };
+    let [claude, others @ ..] = &KEPT;
+    let mut all: Vec<(String, &str)> = forms(claude).map(|p| (p, guard)).to_vec();
+    all.extend(WORKTREES.map(|p| (p.to_string(), edit)));
+    all.extend(forms(".claude/*/.claude").map(|p| (p, guard)));
+    all.extend(others.iter().flat_map(|p| forms(p)).map(|p| (p, guard)));
+    all.push(("*:*".to_string(), guard));
+    all.into_iter()
 }
+
+/// What is in a worktree under `.claude`: the work of a subagent or of a ticket, for an agent of the main folder. A
+/// `.claude` of its own asks again after it (`.claude/*/.claude`), a worktree in a worktree with it.
+const WORKTREES: [&str; 2] = [".claude/worktrees/*/*", "*/.claude/worktrees/*/*"];
 
 /// The rules of the session of an agent of `s`: its mode's, its fence's, and for a discussion
 /// (ESC-261) every edit and command refused, last so that they win whatever came before. Refused by
@@ -458,10 +479,15 @@ pub fn listed(text: &str) -> Catalog {
 /// agent's folder given its own by the API (`Session::give_escouade`), no share nor update of its own,
 /// and the model of the agent that starts it, which OpenCode would otherwise pick itself (OpenCode
 /// Zen without an account, tried).
-pub fn config_content(model: &str) -> Value {
-    let mut edit = serde_json::Map::new();
-    edit.insert("*".to_string(), json!("allow"));
-    edit.extend(kept_paths().map(|p| (p, json!("ask"))));
+///
+/// As a text: the last rule that matches wins, and a map of `serde_json` sorts its keys, which would let a `.claude` in a
+/// worktree go (`*/.claude/worktrees/*/*` after `.claude/*/.claude/*`). `edit` is written in its order.
+pub fn config_content(model: &str) -> String {
+    let edit: Vec<String> = [("*".to_string(), "allow")]
+        .into_iter()
+        .chain(kept_rules("allow", "ask"))
+        .map(|(pattern, action)| format!("{}:{}", json!(pattern), json!(action)))
+        .collect();
     let mut c = json!({
         "autoupdate": false,
         "share": "disabled",
@@ -471,7 +497,7 @@ pub fn config_content(model: &str) -> Value {
         // question by default. Each agent's session has its mode's on top (`rules`).
         "permission": {
             "bash": { "*": "ask", "git add *": "ask", "git commit *": "ask" },
-            "edit": edit,
+            "edit": null,
             "webfetch": "ask",
             "websearch": "ask",
             "external_directory": "ask",
@@ -481,7 +507,8 @@ pub fn config_content(model: &str) -> Value {
         c["model"] = json!(model);
         c["small_model"] = json!(model);
     }
-    c
+    let edit = format!("\"edit\":{{{}}}", edit.join(","));
+    c.to_string().replacen("\"edit\":null", &edit, 1)
 }
 
 /// Escouade's MCP entry of an agent (`POST /mcp`): its server, reached with the agent's token.
@@ -618,7 +645,7 @@ mod tests {
             out.insert(mode.into(), case_rules(mode, false, &wt, &up));
             out.insert(format!("{mode}+fence"), case_rules(mode, true, &wt, &up));
         }
-        out.insert("config".into(), config_content("fake/m"));
+        out.insert("config".into(), json!(config_content("fake/m")));
         std::fs::write(path, Value::Object(out).to_string()).unwrap();
     }
 
@@ -812,7 +839,8 @@ mod tests {
 
     #[test]
     fn the_config_always_gives_a_model_and_keeps_escouades_server_out() {
-        let c = config_content("ollama/qwen3-coder:30b-32k");
+        let text = config_content("ollama/qwen3-coder:30b-32k");
+        let c: Value = serde_json::from_str(&text).unwrap();
         assert_eq!(c["model"], "ollama/qwen3-coder:30b-32k");
         assert_eq!(c["small_model"], c["model"]);
         assert_eq!(c["mcp"]["escouade"]["enabled"], false);
@@ -821,18 +849,38 @@ mod tests {
         assert_eq!(c["permission"]["bash"]["*"], "ask");
         assert_eq!(c["permission"]["external_directory"], "ask");
         assert_eq!(c["permission"]["websearch"], "ask");
-        let edit: Vec<Value> = c["permission"]["edit"]
+        // In the order of the text, as OpenCode reads it.
+        let mut edit: Vec<(usize, Value)> = c["permission"]["edit"]
             .as_object()
             .unwrap()
             .iter()
-            .map(|(pattern, action)| rule("edit", pattern, action.as_str().unwrap()))
+            .map(|(pattern, action)| {
+                let at = text.find(&format!("{}:{action}", json!(pattern))).unwrap();
+                (at, rule("edit", pattern, action.as_str().unwrap()))
+            })
             .collect();
-        let edit = Value::Array(edit);
+        edit.sort_by_key(|(at, _)| *at);
+        let edit = Value::Array(edit.into_iter().map(|(_, rule)| rule).collect());
+        for path in [
+            ".claude/worktrees/x/src/a.rs",
+            "sub/.claude/worktrees/x/src/a.rs",
+        ] {
+            assert_eq!(decides(&edit, "edit", path), "allow", "{path}");
+        }
+        for path in [
+            ".claude/settings.json",
+            ".claude/worktrees/x/.claude/settings.json",
+            ".claude/worktrees/x/.agents/hooks.json",
+            ".claude/worktrees/x/.mcp.json",
+            "sub/.claude/worktrees/x/.claude/settings.json",
+        ] {
+            assert_eq!(decides(&edit, "edit", path), "ask", "{path}");
+        }
         assert_eq!(decides(&edit, "edit", "src/a.rs"), "allow");
         assert_eq!(decides(&edit, "edit", ".git/hooks/pre-commit"), "ask");
         assert_eq!(decides(&edit, "edit", ".opencode/plugin/x.ts"), "ask");
         assert_eq!(decides(&edit, "edit", "sub/opencode.json"), "ask");
-        assert!(config_content("sonnet").get("model").is_none());
+        assert!(!config_content("sonnet").contains("\"model\""));
         assert_eq!(split_model("openrouter/a/b"), Some(("openrouter", "a/b")));
         assert_eq!(split_model("sonnet"), None);
     }

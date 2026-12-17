@@ -43,7 +43,7 @@ The request touches paths outside the agent’s folder.
 What OpenCode will keep for the rest of the session if you choose “Always allow”: look at the pattern, it may be wider than the request (`git add *`).
 
 **A `git commit` or a change of `.git` asks in Accept edits**
-On purpose: only the plain forms of `git add` and `git commit` go through, and a change of `.git`, `.opencode`, `opencode.json`, `.husky` or `.githooks` always gets its card (see the Permissions tab).
+On purpose: only the plain forms of `git add` and `git commit` go through, and a change of `.git`, `.opencode`, `opencode.json`, `.husky`, `.githooks` or another agent’s settings (`.claude`, `.gemini`, `.mcp.json`…) always gets its card (see the Permissions tab).
 
 ## The plugin
 

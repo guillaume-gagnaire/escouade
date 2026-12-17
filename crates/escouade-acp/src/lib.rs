@@ -191,29 +191,85 @@ pub fn in_git_folder(path: &str, dir: &str) -> bool {
 
 /// Whether `path` is in a folder (or is a file) of an agent's own configuration under `dir`: its hooks, its MCP servers and
 /// its skills, run at the next start of any agent in that folder (`.vibe`, `.gemini`, `.claude`, `.husky`…). A write there
-/// is no work of the agent's, even in a mode that lets its edits through: it asks. Names folded as `in_git_folder` does;
-/// what cannot be placed is in it.
+/// is no work of the agent's, even in a mode that lets its edits through: it asks. Names folded as `in_git_folder` does,
+/// and the short names Windows gives them (`CLAUDE~1`, `MCP~1.JSO`); what cannot be placed is in it.
+///
+/// `.claude/worktrees/<name>/` is the root of a worktree, where a subagent or a lead works on files: what follows is judged
+/// as from there (`.claude/worktrees/x/src/a` is none, `.claude/worktrees/x/.gemini/a` is).
 pub fn in_config_folder(path: &str, dir: &str) -> bool {
     let (Some((_, p)), Some((_, d))) = (parts_of(path, true), parts_of(dir, true)) else {
         return true;
     };
-    let name = |part: &String| {
+    let name = |part: &str| {
         let part = part.split(':').next().unwrap_or(part);
         let part = part.trim_end_matches(['.', ' ']);
-        matches!(
-            part,
-            ".vibe"
-                | ".gemini"
-                | ".agents"
-                | ".husky"
-                | ".githooks"
-                | ".claude"
-                | ".cursor"
-                | ".opencode"
-                | ".mcp.json"
-        ) || part.starts_with(".goose")
+        CONFIG_NAMES.contains(&part) || part.starts_with(".goose") || short_config_name(part)
     };
-    p.strip_prefix(d.as_slice()).unwrap_or(&p).iter().any(name)
+    let mut rest = p.strip_prefix(d.as_slice()).unwrap_or(&p);
+    let mut in_worktree = false;
+    while let [part, after @ ..] = rest {
+        match after {
+            [worktrees, root, inner @ ..]
+                if part == ".claude"
+                    && worktrees == "worktrees"
+                    && !inner.is_empty()
+                    && !name(root)
+                    && !climbs(root) =>
+            {
+                in_worktree = true;
+                rest = inner;
+            }
+            _ if name(part) || (in_worktree && climbs(part)) => return true,
+            _ => rest = after,
+        }
+    }
+    false
+}
+
+/// Whether Windows may read `part` as `..`: dots and spaces alone (`...`, `.. `). In a worktree, it may lead out of it.
+fn climbs(part: &str) -> bool {
+    part.trim_end_matches(['.', ' ']).is_empty()
+}
+
+/// The names of `in_config_folder`, `.goose*` aside.
+const CONFIG_NAMES: [&str; 9] = [
+    ".vibe",
+    ".gemini",
+    ".agents",
+    ".husky",
+    ".githooks",
+    ".claude",
+    ".cursor",
+    ".opencode",
+    ".mcp.json",
+];
+
+/// Whether `part` (lower case) is a short name (8.3) Windows may have given a name of `in_config_folder`: its first
+/// letters without the dot, `~` and a number (`claude~1`, `githoo~1`, `claud~10`), or, once four of a kind are taken, its
+/// first two letters and four hexadecimal digits (`cl3a9f~1`); then the first three letters of its extension (`mcp~1.jso`).
+fn short_config_name(part: &str) -> bool {
+    let (stem, ext) = part.split_once('.').unwrap_or((part, ""));
+    let Some((head, number)) = stem.rsplit_once('~') else {
+        return false;
+    };
+    if head.len() < 2 || number.is_empty() || !number.bytes().all(|b| b.is_ascii_digit()) {
+        return false;
+    }
+    let hashed = |long: &str| {
+        head.len() == 6
+            && head
+                .strip_prefix(&long[..2])
+                .is_some_and(|hash| hash.bytes().all(|b| b.is_ascii_hexdigit()))
+    };
+    // `.goose*`: whatever follows, its extension included.
+    if head.starts_with("goose") || hashed("goose") {
+        return true;
+    }
+    CONFIG_NAMES.iter().any(|name| {
+        let name = name.trim_start_matches('.');
+        let (long, long_ext) = name.split_once('.').unwrap_or((name, ""));
+        ext == &long_ext[..long_ext.len().min(3)] && (long.starts_with(head) || hashed(long))
+    })
 }
 
 #[cfg(test)]
@@ -240,6 +296,94 @@ mod tests {
         ] {
             assert!(!in_config_folder(path, "/w/proj"), "{path}");
         }
+    }
+
+    #[test]
+    fn the_configuration_folders_are_told_by_their_short_names_too() {
+        // As Windows gives them (`dir /x`), the second of a kind and the hashed ones it goes on with included.
+        for path in [
+            r"C:\w\proj\CLAUDE~1\settings.json",
+            r"C:\w\proj\claude~2\settings.json",
+            r"C:\w\proj\CLAUD~12\settings.json",
+            r"C:\w\proj\CL3A9F~1\settings.json",
+            r"C:\w\proj\CLAUDE~1.\settings.json",
+            r"C:\w\proj\CLAUDE~1::$INDEX_ALLOCATION\settings.json",
+            r"C:\w\proj\sous\HUSKY~1\pre-commit",
+            "c:/w/proj/GITHOO~1/pre-push",
+            "c:/w/proj/GEMINI~1/settings.json",
+            "c:/w/proj/VIBE~1/hooks.toml",
+            "c:/w/proj/CURSOR~1/mcp.json",
+            "c:/w/proj/OPENCO~1/plugin/x.ts",
+            "c:/w/proj/AGENTS~1/hooks.json",
+            "c:/w/proj/MCP~1.JSO",
+            "c:/w/proj/GOOSE~1/config.yaml",
+            "c:/w/proj/GOOSEH~1",
+            "GEMINI~1/settings.json",
+        ] {
+            assert!(in_config_folder(path, r"C:\w\proj"), "{path}");
+        }
+        for path in [
+            "c:/w/proj/src/main.rs",
+            "c:/w/proj/PROGRA~1/a.txt",
+            "c:/w/proj/GITHUB~1/ci.yml",
+            "c:/w/proj/MCP~1.TXT",
+            "c:/w/proj/claude~",
+            "c:/w/proj/claude~ancien/a.txt",
+            "c:/w/proj/~1",
+            "c:/w/proj/é~1",
+        ] {
+            assert!(!in_config_folder(path, r"C:\w\proj"), "{path}");
+        }
+    }
+
+    #[test]
+    fn a_worktree_under_claude_is_judged_from_its_root() {
+        let there = |path: &str| in_config_folder(&format!("/w/proj/{path}"), "/w/proj");
+        for path in [
+            ".claude/worktrees/x/src/a.rs",
+            ".claude/worktrees/x/a.rs",
+            ".Claude/Worktrees/x/src/a.rs",
+            ".claude/worktrees/x/src/../b.rs",
+            ".claude/worktrees/x/.claude/worktrees/y/src/a.rs",
+            "sous/.claude/worktrees/x/src/a.rs",
+        ] {
+            assert!(!there(path), "{path}");
+        }
+        for path in [
+            ".claude/settings.json",
+            ".claude/worktrees",
+            ".claude/worktrees/x",
+            ".claude/worktrees/x/src/..",
+            ".claude/worktrees/x/.claude/settings.json",
+            ".claude/worktrees/x/CLAUDE~1/settings.json",
+            ".claude/worktrees/x/.gemini/settings.json",
+            ".claude/worktrees/x/.mcp.json",
+            ".claude/worktrees/x/../../settings.json",
+            ".claude/worktrees/x/.../.../settings.json",
+            ".claude/worktrees/x/.. /.. /settings.json",
+            ".claude/worktrees/x/.claude/worktrees/y/.gemini/a",
+            ".claude/worktrees/.gemini/settings.json",
+            ".claude/worktreesx/y/src/a.rs",
+            ".claude/worktrees./x/src/a.rs",
+            ".gemini/.claude/worktrees/x/src/a.rs",
+            "CLAUDE~1/worktrees/x/src/a.rs",
+        ] {
+            assert!(there(path), "{path}");
+        }
+        // Out of the agent's folder: a worktree beside its own.
+        let dir = r"C:\p\.claude\worktrees\x";
+        assert!(!in_config_folder(r"C:\p\.claude\worktrees\y\src\a.rs", dir));
+        assert!(in_config_folder(r"C:\p\.claude\worktrees\y\.mcp.json", dir));
+    }
+
+    #[test]
+    fn the_folder_of_the_agent_itself_is_no_configuration() {
+        let dir = r"C:\p\.claude\worktrees\x";
+        assert!(!in_config_folder(r"C:\p\.claude\worktrees\x\src\a.rs", dir));
+        assert!(in_config_folder(
+            r"C:\p\.claude\worktrees\x\CLAUDE~1\a",
+            dir
+        ));
     }
 
     #[test]

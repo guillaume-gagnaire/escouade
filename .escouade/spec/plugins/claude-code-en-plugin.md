@@ -2,7 +2,7 @@
 title: "Claude Code en plugin"
 subject: "plugins"
 sources: ["docs/PLUGINS-DESIGN.md §4 (INT-10.5)","docs/PLUGINS-DESIGN.md §8.27 (ESC-347)","docs/TODO-2.2.md, INT-10.1 à 10.5","Ticket ESC-226","plugins/claude/README.en.md"]
-tickets: ["ESC-226","ESC-347","ESC-352","ESC-364","ESC-369","ESC-553"]
+tickets: ["ESC-226","ESC-347","ESC-352","ESC-364","ESC-369","ESC-553","ESC-896"]
 decisions: [292]
 compared: null
 ---
@@ -36,6 +36,17 @@ La lecture d'une connexion (ce que Claude Code garde dans son dossier et, sous m
 ## Un arrêt se dit
 
 Coupé pour l'app ou pas chargé, un agent de Claude Code dit au lancement « Le plugin Claude Code (dev.escouade.claude-code) est coupé ou n'est pas chargé : rallume-le dans la vue Plugins… » et garde sa session ; rallumé, il reprend. Un plugin qui plante pendant un tour est relancé comme tout plugin de harness et la conversation le dit (voir *Le contrat des harness en process*). Les textes rédigés et le quota d'un compte ne passent pas par lui. Sa vue terminal marche plugin coupé, mais la conversation ne la suit plus, et le dit.
+
+## Écrire dans la configuration d'un agent demande toujours (ESC-896)
+
+Une écriture dans `.claude`, `.gemini`, `.vibe`, `.cursor`, `.opencode`, `.agents`, `.husky`, `.githooks`, `.mcp.json` ou `.goose*`, à tout niveau, a toujours sa carte, en « Accepter les modifications » et en « Auto » aussi ; « Tout accepter » ne change pas. Claude Code ne le fait de lui-même que pour `.claude`, `.husky` et `.mcp.json`. Le plugin (2.2.9) pose deux choses dans la session, jamais dans les réglages de l'utilisateur ou du projet :
+
+- **un hook `PreToolUse`** déclaré dans `initialize`, auquel il répond « ask » pour un outil qui écrit là et pour une commande qui y écrit (les verbes connus, une redirection). Une règle `allow` de l'utilisateur ne l'annule pas ; sans réponse, l'appel est refusé ;
+- **des règles `ask`** (`apply_flag_settings`), posées à la première écriture gardée et retirées en « Tout accepter » : en « Auto », elles seules tiennent devant le classifieur de Claude Code pour les trois dossiers qu'il garde déjà.
+
+**Un worktree n'est pas de la configuration** : `.claude/worktrees/<nom>/` est la racine d'un worktree, et ce qui suit se juge comme depuis elle. Un sous-agent en `isolation: worktree`, ou un chef qui corrige le fichier d'un ticket, y écrit donc sans carte (`.claude/worktrees/x/src/a.rs`), en « Auto » et dans la vue Claude Code aussi ; `.claude/worktrees/x/.claude/settings.json` ou `.claude/worktrees/x/.mcp.json` demandent, comme un `..` qui en sort, un nom court de Windows et un fichier posé directement dans `.claude/worktrees`. Les règles couvrent tout `.claude` sauf `worktrees` : elles restent en place pour la session, aucune n'est retirée pour une écriture dans un worktree.
+
+La carte n'offre pas « Toujours autoriser ». Limites connues : un script qui écrit là lui-même n'est pas vu ; en « Auto », dans la vue Claude Code aussi, une commande qui écrit dans `.claude`, `.husky` ou `.mcp.json` reste jugée par le classifieur, et pas par une règle (les outils qui écrivent un fichier demandent) ; Claude Code demande de lui-même pour un worktree dans un worktree ; dans la vue Claude Code, seules les règles sont posées, au lancement et selon le mode de ce moment, et une redirection n'y est pas vue.
 
 ## Un agent en lecture seule ne lance rien (ESC-364)
 

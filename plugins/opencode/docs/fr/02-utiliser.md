@@ -21,7 +21,7 @@ OpenCode n’a pas de bac à sable : ce sont les règles de permission que le pl
 | Plan | L’agent `plan` d’OpenCode étudie sans rien modifier, puis te propose son plan à approuver. Tout ce qu’il demande est une carte. |
 | Bypass | OpenCode ne demande rien. |
 
-Dans tous les modes sauf Bypass, une modification de ce que git ou OpenCode exécutent ou prennent pour règles reste une carte : `.git`, `.opencode`, `opencode.json`, `.husky`, `.githooks`, à toute profondeur.
+Dans tous les modes sauf Bypass, une modification de ce que git, OpenCode ou un autre agent exécutent ou prennent pour règles reste une carte : `.git`, `.opencode`, `opencode.json`, `.husky`, `.githooks`, `.claude`, `.gemini`, `.mcp.json`…, à toute profondeur.
 
 Une carte d’OpenCode a « Autoriser », « Toujours autoriser » (la carte dit le motif qu’OpenCode gardera pour la session, comme `git add *`) et « Refuser ».
 

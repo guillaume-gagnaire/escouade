@@ -10,6 +10,7 @@ use crate::client::Own;
 use crate::translate::{tool_of, Ctx, Translator};
 use escouade_plugin_protocol::engine::{Item, ViewParams};
 use serde_json::{json, Value};
+use std::collections::HashSet;
 
 /// The view of one agent: the translation of its session, and what it told of its conversation.
 #[derive(Default)]
@@ -64,6 +65,7 @@ impl View {
             discussion: p.discussion,
             fenced: false,
             writes_allowed: false,
+            commands_allowed: &HashSet::new(),
             process: false,
             lang: &p.lang,
             resumed: p.session.as_deref().filter(|_| !p.copy),

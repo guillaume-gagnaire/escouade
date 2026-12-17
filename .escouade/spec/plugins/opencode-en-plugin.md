@@ -2,7 +2,7 @@
 title: "OpenCode en plugin"
 subject: "plugins"
 sources: ["docs/PLUGINS-DESIGN.md §4 (INT-10.2)","docs/PLUGINS-DESIGN.md §8.23 (ESC-349)","docs/TODO-2.2.md, INT-10.1 à 10.5","Ticket ESC-223","Ticket ESC-349","Ticket ESC-364","plugins/opencode/src/rules_verdicts.json"]
-tickets: ["ESC-223","ESC-349","ESC-352","ESC-364"]
+tickets: ["ESC-223","ESC-349","ESC-352","ESC-364","ESC-896"]
 decisions: [93]
 compared: null
 ---
@@ -46,7 +46,7 @@ OpenCode est le premier harness sorti du cœur qui n'est pas un flux de lignes :
 OpenCode n'a pas de bac à sable : ses règles sont sa seule protection, et elles ne lisent que du texte. Sauf en « Sans permissions » :
 
 - **`git add` et `git commit` ne passent d'office en « Accepter les modifications » que sous leur forme simple** : `git add <chemins>`, `git add -A`, `-u`, `--all`, `--update`, `git commit -m <message>`, `git commit -am <message>`, et rien d'autre derrière. Une seconde option (`-F`, `--amend`, `--no-verify`…), une redirection, une option entre guillemets ou échappée, ou ce qu'un shell développerait (`$`, `` ` ``, `{`, `%`, `^`) vont à la carte. Un message qui contient ` -`, `>`, `<`, `$` ou `%` va donc à la carte lui aussi : c'est le prix d'un motif qui ne sait dire que `*` et `?` et ignore la casse.
-- **Une écriture dans `.git`, `.opencode`, `opencode.json`, `opencode.jsonc`, `.husky` ou `.githooks`**, à toute profondeur, sous les noms courts et les flux de Windows, va à la carte, en « Demander » aussi, et pour un sous-agent (config du serveur). Un hook tourne au prochain `git commit`, un plugin de `.opencode/plugin` au prochain démarrage de l'instance du dossier, un `opencode.json` donne leurs règles aux sous-agents et peut déclarer des plugins et des serveurs MCP. `AGENTS.md`, `.gitignore`, `.github` restent libres.
+- **Une écriture dans `.git`, `.opencode`, `opencode.json`, `opencode.jsonc`, `.husky`, `.githooks` ou la configuration d'un autre agent** (`.claude`, `.gemini`, `.vibe`, `.cursor`, `.agents`, `.mcp.json`, `.goose*`, ESC-896), à toute profondeur, sous les noms courts (tout nom qui contient `~`) et les flux de Windows, va à la carte, en « Demander » aussi, et pour un sous-agent (config du serveur). Un hook tourne au prochain `git commit`, un plugin de `.opencode/plugin` au prochain démarrage de l'instance du dossier, un `opencode.json` donne leurs règles aux sous-agents et peut déclarer des plugins et des serveurs MCP ; la configuration d'un autre agent tourne à son prochain démarrage. Un fichier d'un worktree sous `.claude/worktrees/<nom>/` suit le mode comme tout autre (libre en « Demander » et « Accepter les modifications », à la carte en Plan), mais ces mêmes noms y demandent encore ; un worktree dans un worktree reste à la carte. `AGENTS.md`, `.gitignore`, `.github` restent libres.
 - **`websearch`** demande comme `webfetch`.
 
 Un dépôt dont `core.hooksPath` pointe ailleurs que dans `.husky` ou `.githooks` échappe à ces motifs : son dossier de hooks s'écrit sans carte.

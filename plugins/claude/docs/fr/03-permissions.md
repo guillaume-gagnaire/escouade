@@ -39,10 +39,24 @@ Tout le reste dépend de Claude Code. Ce qu’il ne demande pas, il le fait sans
 | Mode | Sans carte |
 |---|---|
 | Demander | Les lectures du dossier de l’agent et des dossiers donnés par `--add-dir` (fichiers joints, fichiers du ticket), et ce que tes règles de Claude Code autorisent. |
-| Édits auto | Pareil, et les écritures dans le dossier de l’agent. |
+| Édits auto | Pareil, et les écritures dans le dossier de l’agent, hors de la configuration des agents (ci-dessous). |
 | Plan | Les lectures : Claude Code ne modifie rien avant que tu approuves le plan. |
-| Auto | Ce que le classifieur de Claude Code juge sûr. |
+| Auto | Ce que le classifieur de Claude Code juge sûr, hors de la configuration des agents. |
 | Bypass | Tout, sauf ce que ses règles de refus interdisent. |
+
+## La configuration des agents demande toujours
+
+Écrire dans `.claude`, `.gemini`, `.vibe`, `.cursor`, `.opencode`, `.agents`, `.husky`, `.githooks`, `.mcp.json` ou `.goose*`, à toute profondeur, a toujours sa carte, sauf en Bypass : ce qui y est écrit (un hook, un serveur MCP) tourne au prochain démarrage d’un agent. Claude Code ne le fait de lui-même que pour `.claude`, `.husky` et `.mcp.json`.
+
+Le plugin pose pour cela, dans la session seulement, un hook `PreToolUse` et des règles « ask ». Il n’écrit rien dans tes réglages ni dans ceux du projet. Le hook voit les outils qui écrivent un fichier et les commandes qui nomment un de ces dossiers (`cp`, `mv`, `rm`, `sed -i`, `tee`, `Set-Content`…, une redirection). Une règle à toi qui autorise ne l’efface pas, et la carte ne propose pas « Toujours autoriser ».
+
+Un worktree rangé sous `.claude/worktrees/<nom>/` n’est pas de la configuration : un sous-agent isolé dans son worktree y écrit ses fichiers comme ailleurs. La configuration qu’il contient (`.claude/worktrees/x/.claude`, `.mcp.json`…) demande toujours.
+
+Ses limites :
+
+- un script qui écrit là lui-même n’est pas vu ;
+- en Auto, une commande qui écrit dans `.claude`, `.husky` ou `.mcp.json` reste jugée par le classifieur de Claude Code ; les outils qui écrivent un fichier demandent ;
+- dans la vue Claude Code, seules les règles sont posées, au lancement : une redirection (`echo … > .gemini/settings.json`) n’y est pas vue, et changer de mode dans le terminal ne les change pas.
 
 ## La clôture d’un projet privé
 

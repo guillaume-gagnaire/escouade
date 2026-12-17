@@ -8,6 +8,7 @@
 
 pub mod client;
 pub mod experimental;
+pub mod kept;
 pub mod localcmd;
 pub mod terminal;
 pub mod translate;

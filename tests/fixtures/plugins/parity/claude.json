@@ -55,7 +55,9 @@
           "readOnly": false,
           "removeEnv": [],
           "trust": [],
-          "writes": ["{\"request\":{\"subtype\":\"initialize\"},\"request_id\":\"ccm_1\",\"type\":\"control_request\"}"]
+          "writes": [
+            "{\"request\":{\"hooks\":{\"PreToolUse\":[{\"hookCallbackIds\":[\"kept\"],\"matcher\":\"Write|Edit|MultiEdit|NotebookEdit|Bash|PowerShell|Monitor\",\"timeout\":30}]},\"subtype\":\"initialize\"},\"request_id\":\"ccm_1\",\"type\":\"control_request\"}"
+          ]
         }
       },
       {

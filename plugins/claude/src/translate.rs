@@ -647,7 +647,8 @@ fn control_request(f: &Value, out: &mut Vec<Item>) {
                 input: req["input"].clone(),
                 title: text("title"),
                 description: text("description"),
-                reason: text("decision_reason"),
+                // A rule that asked has no words: those of this plugin's hook, which asked too (`kept`).
+                reason: text("decision_reason").or_else(|| text("hook_ask_reason")),
                 suggestions: req["permission_suggestions"].clone(),
                 no_always: req["suppress_always_allow_rule"].as_bool().unwrap_or(false),
                 default_no: req["default_to_no"].as_bool().unwrap_or(false),

@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.2.9
+
+- A write in a folder of an agent’s configuration (`.claude`, `.gemini`, `.vibe`, `.cursor`, `.opencode`, `.agents`, `.husky`, `.githooks`, `.mcp.json`, `.goose*`) always has its card, but in Bypass: it would run at the next start of an agent. A `PreToolUse` hook of the session and rules « ask » do it, the rules alone in the terminal view; nothing is written in the user’s settings nor the project’s. A worktree under `.claude/worktrees/` (a subagent’s in `isolation: worktree`) is judged from its own root (ESC-896).
+
 ## 2.2.8
 
 - `escouade.min` 2.2.5: the settings of each project are served from that version on. Its experimental features reach the terminal view from the Escouade that passes the settings to `terminal/launch` (ESC-553); on 2.2.5 they show and pass nothing.

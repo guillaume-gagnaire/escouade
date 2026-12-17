@@ -481,6 +481,7 @@ fn safe(r: &Value, mode: &str, discussion: bool) -> bool {
         discussion,
         fenced: false,
         writes_allowed: false,
+        commands_allowed: &std::collections::HashSet::new(),
         process: true,
         lang: "fr",
         resumed: None,

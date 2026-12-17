@@ -11,6 +11,7 @@ use crate::client::{
     initialize_line, initialized, supports_effort, usage_line, BASE_ARGS, ESCOUADE_TOOLS,
 };
 use crate::experimental::{self, Context};
+use crate::kept;
 use escouade_plugin_protocol::engine::{
     AccountLines, AccountRead, AccountStep, FileToWrite, Launch, TerminalLaunch, TerminalParams,
 };
@@ -105,6 +106,10 @@ pub fn launch_with(p: &TerminalParams, c: &Context) -> TerminalLaunch {
     let mut own = settings(&p.hook_url, &p.hook_token_var);
     if let (Some(env), Some(o)) = (experimental::env_block(&judged.env), own.as_object_mut()) {
         o.insert("env".into(), env);
+    }
+    let rules = kept::rules(&p.mode);
+    if let (false, Some(o)) = (rules.is_empty(), own.as_object_mut()) {
+        o.insert("permissions".into(), json!({ "ask": rules }));
     }
     let text = serde_json::to_string_pretty(&own).unwrap_or_default();
     TerminalLaunch {

@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.2.9
+
+- A write in the configuration of another agent (`.claude`, `.gemini`, `.vibe`, `.cursor`, `.agents`, `.mcp.json`, `.goose*`) always has its card, but in Bypass, as in `.git`, `.opencode`, `.husky` and `.githooks`: it would run at the next start of that agent. So does any path with a `~`, a Windows short name. The files of a worktree under `.claude/worktrees/` follow the mode, these names asking there too (ESC-896).
+
 ## 2.2.8
 
 - In Accept edits, a plain `git add` or `git commit` goes through without a card only when Escouade finds the repository safe: no hook the user has not let run, no repository inside it (`fs/gitProtected`, `permissions.files: agentRepo`).

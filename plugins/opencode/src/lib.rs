@@ -387,10 +387,7 @@ impl Plugin {
 fn launch(p: &LaunchParams) -> Launch {
     let password = server::new_password();
     let env = [
-        (
-            "OPENCODE_CONFIG_CONTENT",
-            rules::config_content(&p.model).to_string(),
-        ),
+        ("OPENCODE_CONFIG_CONTENT", rules::config_content(&p.model)),
         ("OPENCODE_DISABLE_AUTOUPDATE", "1".to_string()),
         ("OPENCODE_ENABLE_QUESTION_TOOL", "1".to_string()),
         ("OPENCODE_SERVER_PASSWORD", password.clone()),

@@ -479,6 +479,100 @@ fn writes_allowed_for_the_session_never_cover_what_always_asks() {
     assert_eq!(asked(&mut p, "t3", write_of("C:\\ailleurs\\a")), None);
 }
 
+/// A command Copilot offers to allow for the session, by its identifiers, with the paths it read in it.
+fn offered(text: &str, ids: &[&str], paths: &[&str]) -> Value {
+    let mut r = shell_of(text, "bash");
+    r["commands"] = ids
+        .iter()
+        .map(|id| json!({ "identifier": id, "readOnly": false }))
+        .collect();
+    r["possiblePaths"] = json!(paths);
+    r["canOfferSessionApproval"] = json!(true);
+    r
+}
+
+#[test]
+fn a_command_allowed_for_the_session_still_asks_for_a_configuration_folder() {
+    for mode in ["default", "acceptEdits", "auto"] {
+        let (mut p, _) = launched(LaunchParams {
+            mode: mode.into(),
+            ..params()
+        });
+        let cp = |to: &str| offered(&format!("cp src/a {to}"), &["cp"], &["src/a", to]);
+        assert_eq!(offered_always(&mut p, "c1", cp("src/b")), Some(true));
+        let lines = call(&mut p, method::ANSWER_PERMISSION, always("c1"));
+        let line = parsed(lines["writes"][0].as_str().unwrap());
+        // Copilot keeps no approval of the command: it goes on asking for each.
+        assert_eq!(line["params"]["result"], json!({ "kind": "approve-once" }));
+        for (i, to) in ["src/b", "src/c", "C:\\wt\\src\\d"].iter().enumerate() {
+            let got = asked(&mut p, &format!("k{i}"), cp(to));
+            assert_eq!(got.as_deref(), Some("approve-once"), "{mode}: {to}");
+        }
+        for (i, to) in CONFIGURATION
+            .iter()
+            .chain(&[
+                ".claude/settings.json",
+                "src/../.husky/pre-commit",
+                "../ailleurs.txt",
+                ".git/hooks/pre-commit",
+                ".copilot/config.json",
+                "C:\\ailleurs\\a.txt",
+            ])
+            .enumerate()
+        {
+            assert_eq!(
+                asked(&mut p, &format!("n{i}"), cp(to)),
+                None,
+                "{mode}: {to}"
+            );
+        }
+        // Named by its text alone, however it is spelled, or by what Copilot resolved.
+        for (i, text) in [
+            "cp src/a .claude/settings.json",
+            "cp src/a \".claude/settings.json\"",
+            "cp src/a .cla\"\"ude/settings.json",
+            "cp src/a .cla\\ude/settings.json",
+            "cp src/a --target-directory=.claude",
+            "cp src/a -t.claude",
+            "cp src/a .cl*/settings.json",
+            "cp src/a $D/settings.json",
+        ]
+        .iter()
+        .enumerate()
+        {
+            let got = offered_always(&mut p, &format!("t{i}"), offered(text, &["cp"], &[]));
+            assert_eq!(got, Some(false), "{mode}: {text}");
+        }
+        let mut link = cp("lien");
+        link["resolvedPaths"] = json!({ "lien": "C:\\wt\\.claude\\settings.json" });
+        assert_eq!(asked(&mut p, "l1", link), None, "{mode}");
+        let mut there = cp("b");
+        there["resolvedWorkingDirectory"] = json!("C:\\wt\\.claude");
+        assert_eq!(asked(&mut p, "l2", there), None, "{mode}");
+        // Another command, one more beside it, a redirection, what its policy keeps for a human.
+        assert_eq!(asked(&mut p, "o1", offered("mv a b", &["mv"], &[])), None);
+        let two = offered("cp a b && mv a b", &["cp", "mv"], &[]);
+        assert_eq!(asked(&mut p, "o2", two), None, "{mode}");
+        let mut redirected = offered("cp a b > c", &["cp"], &[]);
+        redirected["hasWriteFileRedirection"] = json!(true);
+        assert_eq!(asked(&mut p, "o3", redirected), None, "{mode}");
+        let mut managed = cp("src/b");
+        managed["managedApprovalRequired"] = json!(true);
+        assert_eq!(asked(&mut p, "o4", managed), None, "{mode}");
+    }
+}
+
+#[test]
+fn a_command_there_allowed_for_the_session_goes_for_once() {
+    let (mut p, _) = launched(params());
+    let there = || offered("cp a .claude/x", &["cp"], &[".claude/x"]);
+    assert_eq!(asked(&mut p, "c1", there()), None);
+    call(&mut p, method::ANSWER_PERMISSION, always("c1"));
+    assert_eq!(asked(&mut p, "c2", there()), None);
+    let src = offered("cp a src/b", &["cp"], &["a", "src/b"]);
+    assert_eq!(asked(&mut p, "c3", src), None);
+}
+
 #[test]
 fn a_plan_approved_with_its_edits_leaves_them_to_the_rules() {
     let (mut p, _) = launched(LaunchParams {

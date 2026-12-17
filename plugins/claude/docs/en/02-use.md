@@ -17,7 +17,7 @@ Escouade gives Claude Code its mode (`--permission-mode`), and Claude Code’s p
 | Mode | What Claude Code does without a card |
 |---|---|
 | Ask (`default`) | It reads in the agent’s folder without asking. Writes and commands ask, unless your Claude Code rules allow them. |
-| Accept edits (`acceptEdits`) | It also writes the files of the agent’s folder without asking. Commands ask. |
+| Accept edits (`acceptEdits`) | It also writes the files of the agent’s folder without asking, but in an agent’s settings (`.claude`, `.gemini`, `.husky`, `.mcp.json`…), where each write gets its card. Commands ask. |
 | Plan (`plan`) | It studies without changing anything, then puts its plan on a card: “Approve the plan”, “Approve and accept edits” or “Keep planning”. Once approved, work resumes in the mode the card says. |
 | Auto (`auto`) | Claude Code’s classifier accepts what it deems safe and asks for the rest. |
 | Bypass (`bypassPermissions`) | It asks nothing. Its deny rules still hold. |

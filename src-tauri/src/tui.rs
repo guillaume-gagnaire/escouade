@@ -558,6 +558,13 @@ pub(crate) fn with_core_settings(text: &str, core: &Value, fenced: bool) -> Opti
     if !fenced {
         more.retain(|k, _| k != "permissions" && k != "sandbox");
     }
+    // The plugin's own rules (those that ask, ESC-896) stay beside the fence's.
+    if let (Some(Value::Object(own)), Some(Value::Object(rules))) =
+        (doc.get_mut("permissions"), more.get_mut("permissions"))
+    {
+        own.append(rules);
+        more.remove("permissions");
+    }
     doc.extend(more);
     serde_json::to_string_pretty(&Value::Object(doc)).ok()
 }
@@ -3636,6 +3643,18 @@ mod tests {
             "{plain}"
         );
         assert!(with_core_settings("pas du JSON", &core, true).is_none());
+        // The rules of its plugin stay beside the fence's (ESC-896).
+        let asks = json!({ "permissions": { "ask": ["Edit(**/.gemini/**)"] } }).to_string();
+        for fenced in [true, false] {
+            let both: Value =
+                serde_json::from_str(&with_core_settings(&asks, &core, fenced).unwrap()).unwrap();
+            assert_eq!(
+                both["permissions"]["ask"],
+                json!(["Edit(**/.gemini/**)"]),
+                "{both}"
+            );
+            assert_eq!(both["permissions"]["deny"].is_array(), fenced, "{both}");
+        }
     }
 
     #[test]

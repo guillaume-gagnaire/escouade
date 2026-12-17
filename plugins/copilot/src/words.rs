@@ -256,6 +256,63 @@ pub fn fenced(r: &Value, fence: &[String]) -> bool {
         .any(|t| fence.iter().any(|p| escouade_acp::names(t, p)))
 }
 
+/// The identifiers of the commands the permission `r` asks (`commands[].identifier`), what « Pour cette session » remembers.
+pub fn commands_of(r: &Value) -> Vec<&str> {
+    r["commands"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|c| c["identifier"].as_str())
+        .collect()
+}
+
+/// The paths the command `r` may touch, as Copilot read them in it, a relative one from the folder it runs in (else `cwd`,
+/// the agent's), and as it resolved each.
+pub fn touched(r: &Value, cwd: &str) -> Vec<String> {
+    let from = r["resolvedWorkingDirectory"].as_str().unwrap_or(cwd);
+    let asked = r["possiblePaths"].as_array().into_iter().flatten();
+    let resolved = r["resolvedPaths"].as_object().into_iter().flatten();
+    asked
+        .chain(resolved.map(|(_, p)| p))
+        .filter_map(Value::as_str)
+        .map(|p| {
+            let rooted = p.starts_with(['/', '\\']) || p.as_bytes().get(1) == Some(&b':');
+            if rooted {
+                p.to_string()
+            } else {
+                format!("{from}/{p}")
+            }
+        })
+        .collect()
+}
+
+/// Whether the command `r` may write where Escouade always asks (`kept`): a path Copilot read in it, the folder it runs in,
+/// or a word of its text, quotes and escapes taken off, the value of an option among them. A word only its shell can read (a
+/// pattern, a variable, a substitution) may name one. A guard, not a barrier: what a script writes is not seen.
+pub fn may_write_kept(r: &Value, cwd: &str) -> bool {
+    let there = |p: &str| kept(p, cwd);
+    let text = r["fullCommandText"].as_str().unwrap_or_default();
+    if text.contains(['*', '?', '[', '{', '$', '%', '`', '~'])
+        || r["resolvedWorkingDirectory"].as_str().is_some_and(there)
+        || touched(r, cwd).iter().any(|p| there(p))
+    {
+        return true;
+    }
+    // A backslash separates the folders of a path, or escapes a letter: read both ways.
+    [text.to_string(), text.replace('\\', "")]
+        .iter()
+        .any(|text| {
+            text.replace(['"', '\'', '^'], "")
+                .split(|c: char| c.is_whitespace() || ";|&<>()=,".contains(c))
+                .filter(|word| !word.is_empty())
+                .any(|word| {
+                    // `-t.claude`: an option and its value in one word.
+                    let value = word.find('.').filter(|_| word.starts_with('-'));
+                    there(word) || value.is_some_and(|i| there(&word[i..]))
+                })
+        })
+}
+
 /// What the agent is told of a permission `fenced` refused.
 pub fn fence_refusal(lang: &str) -> String {
     said(
@@ -269,20 +326,11 @@ pub fn fence_refusal(lang: &str) -> String {
 
 /// The answer « Pour cette session » to the permission `data` (`permission.requested`): what it is remembered for, by
 /// its kind. Never `approve-permanently` nor `approve-for-location`, which write a rule of their own in Copilot's
-/// config (decided by the user on 2026-10-18). A write goes for once: Copilot's own approval would cover every path, those
-/// of `kept` too, so the client remembers it (`Agent::writes_allowed`).
+/// config (decided by the user on 2026-10-18). A write and a command go for once: Copilot's own approval would cover every
+/// path, those of `kept` too, so the client remembers them (`Agent::writes_allowed`, `Agent::commands_allowed`).
 pub fn session_approval(data: &Value) -> Value {
     let r = &data["permissionRequest"];
     let approval = match r["kind"].as_str().unwrap_or_default() {
-        "shell" => {
-            let ids: Vec<Value> = r["commands"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .filter_map(|c| c["identifier"].as_str().map(|s| json!(s)))
-                .collect();
-            json!({ "kind": "commands", "commandIdentifiers": ids })
-        }
         "read" => json!({ "kind": "read" }),
         "mcp" => json!({ "kind": "mcp", "serverName": r["serverName"], "toolName": r["toolName"] }),
         "url" => {

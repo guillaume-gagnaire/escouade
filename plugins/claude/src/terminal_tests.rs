@@ -23,6 +23,29 @@ fn has(a: &[String], x: &str) -> bool {
     a.iter().any(|y| y == x)
 }
 
+/// The rules « ask » of its private settings, in `mode`.
+fn asked_of(mode: &str) -> Value {
+    let l = launch(&TerminalParams {
+        mode: mode.into(),
+        ..params()
+    });
+    let own: Value = serde_json::from_str(&l.launch.files[0].text).unwrap();
+    assert!(own["hooks"]["PreToolUse"].is_array());
+    own["permissions"]["ask"].clone()
+}
+
+#[test]
+fn the_interface_asks_before_a_write_in_a_configuration_folder_but_in_bypass() {
+    let rules = asked_of("acceptEdits").to_string();
+    for name in [".gemini", ".husky", ".mcp.json"] {
+        assert!(rules.contains(&format!("Edit(**/{name}/**)")), "{name}");
+    }
+    // All of `.claude` but its worktrees (`kept::file_rules`).
+    assert!(rules.contains("Edit(**/.claude/worktrees?*)"));
+    assert!(!rules.contains("Edit(**/.claude/**)"));
+    assert_eq!(asked_of("bypassPermissions"), Value::Null);
+}
+
 #[test]
 fn a_new_agent_starts_a_session_of_its_own_and_a_known_one_is_resumed() {
     let a = args(&params());

@@ -2,7 +2,7 @@
 title: "Codex en plugin"
 subject: "plugins"
 sources: ["docs/PLUGINS-DESIGN.md §4 (INT-10.4)","docs/TODO-2.2.md, INT-10.1 à 10.5","Ticket ESC-225","plugins/codex/README.en.md"]
-tickets: ["ESC-225","ESC-346","ESC-352","ESC-369"]
+tickets: ["ESC-225","ESC-346","ESC-352","ESC-369","ESC-896"]
 decisions: []
 compared: null
 ---
@@ -21,6 +21,12 @@ Codex n'est pas un harness ACP : il garde son client propre, `codex app-server` 
 - Il glisse un message dans le tour en cours et prend le modèle, l'effort et le mode au tour suivant, comme Codex le demande.
 - Il accepte sans carte `git add` et `git commit` du worktree de l'agent, en « Accepter les modifications » et « Auto », par les mêmes règles qu'avant.
 - Il estime le coût d'un tour : la grille publique d'OpenAI est dans sa crate.
+
+## La configuration des autres agents n'est pas gardée (ESC-896)
+
+Codex demande avant d'écrire dans `.git`, `.codex` et `.agents`, que son bac à sable protège. Les autres dossiers de configuration d'un agent (`.claude`, `.gemini`, `.vibe`, `.cursor`, `.opencode`, `.husky`, `.githooks`, `.mcp.json`, `.goose*`) s'écrivent sans carte, à la différence des autres harness : une écriture permise par le bac à sable n'est demandée à personne, donc le plugin ne la voit qu'une fois faite.
+
+Un profil de permissions peut les mettre en lecture seule, et l'écriture demande alors. Essayé sur Codex 0.163.0 et 0.177.4 sous Windows, il n'est pas posé : Codex crée au lancement chaque chemin protégé qui manque, en dossier vide, `.mcp.json` et `.goosehints` compris, dans le dossier de l'agent ; une écriture acceptée de `.mcp.json` échoue ensuite. Il ne protège que la racine, pas un sous-dossier. Ne protéger que les dossiers déjà là au lancement n'a pas ce défaut ; c'est la piste à suivre, pas faite. Linux et macOS n'ont pas été essayés.
 
 ## Ce qui reste au cœur
 

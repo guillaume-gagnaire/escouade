@@ -21,7 +21,7 @@ OpenCode has no sandbox: the permission rules the plugin gives the session follo
 | Plan | OpenCode’s `plan` agent studies without changing anything, then puts its plan to you for approval. All it asks is a card. |
 | Bypass | OpenCode asks nothing. |
 
-In every mode but Bypass, a change of what git or OpenCode run or take as rules stays a card: `.git`, `.opencode`, `opencode.json`, `.husky`, `.githooks`, at any depth.
+In every mode but Bypass, a change of what git, OpenCode or another agent run or take as rules stays a card: `.git`, `.opencode`, `opencode.json`, `.husky`, `.githooks`, `.claude`, `.gemini`, `.mcp.json`…, at any depth.
 
 An OpenCode card has “Allow”, “Always allow” (the card says the pattern OpenCode will keep for the session, like `git add *`) and “Deny”.
 

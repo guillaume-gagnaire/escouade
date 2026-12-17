@@ -17,7 +17,7 @@ Escouade donne le mode à Claude Code (`--permission-mode`), et ce sont les perm
 | Mode | Ce que Claude Code fait sans carte |
 |---|---|
 | Demander (`default`) | Il lit dans le dossier de l’agent sans demander. Les écritures et les commandes demandent, sauf ce que tes règles de Claude Code autorisent. |
-| Édits auto (`acceptEdits`) | Il écrit aussi les fichiers du dossier de l’agent sans demander. Les commandes demandent. |
+| Édits auto (`acceptEdits`) | Il écrit aussi les fichiers du dossier de l’agent sans demander, sauf dans la configuration d’un agent (`.claude`, `.gemini`, `.husky`, `.mcp.json`…), où chaque écriture a sa carte. Les commandes demandent. |
 | Plan (`plan`) | Il étudie sans rien modifier, puis propose son plan sur une carte : « Approuver le plan », « Approuver et accepter les édits » ou « Continuer à planifier ». Approuvé, le travail reprend dans le mode que la carte dit. |
 | Auto (`auto`) | Le classifieur de Claude Code accepte les actions qu’il juge sûres et demande le reste. |
 | Bypass (`bypassPermissions`) | Il ne demande rien. Ses règles de refus (`deny`) tiennent encore. |

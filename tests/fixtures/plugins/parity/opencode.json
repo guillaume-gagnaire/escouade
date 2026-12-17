@@ -264,6 +264,56 @@
             },
             {
               "action": "ask",
+              "pattern": ".claude",
+              "permission": "edit"
+            },
+            {
+              "action": "ask",
+              "pattern": ".claude/*",
+              "permission": "edit"
+            },
+            {
+              "action": "ask",
+              "pattern": "*/.claude",
+              "permission": "edit"
+            },
+            {
+              "action": "ask",
+              "pattern": "*/.claude/*",
+              "permission": "edit"
+            },
+            {
+              "action": "allow",
+              "pattern": ".claude/worktrees/*/*",
+              "permission": "edit"
+            },
+            {
+              "action": "allow",
+              "pattern": "*/.claude/worktrees/*/*",
+              "permission": "edit"
+            },
+            {
+              "action": "ask",
+              "pattern": ".claude/*/.claude",
+              "permission": "edit"
+            },
+            {
+              "action": "ask",
+              "pattern": ".claude/*/.claude/*",
+              "permission": "edit"
+            },
+            {
+              "action": "ask",
+              "pattern": "*/.claude/*/.claude",
+              "permission": "edit"
+            },
+            {
+              "action": "ask",
+              "pattern": "*/.claude/*/.claude/*",
+              "permission": "edit"
+            },
+            {
+              "action": "ask",
               "pattern": ".git",
               "permission": "edit"
             },
@@ -384,42 +434,142 @@
             },
             {
               "action": "ask",
-              "pattern": "git*~*",
+              "pattern": ".gemini",
               "permission": "edit"
             },
             {
               "action": "ask",
-              "pattern": "git*~*/*",
+              "pattern": ".gemini/*",
               "permission": "edit"
             },
             {
               "action": "ask",
-              "pattern": "*/git*~*",
+              "pattern": "*/.gemini",
               "permission": "edit"
             },
             {
               "action": "ask",
-              "pattern": "*/git*~*/*",
+              "pattern": "*/.gemini/*",
               "permission": "edit"
             },
             {
               "action": "ask",
-              "pattern": "openco*~*",
+              "pattern": ".vibe",
               "permission": "edit"
             },
             {
               "action": "ask",
-              "pattern": "openco*~*/*",
+              "pattern": ".vibe/*",
               "permission": "edit"
             },
             {
               "action": "ask",
-              "pattern": "*/openco*~*",
+              "pattern": "*/.vibe",
               "permission": "edit"
             },
             {
               "action": "ask",
-              "pattern": "*/openco*~*/*",
+              "pattern": "*/.vibe/*",
+              "permission": "edit"
+            },
+            {
+              "action": "ask",
+              "pattern": ".cursor",
+              "permission": "edit"
+            },
+            {
+              "action": "ask",
+              "pattern": ".cursor/*",
+              "permission": "edit"
+            },
+            {
+              "action": "ask",
+              "pattern": "*/.cursor",
+              "permission": "edit"
+            },
+            {
+              "action": "ask",
+              "pattern": "*/.cursor/*",
+              "permission": "edit"
+            },
+            {
+              "action": "ask",
+              "pattern": ".agents",
+              "permission": "edit"
+            },
+            {
+              "action": "ask",
+              "pattern": ".agents/*",
+              "permission": "edit"
+            },
+            {
+              "action": "ask",
+              "pattern": "*/.agents",
+              "permission": "edit"
+            },
+            {
+              "action": "ask",
+              "pattern": "*/.agents/*",
+              "permission": "edit"
+            },
+            {
+              "action": "ask",
+              "pattern": ".mcp.json",
+              "permission": "edit"
+            },
+            {
+              "action": "ask",
+              "pattern": ".mcp.json/*",
+              "permission": "edit"
+            },
+            {
+              "action": "ask",
+              "pattern": "*/.mcp.json",
+              "permission": "edit"
+            },
+            {
+              "action": "ask",
+              "pattern": "*/.mcp.json/*",
+              "permission": "edit"
+            },
+            {
+              "action": "ask",
+              "pattern": ".goose*",
+              "permission": "edit"
+            },
+            {
+              "action": "ask",
+              "pattern": ".goose*/*",
+              "permission": "edit"
+            },
+            {
+              "action": "ask",
+              "pattern": "*/.goose*",
+              "permission": "edit"
+            },
+            {
+              "action": "ask",
+              "pattern": "*/.goose*/*",
+              "permission": "edit"
+            },
+            {
+              "action": "ask",
+              "pattern": "*~*",
+              "permission": "edit"
+            },
+            {
+              "action": "ask",
+              "pattern": "*~*/*",
+              "permission": "edit"
+            },
+            {
+              "action": "ask",
+              "pattern": "*/*~*",
+              "permission": "edit"
+            },
+            {
+              "action": "ask",
+              "pattern": "*/*~*/*",
               "permission": "edit"
             },
             {
@@ -2256,6 +2406,56 @@
             },
             {
               "action": "ask",
+              "pattern": ".claude",
+              "permission": "edit"
+            },
+            {
+              "action": "ask",
+              "pattern": ".claude/*",
+              "permission": "edit"
+            },
+            {
+              "action": "ask",
+              "pattern": "*/.claude",
+              "permission": "edit"
+            },
+            {
+              "action": "ask",
+              "pattern": "*/.claude/*",
+              "permission": "edit"
+            },
+            {
+              "action": "allow",
+              "pattern": ".claude/worktrees/*/*",
+              "permission": "edit"
+            },
+            {
+              "action": "allow",
+              "pattern": "*/.claude/worktrees/*/*",
+              "permission": "edit"
+            },
+            {
+              "action": "ask",
+              "pattern": ".claude/*/.claude",
+              "permission": "edit"
+            },
+            {
+              "action": "ask",
+              "pattern": ".claude/*/.claude/*",
+              "permission": "edit"
+            },
+            {
+              "action": "ask",
+              "pattern": "*/.claude/*/.claude",
+              "permission": "edit"
+            },
+            {
+              "action": "ask",
+              "pattern": "*/.claude/*/.claude/*",
+              "permission": "edit"
+            },
+            {
+              "action": "ask",
               "pattern": ".git",
               "permission": "edit"
             },
@@ -2376,42 +2576,142 @@
             },
             {
               "action": "ask",
-              "pattern": "git*~*",
+              "pattern": ".gemini",
               "permission": "edit"
             },
             {
               "action": "ask",
-              "pattern": "git*~*/*",
+              "pattern": ".gemini/*",
               "permission": "edit"
             },
             {
               "action": "ask",
-              "pattern": "*/git*~*",
+              "pattern": "*/.gemini",
               "permission": "edit"
             },
             {
               "action": "ask",
-              "pattern": "*/git*~*/*",
+              "pattern": "*/.gemini/*",
               "permission": "edit"
             },
             {
               "action": "ask",
-              "pattern": "openco*~*",
+              "pattern": ".vibe",
               "permission": "edit"
             },
             {
               "action": "ask",
-              "pattern": "openco*~*/*",
+              "pattern": ".vibe/*",
               "permission": "edit"
             },
             {
               "action": "ask",
-              "pattern": "*/openco*~*",
+              "pattern": "*/.vibe",
               "permission": "edit"
             },
             {
               "action": "ask",
-              "pattern": "*/openco*~*/*",
+              "pattern": "*/.vibe/*",
+              "permission": "edit"
+            },
+            {
+              "action": "ask",
+              "pattern": ".cursor",
+              "permission": "edit"
+            },
+            {
+              "action": "ask",
+              "pattern": ".cursor/*",
+              "permission": "edit"
+            },
+            {
+              "action": "ask",
+              "pattern": "*/.cursor",
+              "permission": "edit"
+            },
+            {
+              "action": "ask",
+              "pattern": "*/.cursor/*",
+              "permission": "edit"
+            },
+            {
+              "action": "ask",
+              "pattern": ".agents",
+              "permission": "edit"
+            },
+            {
+              "action": "ask",
+              "pattern": ".agents/*",
+              "permission": "edit"
+            },
+            {
+              "action": "ask",
+              "pattern": "*/.agents",
+              "permission": "edit"
+            },
+            {
+              "action": "ask",
+              "pattern": "*/.agents/*",
+              "permission": "edit"
+            },
+            {
+              "action": "ask",
+              "pattern": ".mcp.json",
+              "permission": "edit"
+            },
+            {
+              "action": "ask",
+              "pattern": ".mcp.json/*",
+              "permission": "edit"
+            },
+            {
+              "action": "ask",
+              "pattern": "*/.mcp.json",
+              "permission": "edit"
+            },
+            {
+              "action": "ask",
+              "pattern": "*/.mcp.json/*",
+              "permission": "edit"
+            },
+            {
+              "action": "ask",
+              "pattern": ".goose*",
+              "permission": "edit"
+            },
+            {
+              "action": "ask",
+              "pattern": ".goose*/*",
+              "permission": "edit"
+            },
+            {
+              "action": "ask",
+              "pattern": "*/.goose*",
+              "permission": "edit"
+            },
+            {
+              "action": "ask",
+              "pattern": "*/.goose*/*",
+              "permission": "edit"
+            },
+            {
+              "action": "ask",
+              "pattern": "*~*",
+              "permission": "edit"
+            },
+            {
+              "action": "ask",
+              "pattern": "*~*/*",
+              "permission": "edit"
+            },
+            {
+              "action": "ask",
+              "pattern": "*/*~*",
+              "permission": "edit"
+            },
+            {
+              "action": "ask",
+              "pattern": "*/*~*/*",
               "permission": "edit"
             },
             {
@@ -2635,6 +2935,56 @@
             },
             {
               "action": "ask",
+              "pattern": ".claude",
+              "permission": "edit"
+            },
+            {
+              "action": "ask",
+              "pattern": ".claude/*",
+              "permission": "edit"
+            },
+            {
+              "action": "ask",
+              "pattern": "*/.claude",
+              "permission": "edit"
+            },
+            {
+              "action": "ask",
+              "pattern": "*/.claude/*",
+              "permission": "edit"
+            },
+            {
+              "action": "ask",
+              "pattern": ".claude/worktrees/*/*",
+              "permission": "edit"
+            },
+            {
+              "action": "ask",
+              "pattern": "*/.claude/worktrees/*/*",
+              "permission": "edit"
+            },
+            {
+              "action": "ask",
+              "pattern": ".claude/*/.claude",
+              "permission": "edit"
+            },
+            {
+              "action": "ask",
+              "pattern": ".claude/*/.claude/*",
+              "permission": "edit"
+            },
+            {
+              "action": "ask",
+              "pattern": "*/.claude/*/.claude",
+              "permission": "edit"
+            },
+            {
+              "action": "ask",
+              "pattern": "*/.claude/*/.claude/*",
+              "permission": "edit"
+            },
+            {
+              "action": "ask",
               "pattern": ".git",
               "permission": "edit"
             },
@@ -2755,42 +3105,142 @@
             },
             {
               "action": "ask",
-              "pattern": "git*~*",
+              "pattern": ".gemini",
               "permission": "edit"
             },
             {
               "action": "ask",
-              "pattern": "git*~*/*",
+              "pattern": ".gemini/*",
               "permission": "edit"
             },
             {
               "action": "ask",
-              "pattern": "*/git*~*",
+              "pattern": "*/.gemini",
               "permission": "edit"
             },
             {
               "action": "ask",
-              "pattern": "*/git*~*/*",
+              "pattern": "*/.gemini/*",
               "permission": "edit"
             },
             {
               "action": "ask",
-              "pattern": "openco*~*",
+              "pattern": ".vibe",
               "permission": "edit"
             },
             {
               "action": "ask",
-              "pattern": "openco*~*/*",
+              "pattern": ".vibe/*",
               "permission": "edit"
             },
             {
               "action": "ask",
-              "pattern": "*/openco*~*",
+              "pattern": "*/.vibe",
               "permission": "edit"
             },
             {
               "action": "ask",
-              "pattern": "*/openco*~*/*",
+              "pattern": "*/.vibe/*",
+              "permission": "edit"
+            },
+            {
+              "action": "ask",
+              "pattern": ".cursor",
+              "permission": "edit"
+            },
+            {
+              "action": "ask",
+              "pattern": ".cursor/*",
+              "permission": "edit"
+            },
+            {
+              "action": "ask",
+              "pattern": "*/.cursor",
+              "permission": "edit"
+            },
+            {
+              "action": "ask",
+              "pattern": "*/.cursor/*",
+              "permission": "edit"
+            },
+            {
+              "action": "ask",
+              "pattern": ".agents",
+              "permission": "edit"
+            },
+            {
+              "action": "ask",
+              "pattern": ".agents/*",
+              "permission": "edit"
+            },
+            {
+              "action": "ask",
+              "pattern": "*/.agents",
+              "permission": "edit"
+            },
+            {
+              "action": "ask",
+              "pattern": "*/.agents/*",
+              "permission": "edit"
+            },
+            {
+              "action": "ask",
+              "pattern": ".mcp.json",
+              "permission": "edit"
+            },
+            {
+              "action": "ask",
+              "pattern": ".mcp.json/*",
+              "permission": "edit"
+            },
+            {
+              "action": "ask",
+              "pattern": "*/.mcp.json",
+              "permission": "edit"
+            },
+            {
+              "action": "ask",
+              "pattern": "*/.mcp.json/*",
+              "permission": "edit"
+            },
+            {
+              "action": "ask",
+              "pattern": ".goose*",
+              "permission": "edit"
+            },
+            {
+              "action": "ask",
+              "pattern": ".goose*/*",
+              "permission": "edit"
+            },
+            {
+              "action": "ask",
+              "pattern": "*/.goose*",
+              "permission": "edit"
+            },
+            {
+              "action": "ask",
+              "pattern": "*/.goose*/*",
+              "permission": "edit"
+            },
+            {
+              "action": "ask",
+              "pattern": "*~*",
+              "permission": "edit"
+            },
+            {
+              "action": "ask",
+              "pattern": "*~*/*",
+              "permission": "edit"
+            },
+            {
+              "action": "ask",
+              "pattern": "*/*~*",
+              "permission": "edit"
+            },
+            {
+              "action": "ask",
+              "pattern": "*/*~*/*",
               "permission": "edit"
             },
             {
@@ -3672,6 +4122,56 @@
             },
             {
               "action": "ask",
+              "pattern": ".claude",
+              "permission": "edit"
+            },
+            {
+              "action": "ask",
+              "pattern": ".claude/*",
+              "permission": "edit"
+            },
+            {
+              "action": "ask",
+              "pattern": "*/.claude",
+              "permission": "edit"
+            },
+            {
+              "action": "ask",
+              "pattern": "*/.claude/*",
+              "permission": "edit"
+            },
+            {
+              "action": "allow",
+              "pattern": ".claude/worktrees/*/*",
+              "permission": "edit"
+            },
+            {
+              "action": "allow",
+              "pattern": "*/.claude/worktrees/*/*",
+              "permission": "edit"
+            },
+            {
+              "action": "ask",
+              "pattern": ".claude/*/.claude",
+              "permission": "edit"
+            },
+            {
+              "action": "ask",
+              "pattern": ".claude/*/.claude/*",
+              "permission": "edit"
+            },
+            {
+              "action": "ask",
+              "pattern": "*/.claude/*/.claude",
+              "permission": "edit"
+            },
+            {
+              "action": "ask",
+              "pattern": "*/.claude/*/.claude/*",
+              "permission": "edit"
+            },
+            {
+              "action": "ask",
               "pattern": ".git",
               "permission": "edit"
             },
@@ -3792,42 +4292,142 @@
             },
             {
               "action": "ask",
-              "pattern": "git*~*",
+              "pattern": ".gemini",
               "permission": "edit"
             },
             {
               "action": "ask",
-              "pattern": "git*~*/*",
+              "pattern": ".gemini/*",
               "permission": "edit"
             },
             {
               "action": "ask",
-              "pattern": "*/git*~*",
+              "pattern": "*/.gemini",
               "permission": "edit"
             },
             {
               "action": "ask",
-              "pattern": "*/git*~*/*",
+              "pattern": "*/.gemini/*",
               "permission": "edit"
             },
             {
               "action": "ask",
-              "pattern": "openco*~*",
+              "pattern": ".vibe",
               "permission": "edit"
             },
             {
               "action": "ask",
-              "pattern": "openco*~*/*",
+              "pattern": ".vibe/*",
               "permission": "edit"
             },
             {
               "action": "ask",
-              "pattern": "*/openco*~*",
+              "pattern": "*/.vibe",
               "permission": "edit"
             },
             {
               "action": "ask",
-              "pattern": "*/openco*~*/*",
+              "pattern": "*/.vibe/*",
+              "permission": "edit"
+            },
+            {
+              "action": "ask",
+              "pattern": ".cursor",
+              "permission": "edit"
+            },
+            {
+              "action": "ask",
+              "pattern": ".cursor/*",
+              "permission": "edit"
+            },
+            {
+              "action": "ask",
+              "pattern": "*/.cursor",
+              "permission": "edit"
+            },
+            {
+              "action": "ask",
+              "pattern": "*/.cursor/*",
+              "permission": "edit"
+            },
+            {
+              "action": "ask",
+              "pattern": ".agents",
+              "permission": "edit"
+            },
+            {
+              "action": "ask",
+              "pattern": ".agents/*",
+              "permission": "edit"
+            },
+            {
+              "action": "ask",
+              "pattern": "*/.agents",
+              "permission": "edit"
+            },
+            {
+              "action": "ask",
+              "pattern": "*/.agents/*",
+              "permission": "edit"
+            },
+            {
+              "action": "ask",
+              "pattern": ".mcp.json",
+              "permission": "edit"
+            },
+            {
+              "action": "ask",
+              "pattern": ".mcp.json/*",
+              "permission": "edit"
+            },
+            {
+              "action": "ask",
+              "pattern": "*/.mcp.json",
+              "permission": "edit"
+            },
+            {
+              "action": "ask",
+              "pattern": "*/.mcp.json/*",
+              "permission": "edit"
+            },
+            {
+              "action": "ask",
+              "pattern": ".goose*",
+              "permission": "edit"
+            },
+            {
+              "action": "ask",
+              "pattern": ".goose*/*",
+              "permission": "edit"
+            },
+            {
+              "action": "ask",
+              "pattern": "*/.goose*",
+              "permission": "edit"
+            },
+            {
+              "action": "ask",
+              "pattern": "*/.goose*/*",
+              "permission": "edit"
+            },
+            {
+              "action": "ask",
+              "pattern": "*~*",
+              "permission": "edit"
+            },
+            {
+              "action": "ask",
+              "pattern": "*~*/*",
+              "permission": "edit"
+            },
+            {
+              "action": "ask",
+              "pattern": "*/*~*",
+              "permission": "edit"
+            },
+            {
+              "action": "ask",
+              "pattern": "*/*~*/*",
               "permission": "edit"
             },
             {
@@ -4128,6 +4728,56 @@
             },
             {
               "action": "ask",
+              "pattern": ".claude",
+              "permission": "edit"
+            },
+            {
+              "action": "ask",
+              "pattern": ".claude/*",
+              "permission": "edit"
+            },
+            {
+              "action": "ask",
+              "pattern": "*/.claude",
+              "permission": "edit"
+            },
+            {
+              "action": "ask",
+              "pattern": "*/.claude/*",
+              "permission": "edit"
+            },
+            {
+              "action": "allow",
+              "pattern": ".claude/worktrees/*/*",
+              "permission": "edit"
+            },
+            {
+              "action": "allow",
+              "pattern": "*/.claude/worktrees/*/*",
+              "permission": "edit"
+            },
+            {
+              "action": "ask",
+              "pattern": ".claude/*/.claude",
+              "permission": "edit"
+            },
+            {
+              "action": "ask",
+              "pattern": ".claude/*/.claude/*",
+              "permission": "edit"
+            },
+            {
+              "action": "ask",
+              "pattern": "*/.claude/*/.claude",
+              "permission": "edit"
+            },
+            {
+              "action": "ask",
+              "pattern": "*/.claude/*/.claude/*",
+              "permission": "edit"
+            },
+            {
+              "action": "ask",
               "pattern": ".git",
               "permission": "edit"
             },
@@ -4248,42 +4898,142 @@
             },
             {
               "action": "ask",
-              "pattern": "git*~*",
+              "pattern": ".gemini",
               "permission": "edit"
             },
             {
               "action": "ask",
-              "pattern": "git*~*/*",
+              "pattern": ".gemini/*",
               "permission": "edit"
             },
             {
               "action": "ask",
-              "pattern": "*/git*~*",
+              "pattern": "*/.gemini",
               "permission": "edit"
             },
             {
               "action": "ask",
-              "pattern": "*/git*~*/*",
+              "pattern": "*/.gemini/*",
               "permission": "edit"
             },
             {
               "action": "ask",
-              "pattern": "openco*~*",
+              "pattern": ".vibe",
               "permission": "edit"
             },
             {
               "action": "ask",
-              "pattern": "openco*~*/*",
+              "pattern": ".vibe/*",
               "permission": "edit"
             },
             {
               "action": "ask",
-              "pattern": "*/openco*~*",
+              "pattern": "*/.vibe",
               "permission": "edit"
             },
             {
               "action": "ask",
-              "pattern": "*/openco*~*/*",
+              "pattern": "*/.vibe/*",
+              "permission": "edit"
+            },
+            {
+              "action": "ask",
+              "pattern": ".cursor",
+              "permission": "edit"
+            },
+            {
+              "action": "ask",
+              "pattern": ".cursor/*",
+              "permission": "edit"
+            },
+            {
+              "action": "ask",
+              "pattern": "*/.cursor",
+              "permission": "edit"
+            },
+            {
+              "action": "ask",
+              "pattern": "*/.cursor/*",
+              "permission": "edit"
+            },
+            {
+              "action": "ask",
+              "pattern": ".agents",
+              "permission": "edit"
+            },
+            {
+              "action": "ask",
+              "pattern": ".agents/*",
+              "permission": "edit"
+            },
+            {
+              "action": "ask",
+              "pattern": "*/.agents",
+              "permission": "edit"
+            },
+            {
+              "action": "ask",
+              "pattern": "*/.agents/*",
+              "permission": "edit"
+            },
+            {
+              "action": "ask",
+              "pattern": ".mcp.json",
+              "permission": "edit"
+            },
+            {
+              "action": "ask",
+              "pattern": ".mcp.json/*",
+              "permission": "edit"
+            },
+            {
+              "action": "ask",
+              "pattern": "*/.mcp.json",
+              "permission": "edit"
+            },
+            {
+              "action": "ask",
+              "pattern": "*/.mcp.json/*",
+              "permission": "edit"
+            },
+            {
+              "action": "ask",
+              "pattern": ".goose*",
+              "permission": "edit"
+            },
+            {
+              "action": "ask",
+              "pattern": ".goose*/*",
+              "permission": "edit"
+            },
+            {
+              "action": "ask",
+              "pattern": "*/.goose*",
+              "permission": "edit"
+            },
+            {
+              "action": "ask",
+              "pattern": "*/.goose*/*",
+              "permission": "edit"
+            },
+            {
+              "action": "ask",
+              "pattern": "*~*",
+              "permission": "edit"
+            },
+            {
+              "action": "ask",
+              "pattern": "*~*/*",
+              "permission": "edit"
+            },
+            {
+              "action": "ask",
+              "pattern": "*/*~*",
+              "permission": "edit"
+            },
+            {
+              "action": "ask",
+              "pattern": "*/*~*/*",
               "permission": "edit"
             },
             {

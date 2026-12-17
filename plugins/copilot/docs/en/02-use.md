@@ -20,7 +20,7 @@ Copilot has no sandbox when Escouade drives it: it asks, and the plugin’s rule
 | Auto | Copilot goes on by itself to the end of its task (its autopilot mode), with the rules of Accept edits. |
 | Bypass | Copilot asks nothing (its `allow-all` mode). |
 
-A Copilot card has “Allow”, “For this session” and “Deny”; no “Always”, which would write a lasting rule in Copilot’s config. “For this session” on a write is kept by the plugin while it runs, and never covers the folders above: the card doesn’t offer it there. A form of an MCP server becomes a card with fields. A session’s ceiling of credits, once reached, becomes a card that offers to add some, lift it or stop.
+A Copilot card has “Allow”, “For this session” and “Deny”; no “Always”, which would write a lasting rule in Copilot’s config. “For this session” on a write or a command is kept by the plugin while it runs, and never covers the folders above: the card doesn’t offer it there. A form of an MCP server becomes a card with fields. A session’s ceiling of credits, once reached, becomes a card that offers to add some, lift it or stop.
 
 ## The Copilot CLI view
 

@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.2.13
+
+- “For this session” on a command is no longer given to Copilot, which would let the same command write anywhere: the plugin remembers it, and a `cp` so allowed still asks when it names `.git`, Copilot’s settings or a folder of an agent’s configuration, or holds a pattern or a variable (ESC-896).
+
 ## 2.2.12
 
 - A write in a folder of an agent’s configuration (`.claude`, `.gemini`, `.vibe`, `.cursor`, `.opencode`, `.agents`, `.husky`, `.githooks`, `.mcp.json`, `.goose*`) always has its card, but in Bypass: it would run at the next start of an agent. “For this session” is not offered there.

@@ -84,6 +84,186 @@ fn a_launch_says_where_it_starts_from_and_asks_initialize_first() {
     assert_eq!(parsed(&l.writes[0])["request"]["subtype"], "initialize");
 }
 
+/// The lines the plugin writes on the hook of a call of `tool`, in `mode` (ESC-896): what it sets first, then its answer.
+fn hook_lines(a: &mut Agent, mode: &str, tool: &str, input: Value) -> (Vec<Value>, Value) {
+    let line = json!({ "type": "control_request", "request_id": "h1", "request": {
+        "subtype": "hook_callback", "callback_id": "kept", "tool_use_id": "t1",
+        "input": { "hook_event_name": "PreToolUse", "permission_mode": mode, "cwd": "/w",
+            "tool_name": tool, "tool_input": input, "tool_use_id": "t1" },
+    } });
+    let mut lines: Vec<Value> = a
+        .frames(&[line.to_string()])
+        .iter()
+        .map(|i| match i {
+            Item::Write { line } => parsed(line),
+            other => panic!("a line to write: {other:?}"),
+        })
+        .collect();
+    let r = lines.pop().unwrap();
+    assert_eq!(r["type"], "control_response");
+    assert_eq!(r["response"]["subtype"], "success");
+    assert_eq!(r["response"]["request_id"], "h1");
+    let set = lines
+        .iter()
+        .map(|l| {
+            assert_eq!(l["request"]["subtype"], "apply_flag_settings");
+            l["request"]["settings"]["permissions"].clone()
+        })
+        .collect();
+    (set, r["response"]["response"].clone())
+}
+
+/// Its answer alone.
+fn hook_answer(a: &mut Agent, mode: &str, tool: &str, input: Value) -> Value {
+    hook_lines(a, mode, tool, input).1
+}
+
+#[test]
+fn the_rules_go_before_the_first_write_that_asks_and_away_in_bypass() {
+    // In Auto, Claude Code's classifier would decide of `.claude`, `.husky` and `.mcp.json` whatever a hook says: a rule
+    // « ask » holds there. In Bypass, such a rule would still ask: it is taken away.
+    let mut a = agent();
+    a.launch(&params());
+    let kept = || json!({ "file_path": "/w/.claude/settings.json" });
+    let src = || json!({ "file_path": "/w/src/a.rs" });
+    assert!(hook_lines(&mut a, "auto", "Write", src()).0.is_empty());
+    let (set, _) = hook_lines(&mut a, "auto", "Write", kept());
+    assert!(
+        set[0]["ask"].to_string().contains("Edit(**/.claude/"),
+        "{set:?}"
+    );
+    // No rule of a command there: it would also take the paths of a worktree under `.claude`.
+    assert!(!set[0]["ask"].to_string().contains("Bash("), "{set:?}");
+    assert!(
+        hook_lines(&mut a, "auto", "Write", kept()).0.is_empty(),
+        "once"
+    );
+    // A worktree under the folder goes on before and after: its rules leave it alone, and stay.
+    let tree = json!({ "file_path": "/w/.claude/worktrees/x/src/a.rs" });
+    assert_eq!(
+        hook_lines(&mut a, "auto", "Write", tree),
+        (vec![], json!({}))
+    );
+    assert!(!set[0]["ask"].to_string().contains("Edit(**/.claude)"));
+    assert!(!set[0]["ask"].to_string().contains("Edit(**/.claude/**)"));
+    let (set, answer) = hook_lines(&mut a, "bypassPermissions", "Write", kept());
+    assert_eq!((set, answer), (vec![Value::Null], json!({})));
+    assert!(hook_lines(&mut a, "bypassPermissions", "Write", kept())
+        .0
+        .is_empty());
+    assert_eq!(
+        hook_lines(&mut a, "acceptEdits", "Write", kept()).0.len(),
+        1
+    );
+    // A new process has none.
+    a.launch(&params());
+    assert!(hook_lines(&mut a, "bypassPermissions", "Write", kept())
+        .0
+        .is_empty());
+    assert_eq!(hook_lines(&mut a, "auto", "Write", kept()).0.len(), 1);
+    // A plugin started again does not know what the process has.
+    let mut again = Agent::new(&Attach {
+        agent: "a1".into(),
+        cwd: "/w".into(),
+        ..Attach::default()
+    });
+    let (set, _) = hook_lines(&mut again, "bypassPermissions", "Write", kept());
+    assert_eq!(set, vec![Value::Null]);
+}
+
+#[test]
+fn a_launch_has_its_writes_and_commands_told_before_they_run() {
+    let l = agent().launch(&params());
+    let hooks = parsed(&l.writes[0])["request"]["hooks"]["PreToolUse"].clone();
+    assert_eq!(hooks[0]["hookCallbackIds"], json!(["kept"]));
+    let matcher = hooks[0]["matcher"].as_str().unwrap();
+    for tool in ["Write", "Edit", "NotebookEdit", "Bash", "PowerShell"] {
+        assert!(matcher.split('|').any(|t| t == tool), "{tool}");
+    }
+}
+
+#[test]
+fn a_write_in_a_configuration_folder_asks_in_every_mode_but_bypass() {
+    let mut a = agent();
+    a.launch(&params());
+    let paths = [
+        "/w/.claude/settings.json",
+        "/w/.gemini/settings.json",
+        "/w/.husky/pre-commit",
+        "/w/.mcp.json",
+    ];
+    for mode in ["default", "acceptEdits", "auto", "plan"] {
+        for path in paths {
+            let r = hook_answer(&mut a, mode, "Write", json!({ "file_path": path }));
+            let said = &r["hookSpecificOutput"];
+            assert_eq!(said["hookEventName"], "PreToolUse", "{mode} {path}");
+            assert_eq!(said["permissionDecision"], "ask", "{mode} {path}");
+            assert!(!said["permissionDecisionReason"]
+                .as_str()
+                .unwrap()
+                .is_empty());
+        }
+        let r = hook_answer(
+            &mut a,
+            mode,
+            "Bash",
+            json!({ "command": "echo x > .mcp.json" }),
+        );
+        assert_eq!(
+            r["hookSpecificOutput"]["permissionDecision"], "ask",
+            "{mode}"
+        );
+        // Nothing said: Claude Code decides as it would.
+        let src = json!({ "file_path": "/w/src/a.rs" });
+        assert_eq!(hook_answer(&mut a, mode, "Write", src), json!({}), "{mode}");
+    }
+    for path in paths {
+        let input = json!({ "file_path": path });
+        assert_eq!(
+            hook_answer(&mut a, "bypassPermissions", "Write", input),
+            json!({})
+        );
+    }
+}
+
+#[test]
+fn the_card_says_why_the_hook_asked_when_a_rule_asked_too() {
+    let asked = |more: Value| {
+        let mut request =
+            json!({ "subtype": "can_use_tool", "tool_name": "Write", "tool_use_id": "t1" });
+        request
+            .as_object_mut()
+            .unwrap()
+            .extend(more.as_object().unwrap().clone());
+        let f = json!({ "type": "control_request", "request_id": "r1", "request": request });
+        match items(f).remove(0) {
+            Item::Ask { reason, .. } => reason,
+            other => panic!("{other:?}"),
+        }
+    };
+    assert_eq!(
+        asked(json!({ "hook_ask_reason": "dossier" })).as_deref(),
+        Some("dossier")
+    );
+    let both = json!({ "hook_ask_reason": "dossier", "decision_reason": "sensible" });
+    assert_eq!(asked(both).as_deref(), Some("sensible"));
+}
+
+#[test]
+fn a_plugin_started_again_places_the_writes_of_the_agent_it_is_given() {
+    let mut a = Agent::new(&Attach {
+        agent: "a1".into(),
+        cwd: "/p/.claude/worktrees/x".into(),
+        lang: "en".into(),
+        ..Attach::default()
+    });
+    let own = json!({ "file_path": "/p/.claude/worktrees/x/src/a.rs" });
+    assert_eq!(hook_answer(&mut a, "acceptEdits", "Edit", own), json!({}));
+    let kept = json!({ "file_path": "/p/.claude/worktrees/x/.claude/a" });
+    let r = hook_answer(&mut a, "acceptEdits", "Edit", kept);
+    assert_eq!(r["hookSpecificOutput"]["permissionDecision"], "ask");
+}
+
 #[test]
 fn the_effort_follows_what_its_account_told_else_the_rule() {
     let has = |p: LaunchParams| agent().launch(&p).args.contains(&"--effort".to_string());

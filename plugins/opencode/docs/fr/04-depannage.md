@@ -43,7 +43,7 @@ La demande touche des chemins hors du dossier de l’agent.
 Ce qu’OpenCode gardera pour le reste de la session si tu choisis « Toujours autoriser » : regarde le motif, il peut être plus large que la demande (`git add *`).
 
 **Un `git commit` ou une modification de `.git` demande en Édits auto**
-C’est voulu : seules les formes simples de `git add` et `git commit` passent, et une modification de `.git`, `.opencode`, `opencode.json`, `.husky` ou `.githooks` a toujours sa carte (voir l’onglet Permissions).
+C’est voulu : seules les formes simples de `git add` et `git commit` passent, et une modification de `.git`, `.opencode`, `opencode.json`, `.husky`, `.githooks` ou de la configuration d’un autre agent (`.claude`, `.gemini`, `.mcp.json`…) a toujours sa carte (voir l’onglet Permissions).
 
 ## Le plugin
 

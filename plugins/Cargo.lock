@@ -149,7 +149,7 @@ checksum = "92773504d58c093f6de2459af4af33faa518c13451eb8f2b5698ed3d36e7c813"
 
 [[package]]
 name = "escouade-acp"
-version = "0.1.10"
+version = "0.1.11"
 dependencies = [
  "base64 0.23.1",
  "dunce",
@@ -200,8 +200,9 @@ dependencies = [
 
 [[package]]
 name = "escouade-plugin-claude"
-version = "2.2.8"
+version = "2.2.9"
 dependencies = [
+ "escouade-acp",
  "escouade-plugin-protocol",
  "serde",
  "serde_json",
@@ -229,7 +230,7 @@ dependencies = [
 
 [[package]]
 name = "escouade-plugin-copilot"
-version = "2.2.12"
+version = "2.2.13"
 dependencies = [
  "chrono",
  "escouade-acp",
@@ -386,7 +387,7 @@ dependencies = [
 
 [[package]]
 name = "escouade-plugin-opencode"
-version = "2.2.8"
+version = "2.2.9"
 dependencies = [
  "anyhow",
  "base64 0.23.1",
