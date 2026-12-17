@@ -121,7 +121,7 @@ Chaque option a sa variable d’environnement ; l’option passe devant la varia
 | `--trust-proxy` | `ESCOUADE_TEAM_TRUST_PROXY=1` | éteint | Comme `--behind-proxy`, et l’adresse du client est la dernière de `X-Forwarded-For`, celle que le proxy a vue. |
 | `--metrics-listen <adresse:port>` | `ESCOUADE_TEAM_METRICS_LISTEN` | éteint | Les métriques Prometheus sur `/metrics`, à leur propre adresse. |
 | `--max-file <octets>` | `ESCOUADE_TEAM_MAX_FILE` | `26214400` (25 Mio) | La taille maximale d’un fichier chiffré. |
-| `--team-quota <octets>` | `ESCOUADE_TEAM_QUOTA` | `2147483648` (2 Gio) | Ce qu’une équipe garde en tout : ses flux et ses fichiers. |
+| `--team-quota <octets>` | `ESCOUADE_TEAM_QUOTA` | `2147483648` (2 Gio) | Ce qu’une équipe garde en tout : ses flux et ses fichiers. Une petite réserve au-delà laisse un administrateur retirer quelqu’un d’une équipe pleine. |
 | `--accounts-per-hour <n>` | `ESCOUADE_TEAM_ACCOUNTS_PER_HOUR` | `5` | Les comptes créés par heure et par adresse, avec un code d’équipe. À relever pour un bureau derrière une seule adresse. |
 | `--requests-per-hour <n>` | `ESCOUADE_TEAM_REQUESTS_PER_HOUR` | `10` | Les demandes d’entrée par heure et par adresse. |
 | `--teams-per-day <n>` | `ESCOUADE_TEAM_TEAMS_PER_DAY` | `3` | Les équipes créées par jour et par compte. |
@@ -280,7 +280,7 @@ N’active `--trust-proxy` que derrière un proxy qui est le seul à joindre le 
 - Des tailles bornées partout : 1 Mio par entrée d’un flux, 25 Mio par fichier, 2 Gio par équipe, 500 appareils et 10 000 projets par équipe, 4 connexions en direct par appareil, 64 Kio d’en-têtes lus en 15 secondes.
 - **Des délais** : un corps arrive en entier en 30 secondes, plus le temps de sa longueur à 64 Kio par seconde (environ 7 minutes pour un fichier de 25 Mio), sinon `408` et la connexion se ferme ; une connexion où rien ne passe pendant 60 secondes se ferme.
 - **Un nombre de connexions plafonné** : 8 192 ouvertes à la fois, et 512 d’une même adresse (une adresse IPv6 par son /64). Au-delà, une nouvelle connexion est fermée aussitôt, et comptée dans les métriques. Derrière un proxy (`--trust-proxy`), seul le plafond global tient, puisque toutes les connexions viennent du proxy.
-- **Les défis et les sessions** : deux défis en attente au plus par appareil (un nouveau prend la place du plus ancien), huit sessions ouvertes par appareil. Un appareil qui en demande sans fin n’empêche pas les autres de se connecter.
+- **Les sessions** : huit ouvertes par appareil, une nouvelle ferme la plus ancienne. Un appareil se connecte quoi que d’autres demandent au serveur.
 - **L’appairage par code court** : un créneau parmi 33 millions (les 5 premiers caractères du code de 10), une limite de débit par adresse pour lire un créneau et y faire son essai (10 d’un coup, puis un toutes les 5 secondes), et la réponse ne se prend qu’avec le jeton que rend l’essai.
 
 ## Sauvegarder et restaurer

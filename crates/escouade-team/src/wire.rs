@@ -347,6 +347,24 @@ pub struct TokenAlerts {
     pub alerts: Vec<TokenAlertInfo>,
 }
 
+/// An enrolment token of the team that may still serve: its SHA-256 (what cancels it), the device that made it (none on
+/// a token made before the server kept it), and when.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct EnrollmentInfo {
+    #[serde(with = "serde_bytes")]
+    pub token_hash: Vec<u8>,
+    #[serde(default, with = "opt_bytes", skip_serializing_if = "Option::is_none")]
+    pub by: Option<Vec<u8>>,
+    pub created_at: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expires_at: Option<i64>,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct Enrollments {
+    pub enrollments: Vec<EnrollmentInfo>,
+}
+
 #[derive(Debug, Serialize, Deserialize)]
 pub struct PairOpen {
     #[serde(with = "serde_bytes")]

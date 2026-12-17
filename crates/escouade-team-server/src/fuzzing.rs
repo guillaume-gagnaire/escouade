@@ -90,7 +90,8 @@ enum Who {
     Admin,
 }
 
-/// The routes, by method and template: `{T}` the team, `{d}` a device, `{p}` a project, `{t}` a ticket, `{f}` a file, `{s}` a slot.
+/// The routes, by method and template: `{T}` the team, `{d}` a device, `{p}` a project, `{t}` a ticket, `{f}` a file, `{s}` a slot,
+/// `{h}` the hash of a token.
 const ROUTES: &[(&str, &str, bool)] = &[
     // (method, template, open without a session)
     ("GET", "/healthz", true),
@@ -100,7 +101,9 @@ const ROUTES: &[(&str, &str, bool)] = &[
     ("POST", "/v2/auth/challenge", true),
     ("POST", "/v2/auth/session", true),
     ("GET", "/v2/teams/{T}/devices", false),
+    ("GET", "/v2/teams/{T}/devices/enrollments", false),
     ("POST", "/v2/teams/{T}/devices/enrollments", false),
+    ("DELETE", "/v2/teams/{T}/devices/enrollments/{h}", false),
     ("GET", "/v2/teams/{T}/devices/enrollments/alerts", false),
     ("POST", "/v2/teams/{T}/devices/{d}/revoke", false),
     ("POST", "/v2/teams/{T}/devices/{d}/role", false),
@@ -365,6 +368,7 @@ fn one(b: &Bench, data: &[u8]) {
         .replace("{p}", &id(b.project))
         .replace("{t}", &id([9; 16]))
         .replace("{f}", &id([8; 16]))
+        .replace("{h}", &hex::encode([7; 32]))
         .replace("{s}", ["AB1", "000", "ZZZ", "a/b"][usize::from(pick) % 4])
         .replace(
             "{T}",
@@ -420,6 +424,7 @@ fn one(b: &Bench, data: &[u8]) {
         let admin_only = matches!(
             template,
             "/v2/teams/{T}/devices/enrollments"
+                | "/v2/teams/{T}/devices/enrollments/{h}"
                 | "/v2/teams/{T}/devices/enrollments/alerts"
                 | "/v2/teams/{T}/devices/{d}/role"
         ) || template == "/v2/teams/{T}/devices/{d}/revoke"

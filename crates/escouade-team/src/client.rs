@@ -1419,6 +1419,41 @@ impl ServerClient {
         Ok(ok_cbor::<TokenAlerts>(reply)?.alerts)
     }
 
+    /// The team's enrolment tokens that may still serve (an administrator's).
+    pub async fn enrollments(&self) -> Result<Vec<EnrollmentInfo>, ClientError> {
+        let reply = self
+            .authed(Call {
+                method: Method::Get,
+                path: "/devices/enrollments".into(),
+                content_type: None,
+                body: Vec::new(),
+                token: None,
+            })
+            .await?;
+        Ok(ok_cbor::<Enrollments>(reply)?.enrollments)
+    }
+
+    /// Cancels the enrolment token whose SHA-256 is `hash`, whoever made it (an administrator's). False when none of
+    /// the team may still serve under it.
+    pub async fn cancel_enrollment(&self, hash: &[u8; 32]) -> Result<bool, ClientError> {
+        let reply = self
+            .authed(Call {
+                method: Method::Delete,
+                path: format!("/devices/enrollments/{}", hex::encode(hash)),
+                content_type: None,
+                body: Vec::new(),
+                token: None,
+            })
+            .await?;
+        match reply.status {
+            204 => Ok(true),
+            _ => match refusal(&reply) {
+                ClientError::Refused { status: 404, .. } => Ok(false),
+                e => Err(e),
+            },
+        }
+    }
+
     /// Sets a device's role on the server (an administrator's): the server's roles kept in step with the roster.
     pub async fn set_role(&self, device: &[u8; 16], role: Role) -> Result<(), ClientError> {
         let reply = self

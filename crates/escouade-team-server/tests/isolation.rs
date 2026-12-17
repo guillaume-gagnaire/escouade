@@ -23,7 +23,7 @@ use common::*;
 use escouade_team_server::api::wire::*;
 use escouade_team_server::db::{Role, OLD_BASE};
 use escouade_team_server::transport::cbor;
-use escouade_team_server::util::random;
+use escouade_team_server::util::{random, token_hash};
 use reqwest::{Method, StatusCode};
 
 both!(
@@ -158,7 +158,13 @@ const TABLE: &[(&str, &str, Line)] = &[
     ("DELETE", "/v2/teams/{team}", Line::Team),
     ("DELETE", "/v2/teams/{team}/members/me", Line::Team),
     ("GET", "/v2/teams/{team}/devices", Line::Team),
+    ("GET", "/v2/teams/{team}/devices/enrollments", Line::Team),
     ("POST", "/v2/teams/{team}/devices/enrollments", Line::Team),
+    (
+        "DELETE",
+        "/v2/teams/{team}/devices/enrollments/{enrollment}",
+        Line::Team,
+    ),
     (
         "GET",
         "/v2/teams/{team}/devices/enrollments/alerts",
@@ -382,6 +388,8 @@ struct Team {
     lookup: [u8; 16],
     /// A request to enter it that waits (MT-6).
     request: [u8; 16],
+    /// An enrolment token that may still serve.
+    enrollment: String,
 }
 
 const LEASE: &str = "overseer";
@@ -497,6 +505,7 @@ impl Team {
             )
             .await;
         asked.ok();
+        let enrollment = admin.enrollment_token().await;
         Team {
             admin,
             member,
@@ -508,6 +517,7 @@ impl Team {
             slot: opened.slot,
             lookup,
             request,
+            enrollment,
         }
     }
 
@@ -525,6 +535,7 @@ impl Team {
             .replace("{device}", &self.member.id_hex())
             .replace("{slot}", &self.slot)
             .replace("{request}", &hex::encode(self.request))
+            .replace("{enrollment}", &hex::encode(token_hash(&self.enrollment)))
             .replace("{name}", LEASE)
             .replace("{offset}", "0")
     }
@@ -584,9 +595,16 @@ impl Team {
             .iter()
             .map(|r| hex::encode(&r.id))
             .collect();
+        let tokens: Enrollments = a.client.get("/v2/teams/:t/devices/enrollments").await.ok();
+        let tokens: Vec<_> = tokens
+            .enrollments
+            .iter()
+            .map(|e| hex::encode(&e.token_hash))
+            .collect();
         format!(
             "devices {devices:?}\nteam {:?}\nproject {:?}\nsnapshot {:?}\nclaims {:?}\nlease {:?}\nusage {}\n\
-             file {:?}\nproject file {:?}\nslot {tried}\ncode {code}\nrequests {requests:?}",
+             file {:?}\nproject file {:?}\nslot {tried}\ncode {code}\nrequests {requests:?}\n\
+             tokens {tokens:?}",
             team.entries.iter().map(|e| e.seq).collect::<Vec<_>>(),
             project.entries.iter().map(|e| e.seq).collect::<Vec<_>>(),
             said(snapshot),

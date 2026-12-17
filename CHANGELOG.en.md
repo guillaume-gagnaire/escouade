@@ -27,6 +27,9 @@ To write an entry: one or two short sentences, for a human reader. What they can
 - Team server: “Manage the server”, in Settings › Servers, replaces the console. The owner and the operators set the quotas, follow the teams, update the server and renew its certificate, which each device follows without a question.
 - Team server: the owner backs the server up into a file on their computer and restores it on a new server. Members find it again on their own, once an administrator of their team is back on it.
 - Team: a team is recovered without a token to copy. The request reaches the operator’s “Your turn”, who grants it after comparing a code; the 24 words stay the only key.
+- Team: when a team’s space is full, an administrator can still take someone out of it.
+- Team: the invitations of an administrator who was removed, made a member again or left stop working at once. Those from before this version still waiting stop with them: just make them again.
+- Team server: a device’s sign-in no longer depends on what others ask of the server.
 - Team: when an entry blocks the team, an administrator asks the operator to remove it from the alert, and the server’s audit key is recorded from Administration › Journal.
 - Team: a message or a change sent just as a teammate reconnects reaches them at once, instead of waiting for the next reading. Letting someone in no longer fails when the server asks the device to wait a moment.
 - Team: a team server’s metrics stay bounded in size, even when a stranger sends requests with made-up methods. Before, each one added a line.

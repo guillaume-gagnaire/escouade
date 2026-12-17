@@ -12,6 +12,7 @@ use axum::response::{IntoResponse, Response};
 use serde::{Deserialize, Serialize};
 
 use crate::auth::{self, Authed, Signed};
+use crate::config::commit_reserve;
 use crate::db::{
     lease_name_ok, Claim, ClaimAsk, Enrollee, Entry, Fence, Kind, Lease, LeaseAsk, LeaseFence,
     NewEntry, Page, Quotas, RequestState, Role, Snapshot, StoreError, Stream,
@@ -293,6 +294,24 @@ pub mod wire {
     #[derive(Debug, Serialize, Deserialize)]
     pub struct TokenAlerts {
         pub alerts: Vec<TokenAlertInfo>,
+    }
+
+    /// An enrolment token that may still serve: its SHA-256 (what cancels it), the device that made it (none on a token
+    /// made before the server kept it), and when.
+    #[derive(Debug, Serialize, Deserialize)]
+    pub struct EnrollmentInfo {
+        #[serde(with = "serde_bytes")]
+        pub token_hash: Vec<u8>,
+        #[serde(default, with = "opt_bytes", skip_serializing_if = "Option::is_none")]
+        pub by: Option<Vec<u8>>,
+        pub created_at: i64,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pub expires_at: Option<i64>,
+    }
+
+    #[derive(Debug, Serialize, Deserialize)]
+    pub struct Enrollments {
+        pub enrollments: Vec<EnrollmentInfo>,
     }
 
     #[derive(Debug, Serialize, Deserialize)]
@@ -633,6 +652,11 @@ pub struct InDevice {
 }
 
 #[derive(Deserialize)]
+pub struct InEnrollment {
+    enrollment: String,
+}
+
+#[derive(Deserialize)]
 pub struct InSlot {
     slot: String,
 }
@@ -858,27 +882,36 @@ async fn may(app: &Shared, authed: &Authed, project: &Id) -> Result<(), Problem>
     Ok(())
 }
 
+/// A quota and its reserve for the administrators' commits.
+fn with_reserve(quota: u64) -> u64 {
+    quota.saturating_add(commit_reserve(quota))
+}
+
 impl crate::App {
     fn quotas(&self) -> Quotas {
+        let team_bytes = self.limits.team_quota;
         Quotas {
-            team_bytes: self.limits.team_quota,
+            team_bytes,
+            commit_bytes: with_reserve(team_bytes),
             devices: self.limits.max_devices,
             projects: self.limits.max_projects,
         }
     }
 
     /// The quotas of a write in `team` (M8-C): its own quota or the policy's, bounded by what the server's ceiling
-    /// leaves (the bytes every team keeps, together).
+    /// leaves (the bytes every team keeps, together). The administrators' commits have a reserve past both
+    /// ([`commit_reserve`]), each counted from its own bound: what is written in it does not move its end.
     pub(crate) async fn quotas_for(&self, team: &Id) -> Result<Quotas, Problem> {
         let mut q = self.quotas();
         q.team_bytes = self.server.team_bytes(team);
+        q.commit_bytes = with_reserve(q.team_bytes);
         let ceiling = self.server.policy().server_bytes;
         if ceiling > 0 {
             let total = self.store.total_bytes().await.map_err(store_problem)?;
             let used = self.store.used_bytes(*team).await.map_err(store_problem)?;
-            q.team_bytes = q
-                .team_bytes
-                .min(used.saturating_add(ceiling.saturating_sub(total)));
+            let under = |ceiling: u64| used.saturating_add(ceiling.saturating_sub(total));
+            q.team_bytes = q.team_bytes.min(under(ceiling));
+            q.commit_bytes = q.commit_bytes.min(under(with_reserve(ceiling)));
         }
         Ok(q)
     }
@@ -1146,7 +1179,7 @@ pub async fn challenge(
 ) -> Result<Cbor<ChallengeResponse>, Problem> {
     let id = device_id(&req.device)?;
     let known = app.store.device(id).await.map_err(store_problem)?;
-    let Some(device) = known.clone().filter(|d| d.revoked_at.is_none()) else {
+    if known.as_ref().is_none_or(|d| d.revoked_at.is_some()) {
         Metrics::inc(&app.metrics.auth_failures);
         let cause = match known {
             Some(_) => SessionRefusal::Revoked,
@@ -1155,11 +1188,9 @@ pub async fn challenge(
         // A session is the device's for the whole server: its refusal is the server's event, not a team's.
         app.audit.session_refused(None, &id, cause, ip);
         return Err(Problem::unauthorized());
-    };
+    }
     let ttl = app.limits.challenge_ttl;
-    let challenge = app
-        .sessions
-        .challenge(id, device.account, Instant::now() + ttl)?;
+    let challenge = app.sessions.challenge(&id, Instant::now() + ttl);
     Ok(Cbor(ChallengeResponse {
         challenge: challenge.to_vec(),
         expires_in: ttl.as_secs(),
@@ -1188,7 +1219,7 @@ pub async fn session(
         .as_slice()
         .try_into()
         .map_err(|_| refuse(SessionRefusal::BadSignature))?;
-    if !app.sessions.take_challenge(&id, &challenge) {
+    if !app.sessions.is_challenge_of(&id, &challenge) {
         return Err(refuse(SessionRefusal::BadSignature));
     }
     let device = app
@@ -1199,6 +1230,10 @@ pub async fn session(
         .filter(|d| d.revoked_at.is_none())
         .ok_or_else(|| refuse(SessionRefusal::Revoked))?;
     if !auth::verify(&device.public_key, &id, &challenge, &req.signature) {
+        return Err(refuse(SessionRefusal::BadSignature));
+    }
+    // Signed: spent now, and by the device alone.
+    if !app.sessions.serve(&id, &challenge)? {
         return Err(refuse(SessionRefusal::BadSignature));
     }
     let ttl = app.limits.session_ttl;
@@ -1247,6 +1282,7 @@ pub async fn create_enrollment(
             hash,
             crate::db::TokenKind::Device,
             Some(authed.device.team),
+            Some(authed.device.id),
             Some(now() + ttl.as_secs() as i64),
             now(),
         )
@@ -1271,6 +1307,60 @@ pub async fn create_enrollment(
         })
         .into_response(),
     })
+}
+
+/// The team's enrolment tokens that may still serve: for its administrators. Never an operator's recovery token.
+pub async fn enrollments(
+    State(app): State<Shared>,
+    authed: Authed,
+) -> Result<Cbor<Enrollments>, Problem> {
+    if !authed.is_admin() {
+        return Err(Problem::forbidden(
+            "only an administrator lists the enrolment tokens",
+        ));
+    }
+    let tokens = app
+        .store
+        .tokens(authed.device.team, now())
+        .await
+        .map_err(store_problem)?;
+    Ok(Cbor(Enrollments {
+        enrollments: tokens
+            .into_iter()
+            .map(|t| EnrollmentInfo {
+                token_hash: t.hash.to_vec(),
+                by: t.by.map(|d| d.to_vec()),
+                created_at: t.created_at,
+                expires_at: t.expires_at,
+            })
+            .collect(),
+    }))
+}
+
+/// Cancels an enrolment token of the team by its SHA-256, whoever made it: an administrator's. 404 when none of the team
+/// may still serve under this hash.
+pub async fn cancel_enrollment(
+    State(app): State<Shared>,
+    authed: Authed,
+    Path(InEnrollment { enrollment }): Path<InEnrollment>,
+) -> Result<StatusCode, Problem> {
+    if !authed.is_admin() {
+        return Err(Problem::forbidden(
+            "only an administrator cancels an enrolment token",
+        ));
+    }
+    let mut hash = [0u8; 32];
+    hex::decode_to_slice(&enrollment, &mut hash).map_err(|_| Problem::not_found())?;
+    if app
+        .store
+        .cancel_token(authed.device.team, hash)
+        .await
+        .map_err(store_problem)?
+    {
+        Ok(StatusCode::NO_CONTENT)
+    } else {
+        Err(Problem::not_found())
+    }
 }
 
 /// The team's tokens used a second time (a leaked invitation link): for its administrators, who registered them.
@@ -3050,7 +3140,7 @@ pub async fn usage(State(app): State<Shared>, authed: Authed) -> Result<Cbor<Usa
         .map_err(store_problem)?;
     Ok(Cbor(Usage {
         used,
-        quota: app.limits.team_quota,
+        quota: app.server.team_bytes(&authed.device.team),
         max_file: app.max_file(),
         max_entry: app.limits.max_entry as u64,
     }))

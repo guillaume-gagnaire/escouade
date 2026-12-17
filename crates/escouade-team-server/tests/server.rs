@@ -263,7 +263,7 @@ async fn the_signed_challenge_opens_a_short_session(b: Backend) {
     );
     device.client.token = None;
 
-    // A bad signature: refused, and the challenge is spent.
+    // A bad signature: refused, and it spends nothing (only the device's own key uses a challenge, once).
     let c = device.challenge().await.ok();
     let mut bad = device.sign(&c.challenge);
     bad[0] ^= 1;
@@ -272,6 +272,7 @@ async fn the_signed_challenge_opens_a_short_session(b: Backend) {
         StatusCode::UNAUTHORIZED
     );
     let good = device.sign(&c.challenge);
+    let _: TokenResponse = device.session(&c.challenge, good.clone()).await.ok();
     assert_eq!(
         device.session(&c.challenge, good).await.refused().0,
         StatusCode::UNAUTHORIZED

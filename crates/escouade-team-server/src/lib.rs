@@ -278,6 +278,7 @@ impl Server {
                 util::token_hash(&token),
                 TokenKind::Recovery,
                 Some(team),
+                None,
                 Some(now + self.app.limits.enrollment_ttl_max.as_secs() as i64),
                 now,
             )
@@ -516,7 +517,11 @@ impl Server {
             .route("/v2/teams/{team}/devices", get(api::devices))
             .route(
                 "/v2/teams/{team}/devices/enrollments",
-                post(api::create_enrollment),
+                get(api::enrollments).post(api::create_enrollment),
+            )
+            .route(
+                "/v2/teams/{team}/devices/enrollments/{enrollment}",
+                delete(api::cancel_enrollment),
             )
             .route(
                 "/v2/teams/{team}/devices/enrollments/alerts",

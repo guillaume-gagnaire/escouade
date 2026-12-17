@@ -352,7 +352,7 @@ impl Team {
                     t.queue_project(project, rest);
                     Ok(())
                 })?;
-                self.flush().await?;
+                self.flush_what_fits().await?;
                 Ok(true)
             }
             Err(Error::Client(ClientError::EpochTaken(_))) => {
@@ -1478,7 +1478,7 @@ impl Team {
                 t.meta.key_package_at = Some(now);
                 Ok(())
             })?;
-            self.flush().await?;
+            self.flush_what_fits().await?;
         }
         for (member, project) in self.meta.grants.clone() {
             if !self.device.in_project(&project) || !self.device.is_admin()? {

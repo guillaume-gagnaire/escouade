@@ -128,6 +128,7 @@ async fn a_lookup_replaced_removed_expired_or_unknown_finds_the_same_404(b: Back
     kept.expires_at = Some(now() - 1);
     let quotas = Quotas {
         team_bytes: u64::MAX,
+        commit_bytes: u64::MAX,
         devices: 1,
         projects: 1,
     };

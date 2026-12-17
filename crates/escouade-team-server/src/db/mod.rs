@@ -844,6 +844,8 @@ pub(crate) const COPIED: &[(&str, &[(&str, Col)])] = &[
             ("expires_at", Col::Int),
             ("used_at", Col::Int),
             ("reused_at", Col::Int),
+            // Without it, a token would outlive the administrator who made it on the server restored.
+            ("created_by", Col::Blob),
         ],
     ),
     (
@@ -1054,13 +1056,27 @@ pub(crate) fn kind_of(debug: &str) -> &str {
 #[derive(Clone, Copy, Debug)]
 pub struct Quotas {
     pub team_bytes: u64,
+    /// The same with the reserve of the administrators' commits and voids ([`crate::config::commit_reserve`]): what
+    /// [`Quotas::bytes_for`] gives them, and nothing else.
+    pub commit_bytes: u64,
     pub devices: u32,
     pub projects: u32,
+}
+
+impl Quotas {
+    /// The bound an entry of a stream is checked against.
+    pub(crate) fn bytes_for(&self, entry: &NewEntry) -> u64 {
+        match entry.kind {
+            Kind::Commit | Kind::Void if entry.by_admin => self.commit_bytes,
+            _ => self.team_bytes,
+        }
+    }
 }
 
 /// For what only gives bytes back.
 pub(crate) const NO_QUOTA: Quotas = Quotas {
     team_bytes: u64::MAX,
+    commit_bytes: u64::MAX,
     devices: u32::MAX,
     projects: u32::MAX,
 };
@@ -1151,6 +1167,38 @@ pub fn entry_digest(e: &Entry) -> [u8; 32] {
     ciborium::into_writer(e, &mut out).expect("CBOR encodes into memory");
     sha2::Sha256::digest(&out).into()
 }
+
+/// An enrolment token of a team that may still serve.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TokenRow {
+    pub hash: [u8; 32],
+    /// The administrator's device that made it; None on a token of a base made before it was kept.
+    pub by: Option<Id>,
+    pub created_at: i64,
+    pub expires_at: Option<i64>,
+}
+
+/// Ends the enrolment tokens a device made in a team, as it stops being one of its administrators ({team}, {device}:
+/// the parameters): in the transaction that ends its role. Those whose maker is not known (made before it was kept, seven
+/// days of life at most) end with any administrator. One that served stays, for its second use to be told. The same
+/// words on both bases.
+pub(crate) const END_TOKENS: &str =
+    "DELETE FROM tokens WHERE team_id = {team} AND kind = 1 AND used_at IS NULL
+    AND (created_by = {device} OR created_by IS NULL)";
+
+/// Whether a token does not bring back `before`, revoked: an enrolment token made before it was taken out of the team.
+pub(crate) fn kept_out(before: &Device, kind: TokenKind, created_at: i64) -> bool {
+    kind == TokenKind::Device && before.revoked_at.is_some_and(|at| created_at < at)
+}
+
+/// Whether the device {device} is an administrator of {team} now: who may make a token.
+pub(crate) const IS_ADMIN: &str = "SELECT 1 FROM members
+    WHERE team_id = {team} AND id = {device} AND role = 'admin' AND revoked_at IS NULL";
+
+/// The enrolment tokens of a team that may still serve ({team}, {now}).
+pub(crate) const LIVE_TOKENS: &str = "SELECT hash, created_by, created_at, expires_at FROM tokens
+    WHERE team_id = {team} AND kind = 1 AND used_at IS NULL AND (expires_at IS NULL OR expires_at > {now})
+    ORDER BY created_at, hash";
 
 /// A token used again after its first use (a leaked invitation link): what an administrator is told.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -1286,17 +1334,25 @@ pub trait Store: Send + Sync {
     async fn migrate(&self) -> Result<()>;
     async fn ping(&self) -> Result<()>;
 
+    /// Keeps a token. `by`: the administrator's device that makes it, checked in the same transaction (`NotAdmin`), so
+    /// that none is made once its role is over; None for the operator's.
     async fn add_token(
         &self,
         hash: [u8; 32],
         kind: TokenKind,
         team: Option<Id>,
+        by: Option<Id>,
         expires_at: Option<i64>,
         now: i64,
     ) -> Result<()>;
+    /// The enrolment tokens of `team` that may still serve, the oldest first; never a recovery token.
+    async fn tokens(&self, team: Id, now: i64) -> Result<Vec<TokenRow>>;
+    /// Cancels an enrolment token of `team` that did not serve yet; false when there is none under this hash.
+    async fn cancel_token(&self, team: Id, hash: [u8; 32]) -> Result<bool>;
     /// Uses a token once: a device token makes a member of its team, a recovery token an administrator of its team. A
     /// new device comes with its account; a device signed in joins with its own (a device that is a member already
-    /// keeps its role, a revoked membership comes back). A used token stays, used, until its time is over (then a
+    /// keeps its role, a revoked membership comes back, but not by an enrolment token made before it was revoked:
+    /// `BadToken`, and the token is not spent). A used token stays, used, until its time is over (then a
     /// week): a second use is `TokenUsed`, and noted for the team's administrators (`token_alerts`). Answers the
     /// member and the sort of the token it used.
     async fn enroll(
@@ -1325,7 +1381,8 @@ pub trait Store: Send + Sync {
     async fn memberships(&self, device: Id) -> Result<Vec<Membership>>;
     /// The members of `team`, the revoked ones too.
     async fn devices(&self, team: Id) -> Result<Vec<Device>>;
-    /// Ends the membership of a device in `team`; false if it is not one. The last administrator not revoked stays
+    /// Ends the membership of a device in `team`, and the enrolment tokens it made ([`END_TOKENS`], as every way an
+    /// administrator stops being one); false if it is not one. The last administrator not revoked stays
     /// (`LastAdmin`, SR2-13). The device stays, for its other teams.
     async fn revoke(&self, team: Id, device: Id, now: i64) -> Result<bool>;
     /// MT-8: a new device of `account` (`KeyTaken` when the key has a device already), and its memberships of `teams`,
@@ -1699,10 +1756,13 @@ pub(crate) const ACCOUNT_EMPTY: &str =
     AND NOT EXISTS (SELECT 1 FROM server_roles s WHERE s.account_id = a.id)
     AND NOT EXISTS (SELECT 1 FROM join_blocks b WHERE b.account_id = a.id)";
 
-/// Erases an account nothing holds (`{id}`), in order: the memberships over of its devices, its devices, itself. A team
+/// Erases an account nothing holds (`{id}`), in order: the memberships over of its devices, their name on the tokens that
+/// served, its devices, itself. A team
 /// it made and left stays, made by no one.
 pub(crate) const ERASE_ACCOUNT: &[&str] = &[
     "DELETE FROM memberships WHERE device_id IN (SELECT id FROM devices WHERE account_id = {id})",
+    // Its tokens that did not serve ended with its roles ([`END_TOKENS`]): the others no longer say who made them.
+    "UPDATE tokens SET created_by = NULL WHERE created_by IN (SELECT id FROM devices WHERE account_id = {id})",
     "DELETE FROM devices WHERE account_id = {id}",
     "UPDATE teams SET created_by = NULL WHERE created_by = {id}",
     "DELETE FROM accounts WHERE id = {id}",

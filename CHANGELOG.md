@@ -27,6 +27,9 @@ Pour écrire une entrée : une ou deux phrases courtes, pour un lecteur humain. 
 - Serveur d’équipe : « Gérer le serveur », dans Réglages › Serveurs, remplace la console. Le propriétaire et les opérateurs y règlent les quotas, suivent les équipes, mettent à jour le serveur et renouvellent son certificat, que chaque appareil suit sans rien demander.
 - Serveur d’équipe : le propriétaire sauvegarde le serveur dans un fichier de son poste et le restaure sur un serveur neuf. Les membres le retrouvent d’eux-mêmes, dès qu’un administrateur de leur équipe y est revenu.
 - Équipe : une équipe se récupère sans jeton à recopier. La demande arrive dans « À toi » de l’opérateur, qui l’accorde après avoir comparé un code ; les 24 mots restent la seule clé.
+- Équipe : quand la place d’une équipe est pleine, un administrateur peut encore en retirer quelqu’un.
+- Équipe : les invitations d’un administrateur retiré, redevenu membre ou parti cessent aussitôt de marcher. Celles d’avant cette version encore en attente s’arrêtent avec elles : il suffit de les refaire.
+- Serveur d’équipe : la connexion d’un appareil ne dépend plus de ce que d’autres demandent au serveur.
 - Équipe : quand une entrée bloque l’équipe, un administrateur demande à l’opérateur de la retirer depuis l’alerte, et la clé d’audit du serveur s’inscrit depuis Administration › Journal.
 - Équipe : un message ou un changement envoyé juste à la reconnexion d’un collègue lui arrive aussitôt, au lieu d’attendre la relecture suivante. Faire entrer quelqu’un n’échoue plus quand le serveur demande à l’appareil de patienter un instant.
 - Équipe : les métriques d’un serveur d’équipe gardent une taille bornée, même quand un inconnu lui envoie des requêtes aux méthodes inventées. Avant, chacune y ajoutait une ligne.

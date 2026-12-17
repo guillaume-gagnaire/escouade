@@ -7,8 +7,8 @@
 //! - `session_ttl`, a challenge used twice or invented: `server.rs`, `the_signed_challenge_opens_a_short_session`;
 //! - `max_live_per_device`: `server.rs`, `the_live_connection_closes_with_the_session`;
 //! - the rates by address and by device: `server.rs`, `the_rates_are_limited`;
-//! - `claim_lease`: `claims.rs`; `MAX_CLAIMS`: `db/sqlite.rs`; the challenges and sessions waiting (`MAX_PENDING`):
-//!   `auth.rs`; the pairing's slots (`MAX_PER_TEAM`, `MAX_SLOTS`): `pair.rs`;
+//! - `claim_lease`: `claims.rs`; `MAX_CLAIMS`: `db/sqlite.rs`; the challenges served and the sessions open:
+//!   `auth.rs`; the reserve of the administrators' commits: `reserve.rs`; the pairing's slots (`MAX_PER_TEAM`, `MAX_SLOTS`): `pair.rs`;
 //! - the keys a rate remembers (`MAX_KEYS`): `transport/rate.rs`, `a_flood_of_keys…`; the marks of the audit
 //!   (`MAX_MARKS`): `audit.rs`.
 
@@ -38,7 +38,7 @@ both!(
     the_live_connection_takes_small_frames_only,
     the_pairing_relay_bounds_what_it_carries,
     a_revoked_device_does_nothing_more,
-    a_device_asking_challenges_without_end_stops_no_other,
+    a_device_signs_in_whatever_is_asked_in_its_name,
     the_pairing_relay_is_bounded_by_address,
     every_row_counts_in_the_projects_or_the_quota,
     a_recovery_token_serves_once_and_expires,
@@ -62,29 +62,28 @@ both!(
     the_audit_says_each_event_and_no_secret,
 );
 
-/// SR2-06: a device that asks for challenges without end holds two of them, its newest: its own team's other devices
-/// and the other teams sign in as before. (The bounds by team and on the whole server: `auth.rs`.)
-async fn a_device_asking_challenges_without_end_stops_no_other(b: Backend) {
+/// Whatever is asked in a device's name, it signs in: no challenge takes the place of another, nor any place at all
+/// until it is signed. A challenge serves once, and for the device it names alone.
+async fn a_device_signs_in_whatever_is_asked_in_its_name(b: Backend) {
     let s = TestServer::start(&b).await;
     let alice = s.new_team().await;
     let mut bob = s.add_device(&alice).await;
     let mut carol = s.new_team().await;
-    let first = alice.challenge().await.ok();
-    let mut last = None;
+    let first = alice.challenge().await.ok().challenge;
+    let mut last = Vec::new();
     for _ in 0..3000 {
-        last = Some(alice.challenge().await.ok());
+        last = alice.challenge().await.ok().challenge;
     }
-    // Its first is gone, its last serves.
-    let (status, _) = alice
-        .session(&first.challenge, alice.sign(&first.challenge))
-        .await
-        .refused();
+    // Another device does not use it, and spends nothing.
+    let (status, _) = bob.session(&first, bob.sign(&first)).await.refused();
     assert_eq!(status, StatusCode::UNAUTHORIZED);
-    let last = last.unwrap();
-    let _: TokenResponse = alice
-        .session(&last.challenge, alice.sign(&last.challenge))
-        .await
-        .ok();
+    for challenge in [&first, &last] {
+        let signature = alice.sign(challenge);
+        let _: TokenResponse = alice.session(challenge, signature.clone()).await.ok();
+        // Once.
+        let (status, _) = alice.session(challenge, signature).await.refused();
+        assert_eq!(status, StatusCode::UNAUTHORIZED);
+    }
     bob.sign_in().await.expect("its teammate signs in");
     carol.sign_in().await.expect("another team signs in");
     s.finish().await;
@@ -882,6 +881,7 @@ async fn a_recovery_token_serves_once_and_expires(b: Backend) {
     let token = s.server.new_recovery_token(team).await.unwrap();
     let quotas = Quotas {
         team_bytes: 1 << 20,
+        commit_bytes: 1 << 20,
         devices: 10,
         projects: 10,
     };

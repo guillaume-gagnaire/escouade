@@ -1307,6 +1307,20 @@ impl Team {
         Ok(())
     }
 
+    /// [`Team::flush`], after a reading or a commit the server took: a team whose quota is full keeps what waits on the
+    /// device until there is room, and fails nothing. Else an administrator could not take anyone out of a full team,
+    /// whose quota leaves room for their commits, not for the messages around them.
+    async fn flush_what_fits(&mut self) -> Result<(), Error> {
+        match self.flush().await {
+            Err(Error::Client(e)) if e.code() == Some("quota") => {
+                let waiting = self.meta.outbox.len();
+                log::warn!("team: the team's quota is reached, {waiting} message(s) wait");
+                Ok(())
+            }
+            r => r,
+        }
+    }
+
     // === Reading the stream ===
 
     /// Reads the team's stream from the last number read: commits, links, beacons, requests, Welcomes. Then reads
@@ -1358,7 +1372,7 @@ impl Team {
                 t.beacon_if_due(now)
             })?;
         }
-        self.flush().await?;
+        self.flush_what_fits().await?;
         Ok(report)
     }
 
@@ -1929,7 +1943,7 @@ impl Team {
                         t.queue(rest);
                         Ok(())
                     })?;
-                    self.flush().await?;
+                    self.flush_what_fits().await?;
                     return Ok(Applied::Done { epoch: epoch + 1 });
                 }
                 Err(ClientError::EpochTaken(_)) => {
@@ -2181,7 +2195,7 @@ impl Team {
         self.roles_in_step(&mut served).await?;
         self.anchors_in_step()?;
         self.serve_projects(now).await?;
-        self.flush().await?;
+        self.flush_what_fits().await?;
         Ok(served)
     }
 

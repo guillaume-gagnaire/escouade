@@ -519,6 +519,7 @@ async fn a_request_waits_seven_days_at_most(b: Backend) {
     let (quotas, page) = (
         escouade_team_server::db::Quotas {
             team_bytes: 1 << 20,
+            commit_bytes: 1 << 20,
             devices: 10,
             projects: 10,
         },

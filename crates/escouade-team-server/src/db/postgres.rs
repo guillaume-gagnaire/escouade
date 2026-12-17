@@ -55,7 +55,8 @@ CREATE TABLE IF NOT EXISTS tokens (
     created_at BIGINT NOT NULL,
     expires_at BIGINT,
     used_at BIGINT,
-    reused_at BIGINT
+    reused_at BIGINT,
+    created_by BYTEA
 );
 CREATE TABLE IF NOT EXISTS team_entries (
     team_id BYTEA NOT NULL,
@@ -530,6 +531,13 @@ async fn new_account(
     })
 }
 
+async fn end_tokens(tx: &tokio_postgres::Transaction<'_>, team: &Id, device: &Id) -> Result<()> {
+    let sql = END_TOKENS.replace("{team}", "$1").replace("{device}", "$2");
+    tx.execute(&sql, &[&team.as_slice(), &device.as_slice()])
+        .await?;
+    Ok(())
+}
+
 async fn member_of(
     c: &impl tokio_postgres::GenericClient,
     team: &Id,
@@ -619,7 +627,7 @@ async fn append_in(
     let (seq, commits, stored): (i64, i64, i64) = (row.get(0), row.get(1), row.get(2));
     let team_reserved = row.get::<_, i64>(3) != 0;
     let size = entry.payload.len() as i64;
-    if (stored + size) as u64 > quotas.team_bytes {
+    if (stored + size) as u64 > quotas.bytes_for(&entry) {
         return Err(StoreError::Quota);
     }
     // A write in the name of a lease's holder (OE-2) passes under its current token alone, its lease not over.
@@ -907,13 +915,14 @@ impl Store for Postgres {
             )
             .await?;
         // Added to a base of protocol 2 made before: a team suspended by the operator, and its own quota (MT-2); since
-        // when an account is empty, and the bytes of a code counted in the quota (MT-9). One batch, one transaction.
+        // when an account is empty, and the bytes of a code counted in the quota (MT-9); who made a token. One batch, one transaction.
         client
             .batch_execute(&format!(
                 "ALTER TABLE teams ADD COLUMN IF NOT EXISTS suspended_at BIGINT;
                  ALTER TABLE teams ADD COLUMN IF NOT EXISTS quota BIGINT;
                  ALTER TABLE accounts ADD COLUMN IF NOT EXISTS idle_since BIGINT;
                  ALTER TABLE team_codes ADD COLUMN IF NOT EXISTS bytes BIGINT NOT NULL DEFAULT 0;
+                 ALTER TABLE tokens ADD COLUMN IF NOT EXISTS created_by BYTEA;
                  {COUNT_CODES}"
             ))
             .await?;
@@ -930,20 +939,71 @@ impl Store for Postgres {
         hash: [u8; 32],
         kind: TokenKind,
         team: Option<Id>,
+        by: Option<Id>,
         expires_at: Option<i64>,
         now: i64,
     ) -> Result<()> {
         let kind: i64 = kind.code();
-        let team = team.map(|t| t.to_vec());
-        self.client
+        let mut client = self.client.lock().await;
+        let tx = client.transaction().await?;
+        if let Some(by) = &by {
+            let team = team.as_ref().ok_or(StoreError::NotAdmin)?;
+            // The team's row, locked: a role that ends counts before the token, or after it and ends it.
+            lock_team(&tx, team).await?;
+            let sql = IS_ADMIN.replace("{team}", "$1").replace("{device}", "$2");
+            if tx
+                .query_opt(&sql, &[&team.as_slice(), &by.as_slice()])
+                .await?
+                .is_none()
+            {
+                return Err(StoreError::NotAdmin);
+            }
+        }
+        let (team, by) = (team.map(|t| t.to_vec()), by.map(|d| d.to_vec()));
+        tx.execute(
+            "INSERT INTO tokens (hash, kind, team_id, created_at, expires_at, created_by)
+             VALUES ($1, $2, $3, $4, $5, $6)",
+            &[&hash.as_slice(), &kind, &team, &now, &expires_at, &by],
+        )
+        .await?;
+        tx.commit().await?;
+        Ok(())
+    }
+
+    async fn tokens(&self, team: Id, now: i64) -> Result<Vec<TokenRow>> {
+        let sql = LIVE_TOKENS.replace("{team}", "$1").replace("{now}", "$2");
+        let rows = self
+            .client
+            .lock()
+            .await
+            .query(&sql, &[&team.as_slice(), &now])
+            .await?;
+        rows.iter()
+            .map(|r| {
+                Ok(TokenRow {
+                    hash: r
+                        .get::<_, Vec<u8>>(0)
+                        .try_into()
+                        .map_err(|_| backend("a hash of the wrong length"))?,
+                    by: r.get::<_, Option<Vec<u8>>>(1).map(id_of).transpose()?,
+                    created_at: r.get(2),
+                    expires_at: r.get(3),
+                })
+            })
+            .collect()
+    }
+
+    async fn cancel_token(&self, team: Id, hash: [u8; 32]) -> Result<bool> {
+        let n = self
+            .client
             .lock()
             .await
             .execute(
-                "INSERT INTO tokens (hash, kind, team_id, created_at, expires_at) VALUES ($1, $2, $3, $4, $5)",
-                &[&hash.as_slice(), &kind, &team, &now, &expires_at],
+                "DELETE FROM tokens WHERE hash = $1 AND team_id = $2 AND kind = 1 AND used_at IS NULL",
+                &[&hash.as_slice(), &team.as_slice()],
             )
             .await?;
-        Ok(())
+        Ok(n > 0)
     }
 
     async fn enroll(
@@ -957,7 +1017,7 @@ impl Store for Postgres {
         let tx = client.transaction().await?;
         let Some(token) = tx
             .query_opt(
-                "SELECT kind, team_id, expires_at, used_at FROM tokens WHERE hash = $1 FOR UPDATE",
+                "SELECT kind, team_id, expires_at, used_at, created_at FROM tokens WHERE hash = $1 FOR UPDATE",
                 &[&hash.as_slice()],
             )
             .await?
@@ -997,7 +1057,14 @@ impl Store for Postgres {
             Enrollee::New(key) => new_account(&tx, &key, now).await?.id,
             Enrollee::Signed(id) => id,
         };
-        let role = match member_of(&tx, &team, &device).await? {
+        let before = member_of(&tx, &team, &device).await?;
+        if before
+            .as_ref()
+            .is_some_and(|m| kept_out(m, kind, token.get(4)))
+        {
+            return Err(StoreError::BadToken);
+        }
+        let role = match before {
             // A member already: it keeps its role (a recovery token still names it an administrator).
             Some(m) if m.revoked_at.is_none() => {
                 if kind == TokenKind::Recovery {
@@ -1190,6 +1257,9 @@ impl Store for Postgres {
             &[&device.as_slice(), &team.as_slice(), &now],
         )
         .await?;
+        if Role::parse(&role) == Role::Admin {
+            end_tokens(&tx, &team, &device).await?;
+        }
         tx.commit().await?;
         Ok(true)
     }
@@ -1309,6 +1379,9 @@ impl Store for Postgres {
                 }
             }
         }
+        for (team, _) in teams.iter().filter(|(_, r)| *r == Role::Admin) {
+            end_tokens(&tx, team, &device).await?;
+        }
         tx.execute(
             "UPDATE memberships SET revoked_at = COALESCE(revoked_at, $2) WHERE device_id = $1",
             &[&device.as_slice(), &now],
@@ -1372,6 +1445,9 @@ impl Store for Postgres {
             &[&device.as_slice(), &team.as_slice(), &role.as_str()],
         )
         .await?;
+        if Role::parse(&current) == Role::Admin && role != Role::Admin {
+            end_tokens(&tx, &team, &device).await?;
+        }
         tx.commit().await?;
         Ok(true)
     }
@@ -2573,7 +2649,7 @@ impl Store for Postgres {
         for row in rows {
             let is_admin = Role::parse(row.get(1)) == Role::Admin;
             if row.get::<_, Vec<u8>>(2) == account {
-                leaving.push(id_of(row.get(0))?);
+                leaving.push((id_of(row.get(0))?, is_admin));
                 admin |= is_admin;
             } else {
                 kept |= is_admin;
@@ -2582,15 +2658,18 @@ impl Store for Postgres {
         if admin && !kept {
             return Err(StoreError::LastAdmin);
         }
-        for device in &leaving {
+        for (device, is_admin) in &leaving {
             tx.execute(
                 "UPDATE memberships SET revoked_at = $3 WHERE device_id = $1 AND team_id = $2 AND revoked_at IS NULL",
                 &[&device.as_slice(), &team.as_slice(), &now],
             )
             .await?;
+            if *is_admin {
+                end_tokens(&tx, &team, device).await?;
+            }
         }
         tx.commit().await?;
-        Ok(leaving)
+        Ok(leaving.into_iter().map(|(d, _)| d).collect())
     }
 
     async fn put_code(&self, team: Id, code: CodeRow, now: i64, quotas: Quotas) -> Result<bool> {

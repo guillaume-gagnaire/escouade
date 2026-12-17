@@ -119,6 +119,7 @@ async fn second_device(s: &TestServer, d: &Device) -> Device {
             escouade_team_server::util::now(),
             escouade_team_server::db::Quotas {
                 team_bytes: 1 << 30,
+                commit_bytes: 1 << 30,
                 devices: 100,
                 projects: 100,
             },

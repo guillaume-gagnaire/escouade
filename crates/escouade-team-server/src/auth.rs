@@ -2,17 +2,21 @@
 //! it with its Ed25519 key, the server gives a short session token. No password anywhere.
 //!
 //! What the device signs: `AUTH_LABEL ‖ device id (16 bytes) ‖ challenge (32 bytes)`. A challenge serves once, for
-//! `challenge_ttl`; a session lasts `session_ttl`, then the device signs a new challenge. Both live in memory: a
-//! restart only asks the devices to sign again.
+//! `challenge_ttl`; a session lasts `session_ttl`, then the device signs a new challenge. A restart only asks the
+//! devices to sign again.
+//!
+//! **A challenge is not kept** ([`Challenges`]): it carries its time, a random part, and their MAC with the device's id
+//! under a key of this process. So asking one costs the server nothing and takes nothing from anyone: anybody may ask
+//! one in the name of a device whose id they know, and that device still signs in. The server keeps the challenges that
+//! served, until their time is over, at most `SERVED_PER_DEVICE` by device: only the device's own signature puts one
+//! there, and its bound reached stops that device alone.
 //!
 //! **One session per device for the whole server** (protocol 2, `docs/TEAM-MULTI.md` §3.1): the session says no team;
 //! each route of a team checks the device's membership of it at each call ([`Authed`]), and answers 404 to a device
 //! outside it.
 //!
-//! **Bounded by device and by account** (SR2-06): a device has at most `PER_DEVICE` challenges waiting and
-//! `SESSIONS_PER_DEVICE` sessions open (a new one takes the place of its oldest), an account at most `PER_TEAM`
-//! challenges waiting, and the server `MAX_PENDING` of each. A device, or an account, that asks without end fills only
-//! its own places: the others still sign in.
+//! **The sessions are bounded** (SR2-06): `SESSIONS_PER_DEVICE` open by device (a new one takes the place of its
+//! oldest), `MAX_SESSIONS` on the server.
 
 use std::collections::{HashMap, VecDeque};
 use std::sync::Mutex;
@@ -22,6 +26,8 @@ use axum::extract::{FromRequestParts, RawPathParams};
 use axum::http::request::Parts;
 use axum::http::{header, StatusCode};
 use ed25519_dalek::{Signature, VerifyingKey};
+use hmac::{Hmac, KeyInit, Mac};
+use sha2::Sha256;
 
 use crate::db::{AccountDevice, Device, Role};
 use crate::metrics::Metrics;
@@ -31,12 +37,15 @@ use crate::Shared;
 
 pub const AUTH_LABEL: &[u8] = b"escouade-team-server/auth/v1\0";
 
-/// At most so many challenges and sessions waiting in memory; past it, the expired ones go, then new ones wait.
-const MAX_PENDING: usize = 100_000;
-/// The challenges of one device waiting at once: a new one takes the place of its oldest.
-pub const PER_DEVICE: usize = 2;
-/// The challenges of one team waiting at once (its 500 devices with their two each fit in it).
-pub const PER_TEAM: usize = 1_024;
+/// What the MAC of a challenge covers first: this key signs nothing else.
+const CHALLENGE_LABEL: &[u8] = b"escouade-team-server/challenge/v1\0";
+/// In a challenge: its time (8 bytes), its random part (8), their MAC (the first 16 of HMAC-SHA-256).
+const CHALLENGE_SAID: usize = 16;
+/// At most so many sessions open in memory; past it, the expired ones go, then new ones wait.
+const MAX_SESSIONS: usize = 100_000;
+/// The challenges of one device that served and whose time is not over (24 bytes each): past it, this device waits. Far
+/// above what a device does, which signs in every `session_ttl`.
+pub const SERVED_PER_DEVICE: usize = 128;
 /// The sessions of one device open at once: a new one takes the place of its oldest.
 pub const SESSIONS_PER_DEVICE: usize = 8;
 
@@ -55,14 +64,7 @@ struct Session {
     expires: Instant,
 }
 
-#[derive(Clone, Copy, Debug)]
-struct Pending {
-    device: Id,
-    team: Id,
-    expires: Instant,
-}
-
-/// Keys kept by an owner (a device, a team) in the order they came, so that the oldest goes first.
+/// Keys kept by an owner (a device) in the order they came, so that the oldest goes first.
 fn forget<K: PartialEq>(owners: &mut HashMap<Id, VecDeque<K>>, owner: &Id, key: &K) {
     if let Some(q) = owners.get_mut(owner) {
         q.retain(|k| k != key);
@@ -72,41 +74,77 @@ fn forget<K: PartialEq>(owners: &mut HashMap<Id, VecDeque<K>>, owner: &Id, key: 
     }
 }
 
-/// The challenges waiting, by challenge, with what each device and each team holds of them.
-#[derive(Default)]
+/// The challenges, made and checked without being kept; those that served, kept until their time is over.
 struct Challenges {
-    by_challenge: HashMap<[u8; 32], Pending>,
-    by_device: HashMap<Id, VecDeque<[u8; 32]>>,
-    by_team: HashMap<Id, usize>,
+    /// Drawn at the start: a challenge of another start is worth nothing, so none serves again after a restart.
+    key: [u8; 32],
+    start: Instant,
+    /// What the times are counted from: random, so that a challenge does not say since when the server runs.
+    offset: u64,
+    served: Mutex<HashMap<Id, Vec<Served>>>,
+}
+
+#[derive(Clone, Copy, Debug)]
+struct Served {
+    said: [u8; CHALLENGE_SAID],
+    expires: u64,
+}
+
+impl Default for Challenges {
+    fn default() -> Self {
+        Challenges {
+            key: random(),
+            start: Instant::now(),
+            offset: u32::from_be_bytes(random()).into(),
+            served: Mutex::default(),
+        }
+    }
 }
 
 impl Challenges {
-    fn remove(&mut self, challenge: &[u8; 32]) -> Option<Pending> {
-        let p = self.by_challenge.remove(challenge)?;
-        forget(&mut self.by_device, &p.device, challenge);
-        if let Some(n) = self.by_team.get_mut(&p.team) {
-            *n -= 1;
-            if *n == 0 {
-                self.by_team.remove(&p.team);
-            }
-        }
-        Some(p)
+    /// An instant of this process, in milliseconds.
+    fn time(&self, at: Instant) -> u64 {
+        self.offset + at.saturating_duration_since(self.start).as_millis() as u64
     }
 
-    fn sweep(&mut self, now: Instant) {
-        let gone: Vec<[u8; 32]> = self
-            .by_challenge
-            .iter()
-            .filter(|(_, p)| p.expires <= now)
-            .map(|(c, _)| *c)
-            .collect();
-        for c in gone {
-            self.remove(&c);
-        }
+    fn mac(&self, device: &Id, said: &[u8]) -> Hmac<Sha256> {
+        let mut mac = Hmac::<Sha256>::new_from_slice(&self.key).expect("HMAC takes any key");
+        mac.update(CHALLENGE_LABEL);
+        mac.update(device);
+        mac.update(said);
+        mac
     }
 
-    fn team_full(&self, team: &Id) -> bool {
-        self.by_team.get(team).is_some_and(|n| *n >= PER_TEAM)
+    fn make(&self, device: &Id, expires: Instant) -> [u8; 32] {
+        let mut out = [0u8; 32];
+        out[..8].copy_from_slice(&self.time(expires).to_be_bytes());
+        out[8..CHALLENGE_SAID].copy_from_slice(&random::<8>());
+        let mac = self
+            .mac(device, &out[..CHALLENGE_SAID])
+            .finalize()
+            .into_bytes();
+        out[CHALLENGE_SAID..].copy_from_slice(&mac[..32 - CHALLENGE_SAID]);
+        out
+    }
+
+    /// What a challenge says, if this process made it for `device` and its time is not over at `now`.
+    fn read(&self, device: &Id, challenge: &[u8; 32], now: Instant) -> Option<Served> {
+        let (said, mac) = challenge.split_at(CHALLENGE_SAID);
+        self.mac(device, said).verify_truncated_left(mac).ok()?;
+        let expires = u64::from_be_bytes(said[..8].try_into().ok()?);
+        (expires > self.time(now)).then(|| Served {
+            said: said.try_into().expect("its length"),
+            expires,
+        })
+    }
+
+    fn sweep(&self, now: Instant) {
+        let now = self.time(now);
+        let mut served = self.served.lock().unwrap_or_else(|e| e.into_inner());
+        served.retain(|_, of| {
+            of.retain(|c| c.expires > now);
+            !of.is_empty()
+        });
     }
 }
 
@@ -139,7 +177,7 @@ impl Open {
 
 #[derive(Default)]
 pub struct Sessions {
-    challenges: Mutex<Challenges>,
+    challenges: Challenges,
     sessions: Mutex<Open>,
 }
 
@@ -152,55 +190,42 @@ fn full() -> Problem {
 }
 
 impl Sessions {
-    /// A new challenge for `device` of `team`. The device's oldest goes when it has `PER_DEVICE` waiting; a team with
-    /// `PER_TEAM` waiting, or the server with `MAX_PENDING`, waits (503 `busy`) once those past their time are gone.
-    pub fn challenge(&self, device: Id, team: Id, expires: Instant) -> Result<[u8; 32], Problem> {
-        let mut map = self.challenges.lock().unwrap_or_else(|e| e.into_inner());
-        while let Some(oldest) = map
-            .by_device
-            .get(&device)
-            .filter(|q| q.len() >= PER_DEVICE)
-            .and_then(|q| q.front().copied())
-        {
-            map.remove(&oldest);
-        }
-        // A full team: a device that has one waiting takes its place.
-        if map.team_full(&team) {
-            if let Some(oldest) = map.by_device.get(&device).and_then(|q| q.front().copied()) {
-                map.remove(&oldest);
-            }
-        }
-        if map.by_challenge.len() >= MAX_PENDING || map.team_full(&team) {
-            map.sweep(Instant::now());
-            if map.by_challenge.len() >= MAX_PENDING || map.team_full(&team) {
-                return Err(full());
-            }
-        }
-        let challenge = random::<32>();
-        map.by_challenge.insert(
-            challenge,
-            Pending {
-                device,
-                team,
-                expires,
-            },
-        );
-        map.by_device
-            .entry(device)
-            .or_default()
-            .push_back(challenge);
-        *map.by_team.entry(team).or_default() += 1;
-        Ok(challenge)
+    /// A new challenge for `device`, good until `expires`. Nothing of it is kept.
+    pub fn challenge(&self, device: &Id, expires: Instant) -> [u8; 32] {
+        self.challenges.make(device, expires)
     }
 
-    /// Takes a challenge once: true if it was `device`'s and is still valid.
-    pub fn take_challenge(&self, device: &Id, challenge: &[u8; 32]) -> bool {
-        let taken = self
+    /// Whether `challenge` was given to `device` by this process and its time is not over. The signature is checked
+    /// next, then [`Sessions::serve`] spends it.
+    pub fn is_challenge_of(&self, device: &Id, challenge: &[u8; 32]) -> bool {
+        self.challenges
+            .read(device, challenge, Instant::now())
+            .is_some()
+    }
+
+    /// Spends a challenge **that `device` signed**: false when it served already, or is none of its own. A device
+    /// with `SERVED_PER_DEVICE` spent within their time waits (503 `busy`), and no other does.
+    pub fn serve(&self, device: &Id, challenge: &[u8; 32]) -> Result<bool, Problem> {
+        let now = Instant::now();
+        let Some(c) = self.challenges.read(device, challenge, now) else {
+            return Ok(false);
+        };
+        let at = self.challenges.time(now);
+        let mut served = self
             .challenges
+            .served
             .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .remove(challenge);
-        matches!(taken, Some(p) if p.device == *device && p.expires > Instant::now())
+            .unwrap_or_else(|e| e.into_inner());
+        let of = served.entry(*device).or_default();
+        of.retain(|s| s.expires > at);
+        if of.iter().any(|s| s.said == c.said) {
+            return Ok(false);
+        }
+        if of.len() >= SERVED_PER_DEVICE {
+            return Err(full());
+        }
+        of.push(c);
+        Ok(true)
     }
 
     /// A new session for `device`: its oldest closes when it has `SESSIONS_PER_DEVICE` open.
@@ -215,9 +240,9 @@ impl Sessions {
         {
             map.remove(&oldest);
         }
-        if map.by_token.len() >= MAX_PENDING {
+        if map.by_token.len() >= MAX_SESSIONS {
             map.sweep(Instant::now());
-            if map.by_token.len() >= MAX_PENDING {
+            if map.by_token.len() >= MAX_SESSIONS {
                 return Err(full());
             }
         }
@@ -250,10 +275,7 @@ impl Sessions {
 
     pub fn sweep(&self) {
         let now = Instant::now();
-        self.challenges
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .sweep(now);
+        self.challenges.sweep(now);
         self.sessions
             .lock()
             .unwrap_or_else(|e| e.into_inner())
@@ -432,75 +454,91 @@ mod tests {
         id
     }
 
-    /// At most `MAX_PENDING` challenges, and as many sessions, wait in memory (TS-18): past it, those whose time is
-    /// over make room, and when none is, a new one is refused (503 `busy`) rather than kept.
+    /// At most `MAX_SESSIONS` sessions stay in memory (TS-18): past it, those whose time is over make room, and when
+    /// none is, a new one is refused (503 `busy`) rather than kept.
     #[test]
-    fn the_challenges_and_the_sessions_waiting_are_bounded() {
+    fn the_sessions_open_are_bounded() {
         let later = Instant::now() + Duration::from_secs(60);
         let s = Sessions::default();
-        // One device each, `PER_TEAM` devices a team: only the bound of the server stops them.
-        for n in 0..MAX_PENDING {
-            s.challenge(id(n), id(n / PER_TEAM), later).unwrap();
+        for n in 0..MAX_SESSIONS {
             s.open(id(n), later).unwrap();
         }
-        let (d, t) = (id(MAX_PENDING), id(usize::MAX));
-        assert_eq!(s.challenge(d, t, later).unwrap_err().error, "busy");
+        let d = id(MAX_SESSIONS);
         assert_eq!(s.open(d, later).unwrap_err().error, "busy");
         // Their time over, they make room.
         let s = Sessions::default();
         let now = Instant::now();
-        for n in 0..MAX_PENDING {
-            s.challenge(id(n), id(n / PER_TEAM), now).unwrap();
+        for n in 0..MAX_SESSIONS {
             s.open(id(n), now).unwrap();
         }
-        assert!(s.challenge(d, t, later).is_ok());
         assert!(s.open(d, later).is_ok());
-        let map = s.challenges.lock().unwrap();
-        assert_eq!(
-            (
-                map.by_challenge.len(),
-                map.by_device.len(),
-                map.by_team.len()
-            ),
-            (1, 1, 1)
-        );
     }
 
-    /// SR2-06: a device holds `PER_DEVICE` challenges, its newest; its oldest is no longer taken.
+    /// A challenge serves once, until its time, for its device, in the process that made it.
     #[test]
-    fn a_device_holds_its_newest_challenges_only() {
-        let later = Instant::now() + Duration::from_secs(60);
-        let s = Sessions::default();
-        let (d, t) = (id(1), id(2));
-        let all: Vec<_> = (0..10).map(|_| s.challenge(d, t, later).unwrap()).collect();
+    fn a_challenge_serves_its_device_once_until_its_time() {
+        let now = Instant::now();
+        let later = now + Duration::from_secs(60);
+        let (s, other) = (Sessions::default(), Sessions::default());
+        let (d, e) = (id(1), id(2));
+        let c = s.challenge(&d, later);
+        assert!(s.is_challenge_of(&d, &c));
+        // Another device, another start of the server, a byte changed (its time, its random part, its MAC).
+        for (sessions, device, challenge) in
+            [(&s, &e, c), (&other, &d, c)]
+                .into_iter()
+                .chain([0, 7, 8, 15, 16, 31].map(|i| {
+                    let mut changed = c;
+                    changed[i] ^= 1;
+                    (&s, &d, changed)
+                }))
         {
-            let map = s.challenges.lock().unwrap();
-            assert_eq!(map.by_challenge.len(), PER_DEVICE);
-            assert_eq!(map.by_team[&t], PER_DEVICE);
+            assert!(!sessions.is_challenge_of(device, &challenge));
+            assert!(!sessions.serve(device, &challenge).unwrap());
         }
-        assert!(!s.take_challenge(&d, &all[0]));
-        assert!(s.take_challenge(&d, &all[9]));
-        assert!(s.take_challenge(&d, &all[8]));
-        let map = s.challenges.lock().unwrap();
-        assert!(map.by_challenge.is_empty() && map.by_device.is_empty() && map.by_team.is_empty());
+        assert!(s.serve(&d, &c).unwrap());
+        assert!(!s.serve(&d, &c).unwrap(), "once");
+        // Its time: good just before, over at it.
+        let long = Duration::from_secs(60);
+        assert!(s.challenges.read(&d, &c, later - long / 2).is_some());
+        assert!(s.challenges.read(&d, &c, later + long).is_none());
+        assert!(!s.is_challenge_of(&d, &s.challenge(&d, now)));
     }
 
-    /// SR2-06: a team holds `PER_TEAM` challenges; past it, a new device of it waits, and another team signs in.
+    /// Asked without end, the challenges take no memory and no one's place: the first still serves.
     #[test]
-    fn a_team_full_of_challenges_does_not_stop_another() {
+    fn the_challenges_asked_are_not_kept() {
         let later = Instant::now() + Duration::from_secs(60);
         let s = Sessions::default();
-        let team = id(7);
-        for n in 0..PER_TEAM {
-            s.challenge(id(n), team, later).unwrap();
+        let d = id(1);
+        let first = s.challenge(&d, later);
+        for _ in 0..10_000 {
+            assert!(!s.serve(&id(2), &s.challenge(&d, later)).unwrap());
         }
-        assert_eq!(
-            s.challenge(id(PER_TEAM), team, later).unwrap_err().error,
-            "busy"
-        );
-        // A device of the team that has one already still gets a new one.
-        assert!(s.challenge(id(0), team, later).is_ok());
-        assert!(s.challenge(id(PER_TEAM + 1), id(8), later).is_ok());
+        assert!(s.challenges.served.lock().unwrap().is_empty());
+        assert!(s.serve(&d, &first).unwrap());
+    }
+
+    /// A device spends `SERVED_PER_DEVICE` challenges within their time, then waits, alone; their time over, they are
+    /// forgotten.
+    #[test]
+    fn the_challenges_served_are_bounded_by_device() {
+        let later = Instant::now() + Duration::from_secs(60);
+        let s = Sessions::default();
+        let (d, e) = (id(1), id(2));
+        let spent: Vec<_> = (0..SERVED_PER_DEVICE)
+            .map(|_| s.challenge(&d, later))
+            .collect();
+        for c in &spent {
+            assert!(s.serve(&d, c).unwrap());
+        }
+        let next = s.challenge(&d, later);
+        assert_eq!(s.serve(&d, &next).unwrap_err().error, "busy");
+        assert!(!s.serve(&d, &spent[0]).unwrap(), "still known as spent");
+        assert!(s.serve(&e, &s.challenge(&e, later)).unwrap());
+        s.challenges.sweep(later + Duration::from_secs(1));
+        assert!(s.challenges.served.lock().unwrap().is_empty());
+        assert!(s.serve(&d, &next).unwrap());
     }
 
     /// A device holds `SESSIONS_PER_DEVICE` sessions, its newest; revoked, it holds none.

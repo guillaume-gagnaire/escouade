@@ -78,6 +78,12 @@ pub struct Limits {
     pub empty_account: Duration,
 }
 
+/// What an administrator's commits and voids may take past a quota: a twentieth of it, 16 MiB at least. A team whose quota
+/// is full can so still take someone out of its group (the keys turn by a commit) and declare a commit null.
+pub fn commit_reserve(quota: u64) -> u64 {
+    (quota / 20).max(16 << 20)
+}
+
 impl Default for Limits {
     fn default() -> Self {
         Limits {

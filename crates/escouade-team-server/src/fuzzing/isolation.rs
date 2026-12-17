@@ -94,7 +94,12 @@ pub(super) const ROUTES: &[(&str, &str)] = &[
     ("DELETE", "/v2/teams/{team}"),
     ("DELETE", "/v2/teams/{team}/members/me"),
     ("GET", "/v2/teams/{team}/devices"),
+    ("GET", "/v2/teams/{team}/devices/enrollments"),
     ("POST", "/v2/teams/{team}/devices/enrollments"),
+    (
+        "DELETE",
+        "/v2/teams/{team}/devices/enrollments/{enrollment}",
+    ),
     ("GET", "/v2/teams/{team}/devices/enrollments/alerts"),
     ("POST", "/v2/teams/{team}/devices/{device}/revoke"),
     ("POST", "/v2/teams/{team}/devices/{device}/role"),
@@ -208,6 +213,8 @@ struct Side {
     slots: Vec<String>,
     /// The tokens of enrolment and of the pairing it was given.
     tokens: Vec<String>,
+    /// The hash of an enrolment token of its team that may still serve.
+    enrollment: [u8; 32],
     /// The tokens of its two recoveries, drawn by their asker: one that waits for the operator, one granted.
     recoveries: [String; 2],
     /// The digests of the first entry of its team's stream, then of each project's: what it names to the operator.
@@ -375,6 +382,13 @@ impl Bench {
                 token: session,
             });
         }
+        let path = format!("/v2/teams/{}/devices/enrollments", hex::encode(team));
+        let body = encode(&EnrollmentRequest::default());
+        let said = self.ok("POST", &path, &devices[0], body).await;
+        let waits = cbor::decode::<TokenResponse>(&said).expect("a token").token;
+        secrets.token(&waits, "a token");
+        let enrollment = token_hash(&waits);
+        secrets.bytes(&enrollment, "a token's hash", false);
         devices.push(self.account(&mut secrets).await);
         let mut side = Side {
             team,
@@ -387,6 +401,7 @@ impl Bench {
             lookup: random(),
             slots: Vec::new(),
             tokens: Vec::new(),
+            enrollment,
             recoveries: [new_token(), new_token()],
             digests: Vec::new(),
             passage: random(),
@@ -897,6 +912,7 @@ async fn play(bench: &Bench, sides: &mut [Side; 2], s: &Step<'_>) {
             .replace("{file}", &hex::encode(file))
             .replace("{ticket}", &hex::encode(ticket))
             .replace("{request}", &hex::encode(request))
+            .replace("{enrollment}", &hex::encode(of.enrollment))
             .replace("{device}", &hex::encode(device_id))
             .replace("{slot}", &slot)
             .replace("{lookup}", &hex::encode(lookup))
@@ -1067,6 +1083,7 @@ async fn play(bench: &Bench, sides: &mut [Side; 2], s: &Step<'_>) {
 fn learn(me: &mut Side, route: usize, said: &[u8]) {
     let token = |me: &mut Side, t: String| {
         me.secrets.token(&t, "a token");
+        me.secrets.bytes(&token_hash(&t), "a token's hash", false);
         me.tokens.push(t);
     };
     let born = |me: &mut Side, account: &[u8], device: &[u8]| {
@@ -1223,6 +1240,7 @@ mod tests {
                 format!("/v2/teams/{team}/projects/{project}/snapshot"),
                 format!("/v2/teams/{team}/files/{}", hex::encode(side.files[0])),
                 format!("/v2/teams/{team}/devices"),
+                format!("/v2/teams/{team}/devices/enrollments"),
                 format!("/v2/teams/{team}/requests"),
                 format!("/v2/codes/{}", hex::encode(side.lookup)),
                 format!("/v2/teams/{team}/blocked"),

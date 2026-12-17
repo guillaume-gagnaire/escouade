@@ -121,7 +121,7 @@ Each option has its environment variable; the option wins over the variable. An 
 | `--trust-proxy` | `ESCOUADE_TEAM_TRUST_PROXY=1` | off | Like `--behind-proxy`, and the client’s address is the last one of `X-Forwarded-For`, the one the proxy saw. |
 | `--metrics-listen <address:port>` | `ESCOUADE_TEAM_METRICS_LISTEN` | off | Prometheus metrics on `/metrics`, at their own address. |
 | `--max-file <bytes>` | `ESCOUADE_TEAM_MAX_FILE` | `26214400` (25 MiB) | The largest encrypted file. |
-| `--team-quota <bytes>` | `ESCOUADE_TEAM_QUOTA` | `2147483648` (2 GiB) | What a team keeps in all: its streams and its files. |
+| `--team-quota <bytes>` | `ESCOUADE_TEAM_QUOTA` | `2147483648` (2 GiB) | What a team keeps in all: its streams and its files. A small reserve beyond it lets an administrator take someone out of a full team. |
 | `--accounts-per-hour <n>` | `ESCOUADE_TEAM_ACCOUNTS_PER_HOUR` | `5` | The accounts created per hour and per address, with a team code. To raise for an office behind a single address. |
 | `--requests-per-hour <n>` | `ESCOUADE_TEAM_REQUESTS_PER_HOUR` | `10` | The requests to join per hour and per address. |
 | `--teams-per-day <n>` | `ESCOUADE_TEAM_TEAMS_PER_DAY` | `3` | The teams created per day and per account. |
@@ -280,7 +280,7 @@ Only turn on `--trust-proxy` behind a proxy that is the only one to reach the se
 - Bounded sizes everywhere: 1 MiB per stream entry, 25 MiB per file, 2 GiB per team, 500 devices and 10,000 projects per team, 4 live connections per device, 64 KiB of headers read within 15 seconds.
 - **Timeouts**: a body comes whole within 30 seconds, plus the time of its length at 64 KiB a second (about 7 minutes for a 25 MiB file), else `408` and the connection closes; a connection where nothing passes for 60 seconds closes.
 - **A capped number of connections**: 8,192 open at once, and 512 from one address (an IPv6 address by its /64). Beyond that, a new connection is closed at once, and counted in the metrics. Behind a proxy (`--trust-proxy`), only the overall cap holds, since every connection comes from the proxy.
-- **Sign-ins per device**: at most two challenges waiting per device (a new one takes the place of the oldest), eight sessions open per device. A device that asks for them without end does not stop the others from signing in.
+- **Sessions**: eight open per device, a new one closes the oldest. A device signs in whatever others ask of the server.
 - **Pairing by a short code**: a slot among 33 million (the first 5 characters of the 10-character code), a rate limit per address to read a slot and make its try (10 at once, then one every 5 seconds), and the answer is taken only with the token the try returns.
 
 ## Back up and restore

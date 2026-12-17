@@ -433,7 +433,8 @@ Le code n'est donc pas le secret de §3.3. Le secret d'une invitation reste le s
 - **Les clés de la base** commencent toutes par l'équipe, comme aujourd'hui : `projects`, `project_entries`, `snapshots`, `files`, `project_access`, `claims`, `team_leases`, `project_keys`, `dropped_entries`. Les ids de projet et de fichier, tirés par le client, ne se rencontrent jamais d'une équipe à l'autre.
 - **Les fichiers** : sous `<équipe>/<fichier>` sur le disque ou dans S3. Le quota compte par équipe.
 - **Le direct** : une trame ne part qu'aux appareils membres de son équipe, et celles d'un projet qu'aux appareils qui y ont accès. La connexion unique de l'appareil s'abonne à ses équipes. Une équipe quittée cesse aussitôt de lui parler.
-- **Les quotas** sont par équipe (M8) ; les limites de débit, par adresse, par appareil et par compte.
+- **Les quotas** sont par équipe (M8) ; les limites de débit, par adresse, par appareil et par compte. Au-delà du quota, et du plafond du serveur, une réserve (un vingtième, 16 Mio au moins) reste aux commits et aux annulations des administrateurs : une équipe pleine retire encore quelqu'un (ESC-906).
+- **Les jetons d'inscription suivent leur auteur** : ceux d'un administrateur révoqué, redevenu membre ou parti cessent de servir dans la même transaction (ESC-906).
 - **L'audit du serveur** : chaque événement dit son équipe. Les événements du serveur lui-même (compte créé, équipe créée, politique changée) disent `server`. L'opérateur ne lit pas l'audit d'une équipe : il va à la sortie choisie, pour le SIEM, comme aujourd'hui.
 - **Les métadonnées** : la liste des équipes de l'opérateur ne montre que ce que le serveur garde déjà (§3.2).
 - **Les machines de l'équipe** (`service`) sont membres d'une seule équipe. Une machine qui sert deux équipes a deux appareils.
@@ -524,6 +525,7 @@ Les routes du protocole 2, en plus de celles d'aujourd'hui passées sous `/v2/te
 | `GET /v2/teams/{t}/requests`, `POST …/{r}/accept` `{epoch, commit, welcome, role}`, `…/refuse` `{block?, mac_failed?}`                                                                                   | administrateur                        | les demandes ; l'entrée avec son commit, dans une transaction                                                                                                                                             |
 | `DELETE /v2/teams/{t}/members/me`                                                                                                                                     | oui                                   | quitter (avant le commit)                                                                                                                                                                                 |
 | `GET /v2/server/asked`, `…/config`, `POST …/recovery`, `…/drop-entry` (la réponse), `…/backup`, `…/restore` par morceaux, `…/update` | propriétaire, opérateur (sauvegarde et restauration : propriétaire) | ce que « Gérer le serveur » ajoute (MT-10) |
+| `GET /v2/teams/{t}/devices/enrollments`, `DELETE …/{sha256}` | administrateur de `{t}` | les jetons d'inscription qui peuvent encore servir, et en annuler un (ESC-906) |
 | `POST /v2/recovery` `{team, token_hash}`, `POST /v2/recovery/state` | non | demander une récupération, en lire la réponse ; jamais le jeton, seulement son SHA-256 (MT-10) |
 | `GET`, `POST /v2/teams/{t}/blocked`, `GET /v2/teams/{t}/audit-key` | administrateur de `{t}` | signaler l'entrée qui bloque, lire la clé d'audit du serveur à inscrire (MT-10) |
 | `GET /v2/passages/{t}` | non | les certificats que les administrateurs de l'équipe ont signés (§4.5, MT-10) |
@@ -846,6 +848,8 @@ En tout, environ **35 h**. Le protocole de l'API distante ne casse pas ; ce qui 
 2. **Le MAC de la demande** (décidé le 2026-12-11) : HKDF tire du code une troisième clé, distincte des deux autres. La demande d'entrée (l'équipe, la génération du code, l'id de la demande, le KeyPackage MLS, l'empreinte de la présentation scellée) est liée au code par un HMAC-SHA-256 sous cette clé, vérifié par l'appareil de l'administrateur avant d'afficher la demande (§7.3).
 3. **La clé des demandes** : la présentation d'un nouveau venu est scellée par HPKE pour une paire de l'équipe, que seuls les administrateurs ouvrent (§7.3). C'est le motif de la clé des coûts (TS-16).
 4. **La prise d'un serveur par signature** : Ed25519 sur un défi qui nomme l'adresse et la sorte, pour les deux serveurs (§5.2). Côté exécution, c'est le motif du défi signé du navigateur (BC-2), étendu au poste.
+
+   Côté serveur d'équipe, **le défi de connexion n'est pas gardé** (ESC-906) : il porte son échéance, un aléa et leur HMAC-SHA-256 (128 bits) avec l'id de l'appareil, sous une clé tirée à chaque démarrage et jamais écrite. Ce n'est pas une primitive nouvelle, et ce que l'appareil signe ne change pas.
 
 5. **Le certificat propre au serveur** (décidé le 2026-12-11) : une paire ECDSA P-256 et un certificat X.509 auto-signé, tirés par chaque serveur avec `rcgen` ; ECDSA P-256 est déjà employé par TLS (rustls), mais sa génération côté serveur est un usage nouveau (§4.5).
 6. **L'épinglage** : le client retient le SHA-256 de la clé publique du certificat, et en met une forme courte de 80 bits dans le code de prise, le code d'appairage, la carte de l'équipe et les liens d'invitation (§4.5).
