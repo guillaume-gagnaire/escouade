@@ -86,9 +86,9 @@
           onkeydown={onSearchKey}
         />
         <!-- Always there: a screen reader announces what changes in it. -->
-        <span class="count" role="status"
-          >{#if words.length}{shown.length ? t('settings.closed.found', { count: shown.length }) : t('settings.closed.noMatch')}{/if}</span
-        >
+        <span class="count" role="status">
+          {#if words.length}{shown.length ? t('settings.closed.found', { count: shown.length }) : t('settings.closed.noMatch')}{/if}
+        </span>
       </div>
     {/if}
     <ul class="list">
