@@ -24,6 +24,7 @@ To write an entry: one or two short sentences, for a human reader. What they can
 - Team: in Members, “Leave” takes all your devices out of a team, and an administrator can erase it from the server by typing its name. The copies stay on each computer until you remove them.
 - Codex: the cache temperature now also prices the savings and a cold message on GPT-6.3 Astra, GPT-6.2 Sol, GPT-6.2 Astra and GPT-6.1 Terra; GPT-5.6 Sol is back at its listed price.
 - Team: a message or a change sent just as a teammate reconnects reaches them at once, instead of waiting for the next reading. Letting someone in no longer fails when the server asks the device to wait a moment.
+- Accounts: the “Account” chip changes an agent’s account in the middle of a conversation, at once when it is at rest, else at the end of its turn. An account chosen by hand is no longer left by “Change accounts at” before its 5-hour window resets, and an agent can do it with the `switch_agent_account` tool. Thanks to @OshOEz (#72).
 
 ## [2.3.0-beta.24] — 2026-12-13
 

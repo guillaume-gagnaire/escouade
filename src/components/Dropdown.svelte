@@ -7,6 +7,8 @@
     disabled?: boolean;
     /** Why it is disabled, written under it (choice 17 of the 2.0 design: what a harness lacks stays in its place, greyed, with its reason). */
     reason?: string;
+    /** A small figure beside its label (an account's use of its 5-hour window), toned as the quota bars. */
+    meter?: { text: string; tone: '' | 'hot' | 'over' };
     /** Marked as a favorite (the menu has favorites: `onFavorite`). */
     favorite?: boolean;
     /** The heading of the group it is shown under (the models' families, ESC-127): the options of a group follow each other. */
@@ -36,6 +38,7 @@
     searchable = false,
     onFavorite,
     shownLabel,
+    shownText,
   }: {
     caption: string;
     value: string;
@@ -55,6 +58,8 @@
     onFavorite?: (value: string, favorite: boolean) => void;
     /** What the chip says of a value none of its options has (an effort its model's menu leaves out: Mistral Vibe's). */
     shownLabel?: string;
+    /** What the chip says in place of its option's label (an account the agent goes to at the end of its turn). */
+    shownText?: string;
   } = $props();
 
   let query = $state('');
@@ -97,7 +102,8 @@
     else items[(at + (down ? 1 : -1) + items.length) % items.length].focus();
   }
 
-  const shown = $derived(options.find((o) => o.value === value)?.label ?? shownLabel ?? (value || '—'));
+  const picked = $derived(options.find((o) => o.value === value));
+  const shown = $derived(shownText ?? picked?.label ?? shownLabel ?? (value || '—'));
   const label = $derived(t('nav.dropdown.label', { caption, shown }));
 
   // Escape closes the menu first, before it can reach the composer (where it interrupts Claude).
@@ -124,7 +130,7 @@
       <span class="check">
         {#if o.value === value}<Icon name="check" size={14} />{/if}
       </span>
-      <span class="ml">{o.label}</span>
+      <span class="ml">{o.label}</span>{#if o.meter}<span class="meter {o.meter.tone}">&#32;{o.meter.text}</span>{/if}
       {#if o.detail}<span class="md">{o.detail}</span>{/if}
       {#if o.disabled && o.reason}<span class="md reason">{o.reason}</span>{/if}
     </button>
@@ -156,7 +162,11 @@
     {disabled}
     onclick={readonly ? undefined : onToggle}
   >
-    {#if showCaption}<span class="cap">{caption}</span>{/if}<span class="val">{shown}</span>{#if !readonly}<span class="chev">
+    {#if showCaption}<span class="cap">{caption}</span>{/if}<span class="val">{shown}</span>{#if picked?.meter && !shownText}<span
+        class="meter {picked.meter.tone}"
+      >
+        {picked.meter.text}
+      </span>{/if}{#if !readonly}<span class="chev">
         <Icon name="down" size={12} />
       </span>{/if}
   </button>
@@ -388,6 +398,19 @@
     align-self: center;
     display: inline-flex;
     color: var(--p-ink);
+  }
+  /* An account's use of its 5-hour window: the colours of the quota bars (`.gauge`). */
+  .meter {
+    margin-left: 6px;
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+    color: var(--soft);
+  }
+  .meter.hot {
+    color: var(--wait);
+  }
+  .meter.over {
+    color: var(--del);
   }
   .ml {
     font-size: 13px;

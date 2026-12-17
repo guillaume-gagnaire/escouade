@@ -248,6 +248,11 @@ fn naming_calls() -> Vec<(&'static str, Names, Value)> {
             json!({ "agent": "{}", "text": "Bonjour" }),
         ),
         ("stop_agent", Names::Agent, json!({ "agent": "{}" })),
+        (
+            "switch_agent_account",
+            Names::Agent,
+            json!({ "agent": "{}", "account": "principal" }),
+        ),
         ("delete_agent", Names::Agent, json!({ "agent": "{}" })),
         (
             "move_agent",

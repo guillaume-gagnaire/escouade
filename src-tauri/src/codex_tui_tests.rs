@@ -63,7 +63,7 @@ async fn codex_agent(h: &Harness, trusted: bool) -> (String, PathBuf) {
 }
 
 /// An agent on Codex, in Escouade's view, and the `CODEX_HOME` of its account.
-async fn new_codex_agent(h: &Harness, trusted: bool) -> (String, PathBuf) {
+pub(crate) async fn new_codex_agent(h: &Harness, trusted: bool) -> (String, PathBuf) {
     let (p, repo) = h.project(false).await;
     let home = codex_account(h, &repo, trusted);
     let id = h

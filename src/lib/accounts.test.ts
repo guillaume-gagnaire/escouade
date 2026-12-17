@@ -2,6 +2,8 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { agent, project, resetApp, usageOf } from '../test/ipc';
 import quotaPace from '../../tests/fixtures/quota-pace.json';
 import {
+  HOT_PCT,
+  shortPct,
   dedicated,
   fProjection,
   judge,
@@ -479,5 +481,36 @@ describe('the pace of a quota (the figures the Rust core checks too, tests/fixtu
         c.model,
       ),
     ).toMatchObject({ standing: c.standing, leave: c.leave });
+  });
+});
+
+describe('shortPct', () => {
+  beforeEach(() => resetApp());
+
+  const read = (pct: number) => ({
+    id: 'pro',
+    engine: 'claude' as const,
+    meters: [
+      { minutes: 10080, pct: 3, resetsAt: null },
+      { minutes: 300, pct, resetsAt: null },
+    ],
+    connected: true,
+    reason: null,
+    todayCost: 0,
+    updatedAt: 0,
+  });
+
+  it('is nothing for an account not read yet', () => {
+    app.usage.accounts = [];
+    expect(shortPct('pro')).toBeNull();
+  });
+
+  it('gives the 5-hour window, toned as the quota bars from HOT_PCT and at 100', () => {
+    app.usage.accounts = [read(42)];
+    expect(shortPct('pro')).toEqual({ pct: 42, tone: '' });
+    app.usage.accounts = [read(HOT_PCT + 1)];
+    expect(shortPct('pro')).toEqual({ pct: 81, tone: 'hot' });
+    app.usage.accounts = [read(100)];
+    expect(shortPct('pro')).toEqual({ pct: 100, tone: 'over' });
   });
 });

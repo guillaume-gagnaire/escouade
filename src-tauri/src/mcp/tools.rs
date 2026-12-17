@@ -1565,6 +1565,28 @@ impl Tools {
     }
 
     #[tool(
+        description = "Move an agent to another account of its harness, its session with it, as the Compte chip of its conversation does: at once when it is at rest, else at the end of its current turn (state pending; never in the middle of a turn). auto moves it to the account a new agent of its project would go to. Choosing its current account cancels a pending move (state cancelled; unchanged when none was pending). An account chosen by name stays its own past « Changer de compte à » until that window resets. Refused for an account of another harness, switched off or reserved to other projects, for an agent in the Claude Code view or archived, and on a harness whose sessions do not move between accounts. You may move yourself. Answers the agent (id, name), account (its id) and state (done, pending, cancelled or unchanged).",
+        annotations(
+            read_only_hint = false,
+            destructive_hint = false,
+            open_world_hint = false
+        )
+    )]
+    async fn switch_agent_account(
+        &self,
+        ctx: ToolCtx,
+        Parameters(args): Parameters<SwitchAgentAccountArgs>,
+    ) -> CallToolResult {
+        let asked = summary(&[
+            ("agent", Some(&args.agent)),
+            ("account", Some(&args.account)),
+            ("project", args.project.as_deref()),
+        ]);
+        let result = act::switch_agent_account(&ctx.core, &ctx.caller, args).await;
+        ctx.reply("switch_agent_account", &asked, result)
+    }
+
+    #[tool(
         description = "Ask the user to delete an agent you made with create_agent, once it is no longer needed: its card in the window says you ask it, and they confirm or refuse when they wish (no dialog opens by itself); nothing is deleted until they confirm. The ask is kept until they answer, across restarts, and goes if either agent is deleted; at most 5 of yours wait at once. Deleted, its process stops and its conversation leaves the app (its harness's session stays on disk); its worktree and branch go too unless worktree is false, or the user unticks it (the window unticks it when the worktree has uncommitted or unmerged work). Refused, you read it at the head of your next message. Refused for yourself, for an agent you did not make, and outside Escouade's agents. Answers at once, before the user does: the agent's id and name and asked (true); accepted, the agent is no longer in list_agents.",
         annotations(
             read_only_hint = false,

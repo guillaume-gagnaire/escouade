@@ -1018,6 +1018,10 @@ impl Core {
             rt.meta.resume_at = None;
             rt.meta.moved_from = None;
             rt.meta.moved_resume_at = None;
+            // Accounts of the harness it leaves: none to go to, none to keep.
+            rt.meta.pending_account = None;
+            rt.meta.kept_account = None;
+            rt.meta.kept_at = None;
             rt.meta.handed_from = (!back).then(|| HandedFrom {
                 engine: current,
                 account: from_account.clone(),

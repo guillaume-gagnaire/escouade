@@ -15,7 +15,7 @@
     readForMessage,
     type DraftAttachment,
   } from '../lib/attachments';
-  import { accountName, accountsOf, newAgentAccount, serves } from '../lib/accounts';
+  import { accountName, accountsOf, newAgentAccount, serves, shortPct } from '../lib/accounts';
   import { applyCompletion, detectTrigger, filterCommands, type Trigger } from '../lib/complete';
   import { interactiveCommands, interactiveOf, queueViewCommand, takeViewCommand, type Opens } from '../lib/interactive';
   import { canSwitchView, inHarnessView, toggleRemote } from '../lib/agent-actions';
@@ -115,13 +115,41 @@
   const caps = $derived(capsOf(agent.engine));
   // The five modes, each with what it means there; one its harness lacks greyed, with why.
   const modeOptions = $derived(modeChoicesOf(agent));
-  // The account chip: with several accounts of the agent's harness, beside the model. It changes the account only while
-  // the agent has no session (nothing said to it yet, no copy's original behind it): then its conversation is filed in that
-  // account. Another harness's accounts are never offered: the agent runs on its own harness.
+  // The account chip: with several accounts of the agent's harness, beside the model. Before its first message it changes
+  // the account at once; after, on a harness whose sessions go from an account to another, the backend moves its session
+  // there as soon as it is free (at the end of its turn), and the chip says where it goes meanwhile. Another harness's
+  // accounts are never offered: the agent runs on its own harness.
   const project = $derived(app.projects.find((p) => p.id === agent.projectId));
   const accounts = $derived(accountsOf(agent.engine ?? undefined));
-  const accountLocked = $derived(!!agent.sessionId || !!agent.forkOf || agent.prompts > 0 || busy);
-  // « Automatique » names the account a new agent of the project would go to: none when every one is reserved to others.
+  const started = $derived(!!agent.sessionId || !!agent.forkOf || agent.prompts > 0);
+  const movable = $derived(!!caps?.resumeOtherAccount && !agent.terminal && !agent.archived);
+  const accountLocked = $derived(started ? !movable : busy);
+  const nameOf = (id: string) => {
+    const a = accounts.find((x) => x.id === id);
+    return a ? accountName(a) : id;
+  };
+  // Where it goes at the end of its turn: « Pro → Équipe ».
+  const pending = $derived(
+    agent.pendingAccount == null
+      ? undefined
+      : t('accounts.composer.pending', {
+          from: nameOf(agent.account),
+          to: agent.pendingAccount ? nameOf(agent.pendingAccount) : t('accounts.composer.autoShort'),
+        }),
+  );
+  const pendingTip = $derived(
+    agent.pendingAccount == null
+      ? undefined
+      : t('accounts.composer.pendingTip', {
+          to: agent.pendingAccount ? nameOf(agent.pendingAccount) : t('accounts.composer.autoShort'),
+        }),
+  );
+  /** Its use of its 5-hour window, beside its name. */
+  const meterOf = (id: string) => {
+    const m = shortPct(id);
+    return m ? { text: t('accounts.composer.meter', { pct: m.pct }), tone: m.tone } : undefined;
+  };
+  // « Auto » names the account a new agent of the project would go to: none when every one is reserved to others.
   const autoAccount = $derived(newAgentAccount(project, agent.engine ?? undefined));
   const accountOptions = $derived(
     accounts.length < 2
@@ -135,7 +163,11 @@
           // The agent's own, even switched off since: it is where it is.
           ...accounts
             .filter((a) => (a.active && serves(a, agent.projectId)) || a.id === agent.account)
-            .map((a) => ({ value: a.id, label: a.active ? accountName(a) : t('accounts.composer.inactive', { name: accountName(a) }) })),
+            .map((a) => ({
+              value: a.id,
+              label: a.active ? accountName(a) : t('accounts.composer.inactive', { name: accountName(a) }),
+              meter: meterOf(a.id),
+            })),
         ],
   );
   // A narrow composer (a small window, the split layout) drops the chips' captions, as the preview does under 760 px of
@@ -603,12 +635,13 @@
     if (app.modal) menu = null;
   });
 
-  /** Empty: « Automatique », which account that is is the backend's to say (it tells the agent back). */
+  /** Empty: « Auto », which account that is is the backend's to say (it tells the agent back). */
   async function pickAccount(id: string) {
     menu = null;
     const a = app.agents[agent.id];
     const before = a?.account;
-    if (a && id) a.account = id;
+    // Before its first message only: after, its session goes first, and the backend says when it is there.
+    if (a && id && !started) a.account = id;
     ta?.focus();
     try {
       await api.setAgentAccount(agent.id, id);
@@ -724,7 +757,8 @@
           open={menu === 'account'}
           showCaption={!tight}
           readonly={accountLocked}
-          title={accountLocked ? t('accounts.composer.locked') : undefined}
+          shownText={pending}
+          title={accountLocked ? t('accounts.composer.locked') : pendingTip}
           onToggle={() => toggleMenu('account')}
           onPick={pickAccount}
         />

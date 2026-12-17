@@ -448,6 +448,20 @@ export interface Verdict {
   near: boolean;
 }
 
+/** From this use of a window, its bar turns to the colour of a wait (`.gauge.hot`). */
+export const HOT_PCT = 80;
+
+/**
+ * The use of the 5-hour window of the account `id`, as last read, toned as the quota bars: `hot` past `HOT_PCT`,
+ * `over` at 100; null for an account not read yet or without a short window.
+ */
+export function shortPct(id: string): { pct: number; tone: '' | 'hot' | 'over' } | null {
+  const m = app.usage.accounts.find((u) => u.id === id)?.meters.find((m) => isShortWindow(m.minutes));
+  if (!m) return null;
+  const pct = Math.round(m.pct);
+  return { pct, tone: pct >= 100 ? 'over' : pct > HOT_PCT ? 'hot' : '' };
+}
+
 /** Whether a window is a short pause (a day or less: the 5 hours); the month's credits (no length) and the longer windows are judged by their pace. */
 export function isShortWindow(minutes: number | null): boolean {
   return minutes !== null && minutes <= DAY;
