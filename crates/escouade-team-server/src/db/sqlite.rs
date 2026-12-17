@@ -45,6 +45,8 @@ CREATE TABLE IF NOT EXISTS memberships (
     created_at INTEGER NOT NULL,
     revoked_at INTEGER,
     invited_by BLOB,
+    entered_epoch INTEGER,
+    recovery INTEGER,
     PRIMARY KEY (team_id, device_id)
 );
 CREATE INDEX IF NOT EXISTS memberships_device ON memberships(device_id);
@@ -597,6 +599,45 @@ fn take_out(c: &Connection, team: &Id, gone: &[Leaving], now: i64) -> Result<()>
     Ok(())
 }
 
+/// Whether `device` is an administrator of `team` now, else [`StoreError::NotAdmin`].
+fn is_admin(c: &Connection, team: &Id, device: &Id) -> Result<()> {
+    c.query_row(
+        &IS_ADMIN.replace("{team}", "?1").replace("{device}", "?2"),
+        [team.as_slice(), device.as_slice()],
+        |_| Ok(()),
+    )
+    .optional()?
+    .ok_or(StoreError::NotAdmin)
+}
+
+/// Ends the place of a device in a team; false when it never had one.
+fn revoke_in(c: &Connection, team: &Id, device: Id, now: i64) -> Result<bool> {
+    let current: Option<(String, Option<i64>)> = c
+        .query_row(
+            "SELECT role, revoked_at FROM members WHERE id = ?1 AND team_id = ?2",
+            params![device.as_slice(), team.as_slice()],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .optional()?;
+    let Some((role, revoked)) = current else {
+        return Ok(false);
+    };
+    let admin = Role::parse(&role) == Role::Admin;
+    // The team's last administrator on the server stays (SR2-13): another is named first.
+    if admin && revoked.is_none() {
+        let admins: i64 = c.query_row(
+            "SELECT COUNT(*) FROM members WHERE team_id = ?1 AND role = 'admin' AND revoked_at IS NULL",
+            [team.as_slice()],
+            |r| r.get(0),
+        )?;
+        if admins <= 1 {
+            return Err(StoreError::LastAdmin);
+        }
+    }
+    take_out(c, team, &[Leaving { device, admin }], now)?;
+    Ok(true)
+}
+
 fn places(c: &Connection, team: &Id) -> Result<Vec<Place>> {
     let mut stmt = c.prepare_cached(&PLACES.replace("{team}", "?1"))?;
     let mut rows = stmt.query([team.as_slice()])?;
@@ -1127,11 +1168,21 @@ impl Store for Sqlite {
                 }
             };
             tx.execute(
-                "INSERT INTO memberships (team_id, device_id, role, created_at, invited_by) VALUES (?1, ?2, ?3, ?4, ?5)
-                 ON CONFLICT (team_id, device_id) DO UPDATE SET role = excluded.role, revoked_at = NULL,
-                   invited_by = CASE WHEN memberships.revoked_at IS NULL THEN memberships.invited_by ELSE excluded.invited_by END,
-                   created_at = CASE WHEN memberships.revoked_at IS NULL THEN memberships.created_at ELSE excluded.created_at END",
-                params![team.as_slice(), device.as_slice(), role.as_str(), now, invited_by],
+                &ENTER
+                    .replace("{team}", "?1")
+                    .replace("{device}", "?2")
+                    .replace("{role}", "?3")
+                    .replace("{now}", "?4")
+                    .replace("{by}", "?5")
+                    .replace("{recovery}", "?6"),
+                params![
+                    team.as_slice(),
+                    device.as_slice(),
+                    role.as_str(),
+                    now,
+                    invited_by,
+                    (kind == TokenKind::Recovery) as i64
+                ],
             )?;
             // Kept used, not deleted: a second use is told apart from an unknown token.
             tx.execute("UPDATE tokens SET used_at = ?2 WHERE hash = ?1", params![hash.as_slice(), now])?;
@@ -1261,31 +1312,69 @@ impl Store for Sqlite {
     async fn revoke(&self, team: Id, device: Id, now: i64) -> Result<bool> {
         self.run(move |c| {
             let tx = c.transaction_with_behavior(TransactionBehavior::Immediate)?;
-            let current: Option<(String, Option<i64>)> = tx
-                .query_row(
-                    "SELECT role, revoked_at FROM members WHERE id = ?1 AND team_id = ?2",
-                    params![device.as_slice(), team.as_slice()],
-                    |r| Ok((r.get(0)?, r.get(1)?)),
-                )
-                .optional()?;
-            let Some((role, revoked)) = current else {
-                return Ok(false);
-            };
-            // The team's last administrator on the server stays (SR2-13): another is named first.
-            if Role::parse(&role) == Role::Admin && revoked.is_none() {
-                let admins: i64 = tx.query_row(
-                    "SELECT COUNT(*) FROM members WHERE team_id = ?1 AND role = 'admin' AND revoked_at IS NULL",
-                    [team.as_slice()],
-                    |r| r.get(0),
-                )?;
-                if admins <= 1 {
-                    return Err(StoreError::LastAdmin);
-                }
-            }
-            let admin = Role::parse(&role) == Role::Admin;
-            take_out(&tx, &team, &[Leaving { device, admin }], now)?;
+            let found = revoke_in(&tx, &team, device, now)?;
             tx.commit()?;
-            Ok(true)
+            Ok(found)
+        })
+        .await
+    }
+
+    async fn entries(&self, team: Id) -> Result<Vec<Entered>> {
+        self.run(move |c| {
+            let mut stmt = c.prepare_cached(&ENTRIES.replace("{team}", "?1"))?;
+            let mut rows = stmt.query([team.as_slice()])?;
+            let mut out = Vec::new();
+            while let Some(r) = rows.next()? {
+                out.push(Entered {
+                    device: id_of(r.get(0)?)?,
+                    entry: EntryOf {
+                        epoch: r.get::<_, Option<i64>>(1)?.unwrap_or(0) as u64,
+                        since: r.get(2)?,
+                    },
+                    by: r.get::<_, Option<Vec<u8>>>(3)?.map(id_of).transpose()?,
+                    recovery: r.get::<_, Option<i64>>(4)?.unwrap_or(0) != 0,
+                    waits: r.get::<_, Option<i64>>(5)?.is_some(),
+                });
+            }
+            Ok(out)
+        })
+        .await
+    }
+
+    async fn revoke_entry(
+        &self,
+        team: Id,
+        by: Id,
+        device: Id,
+        entry: EntryOf,
+        now: i64,
+    ) -> Result<bool> {
+        self.run(move |c| {
+            let tx = c.transaction_with_behavior(TransactionBehavior::Immediate)?;
+            is_admin(&tx, &team, &by)?;
+            let there = tx
+                .query_row(
+                    &THAT_ENTRY
+                        .replace("{team}", "?1")
+                        .replace("{device}", "?2")
+                        .replace("{epoch}", "?3")
+                        .replace("{since}", "?4"),
+                    params![
+                        team.as_slice(),
+                        device.as_slice(),
+                        entry.epoch as i64,
+                        entry.since
+                    ],
+                    |_| Ok(()),
+                )
+                .optional()?
+                .is_some();
+            if !there {
+                return Err(StoreError::EnteredAgain);
+            }
+            let found = revoke_in(&tx, &team, device, now)?;
+            tx.commit()?;
+            Ok(found)
         })
         .await
     }
@@ -1338,8 +1427,20 @@ impl Store for Sqlite {
                     return Err(StoreError::TooMany("devices"));
                 }
                 tx.execute(
-                    "INSERT INTO memberships (team_id, device_id, role, created_at) VALUES (?1, ?2, ?3, ?4)",
-                    params![team.as_slice(), id.as_slice(), Role::Member.as_str(), now],
+                    &ENTER
+                        .replace("{team}", "?1")
+                        .replace("{device}", "?2")
+                        .replace("{role}", "?3")
+                        .replace("{now}", "?4")
+                        .replace("{by}", "?5")
+                        .replace("{recovery}", "0"),
+                    params![
+                        team.as_slice(),
+                        id.as_slice(),
+                        Role::Member.as_str(),
+                        now,
+                        waiting.by.as_slice()
+                    ],
                 )?;
             }
             tx.commit()?;
@@ -3274,9 +3375,13 @@ impl Store for Sqlite {
         let loaded = self.loaded.clone();
         self.run(move |c| {
             let tx = c.transaction_with_behavior(TransactionBehavior::Immediate)?;
+            // Read again here (ESC-917): an administrator taken out since the route let them through lets no one in.
+            is_admin(&tx, &team, &entry.by)?;
             let Some((device, _)) = waiting(&tx, &team, &request, now)? else {
                 return entered_already(&tx, &team, &request, &entry)?.ok_or(StoreError::NoRequest);
             };
+            // The commit's epoch, not the team's once it is in: the newcomer's leaf comes with the next one.
+            let entered = entry.epoch as i64;
             let (commit, welcome, role) = entry.entries(now);
             let (commit, _) = append_in(&tx, &team, Stream::Team, commit, &quotas, page, &loaded)?;
             let (welcome, _) = append_in(&tx, &team, Stream::Team, welcome, &quotas, page, &loaded)?;
@@ -3289,10 +3394,11 @@ impl Store for Sqlite {
                 return Err(StoreError::TooMany("devices"));
             }
             tx.execute(
-                "INSERT INTO memberships (team_id, device_id, role, created_at) VALUES (?1, ?2, ?3, ?4)
+                "INSERT INTO memberships (team_id, device_id, role, created_at, entered_epoch) VALUES (?1, ?2, ?3, ?4, ?5)
                  ON CONFLICT (team_id, device_id) DO UPDATE SET role = excluded.role, revoked_at = NULL,
-                   created_at = excluded.created_at",
-                params![team.as_slice(), device.as_slice(), role.as_str(), now],
+                   created_at = excluded.created_at, entered_epoch = excluded.entered_epoch,
+                   invited_by = NULL, recovery = NULL",
+                params![team.as_slice(), device.as_slice(), role.as_str(), now, entered],
             )?;
             end_request(&tx, &team, &request, RequestState::Accepted, now)?;
             tx.commit()?;
@@ -3453,7 +3559,7 @@ pub(crate) fn check_copy(path: &Path) -> Result<()> {
 /// The columns added to a base of protocol 2 made before: a team suspended by the operator, and its own quota (MT-2);
 /// since when an account is empty, and the bytes of a code counted in the quota (MT-9); who made a token; a device that
 /// waits for its admission, and the token it entered with (ESC-909); whose invitation a token is, and by whose a member
-/// came (ESC-914). The one list: a server's base
+/// came (ESC-914); the epoch a member came at, and whether by a recovery (ESC-917). The one list: a server's base
 /// (`migrate`) and the copy of a PostgreSQL one (`new_copy`) get the same columns, those a backup carries (`COPIED`).
 const ADDED: &[(&str, &str, &str)] = &[
     ("teams", "suspended_at", "INTEGER"),
@@ -3463,6 +3569,8 @@ const ADDED: &[(&str, &str, &str)] = &[
     ("tokens", "created_by", "BLOB"),
     ("tokens", "asked_by", "BLOB"),
     ("memberships", "invited_by", "BLOB"),
+    ("memberships", "entered_epoch", "INTEGER"),
+    ("memberships", "recovery", "INTEGER"),
     ("devices", "pending_until", "INTEGER"),
     ("devices", "grant_hash", "BLOB"),
 ];

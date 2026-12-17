@@ -12,19 +12,36 @@ use std::time::Duration;
 use async_trait::async_trait;
 use escouade_team::client::{Call, LiveSocket, Method, Reply};
 use escouade_team::crypto::invite::InviteLink;
-use escouade_team::crypto::{MemberId, Purpose, RecoveryKey, Role};
+use escouade_team::crypto::{
+    DeviceId, DeviceKind, Identity, MemberId, Purpose, RecoveryKey, Role, TeamDevice,
+};
 use escouade_team::recovery::{Choice, Rescued};
 use escouade_team::wire::{self, Entries, Kind};
 use escouade_team::{
     ClientError, Error, HttpTransport, MemoryKeychain, Options, Setup, Team, Transport, Vault,
 };
 use escouade_team_server::config::{Config, DatabaseConfig};
+use escouade_team_server::db::Waiting;
 use escouade_team_server::Server;
 
 pub const NOW: u64 = 1_800_000_000;
 
 pub fn member(n: u8) -> MemberId {
     MemberId([n; 16])
+}
+
+/// A device that says it is `member`'s, under the id `device`.
+pub fn device_of(member: MemberId, device: DeviceId) -> TeamDevice {
+    let signer =
+        openmls_basic_credential::SignatureKeyPair::new(openmls::prelude::SignatureScheme::ED25519)
+            .unwrap();
+    let identity = Identity {
+        member,
+        device,
+        kind: DeviceKind::Device,
+    };
+    let provider = openmls_rust_crypto::OpenMlsRustCrypto::default();
+    TeamDevice::with_identity(provider, signer, identity)
 }
 
 /// A server on its own folder, served on an address of its own.
@@ -173,10 +190,26 @@ pub struct Lies {
     pub team_payload: Option<(u64, Vec<u8>)>,
     /// Answers a network error after letting the next entry by the code in (the device does not hear back).
     pub lose_accept_answer: bool,
+    /// Changes the list of the team's devices answered to this device (ESC-917).
+    pub devices_edit: Option<DevicesEdit>,
+    /// Refuses with this status the requests whose method and route (after `/v2/teams/<team>`) are this ([`is_route`]), before the
+    /// server hears of them.
+    pub refuse: Option<(&'static str, u16)>,
 }
 
 /// What the lying server does to the requests it answers.
 pub type RequestsEdit = Box<dyn Fn(&mut wire::WaitingRequests) + Send>;
+
+/// What the lying server does to the list of the devices.
+pub type DevicesEdit = Box<dyn Fn(&mut Vec<wire::DeviceInfo>) + Send>;
+
+/// The next request that is the first ([`is_route`]) waits: the second is told it is there, then it waits for
+/// the third.
+type Hold = (
+    &'static str,
+    tokio::sync::oneshot::Sender<()>,
+    tokio::sync::oneshot::Receiver<()>,
+);
 
 /// A transport around the real one: honest until the test sets its lies; it can hold the next commit until the
 /// test lets it go, and counts the refused commits.
@@ -190,6 +223,7 @@ pub struct Liar {
             tokio::sync::oneshot::Receiver<()>,
         )>,
     >,
+    pub hold: Mutex<Option<Hold>>,
     pub conflicts: AtomicUsize,
     pub sign_ins: AtomicU64,
     /// Every request this device sends, when set: its method and path, and its body (MT-5's test reads them all).
@@ -205,6 +239,7 @@ impl Liar {
             inner,
             lies: Mutex::default(),
             gate: Mutex::new(None),
+            hold: Mutex::new(None),
             conflicts: AtomicUsize::new(0),
             sign_ins: AtomicU64::new(0),
             seen: Mutex::new(None),
@@ -222,6 +257,37 @@ impl Liar {
         let (go_tx, go_rx) = tokio::sync::oneshot::channel();
         *self.gate.lock().unwrap() = Some((there_tx, go_rx));
         (there_rx, go_tx)
+    }
+
+    /// The next request that is `route` ([`is_route`]) waits, as
+    /// [`Liar::hold_next_commit`].
+    pub fn hold_next(
+        &self,
+        route: &'static str,
+    ) -> (
+        tokio::sync::oneshot::Receiver<()>,
+        tokio::sync::oneshot::Sender<()>,
+    ) {
+        let (there_tx, there_rx) = tokio::sync::oneshot::channel();
+        let (go_tx, go_rx) = tokio::sync::oneshot::channel();
+        *self.hold.lock().unwrap() = Some((route, there_tx, go_rx));
+        (there_rx, go_tx)
+    }
+
+    /// Notes the requests from now on ([`Liar::asked`]).
+    pub fn listen(&self) {
+        *self.seen.lock().unwrap() = Some(Vec::new());
+    }
+
+    /// How many requests noted are `route` ([`is_route`]).
+    pub fn asked(&self, route: &str) -> usize {
+        let seen = self.seen.lock().unwrap();
+        let said = seen.iter().flatten();
+        said.filter(|(what, _)| {
+            let (method, path) = what.split_once(' ').unwrap();
+            in_team(path).is_some_and(|p| is_route(&format!("{method} {p}"), route))
+        })
+        .count()
     }
 
     fn is_commit(call: &Call) -> bool {
@@ -384,6 +450,36 @@ impl Transport for Liar {
             }
         }
         let rest = in_team(&call.path).unwrap_or_default().to_string();
+        let route = format!("{:?} {rest}", call.method);
+        let held = {
+            let mut hold = self.hold.lock().unwrap();
+            match &*hold {
+                Some((r, _, _)) if is_route(&route, r) => hold.take(),
+                _ => None,
+            }
+        };
+        if let Some((_, there, go)) = held {
+            let _ = there.send(());
+            let _ = go.await;
+        }
+        let refuse = self.lies.lock().unwrap().refuse;
+        if let Some((_, status)) = refuse.filter(|(r, _)| is_route(&route, r)) {
+            let problem = std::collections::BTreeMap::from([("error", "refused"), ("message", "")]);
+            let mut reply = self
+                .inner
+                .call(Call {
+                    method: Method::Get,
+                    path: "/v2/me".into(),
+                    body: Vec::new(),
+                    content_type: None,
+                    token: None,
+                })
+                .await?;
+            reply.status = status;
+            reply.body = wire::encode(&problem);
+            return Ok(reply);
+        }
+        let devices_read = route == "Get /devices";
         let team_read = call.method == Method::Get && rest.starts_with("/stream");
         let project_path = call.path.clone();
         let requests_read = call.method == Method::Get && rest == "/requests";
@@ -426,6 +522,13 @@ impl Transport for Liar {
                 reply.body = wire::encode(&page);
             }
         }
+        if devices_read && reply.status == 200 {
+            if let Some(edit) = &self.lies.lock().unwrap().devices_edit {
+                let mut list: wire::Devices = wire::decode(&reply.body).unwrap();
+                edit(&mut list.devices);
+                reply.body = wire::encode(&list);
+            }
+        }
         if accept && reply.status == 200 {
             let mut lies = self.lies.lock().unwrap();
             if std::mem::take(&mut lies.lose_accept_answer) {
@@ -455,6 +558,12 @@ impl Transport for Liar {
     fn protocol(&self) -> u32 {
         self.inner.protocol()
     }
+}
+
+/// Whether `route`, a method and a path in a team (`Get /devices`), is `asked`; a route under it when it ends with a
+/// slash.
+fn is_route(route: &str, asked: &str) -> bool {
+    route == asked || asked.ends_with('/') && route.starts_with(asked)
 }
 
 /// A route of a team (`/v2/teams/<team>/…`) without its team: `/stream`, `/projects/…`. None for a route of the
@@ -703,4 +812,95 @@ pub async fn rescue_onto(
         .hand_over(onto.setup(), NOW)
         .await
         .expect("the team is recovered")
+}
+
+/// Every device reads the team and does its online work, twice.
+pub async fn settle(teams: &mut [&mut Team]) {
+    for _ in 0..2 {
+        for t in teams.iter_mut() {
+            t.sync().await.unwrap();
+            t.serve(NOW).await.unwrap();
+        }
+    }
+}
+
+/// The places still open in the team on the server, but the founder's the tests' token makes (`new_team_token`).
+pub async fn on_the_server(w: &World, t: &Team) -> Vec<Vec<u8>> {
+    let app = w.server.server.app();
+    let store = &app.store;
+    let mut open = Vec::new();
+    for d in store.devices(t.id()).await.unwrap() {
+        let placeholder = d.seen_at.is_none() && d.role == escouade_team_server::db::Role::Admin;
+        if d.revoked_at.is_none() && !placeholder {
+            open.push(d.id.to_vec());
+        }
+    }
+    open.sort();
+    open
+}
+
+pub fn ids(teams: &[&Team]) -> Vec<Vec<u8>> {
+    let mut ids: Vec<Vec<u8>> = teams
+        .iter()
+        .map(|t| t.identity().device.0.to_vec())
+        .collect();
+    ids.sort();
+    ids
+}
+
+pub fn out(e: Error) {
+    assert!(matches!(e, Error::Client(ClientError::NotInTeam)), "{e}");
+}
+
+/// A device added to the account of `t` by its code (MT-8): the server has it in the teams of `t`, their group not yet.
+pub async fn added(w: &World, t: &Team, admitted: bool) -> [u8; 16] {
+    let app = w.server.server.app();
+    let by = t.identity().device.0;
+    let of = app.store.device(by).await.unwrap().unwrap();
+    let mut random = [0u8; 64];
+    getrandom::fill(&mut random).unwrap();
+    let (key, grant) = random.split_at(32);
+    let grant: [u8; 32] = grant.try_into().unwrap();
+    let now = escouade_team_server::util::now();
+    let made = app
+        .store
+        .add_account_device(
+            of.account,
+            key.try_into().unwrap(),
+            vec![t.id()],
+            Waiting {
+                until: now + 600,
+                grant,
+                by,
+            },
+            now,
+            app.quotas(),
+        )
+        .await
+        .unwrap();
+    if admitted {
+        app.store
+            .admit_account_device(of.account, by, grant, now)
+            .await
+            .unwrap()
+            .unwrap();
+    }
+    made.id
+}
+
+/// One more device of `who`, by their link: an account of its own on the server.
+pub async fn own_device(alice: &mut Team, owner: &mut Team, place: &Place, who: MemberId) -> Team {
+    let invited = owner
+        .invite_for(Purpose::OwnDevice(who), NOW, 3600)
+        .await
+        .unwrap();
+    settle(&mut [&mut *alice, &mut *owner]).await;
+    let mut device = Team::join_link(place.setup(), &invited.link).await.unwrap();
+    owner.sync().await.unwrap();
+    let request = owner.requests().last().cloned().unwrap();
+    let words = device.join_words().unwrap().join(" ");
+    owner.admit(&request, &words, NOW).await.unwrap();
+    assert!(device.sync().await.unwrap().joined);
+    alice.sync().await.unwrap();
+    device
 }

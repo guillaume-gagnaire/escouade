@@ -2417,3 +2417,131 @@ fn the_last_administrator_keeps_the_role() {
         Err(Error::LastAdmin)
     ));
 }
+
+// === ESC-917: a device is in the group once ===
+
+/// A device of `who` whose leaf says the id of another device.
+fn under_the_id_of(who: MemberId, device: DeviceId) -> TeamDevice {
+    TeamDevice::with_identity(
+        OpenMlsRustCrypto::default(),
+        SignatureKeyPair::new(CIPHERSUITE.signature_algorithm()).unwrap(),
+        Identity {
+            member: who,
+            device,
+            kind: DeviceKind::Device,
+        },
+    )
+}
+
+fn key_package_of(device: &mut TeamDevice, admin: &TeamDevice) -> KeyPackage {
+    let bytes = device.new_key_package().unwrap();
+    admin.validate_key_package(&bytes).unwrap()
+}
+
+/// Nobody adds a leaf under the id of a device of the group, their own devices included: every device refuses the
+/// commit. The id of a device that left may come back.
+#[test]
+fn a_device_is_never_added_under_the_id_of_another() {
+    let (mut relay, mut alice, _) = new_team(None);
+    let newcomer = |n: u8| (Purpose::NewMember(Role::Member), member(n));
+    let (to, who) = newcomer(2);
+    let mut bob = join(&mut relay, &mut alice, to, who);
+    let (to, who) = newcomer(3);
+    let mut carol = join(&mut relay, &mut alice, to, who);
+    sync(&relay, &mut [&mut alice, &mut bob, &mut carol]);
+    let epoch = alice.epoch().unwrap();
+
+    // Past the API's checks, by a member then by an administrator.
+    for taken in [carol.identity().device, bob.identity().device] {
+        let mut false_leaf = under_the_id_of(member(2), taken);
+        let kp = key_package_of(&mut false_leaf, &alice);
+        for (by, scope) in [
+            (&mut bob, CommitScope::Own),
+            (&mut alice, CommitScope::Admin),
+        ] {
+            let commit = raw_commit(by, vec![kp.clone()], None, scope);
+            assert!(matches!(
+                carol.process_commit(&commit),
+                Err(Error::Policy(_))
+            ));
+        }
+    }
+    // Two of one commit.
+    let free = DeviceId([0x77; 16]);
+    let two = [(); 2].map(|_| key_package_of(&mut under_the_id_of(member(2), free), &alice));
+    let commit = raw_commit(&mut bob, two.to_vec(), None, CommitScope::Own);
+    assert!(matches!(
+        carol.process_commit(&commit),
+        Err(Error::Policy(_))
+    ));
+    assert_eq!(carol.epoch().unwrap(), epoch);
+
+    // By an invitation: said before it is spent.
+    let link = bob
+        .invite(Purpose::OwnDevice(member(2)), NOW, DEFAULT_LIFETIME, SERVER)
+        .unwrap();
+    let mut false_leaf = under_the_id_of(member(2), carol.identity().device);
+    let request = false_leaf.request_join(&link).unwrap();
+    let admitted = bob.admit(&request, &said(&false_leaf), NOW);
+    assert!(matches!(
+        admitted,
+        Err(Error::Invitation(InvitationError::DeviceInTeam))
+    ));
+    assert!(bob.check_request(&request, NOW).is_ok());
+
+    // Carol's device gone, its id comes back with another leaf.
+    publish(&mut relay, alice.remove_member(member(3)).unwrap());
+    sync(&relay, &mut [&mut alice, &mut bob]);
+    let again = under_the_id_of(member(4), carol.identity().device);
+    let to = Purpose::NewMember(Role::Member);
+    let again = join_as(&mut relay, &mut alice, to, again);
+    assert_eq!(again.identity().device, carol.identity().device);
+}
+
+/// The same in the group of a project: a leaf of the team is not added beside the one of before that bears its id.
+#[test]
+fn a_device_is_never_added_twice_to_a_project() {
+    let (mut relay, mut alice, _) = new_team(None);
+    let to = || Purpose::NewMember(Role::Member);
+    let mut bob = join(&mut relay, &mut alice, to(), member(2));
+    let mut dave = join(&mut relay, &mut alice, to(), member(4));
+    sync(&relay, &mut [&mut alice, &mut bob, &mut dave]);
+    let p = project(8);
+    let kps = key_packages(&[&alice, &bob, &dave]);
+    let mut log = Vec::new();
+    let all: std::collections::BTreeSet<_> =
+        [member(1), member(2), member(4)].into_iter().collect();
+    let made = alice.create_project(p, all, &kps).unwrap();
+    assert!(project_publish(&mut log, &made));
+    let welcome = alice.project_confirm(&p).unwrap().welcome.unwrap();
+    assert!(dave.project_accept_welcome(&p, &welcome).unwrap());
+
+    // Bob's device leaves the team and comes back with another leaf: the project still has the one of before.
+    let device = bob.identity().device;
+    publish(&mut relay, alice.remove_device(device).unwrap());
+    let again = under_the_id_of(member(2), device);
+    let again = join_as(&mut relay, &mut alice, Purpose::OwnDevice(member(2)), again);
+    sync(&relay, &mut [&mut alice, &mut dave]);
+    let kps = key_packages(&[&again]);
+    let kp = alice.validate_key_package(&kps[&device]).unwrap();
+    let provider = &alice.provider;
+    let group = alice.projects.get_mut(&p).unwrap().group.as_mut().unwrap();
+    group.set_aad(crate::project::project_aad(
+        dave.epoch().unwrap(),
+        CommitScope::Admin,
+    ));
+    let bundle = group
+        .commit_builder()
+        .propose_adds(vec![kp])
+        .load_psks(provider.storage())
+        .unwrap()
+        .build(provider.rand(), provider.crypto(), &alice.signer, |_| true)
+        .unwrap()
+        .stage_commit(provider)
+        .unwrap();
+    let commit = encode(bundle.commit()).unwrap();
+    let Err(Error::Policy(why)) = dave.project_process_commit(&p, &commit) else {
+        panic!("the commit is refused by the rules");
+    };
+    assert!(why.contains("under the id of another"), "{why}");
+}

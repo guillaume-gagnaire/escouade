@@ -183,6 +183,47 @@ pub(crate) fn who_leaves(
     Ok((leaving, removal))
 }
 
+/// The entry of a device in a team, told from another entry of the same device: the epoch of the team's stream then (0
+/// for its first device, and for one that came before the server kept it), and the hour.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct EntryOf {
+    pub epoch: u64,
+    pub since: i64,
+}
+
+/// How a device came into a team (ESC-917): what an administrator's device compares the server's list to the group with.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Entered {
+    pub device: Id,
+    pub entry: EntryOf,
+    /// The device whose invitation, or whose account's code, it came by. None by the team code, by the operator's token,
+    /// and for the team's first.
+    pub by: Option<Id>,
+    /// By the operator's token, to recover the team: its leaf in the group has another id than the server's.
+    pub recovery: bool,
+    /// Added to its account, its words not compared yet (ESC-909).
+    pub waits: bool,
+}
+
+/// The entries of the devices of {team} that are in it.
+pub(crate) const ENTRIES: &str =
+    "SELECT m.device_id, m.entered_epoch, m.created_at, m.invited_by, m.recovery, d.pending_until
+    FROM memberships m JOIN devices d ON d.id = m.device_id
+    WHERE m.team_id = {team} AND m.revoked_at IS NULL AND d.revoked_at IS NULL ORDER BY m.device_id";
+
+/// The entry of {device} in {team}, if it is still the one of {epoch} and {since}.
+pub(crate) const THAT_ENTRY: &str = "SELECT 1 FROM memberships
+    WHERE team_id = {team} AND device_id = {device} AND COALESCE(entered_epoch, 0) = {epoch} AND created_at = {since}";
+
+/// Puts {device} in {team} by a token, or by its account: each use of a token is a new entry, for a device that was
+/// there too.
+pub(crate) const ENTER: &str =
+    "INSERT INTO memberships (team_id, device_id, role, created_at, invited_by, entered_epoch, recovery)
+    VALUES ({team}, {device}, {role}, {now}, {by}, (SELECT commits FROM teams WHERE id = {team}), {recovery})
+    ON CONFLICT (team_id, device_id) DO UPDATE SET role = excluded.role, revoked_at = NULL,
+      created_at = excluded.created_at, invited_by = excluded.invited_by,
+      entered_epoch = excluded.entered_epoch, recovery = excluded.recovery";
+
 /// A team a device is a member of, with its role there on the server (in step with the team's MLS roster).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Membership {
@@ -973,6 +1014,8 @@ pub(crate) const COPIED: &[(&str, &[(&str, Col)])] = &[
             ("created_at", Col::Int),
             ("revoked_at", Col::Int),
             ("invited_by", Col::Blob),
+            ("entered_epoch", Col::Int),
+            ("recovery", Col::Int),
         ],
     ),
     (
@@ -1424,6 +1467,9 @@ pub enum StoreError {
     /// A token of a device that is no longer in the team (ESC-914).
     #[error("the device this token is of is not in the team")]
     AskerGone,
+    /// A device that came into the team again since the list that says it has nothing to do there (ESC-917).
+    #[error("this device came into the team again")]
+    EnteredAgain,
     /// Another device holds the ticket.
     #[error("the ticket is taken")]
     Taken(Claim),
@@ -1556,6 +1602,18 @@ pub trait Store: Send + Sync {
     /// administrator stops being one); false if it is not one. The last administrator not revoked stays
     /// (`LastAdmin`, SR2-13). The device stays, for its other teams.
     async fn revoke(&self, team: Id, device: Id, now: i64) -> Result<bool>;
+    /// How each device in `team` came into it (ESC-917).
+    async fn entries(&self, team: Id) -> Result<Vec<Entered>>;
+    /// [`Store::revoke`] by the administrator's device `by` (`NotAdmin` when it is one no longer), of that very entry of
+    /// the device: `EnteredAgain` when it came in again since, and nothing changes (ESC-917).
+    async fn revoke_entry(
+        &self,
+        team: Id,
+        by: Id,
+        device: Id,
+        entry: EntryOf,
+        now: i64,
+    ) -> Result<bool>;
     /// MT-8: a new device of `account` (`KeyTaken` when the key has a device already), and its memberships of `teams`,
     /// in one go: a team at its quota of devices refuses it all (`TooMany`). It waits for its admission
     /// ([`Store::admit_account_device`]), a member of each team meanwhile, whatever the role it will have. A team the
@@ -1899,7 +1957,8 @@ pub trait Store: Send + Sync {
     /// The requests of a device: those that wait, and those answered for less than [`REQUEST_SECS`].
     async fn requests_of(&self, device: Id, now: i64) -> Result<Vec<OwnRequest>>;
     /// Lets a request in: the commit, the Welcome and the membership, in one transaction. A commit whose epoch is
-    /// taken, a request answered meanwhile ([`StoreError::NoRequest`]), a team full: nothing of the three is kept.
+    /// taken, a request answered meanwhile ([`StoreError::NoRequest`]), a team full, an author who is an administrator no
+    /// longer ([`StoreError::NotAdmin`]): nothing of the three is kept.
     /// The same entry sent again by its device, whose first answer was lost: [`Accepted::Already`], nothing written.
     async fn accept_request(
         &self,

@@ -105,7 +105,7 @@ pub fn project_capabilities() -> Capabilities {
 }
 
 /// The authenticated data of a project's commit: the team's epoch its committer saw, then its scope (SR2-02).
-fn project_aad(team_epoch: u64, scope: CommitScope) -> Vec<u8> {
+pub(crate) fn project_aad(team_epoch: u64, scope: CommitScope) -> Vec<u8> {
     let mut out = team_epoch.to_be_bytes().to_vec();
     out.push(scope.byte());
     out
@@ -266,6 +266,11 @@ pub fn check_project_commit(
             return Err(refuse("a leaf changed its identity or its signature key"));
         }
     }
+    let mut leaves: BTreeMap<LeafNodeIndex, DeviceId> = group
+        .members()
+        .map(|m| Ok((m.index, leaf_of(&m)?.identity.device)))
+        .collect::<Result<_, Error>>()?;
+    let mut added: Vec<DeviceId> = Vec::new();
     for queued in staged.queued_proposals() {
         if queued.sender() != sender {
             return Err(refuse("a proposal by another than the committer"));
@@ -288,8 +293,10 @@ pub fn check_project_commit(
                 if !admin && leaf.identity.member != committer.identity.member {
                     return Err(refuse("a member adds their own devices only"));
                 }
+                added.push(leaf.identity.device);
             }
             Proposal::Remove(remove) => {
+                leaves.remove(&remove.removed());
                 let target = leaf_of(
                     &group
                         .member_at(remove.removed())
@@ -316,6 +323,13 @@ pub fn check_project_commit(
             }
             _ => return Err(refuse("a proposal a project's group does not use")),
         }
+    }
+    // A device is added once, as in the team's group (ESC-917).
+    let mut devices: BTreeSet<DeviceId> = leaves.into_values().collect();
+    if added.into_iter().any(|d| !devices.insert(d)) {
+        return Err(refuse(
+            "a device added under the id of another device of the project",
+        ));
     }
     Ok(new)
 }

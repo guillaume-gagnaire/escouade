@@ -354,12 +354,20 @@ Le vrai risque : **tous les administrateurs perdent leurs appareils**. Il n'y a 
 ### 3.6 La rotation au départ d'un membre
 
 - **Retirer un membre**, ou révoquer un appareil volé :
-  - le serveur coupe son accès tout de suite ;
+  - le serveur coupe tout de suite chaque appareil des comptes de la personne ;
   - l'appareil de l'administrateur écrit le retrait au journal ;
   - il ouvre une nouvelle époque de la clé d'équipe et de la clé de chaque projet que le membre lisait ;
   - il enveloppe ces clés pour les appareils restants.
 
   Tout ce qui s'écrit ensuite prend la nouvelle époque.
+
+- **Le serveur est relu ensuite** (ESC-917, SR7-02). Une feuille du groupe porte un numéro d'appareil que son propre appareil a écrit ; le serveur, lui, coupe par les numéros qu'il a donnés. Deux règles les tiennent ensemble :
+  - **un numéro ne sert qu'une fois** : le groupe de l'équipe, et celui d'un projet, refusent un commit qui ajoute un appareil sous le numéro d'un autre. Chaque appareil le juge. Un poste qui revient sous son ancien numéro y prend la place de son ancienne feuille, retirée d'abord par qui le fait entrer, une fois les six mots confirmés et si le serveur dit qu'il est revenu par cette invitation. Une demande d'entrée, par un lien ou par le code, dont la feuille dit un autre numéro que celui de l'appareil qui l'a envoyée est écartée avant d'être montrée ;
+  - **la liste du serveur est comparée au groupe** par un appareil administrateur, après un retrait et à chaque nouvelle époque (à époque égale, toutes les six heures, ou cinq minutes s'il reste quelque chose) : il révoque ce qui n'a plus rien à y faire, les administrateurs d'abord. Un retrait n'est annoncé fait qu'une fois la liste relue sans un appareil de trop.
+
+  L'ordre est toujours le même : la liste, puis le flux jusqu'au bout, puis le jugement ; qui vient d'être admis par un autre administrateur est donc déjà dans le groupe lu. **Un appareil qui entre n'est pas touché** : le serveur dit aux administrateurs, pour chacun, l'époque et l'heure de son entrée, l'appareil dont il a pris l'invitation ou le compte, s'il récupère l'équipe, s'il attend encore ses six mots. Sans feuille depuis cette entrée, il attend : quatre jours au plus (une invitation en vaut trois), huit pour une récupération, et seulement tant que qui l'invite est là pour le faire entrer. La révocation nomme cette entrée (`…/revoke?epoch=…&since=…`) : revenu entre-temps, l'appareil est laissé (409 `entered_again`). **La liste ne sert qu'à révoquer sur le serveur** : elle ne retire ni n'ajoute personne au groupe, quoi qu'elle dise. Au retour d'un poste, elle ne fait que retenir le geste de la personne qui le fait entrer.
+
+  **Ce qui reste** : un serveur complice peut taire un appareil de sa liste, comme il peut le servir sans le dire ; la nouvelle époque, elle, échappe à la personne dans tous les cas. Lier pour de bon le numéro d'une feuille à la clé que le serveur connaît demande de changer la façon dont le serveur donne ses numéros : c'est pour la suite (2.3.1).
 
 - **L'ancien contenu** reste sous les anciennes clés. Le membre parti l'a déjà eu, et le tout rechiffrer ne lui retire rien. Le serveur ne le lui sert plus.
 - **Une rotation à la demande** (« Changer les clés de l'équipe ») sert après un incident.

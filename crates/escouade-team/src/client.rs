@@ -1688,10 +1688,15 @@ impl ServerClient {
     /// Revokes a device on the server: its sessions and live connections end. True when it was revoked now, false
     /// when the server no longer knows it as a device to revoke.
     pub async fn revoke(&self, device: &[u8; 16]) -> Result<bool, ClientError> {
+        self.revoke_at(format!("/devices/{}/revoke", hex::encode(device)))
+            .await
+    }
+
+    async fn revoke_at(&self, path: String) -> Result<bool, ClientError> {
         let reply = self
             .authed(Call {
                 method: Method::Post,
-                path: format!("/devices/{}/revoke", hex::encode(device)),
+                path,
                 content_type: None,
                 body: Vec::new(),
                 token: None,
@@ -1702,6 +1707,20 @@ impl ServerClient {
             404 => Ok(false),
             _ => Err(refusal(&reply)),
         }
+    }
+
+    /// Revokes a device on the server for that very entry of it in the team (an administrator's, ESC-917): when it came in
+    /// again since, 409 `entered_again` and nothing is done.
+    pub async fn revoke_entry(
+        &self,
+        device: &[u8],
+        entry: &DeviceEntry,
+    ) -> Result<bool, ClientError> {
+        let (device, epoch, since) = (hex::encode(device), entry.epoch, entry.since);
+        self.revoke_at(format!(
+            "/devices/{device}/revoke?epoch={epoch}&since={since}"
+        ))
+        .await
     }
 
     async fn delete(&self, path: &str) -> Result<(), ClientError> {

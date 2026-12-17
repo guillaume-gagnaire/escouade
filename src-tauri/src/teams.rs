@@ -333,6 +333,10 @@ pub fn say(e: &TeamError) -> String {
         TeamError::Crypto(CryptoError::Invitation(InvitationError::OldForm)) => OLD_FORM.into(),
         TeamError::Crypto(CryptoError::Invitation(InvitationError::CodeMismatch)) => "Ces six mots ne sont plus ceux de la demande : rien n’est admis. Relis les mots affichés et compare-les de nouveau avec l’invité.".into(),
         TeamError::Crypto(CryptoError::Invitation(InvitationError::Refused)) => "Cette invitation a été annulée : les six mots de sa demande différaient de ceux de l’invité. Fais une nouvelle invitation.".into(),
+        TeamError::Crypto(CryptoError::Invitation(InvitationError::DeviceInTeam)) => tr!(
+            "Cet appareil a déjà une place dans l’équipe. Retire-le d’abord dans Membres, puis invite-le de nouveau.",
+            "This device already has a place in the team. Remove it first in Members, then invite it again."
+        ),
         TeamError::Crypto(CryptoError::Words) => "Ces mots ne sont pas une clé de secours : vérifie-les (24 mots, dans l’ordre).".into(),
         TeamError::Crypto(CryptoError::NotAdmin) => "Seul un administrateur de l’équipe peut le faire.".into(),
         TeamError::Crypto(CryptoError::LastAdmin) => LAST_ADMIN.into(),
@@ -372,6 +376,21 @@ pub fn say(e: &TeamError) -> String {
             "Le serveur ne te connaît pas encore comme administrateur : il l’apprend quand un autre administrateur ouvre Escouade. Réessaie dans un moment.",
             "The server does not know you as an administrator yet: it learns it when another administrator opens Escouade. Try again in a moment."
         ),
+        TeamError::StillOnServer { devices } => {
+            let n = *devices;
+            if n > 1 {
+                tr!(
+                    "Le serveur garde encore {} de ses appareils dans l’équipe.",
+                    "The server still keeps {} of their devices in the team.",
+                    n
+                )
+            } else {
+                tr!(
+                    "Le serveur garde encore un de ses appareils dans l’équipe.",
+                    "The server still keeps one of their devices in the team."
+                )
+            }
+        }
         TeamError::AskerBlocked => "Cette équipe ne prend plus de demande de ton compte : un de ses administrateurs l’a bloqué.".into(),
         TeamError::AlreadyInTeam => "Cet appareil est déjà dans cette équipe, ou sa demande y attend.".into(),
         TeamError::RequestGone => "Cette demande n’attend plus : un autre administrateur y a répondu, ou elle a été annulée.".into(),
@@ -996,8 +1015,9 @@ pub struct Teams {
     managed: Mutex<BTreeMap<String, team_server::Managed>>,
     /// The backups and the restorations of servers, by host.
     transfers: Mutex<BTreeMap<String, TeamServerTransfer>>,
-    /// Held by « Retirer » while it works: a reading does not end the same removal meanwhile (ESC-914).
-    removals: tokio::sync::Mutex<()>,
+    /// Held by « Retirer » while it works: a reading does not end the same removal meanwhile (ESC-914). When a reading last
+    /// tried each one that is not ended, by team and member (ESC-917).
+    removals: tokio::sync::Mutex<BTreeMap<(String, String), std::time::Instant>>,
 }
 
 /// Where a reading of a team is told: the team's id (TS-9).

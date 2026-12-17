@@ -109,8 +109,9 @@ Le code ne fait entrer personne, et le serveur ne le connaît pas. Qui l’a voi
 
 ### Retirer quelqu’un
 
-Dans Membres, un administrateur clique « Retirer » sur la carte de la personne. Tous ses appareils sortent de l’équipe et de ses projets, et ne lisent plus rien de ce qui s’écrit ensuite ; ses invitations ouvertes ne servent plus. Ses autres équipes du serveur ne changent pas.
+Dans Membres, un administrateur clique « Retirer » sur la carte de la personne. Tous ses appareils sortent de l’équipe et de ses projets, et ne lisent plus rien de ce qui s’écrit ensuite ; ses invitations ouvertes ne servent plus. Personne d’autre ne sort, et ses autres équipes du serveur ne changent pas.
 
+- **« N’est plus dans l’équipe »** s’affiche une fois que le serveur a confirmé qu’il n’a plus aucun de ses appareils. S’il ne répond pas, Escouade le dit et réessaie tout seul.
 - « Nouveau code d’équipe » est coché d’office, puisqu’elle connaît peut-être l’ancien : donne le nouveau à qui doit encore entrer.
 - **Coupé en route** (réseau, app fermée) ? Escouade finit le retrait à la prochaine lecture de l’équipe. Tu peux aussi refaire le geste.
 - **Un administrateur** a peut-être gardé la [clé de secours](team/join#la-cle-de-secours). Après son retrait, « Refaire la clé de secours » en donne une nouvelle, et l’ancienne ne sert plus.

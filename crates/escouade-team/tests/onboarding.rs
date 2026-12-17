@@ -348,8 +348,9 @@ async fn a_request_from_the_link_alone_has_other_words_than_the_invitees() {
     let mut carol = Team::join_link(pc.setup(), &as_text(&invited.url))
         .await
         .unwrap();
-    // Another request with the same link, posted in the team's stream as the server could: its MAC passes.
-    let mut other = escouade_team::crypto::TeamDevice::new(member(9)).unwrap();
+    // Another request with the same link, posted in the team's stream as the server could: its MAC passes. Under the id
+    // of the device it says it comes from, else it is not even shown (ESC-917).
+    let mut other = device_of(member(9), bob.identity().device);
     let request = other.request_join(&as_text(&invited.url)).unwrap();
     bob.client()
         .append_message(&wire::encode(&TeamMessage::JoinRequest(request.clone())))

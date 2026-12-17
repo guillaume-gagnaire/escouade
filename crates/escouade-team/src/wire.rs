@@ -490,6 +490,28 @@ pub struct DeviceInfo {
     /// Its account on the server (MT-10), to name a person an operator. Absent from a server of before.
     #[serde(with = "serde_bytes", default, skip_serializing_if = "Option::is_none")]
     pub account: Option<Vec<u8>>,
+    /// How it came into the team (ESC-917): given to an administrator, for a device that is in it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub entry: Option<DeviceEntry>,
+}
+
+/// How a device came into the team, as the server says it (ESC-917).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DeviceEntry {
+    /// The epoch of the team's stream then, and the hour (seconds, the server's): the two name this entry.
+    pub epoch: u64,
+    pub since: i64,
+    /// Seconds since, by the server's clock.
+    pub age: u64,
+    /// The device whose invitation, or whose account's code, it came by.
+    #[serde(with = "serde_bytes", default, skip_serializing_if = "Option::is_none")]
+    pub by: Option<Vec<u8>>,
+    /// By the operator's token, to recover the team: its leaf has another id than the server's.
+    #[serde(default)]
+    pub recovery: bool,
+    /// Added to its account, its words not compared yet (ESC-909).
+    #[serde(default)]
+    pub waits: bool,
 }
 
 #[derive(Debug, Serialize, Deserialize)]

@@ -119,6 +119,8 @@
   let removeError = $state('');
   /** The person is out, the code not replaced yet. */
   let codeKept = $state('');
+  /** The person is out of the group, the server not seen without their devices yet. */
+  let onServer = $state('');
   /** An administrator was just taken out: the recovery key is spoken of beside it. */
   let adminOut = $state(false);
   const keyHere = $derived(adminOut && team.recoveryStale);
@@ -133,6 +135,7 @@
     removing = m.id;
     removeError = '';
     codeKept = '';
+    onServer = '';
     adminOut = false;
     told = '';
     newCode = true;
@@ -155,8 +158,9 @@
       removing = null;
       adminOut = m.role === 'admin';
       teams.put(done.team);
+      if (done.serverError) onServer = t('teamWindow.members.removedOnServer', { name, error: done.serverError });
       if (done.codeError) codeKept = t('teamWindow.members.removedNoCode', { name, error: done.codeError });
-      else told = t(asked ? 'teamWindow.members.removedCode' : 'teamWindow.members.removed', { name });
+      if (!done.serverError && !done.codeError) told = t(asked ? 'teamWindow.members.removedCode' : 'teamWindow.members.removed', { name });
       await load(team.id);
     } catch (e) {
       removeError = errorText(e);
@@ -331,6 +335,7 @@
         {/each}
       </ul>
       {#if told}<p class="told" role="status">{told}</p>{/if}
+      {#if onServer}<p class="error" role="alert" data-testid="removed-on-server">{onServer}</p>{/if}
       {#if codeKept}<p class="error" role="alert">{codeKept}</p>{/if}
       {#if keyHere}<div class="key"><RecoveryStale {team} {onwords} /></div>{/if}
     {/if}

@@ -13,6 +13,7 @@ additive ESC-905 : rien sur le fil ; les pages, les instantanés et le direct co
 additive ESC-906 : les jetons d'inscription d'une équipe listés et annulés par ses administrateurs (GET /v2/teams/{team}/devices/enrollments, DELETE /v2/teams/{team}/devices/enrollments/{enrollment})
 additive ESC-909 : l'appareil ajouté au compte attend son admission (POST /v2/accounts/devices/entries/{grant}/admit et …/revoke, pending dans /v2/me et dans l'ouverture d'un code, admits dans la réponse scellée)
 additive ESC-914 : une personne retirée de l'équipe avec tous ses appareils (members/remove), et l'appareil dont une invitation est, au champ device de son enregistrement
+additive ESC-917 : l'entrée de chaque appareil dans la liste d'un administrateur, la révocation d'une entrée précise
 code address -
 code app_too_old -
 code asker_gone -
@@ -39,6 +40,7 @@ code confirm -
 code drop_refused -
 code duplicate_device -
 code empty -
+code entered_again -
 code epoch_on_message -
 code epoch_reserved -
 code epoch_taken -
@@ -124,7 +126,7 @@ route GET /v2/server/teams d927c7e310b76574
 route GET /v2/server/update cb130ec8e07cc794
 route GET /v2/teams/{team}/audit-key f9b89a29dc26d716
 route GET /v2/teams/{team}/blocked 037741402ef1b874
-route GET /v2/teams/{team}/devices 735525ef7bd557fb
+route GET /v2/teams/{team}/devices 291d110166bd3290
 route GET /v2/teams/{team}/devices/enrollments 2dda55bafe88e7a0
 route GET /v2/teams/{team}/devices/enrollments/alerts cd98130513bb3382
 route GET /v2/teams/{team}/dropped c1c13c0ac18173c2
@@ -171,7 +173,7 @@ route POST /v2/server/update 2c4f4b8717ac621c
 route POST /v2/teams 0cb29f2791364306
 route POST /v2/teams/{team}/blocked 0aea14f067eb0168
 route POST /v2/teams/{team}/devices/enrollments b8e725cd38516ec6
-route POST /v2/teams/{team}/devices/{device}/revoke 2cd862a3af5db30a
+route POST /v2/teams/{team}/devices/{device}/revoke c8ec867b08ae1772
 route POST /v2/teams/{team}/devices/{device}/role 485191d001619c0f
 route POST /v2/teams/{team}/leases/{name} 4a744338495f425d
 route POST /v2/teams/{team}/leases/{name}/release 50fb34f6184ac60e
@@ -224,8 +226,9 @@ type CodeKept abadf64601c4fcc7
 type CodePut 08c5a7c311e378a1
 type CreateTeamRequest 71a72d4508da18ff
 type Creators 05e7fb51b5c570b4
-type DeviceInfo 04c302231596d5fb
-type Devices 2d3fdda2725c1036
+type DeviceEntry 75f1bcede7d9d1f0
+type DeviceInfo 049afc9d45aed26f
+type Devices 5a2288188514de0e
 type DroppedEntries a15db68c702b565a
 type DroppedInfo ae8b25042f2a621c
 type EnrollRequest cf223112e9f3c008

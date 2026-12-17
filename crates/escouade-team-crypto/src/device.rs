@@ -1391,7 +1391,7 @@ impl<P: OpenMlsProvider> TeamDevice<P> {
     }
 
     /// A KeyPackage of this device, TLS-encoded: its private half stays in the provider's storage.
-    fn new_key_package(&self) -> Result<Vec<u8>, Error> {
+    pub(crate) fn new_key_package(&self) -> Result<Vec<u8>, Error> {
         let bundle = KeyPackage::builder()
             .leaf_node_capabilities(capabilities())
             .build(
@@ -1668,6 +1668,14 @@ impl<P: OpenMlsProvider> TeamDevice<P> {
         // invitee's (another device's, the server's) has other words, and is not admitted.
         if !admission.code.matches_words(words) {
             return Err(InvitationError::CodeMismatch.into());
+        }
+        // Said before the invitation is spent: every device would refuse the commit (`policy.rs`, ESC-917).
+        if self
+            .leaves()?
+            .iter()
+            .any(|i| i.device == admission.joiner.device)
+        {
+            return Err(InvitationError::DeviceInTeam.into());
         }
         // Used from now on, even if what follows fails: an invitation never serves twice. A commit the server
         // refuses gives it back (`abandon_pending`).

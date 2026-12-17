@@ -114,7 +114,8 @@ The server’s roles are separate from those of the teams:
 
 ## A member leaving and key rotation
 
-- Removing a member first has the server cut off their devices (their sessions and live connections close), then opens a new epoch without them: what is written next escapes them. Revoking a stolen device does the same for that device.
+- Removing a member first has the server cut off their devices (their sessions and live connections close), then opens a new epoch without them: what is written next escapes them. The app then reads the server’s list again, and only says the removal is done if none of their devices is left there; otherwise it tries again. Revoking a stolen device cuts it off on the server, then changes the keys in the same way.
+- An administrator’s computer also compares that list with the team at each change of keys, and cuts off the devices that no longer belong there. The list never changes who is in the team, and a device that is joining is left alone.
 - The old content is not re-encrypted: the departed member already had it, and re-encrypting it would take nothing away from them. The server no longer serves it to them.
 - **Leaving on one’s own**: “Leave” takes all the account’s devices out of the team. The server cuts them off at once, and the computer of an administrator online then changes the keys.
 - **A stolen device** is removed from another device of the same account (Settings › Servers › “Account devices”): it leaves all its teams at once.

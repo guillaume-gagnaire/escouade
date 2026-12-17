@@ -23,6 +23,8 @@ struct Place {
     bobs: String,
     dir: tempfile::TempDir,
     store: Arc<MemoryStore>,
+    server: Arc<escouade_team_server::Server>,
+    host: String,
     task: tokio::task::JoinHandle<()>,
 }
 
@@ -51,6 +53,8 @@ async fn place(role: &str) -> Place {
         id,
         dir,
         store,
+        server,
+        host,
         task,
     }
 }
@@ -175,6 +179,69 @@ async fn a_removal_cut_midway_ends_by_itself_at_the_next_reading() {
         assert_eq!(now == before, at == "code", "replaced once ({at})");
         p.task.abort();
     }
+}
+
+/// ESC-917: Bob is out of the group, and the server cannot say that it let go of his devices: not announced as done, and
+/// ended by itself once it answers, after a restart too, the device still there cut and the code replaced once.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_removal_is_done_once_the_server_says_so_after_a_restart_too() {
+    use escouade_team_server::{db::Enrollee, util};
+
+    let mut p = place("member").await;
+    let code = p.code().await;
+    p.cut(true, true).await;
+    let team = p.alice.team(&p.id).unwrap();
+    let link = {
+        let mut t = team.lock().await;
+        t.remove_member(who(&p.bobs)).await.unwrap();
+        let purpose = escouade_team::crypto::Purpose::NewMember(Role::Member);
+        t.invite_for(purpose, now(), 3600).await.unwrap().link
+    };
+    drop(team);
+    // A device that has nothing to do in the team any more: nobody let it in for days.
+    let server = p.server.clone();
+    let app = server.app();
+    let token = util::token_hash(&link.server_token());
+    let at = util::now() - 5 * 86_400;
+    let stray = app
+        .store
+        .enroll(token, Enrollee::New([7; 32]), at, app.quotas())
+        .await
+        .unwrap()
+        .0;
+    let open = || async {
+        let list = app.store.devices(stray.team).await.unwrap();
+        list.iter()
+            .any(|d| d.id == stray.id && d.revoked_at.is_none())
+    };
+    p.task.abort();
+    let _ = (&mut p.task).await;
+    p.restart();
+    let said = p.alice.remove_member(&p.id, &p.bobs, true).await.unwrap();
+    assert!(said.server_error.is_some() && said.code_error.is_some());
+    assert_eq!((p.pending(), said.team.members), (1, 1));
+
+    p.restart();
+    let listener = tokio::net::TcpListener::bind(&p.host).await.unwrap();
+    let again = p.server.clone();
+    let served = tokio::spawn(async move {
+        let _ = again.serve(listener, None, std::future::pending()).await;
+    });
+    // Not at each reading: tried a moment ago, it waits.
+    let key = (p.id.clone(), p.bobs.clone());
+    let tried = std::time::Instant::now();
+    p.alice.removals.lock().await.insert(key.clone(), tried);
+    p.alice.sync(&p.id).await.unwrap();
+    assert_eq!(p.pending(), 1);
+    p.alice.removals.lock().await.remove(&key);
+    p.alice.sync(&p.id).await.unwrap();
+    assert_eq!(p.pending(), 0);
+    assert!(!open().await);
+    let renewed = p.code().await;
+    assert_ne!(renewed, code);
+    p.alice.sync(&p.id).await.unwrap();
+    assert_eq!(p.code().await, renewed);
+    served.abort();
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

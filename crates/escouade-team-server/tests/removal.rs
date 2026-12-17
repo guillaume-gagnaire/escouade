@@ -25,7 +25,38 @@ both!(
     only_an_administrator_of_the_team_removes_and_never_themself,
     two_administrators_who_remove_each_other_leave_one,
     the_audit_names_every_device_taken_out,
+    an_administrator_alone_reads_how_each_device_came_in,
+    a_revocation_of_an_entry_leaves_a_device_that_came_in_again,
 );
+
+/// The list of the devices `d` reads.
+async fn devices(d: &Device) -> Vec<DeviceInfo> {
+    let said: Answer<Devices> = d.client.get("/v2/teams/:t/devices").await;
+    said.ok().devices
+}
+
+fn entry_of(list: &[DeviceInfo], of: &Device) -> DeviceEntry {
+    let d = list.iter().find(|d| d.id == of.id).expect("in the list");
+    let entry = d.entry.as_ref().expect("its entry");
+    DeviceEntry {
+        by: entry.by.clone(),
+        ..*entry
+    }
+}
+
+/// Revokes that very entry of `device`: the status, and the refusal's code.
+async fn revoke_entry(by: &Device, device: &Device, e: &DeviceEntry) -> (StatusCode, String) {
+    let path = format!(
+        "/v2/teams/:t/devices/{}/revoke?epoch={}&since={}",
+        device.id_hex(),
+        e.epoch,
+        e.since
+    );
+    let (status, body) = by.client.status(Method::POST, &path, None).await;
+    let refused: Option<serde_json::Value> = ciborium::from_reader(&body[..]).ok();
+    let code = refused.and_then(|p| Some(p.get("error")?.as_str()?.to_string()));
+    (status, code.unwrap_or_default())
+}
 
 const REMOVE: &str = "/v2/teams/:t/members/remove";
 const TOKENS: &str = "/v2/teams/:t/devices/enrollments";
@@ -459,5 +490,98 @@ async fn the_audit_names_every_device_taken_out(b: Backend) {
             .any(|l| l.contains("device.revoked") && l.contains(&d.id_hex()));
         assert!(told, "{text}");
     }
+    s.finish().await;
+}
+
+/// ESC-917: what an administrator's device compares the list to its group with.
+async fn an_administrator_alone_reads_how_each_device_came_in(b: Backend) {
+    let s = TestServer::start(&b).await;
+    let alice = s.new_team().await;
+    let bob = s.add_device(&alice).await;
+    for epoch in 0..3u8 {
+        let commit = [epoch; 8];
+        let kind = escouade_team_server::db::Kind::Commit;
+        alice
+            .append_team(kind, Some(epoch.into()), &commit)
+            .await
+            .ok();
+    }
+    let carol = s.add_device(&bob_as_admin(&alice, &bob).await).await;
+    let (phone, waits) = (
+        added(&s, &carol, true).await,
+        added(&s, &carol, false).await,
+    );
+
+    let list = devices(&alice).await;
+    let of = |d: &Device| entry_of(&list, d);
+    assert_eq!((of(&alice).epoch, of(&alice).by), (0, None));
+    assert_eq!((of(&bob).epoch, of(&bob).by), (0, Some(alice.id.clone())));
+    assert_eq!((of(&carol).epoch, of(&carol).by), (3, Some(bob.id.clone())));
+    for (d, waiting) in [(&phone, false), (&waits, true)] {
+        let e = of(d);
+        assert_eq!((e.epoch, e.waits), (3, waiting));
+        assert_eq!(e.by, Some(carol.id.clone()));
+        assert!(!e.recovery && e.age < 60 && (now() - e.since).abs() < 60);
+    }
+    // A member reads the list without it; a device that is out has none.
+    assert!(devices(&carol).await.iter().all(|d| d.entry.is_none()));
+    assert_eq!(alice.revoke(&phone).await, StatusCode::NO_CONTENT);
+    let list = devices(&alice).await;
+    let gone = list.iter().find(|d| d.id == phone.id).unwrap();
+    assert!(gone.revoked && gone.entry.is_none());
+    s.finish().await;
+}
+
+async fn bob_as_admin(alice: &Device, bob: &Device) -> Device {
+    set_role(alice, bob, Role::Admin).await;
+    bob.clone()
+}
+
+async fn a_revocation_of_an_entry_leaves_a_device_that_came_in_again(b: Backend) {
+    let s = TestServer::start(&b).await;
+    let alice = s.new_team().await;
+    let bob = s.add_device(&alice).await;
+    let carol = s.add_device(&alice).await;
+    let first = entry_of(&devices(&alice).await, &bob);
+    // In again by a new invitation, out in between or not: another entry.
+    let enters = |at: i64| {
+        let (alice, app, who) = (alice.clone(), s.server.app().clone(), id(&bob.id));
+        async move {
+            let token = token_hash(&alice.enrollment_token().await);
+            let signed = escouade_team_server::db::Enrollee::Signed(who);
+            app.store
+                .enroll(token, signed, at, app.quotas())
+                .await
+                .unwrap();
+        }
+    };
+    enters(first.since + 5).await;
+    let second = entry_of(&devices(&alice).await, &bob);
+    assert_eq!(second.since, first.since + 5);
+    let again = (StatusCode::CONFLICT, "entered_again".to_string());
+    assert_eq!(revoke_entry(&alice, &bob, &first).await, again);
+    inside(&bob).await;
+    let other = DeviceEntry {
+        epoch: second.epoch + 1,
+        by: None,
+        ..second
+    };
+    assert_eq!(revoke_entry(&alice, &bob, &other).await, again);
+    // Not a member's.
+    assert_eq!(
+        revoke_entry(&carol, &bob, &second).await.0,
+        StatusCode::FORBIDDEN
+    );
+    let done = (StatusCode::NO_CONTENT, String::new());
+    assert_eq!(revoke_entry(&alice, &bob, &second).await, done);
+    out(&bob).await;
+    // Out already: the same answer.
+    assert_eq!(revoke_entry(&alice, &bob, &second).await, done);
+    // The team keeps an administrator.
+    let mine = entry_of(&devices(&alice).await, &alice);
+    assert_eq!(
+        revoke_entry(&alice, &alice, &mine).await,
+        (StatusCode::CONFLICT, "last_admin".to_string())
+    );
     s.finish().await;
 }

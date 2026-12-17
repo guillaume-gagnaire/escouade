@@ -9,9 +9,8 @@ mod common;
 use std::sync::atomic::Ordering;
 
 use common::*;
-use escouade_team::crypto::{MemberId, Purpose, Role};
+use escouade_team::crypto::{Purpose, Role};
 use escouade_team::{Applied, ClientError, CryptoError, Error, Team};
-use escouade_team_server::db::Waiting;
 
 both!(
     every_device_of_the_account_goes_those_the_group_never_had_too,
@@ -25,97 +24,6 @@ both!(
     the_guest_of_a_member_on_the_account_of_another_leaves_alone,
     an_older_server_says_it_does_not_have_the_route,
 );
-
-/// Every device reads the team and does its online work, twice.
-async fn settle(teams: &mut [&mut Team]) {
-    for _ in 0..2 {
-        for t in teams.iter_mut() {
-            t.sync().await.unwrap();
-            t.serve(NOW).await.unwrap();
-        }
-    }
-}
-
-/// The places still open in the team on the server, but the founder's the tests' token makes (`new_team_token`).
-async fn on_the_server(w: &World, t: &Team) -> Vec<Vec<u8>> {
-    let app = w.server.server.app();
-    let store = &app.store;
-    let mut open = Vec::new();
-    for d in store.devices(t.id()).await.unwrap() {
-        let placeholder = d.seen_at.is_none() && d.role == escouade_team_server::db::Role::Admin;
-        if d.revoked_at.is_none() && !placeholder {
-            open.push(d.id.to_vec());
-        }
-    }
-    open.sort();
-    open
-}
-
-fn ids(teams: &[&Team]) -> Vec<Vec<u8>> {
-    let mut ids: Vec<Vec<u8>> = teams
-        .iter()
-        .map(|t| t.identity().device.0.to_vec())
-        .collect();
-    ids.sort();
-    ids
-}
-
-fn out(e: Error) {
-    assert!(matches!(e, Error::Client(ClientError::NotInTeam)), "{e}");
-}
-
-/// A device added to the account of `t` by its code (MT-8): the server has it in the teams of `t`, their group not yet.
-async fn added(w: &World, t: &Team, admitted: bool) -> [u8; 16] {
-    let app = w.server.server.app();
-    let by = t.identity().device.0;
-    let of = app.store.device(by).await.unwrap().unwrap();
-    let mut random = [0u8; 64];
-    getrandom::fill(&mut random).unwrap();
-    let (key, grant) = random.split_at(32);
-    let grant: [u8; 32] = grant.try_into().unwrap();
-    let now = escouade_team_server::util::now();
-    let made = app
-        .store
-        .add_account_device(
-            of.account,
-            key.try_into().unwrap(),
-            vec![t.id()],
-            Waiting {
-                until: now + 600,
-                grant,
-                by,
-            },
-            now,
-            app.quotas(),
-        )
-        .await
-        .unwrap();
-    if admitted {
-        app.store
-            .admit_account_device(of.account, by, grant, now)
-            .await
-            .unwrap()
-            .unwrap();
-    }
-    made.id
-}
-
-/// One more device of `who`, by their link: an account of its own on the server.
-async fn own_device(alice: &mut Team, owner: &mut Team, place: &Place, who: MemberId) -> Team {
-    let invited = owner
-        .invite_for(Purpose::OwnDevice(who), NOW, 3600)
-        .await
-        .unwrap();
-    settle(&mut [&mut *alice, &mut *owner]).await;
-    let mut device = Team::join_link(place.setup(), &invited.link).await.unwrap();
-    owner.sync().await.unwrap();
-    let request = owner.requests().last().cloned().unwrap();
-    let words = device.join_words().unwrap().join(" ");
-    owner.admit(&request, &words, NOW).await.unwrap();
-    assert!(device.sync().await.unwrap().joined);
-    alice.sync().await.unwrap();
-    device
-}
 
 async fn every_device_of_the_account_goes_those_the_group_never_had_too(b: Backend) {
     let w = World::on(&b).await;

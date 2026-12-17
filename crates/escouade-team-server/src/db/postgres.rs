@@ -45,6 +45,8 @@ CREATE TABLE IF NOT EXISTS memberships (
     created_at BIGINT NOT NULL,
     revoked_at BIGINT,
     invited_by BYTEA,
+    entered_epoch BIGINT,
+    recovery BIGINT,
     PRIMARY KEY (team_id, device_id)
 );
 CREATE INDEX IF NOT EXISTS memberships_device ON memberships(device_id);
@@ -1030,7 +1032,7 @@ impl Store for Postgres {
         // Added to a base of protocol 2 made before: a team suspended by the operator, and its own quota (MT-2); since
         // when an account is empty, and the bytes of a code counted in the quota (MT-9); who made a token; a device that
         // waits for its admission, and the token it entered with (ESC-909); whose invitation a token is, and by whose a
-        // member came (ESC-914). One batch, one transaction.
+        // member came (ESC-914); the epoch a member came at, and whether by a recovery (ESC-917). One batch, one transaction.
         client
             .batch_execute(&format!(
                 "ALTER TABLE teams ADD COLUMN IF NOT EXISTS suspended_at BIGINT;
@@ -1040,6 +1042,8 @@ impl Store for Postgres {
                  ALTER TABLE tokens ADD COLUMN IF NOT EXISTS created_by BYTEA;
                  ALTER TABLE tokens ADD COLUMN IF NOT EXISTS asked_by BYTEA;
                  ALTER TABLE memberships ADD COLUMN IF NOT EXISTS invited_by BYTEA;
+                 ALTER TABLE memberships ADD COLUMN IF NOT EXISTS entered_epoch BIGINT;
+                 ALTER TABLE memberships ADD COLUMN IF NOT EXISTS recovery BIGINT;
                  ALTER TABLE devices ADD COLUMN IF NOT EXISTS pending_until BIGINT;
                  ALTER TABLE devices ADD COLUMN IF NOT EXISTS grant_hash BYTEA;
                  {COUNT_CODES}"
@@ -1236,11 +1240,15 @@ impl Store for Postgres {
             }
         };
         tx.execute(
-            "INSERT INTO memberships (team_id, device_id, role, created_at, invited_by) VALUES ($1, $2, $3, $4, $5)
-             ON CONFLICT (team_id, device_id) DO UPDATE SET role = excluded.role, revoked_at = NULL,
-               invited_by = CASE WHEN memberships.revoked_at IS NULL THEN memberships.invited_by ELSE excluded.invited_by END,
-               created_at = CASE WHEN memberships.revoked_at IS NULL THEN memberships.created_at ELSE excluded.created_at END",
-            &[&team.as_slice(), &device.as_slice(), &role.as_str(), &now, &invited_by],
+            &enter_sql(),
+            &[
+                &team.as_slice(),
+                &device.as_slice(),
+                &role.as_str(),
+                &now,
+                &invited_by,
+                &((kind == TokenKind::Recovery) as i64),
+            ],
         )
         .await?;
         // Kept used, not deleted: a second use is told apart from an unknown token.
@@ -1367,39 +1375,68 @@ impl Store for Postgres {
         let mut client = self.client.lock().await;
         let tx = client.transaction().await?;
         // The team's row, locked: two revocations count one after the other.
-        tx.query_opt(
-            "SELECT 1 FROM teams WHERE id = $1 FOR UPDATE",
-            &[&team.as_slice()],
-        )
-        .await?;
-        let Some(row) = tx
-            .query_opt(
-                "SELECT role, revoked_at FROM members WHERE id = $1 AND team_id = $2",
-                &[&device.as_slice(), &team.as_slice()],
-            )
-            .await?
-        else {
-            return Ok(false);
-        };
-        let role: String = row.get(0);
-        let revoked: Option<i64> = row.get(1);
-        // The team's last administrator on the server stays (SR2-13): another is named first.
-        if Role::parse(&role) == Role::Admin && revoked.is_none() {
-            let admins: i64 = tx
-                .query_one(
-                    "SELECT COUNT(*) FROM members WHERE team_id = $1 AND role = 'admin' AND revoked_at IS NULL",
-                    &[&team.as_slice()],
-                )
-                .await?
-                .get(0);
-            if admins <= 1 {
-                return Err(StoreError::LastAdmin);
-            }
-        }
-        let admin = Role::parse(&role) == Role::Admin;
-        take_out(&tx, &team, &[Leaving { device, admin }], now).await?;
+        lock_team(&tx, &team).await?;
+        let found = revoke_in(&tx, &team, device, now).await?;
         tx.commit().await?;
-        Ok(true)
+        Ok(found)
+    }
+
+    async fn entries(&self, team: Id) -> Result<Vec<Entered>> {
+        let rows = self
+            .client
+            .lock()
+            .await
+            .query(&ENTRIES.replace("{team}", "$1"), &[&team.as_slice()])
+            .await?;
+        rows.iter()
+            .map(|r| {
+                Ok(Entered {
+                    device: id_of(r.get(0))?,
+                    entry: EntryOf {
+                        epoch: r.get::<_, Option<i64>>(1).unwrap_or(0) as u64,
+                        since: r.get(2),
+                    },
+                    by: r.get::<_, Option<Vec<u8>>>(3).map(id_of).transpose()?,
+                    recovery: r.get::<_, Option<i64>>(4).unwrap_or(0) != 0,
+                    waits: r.get::<_, Option<i64>>(5).is_some(),
+                })
+            })
+            .collect()
+    }
+
+    async fn revoke_entry(
+        &self,
+        team: Id,
+        by: Id,
+        device: Id,
+        entry: EntryOf,
+        now: i64,
+    ) -> Result<bool> {
+        let mut client = self.client.lock().await;
+        let tx = client.transaction().await?;
+        lock_team(&tx, &team).await?;
+        is_admin(&tx, &team, &by).await?;
+        let there = tx
+            .query_opt(
+                &THAT_ENTRY
+                    .replace("{team}", "$1")
+                    .replace("{device}", "$2")
+                    .replace("{epoch}", "$3")
+                    .replace("{since}", "$4"),
+                &[
+                    &team.as_slice(),
+                    &device.as_slice(),
+                    &(entry.epoch as i64),
+                    &entry.since,
+                ],
+            )
+            .await?;
+        if there.is_none() {
+            return Err(StoreError::EnteredAgain);
+        }
+        let found = revoke_in(&tx, &team, device, now).await?;
+        tx.commit().await?;
+        Ok(found)
     }
 
     async fn add_account_device(
@@ -1459,8 +1496,15 @@ impl Store for Postgres {
                 return Err(StoreError::TooMany("devices"));
             }
             tx.execute(
-                "INSERT INTO memberships (team_id, device_id, role, created_at) VALUES ($1, $2, $3, $4)",
-                &[&team.as_slice(), &id.as_slice(), &Role::Member.as_str(), &now],
+                &enter_sql(),
+                &[
+                    &team.as_slice(),
+                    &id.as_slice(),
+                    &Role::Member.as_str(),
+                    &now,
+                    &Some(waiting.by.to_vec()),
+                    &0i64,
+                ],
             )
             .await?;
         }
@@ -3552,11 +3596,15 @@ impl Store for Postgres {
         let mut client = self.client.lock().await;
         let tx = client.transaction().await?;
         lock_team(&tx, &team).await?;
+        // Read again here (ESC-917): an administrator taken out since the route let them through lets no one in.
+        is_admin(&tx, &team, &entry.by).await?;
         let Some((device, _)) = waiting(&tx, &team, &request, now).await? else {
             return entered_already(&tx, &team, &request, &entry)
                 .await?
                 .ok_or(StoreError::NoRequest);
         };
+        // The commit's epoch, not the team's once it is in: the newcomer's leaf comes with the next one.
+        let entered = entry.epoch as i64;
         let (commit, welcome, role) = entry.entries(now);
         let (commit, _) = append_in(
             &tx,
@@ -3589,10 +3637,11 @@ impl Store for Postgres {
             return Err(StoreError::TooMany("devices"));
         }
         tx.execute(
-            "INSERT INTO memberships (team_id, device_id, role, created_at) VALUES ($1, $2, $3, $4)
+            "INSERT INTO memberships (team_id, device_id, role, created_at, entered_epoch) VALUES ($1, $2, $3, $4, $5)
              ON CONFLICT (team_id, device_id) DO UPDATE SET role = excluded.role, revoked_at = NULL,
-               created_at = excluded.created_at",
-            &[&team.as_slice(), &device.as_slice(), &role.as_str(), &now],
+               created_at = excluded.created_at, entered_epoch = excluded.entered_epoch,
+               invited_by = NULL, recovery = NULL",
+            &[&team.as_slice(), &device.as_slice(), &role.as_str(), &now, &entered],
         )
         .await?;
         end_request(&tx, &team, &request, RequestState::Accepted, now).await?;
@@ -3746,6 +3795,63 @@ fn recovery_of(r: &tokio_postgres::Row) -> Result<Recovery> {
 
 /// The bytes of a request, as they count in the quota.
 const REQUEST_BYTES: &str = "LENGTH(key_package) + LENGTH(intro) + LENGTH(mac)";
+
+/// The statement that puts a device in a team by a token or by its account ([`ENTER`]).
+fn enter_sql() -> String {
+    ENTER
+        .replace("{team}", "$1")
+        .replace("{device}", "$2")
+        .replace("{role}", "$3")
+        .replace("{now}", "$4")
+        .replace("{by}", "$5")
+        .replace("{recovery}", "$6")
+}
+
+/// Whether `device` is an administrator of `team` now, else [`StoreError::NotAdmin`]. The team's row is locked before.
+async fn is_admin(tx: &tokio_postgres::Transaction<'_>, team: &Id, device: &Id) -> Result<()> {
+    tx.query_opt(
+        &IS_ADMIN.replace("{team}", "$1").replace("{device}", "$2"),
+        &[&team.as_slice(), &device.as_slice()],
+    )
+    .await?
+    .map(|_| ())
+    .ok_or(StoreError::NotAdmin)
+}
+
+/// Ends the place of a device in a team, whose row is locked; false when it never had one.
+async fn revoke_in(
+    tx: &tokio_postgres::Transaction<'_>,
+    team: &Id,
+    device: Id,
+    now: i64,
+) -> Result<bool> {
+    let Some(row) = tx
+        .query_opt(
+            "SELECT role, revoked_at FROM members WHERE id = $1 AND team_id = $2",
+            &[&device.as_slice(), &team.as_slice()],
+        )
+        .await?
+    else {
+        return Ok(false);
+    };
+    let admin = Role::parse(&row.get::<_, String>(0)) == Role::Admin;
+    let revoked: Option<i64> = row.get(1);
+    // The team's last administrator on the server stays (SR2-13): another is named first.
+    if admin && revoked.is_none() {
+        let admins: i64 = tx
+            .query_one(
+                "SELECT COUNT(*) FROM members WHERE team_id = $1 AND role = 'admin' AND revoked_at IS NULL",
+                &[&team.as_slice()],
+            )
+            .await?
+            .get(0);
+        if admins <= 1 {
+            return Err(StoreError::LastAdmin);
+        }
+    }
+    take_out(tx, team, &[Leaving { device, admin }], now).await?;
+    Ok(true)
+}
 
 /// The team's row, locked for the transaction.
 async fn lock_team(tx: &tokio_postgres::Transaction<'_>, team: &Id) -> Result<()> {

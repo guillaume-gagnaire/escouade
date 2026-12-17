@@ -5,14 +5,20 @@
 //!   a 429, the app closed), it ends when the gesture is asked again, or by itself after the next reading of the team
 //!   ([`Teams::finish_removals`]), the team code with it. A removal the server never heard of is not done later behind
 //!   the administrator's back: it is forgotten.
+//! - **Done once the server says so** (ESC-917). The person out of the group, the server's list read again may still show
+//!   a device of theirs, or not be read: it is said (`server_error`), and tried again until it shows none.
 //! - **The other side.** A team whose server no longer has this device in it, its account still there, is over on this
 //!   device (`ended`: `removed`): nothing of it is read nor applies, its copies stay until « Retirer de cet appareil ».
 
 use escouade_team::crypto::{MemberId, Role};
 use escouade_team::{teamcode, ClientError, Error as TeamError, Team};
 use serde::{Deserialize, Serialize};
+use std::time::{Duration, Instant};
 
 use super::{hex_id, now, say, CodeGesture, TeamView, Teams};
+
+/// Between two tries of a removal that is not ended, after a reading of the team.
+const AGAIN: Duration = Duration::from_secs(60);
 
 /// A removal under way, as `teams.json` keeps it.
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
@@ -27,17 +33,31 @@ pub(super) struct Removing {
 }
 
 /// What « Retirer » gave: the person is out; `code_error` says why the team code is not replaced yet, when it was asked
-/// (it will be after a next reading).
+/// (it will be after a next reading), `server_error` why the server is not known to have let go of all their devices yet
+/// (it is tried again the same way).
 #[derive(Clone, Debug, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct MemberRemoved {
     pub team: TeamView,
     pub code_error: Option<String>,
+    pub server_error: Option<String>,
 }
 
 fn generation(t: &Team) -> Option<u32> {
     let view = teamcode::view(t, now() as i64).ok()?;
     view.code.map(|c| c.generation)
+}
+
+/// Takes `member` out of the team. Out of the group, the server's list not checked or not clean yet: why (ESC-917).
+async fn take_out(t: &mut Team, member: MemberId) -> Result<Option<TeamError>, TeamError> {
+    match t.remove_member(member).await {
+        Ok(_) => {
+            let _ = t.serve(now()).await;
+            Ok(None)
+        }
+        Err(e) if t.roster().is_ok_and(|r| r.role(&member).is_none()) => Ok(Some(e)),
+        Err(e) => Err(e),
+    }
 }
 
 impl Teams {
@@ -78,14 +98,10 @@ impl Teams {
                 return Err(not_in());
             }
             let asked = self.note_removal(id, &t, member, new_code);
-            let done = t.remove_member(member).await;
-            if done.is_ok() {
-                let _ = t.serve(now()).await;
-            }
-            (asked, done)
+            (asked, take_out(&mut t, member).await)
         };
-        if let Err(e) = done {
-            if self.no_longer_in(id, &e).await {
+        if let Err(e) | Ok(Some(e)) = &done {
+            if self.no_longer_in(id, e).await {
                 let view = self.over(id, Ok(()), "removed", say).await?;
                 return Err(tr!(
                     "Un autre administrateur t’a retiré avant. Tu ne fais plus partie de l’équipe « {} ».",
@@ -93,13 +109,17 @@ impl Teams {
                     view.name
                 ));
             }
-            return Err(self.failed(id, e));
         }
+        let left = match done {
+            Ok(left) => left,
+            Err(e) => return Err(self.failed(id, e)),
+        };
         (self.changed)();
-        let code_error = self.removal_code(id, &asked).await.err();
+        let code_error = self.removal_code(id, &asked, left.is_none()).await.err();
         Ok(MemberRemoved {
             team: self.view(id).await?,
             code_error,
+            server_error: left.as_ref().map(say),
         })
     }
 
@@ -137,8 +157,9 @@ impl Teams {
         self.update(id, |k| k.removing.retain(|r| r.member != member));
     }
 
-    /// The person is out: the code replaced when it was asked, unless it was since. Nothing is left to do then.
-    async fn removal_code(&self, id: &str, asked: &Removing) -> Result<(), String> {
+    /// The person is out: the code replaced when it was asked, unless it was since. Nothing is left to do then, once the
+    /// server is `clean` of their devices.
+    async fn removal_code(&self, id: &str, asked: &Removing, clean: bool) -> Result<(), String> {
         if asked.new_code {
             let now = {
                 let team = self.team(id)?;
@@ -150,19 +171,28 @@ impl Teams {
                 self.code_change(id, CodeGesture::Renew).await?;
             }
         }
-        self.removal_done(id, &asked.member);
+        if clean {
+            self.removal_done(id, &asked.member);
+        } else {
+            self.update(id, |k| {
+                for r in k.removing.iter_mut().filter(|r| r.member == asked.member) {
+                    r.new_code = false;
+                }
+            });
+        }
         Ok(())
     }
 
-    /// After a reading of the team that passed: ends the removals cut midway. One the server never did is forgotten, the
-    /// person stays until it is asked again.
+    /// After a reading of the team that passed: ends the removals cut midway, those whose person is out and whose devices
+    /// the server was not seen without too, at most once in a while ([`AGAIN`]). One the server never did is forgotten,
+    /// the person stays until it is asked again.
     pub(super) async fn finish_removals(&self, id: &str) {
         let left = match self.known(id) {
             Ok(k) if !k.removing.is_empty() => k.removing,
             _ => return,
         };
         // The gesture is being made: it ends by itself.
-        let Ok(_one) = self.removals.try_lock() else {
+        let Ok(mut tried) = self.removals.try_lock() else {
             return;
         };
         let Ok(team) = self.team(id) else { return };
@@ -171,35 +201,52 @@ impl Teams {
                 self.removal_done(id, &asked.member);
                 continue;
             };
-            {
+            let key = (id.to_string(), asked.member.clone());
+            if tried.get(&key).is_some_and(|at| at.elapsed() < AGAIN) {
+                continue;
+            }
+            tried.insert(key.clone(), Instant::now());
+            let clean = {
                 let mut t = team.lock().await;
                 if !t.is_admin().unwrap_or(false) {
                     self.removal_done(id, &asked.member);
                     continue;
                 }
                 let there = t.roster().is_ok_and(|r| r.role(&member).is_some());
-                if there {
-                    let ended = match t.out_on_the_server(member).await {
-                        Ok(true) => t.remove_member(member).await.map(|_| true),
-                        other => other,
-                    };
-                    match ended {
-                        Ok(true) => {
-                            let _ = t.serve(now()).await;
+                let heard = match there {
+                    true => t.out_on_the_server(member).await,
+                    false => Ok(true),
+                };
+                let done = match heard {
+                    Ok(true) => take_out(&mut t, member).await,
+                    Ok(false) => {
+                        self.removal_done(id, &asked.member);
+                        continue;
+                    }
+                    Err(e) => Err(e),
+                };
+                match done {
+                    Ok(left) => {
+                        if let Some(e) = &left {
+                            log::info!(
+                                "teams: a removal not checked on the server yet: {}",
+                                say(e)
+                            );
                         }
-                        Ok(false) => {
-                            self.removal_done(id, &asked.member);
-                            continue;
-                        }
-                        Err(e) => {
-                            log::info!("teams: a removal not ended yet: {}", say(&e));
-                            continue;
-                        }
+                        left.is_none()
+                    }
+                    Err(e) => {
+                        log::info!("teams: a removal not ended yet: {}", say(&e));
+                        continue;
                     }
                 }
-            }
-            match self.removal_code(id, &asked).await {
-                Ok(()) => log::info!("teams: a removal cut midway is done"),
+            };
+            match self.removal_code(id, &asked, clean).await {
+                Ok(()) if clean => {
+                    tried.remove(&key);
+                    log::info!("teams: a removal cut midway is done");
+                }
+                Ok(()) => {}
                 Err(e) => log::info!("teams: the code of a removal not replaced yet: {e}"),
             }
         }

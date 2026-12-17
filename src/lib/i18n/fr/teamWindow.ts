@@ -62,6 +62,8 @@ export default {
     removed: '{name} n’est plus dans l’équipe.',
     removedCode: '{name} n’est plus dans l’équipe, et le code est remplacé.',
     removedNoCode: '{name} n’est plus dans l’équipe. Le code n’est pas encore remplacé : Escouade réessaie tout seul. {error}',
+    removedOnServer:
+      '{name} ne lit plus rien de nouveau dans l’équipe, mais ce n’est pas fini : Escouade n’a pas encore vu le serveur couper tous ses appareils, et réessaie tout seul. {error}',
     noDevice: 'Aucun appareil',
     loading: 'Lecture des membres…',
     thisDevice: 'Cet appareil',

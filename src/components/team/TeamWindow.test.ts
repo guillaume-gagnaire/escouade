@@ -177,9 +177,10 @@ describe('the window of the team (TU-5)', () => {
     });
     let held = code();
     let codeError: string | null = null;
+    let serverError: string | null = null;
     let readFails = false;
     const reading = () => (readFails ? Promise.reject(new Error('Le serveur ne répond pas.')) : held);
-    const be = backend({ team_code: reading, team_member_remove: () => ({ team: team(), codeError }) });
+    const be = backend({ team_code: reading, team_member_remove: () => ({ team: team(), codeError, serverError }) });
     render(TeamModal);
     const ask = async () => {
       await userEvent.click(await screen.findByRole('button', { name: 'Retirer Inès Roux de l’équipe' }));
@@ -212,6 +213,15 @@ describe('the window of the team (TU-5)', () => {
     expect(
       await screen.findByText(/Le code n’est pas encore remplacé : Escouade réessaie tout seul\. Le serveur ne répond pas\./),
     ).toBeInTheDocument();
+    // The server not seen without their devices: not announced as done (ESC-917).
+    [codeError, serverError] = [null, 'Le serveur garde encore un de ses appareils dans l’équipe.'];
+    confirm = await ask();
+    await userEvent.click(within(confirm).getByRole('button', { name: 'Retirer' }));
+    const left = await screen.findByTestId('removed-on-server');
+    expect(left).toHaveTextContent('Escouade n’a pas encore vu le serveur couper tous ses appareils, et réessaie tout seul.');
+    expect(left).toHaveTextContent('Le serveur garde encore un de ses appareils dans l’équipe.');
+    expect(screen.queryByText(/n’est plus dans l’équipe/)).toBeNull();
+    serverError = null;
     // A member held no recovery key: not a word of it.
     expect(screen.queryByTestId('recovery-stale')).toBeNull();
 
@@ -235,7 +245,7 @@ describe('the window of the team (TU-5)', () => {
       team_code: () => {
         throw 'none';
       },
-      team_member_remove: () => ({ team: team({ recoveryStale: true }), codeError: null }),
+      team_member_remove: () => ({ team: team({ recoveryStale: true }), codeError: null, serverError: null }),
       team_new_recovery: () => Array.from({ length: 24 }, (_, i) => `mot${i}`),
     });
     render(TeamModal);

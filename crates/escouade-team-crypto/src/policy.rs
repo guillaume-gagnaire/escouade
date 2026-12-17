@@ -14,6 +14,8 @@
 //! - **an external commit** (a joiner from outside) is admitted for the recovery key only, whose signature key is
 //!   the roster's; it may remove an older recovery leaf, nothing else;
 //! - **a leaf** never changes its identity or its signature key in a commit;
+//! - **a device is added once** (ESC-917): the id its leaf says is borne by no other leaf of the group. The server knows
+//!   the device by that id: whoever took another's would have it leave with them;
 //! - **afterwards**, every device leaf belongs to a member of the roster, a recovery leaf has the roster's recovery
 //!   key, and the team keeps an administrator;
 //! - **the administrators' chain** (`adminchain.rs`, ESC-907) only grows, by links the committer signed for this epoch,
@@ -29,10 +31,12 @@
 //! server the same in clear, and the server takes a member's commit only when it says `Own`: what the server reads
 //! decides nothing for the devices, the signed scope does.
 
+use std::collections::BTreeSet;
+
 use openmls::prelude::{LeafNodeIndex, MlsGroup, Proposal, Sender, StagedCommit};
 
 use crate::adminchain::rooted;
-use crate::identity::{DeviceKind, Identity};
+use crate::identity::{DeviceId, DeviceKind, Identity};
 use crate::roster::{Role, Roster, TeamFingerprint};
 use crate::Error;
 
@@ -303,7 +307,16 @@ pub fn check_commit(
 
     // The state after it.
     let mut after: Vec<Leaf> = leaves.into_iter().map(|(_, l)| l).collect();
-    after.extend(added);
+    let mut devices: BTreeSet<DeviceId> = after.iter().map(|l| l.identity.device).collect();
+    for leaf in added {
+        // Of the added ones alone: a group where two leaves bear one id already goes on.
+        if !devices.insert(leaf.identity.device) {
+            return Err(refuse(
+                "a device added under the id of another device of the team",
+            ));
+        }
+        after.push(leaf);
+    }
     if external {
         after.push(committer);
     }

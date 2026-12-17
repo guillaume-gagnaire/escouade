@@ -105,6 +105,10 @@ pub enum Error {
     /// puts its role in step.
     #[error("this device is not an administrator on the server yet: try again in a moment")]
     RoleNotInStep,
+    /// The person is out of the group, and the server, its list read again, still has devices of theirs in the team
+    /// (ESC-917): asked again, the removal revokes them.
+    #[error("the server still has {devices} devices of the person removed: try again in a moment")]
+    StillOnServer { devices: usize },
     #[error("this invitation was already used: ask its administrator for a new one")]
     InvitationUsed,
     #[error("this invitation is unknown to the server, expired, or not registered yet by an administrator")]

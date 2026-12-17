@@ -61,6 +61,7 @@ pub(crate) mod claims;
 mod people;
 pub mod recovery;
 mod sent;
+mod strays;
 mod sync;
 
 pub use people::{DeviceType, Person, PersonDevice};
@@ -200,6 +201,9 @@ pub struct Served {
     pub roles: usize,
     /// The members who left, taken out of the group (MT-4).
     pub departed: usize,
+    /// The devices that have nothing to do in the team any more and that the server still has after it was told to
+    /// revoke them ([`strays`], ESC-917).
+    pub strays: usize,
     /// The invitations found used twice since the last time.
     pub alerts: usize,
     /// The snapshots found unreadable the server told this administrator of, new since the last time (SR2-01).
@@ -374,6 +378,9 @@ struct Meta {
     /// The commits this device sent and does not have in its groups (SR7-01, `sent.rs`).
     #[serde(default)]
     sent: Vec<sent::SentCommit>,
+    /// The last comparison of the server's list with the group, an administrator's ([`strays`], ESC-917).
+    #[serde(default)]
+    compared: Option<strays::Compared>,
 }
 
 fn digest(bytes: &[u8]) -> [u8; 32] {
@@ -1330,6 +1337,9 @@ impl Team {
                 self.take_void(epoch, &entry)?;
             }
             Kind::Message => match wire::decode::<TeamMessage>(&entry.payload) {
+                Ok(TeamMessage::JoinRequest(r)) if !self.is_from_its_device(&r, &entry.device) => {
+                    log::warn!("team: a request under the id of another device than the one that sent it: set aside");
+                }
                 Ok(message) => self.take_message(message, report)?,
                 Err(e) => log::debug!("team: a message of the stream not understood: {e}"),
             },
@@ -1337,6 +1347,14 @@ impl Team {
         self.meta.cursor = entry.seq;
         self.meta.last = Some((entry.seq, entry_digest(&entry)));
         Ok(())
+    }
+
+    /// Whether a request says the id of the device that sent it, as the server has it (ESC-917): the leaf it asks for is
+    /// the one a removal names to the server ([`strays`]). One that does not read is judged when it is admitted.
+    fn is_from_its_device(&self, request: &JoinRequest, sent_by: &[u8]) -> bool {
+        self.device
+            .key_package_identity(&request.key_package)
+            .map_or(true, |i| i.device.0 == sent_by)
     }
 
     fn take_commit(&mut self, epoch: u64, entry: &Entry, report: &mut Synced) -> Result<(), Error> {
@@ -1879,8 +1897,10 @@ impl Team {
     /// Removes a member (an administrator): the server takes them out first, every device of their accounts at once, those
     /// the group never had too, with their open invitations and the devices these let in that the group did not take
     /// (ESC-914); then the commit takes them out of the group and the roster, a new epoch that they do not have (the
-    /// rotation of a departure, C8-A). Asked again after a cut, it ends what is left; someone who is out already is
-    /// [`Applied::AlreadyDone`].
+    /// rotation of a departure, C8-A); then the server's list, read again, must show none of their devices left
+    /// ([`strays`], ESC-917): [`Error::StillOnServer`] otherwise, the person out of the group, and it is to be asked
+    /// again. Asked again after a cut, it ends what is left; someone who is out already is [`Applied::AlreadyDone`],
+    /// the server's list checked all the same.
     pub async fn remove_member(&mut self, member: MemberId) -> Result<Applied, Error> {
         self.sync().await?;
         if !self.device.is_admin()? {
@@ -1891,50 +1911,70 @@ impl Team {
                 "a member does not remove themself here".into(),
             ));
         }
-        // Until the group shows no device of theirs the server was not asked about: one may enter meanwhile.
-        let mut asked = BTreeSet::new();
-        loop {
-            let theirs: Vec<DeviceId> = self
-                .device
-                .leaves()?
-                .into_iter()
-                .filter(|i| i.member == member && i.kind == DeviceKind::Device)
-                .map(|i| i.device)
-                .filter(|d| !asked.contains(d))
-                .collect();
-            if theirs.is_empty() {
-                break;
+        let there = self.device.roster()?.role(&member).is_some()
+            || self.device.leaves()?.iter().any(|l| l.member == member);
+        let applied = if there {
+            // Until neither the group nor the server's list shows a device of theirs the server was not asked about: one
+            // may enter meanwhile.
+            let mut asked = BTreeSet::new();
+            loop {
+                let (list, leaves) = self.listed().await?;
+                let mut theirs = leaves.of_member(&list, &member);
+                theirs.retain(|d| !asked.contains(d));
+                if theirs.is_empty() {
+                    break;
+                }
+                asked.extend(theirs.iter().copied());
+                self.take_out(member, theirs, &list, &leaves).await?;
             }
-            asked.extend(theirs.iter().copied());
-            self.take_out(theirs).await?;
-        }
-        self.apply(Change::RemoveMember(member)).await
+            self.apply(Change::RemoveMember(member)).await?
+        } else {
+            Applied::AlreadyDone
+        };
+        self.none_left(&member).await?;
+        Ok(applied)
     }
 
-    /// Whether the server has none of this member's devices in the team any more, as the group knows them: a removal cut
-    /// before its commit is to be ended (ESC-914).
-    pub async fn out_on_the_server(&self, member: MemberId) -> Result<bool, Error> {
-        let open: BTreeSet<Vec<u8>> = self
-            .client
-            .devices()
-            .await?
-            .into_iter()
-            .filter(|d| !d.revoked)
-            .map(|d| d.id)
-            .collect();
-        Ok(!self
-            .device
-            .leaves()?
+    /// Whether the server has none of this member's devices in the team any more, as the group knows them or knew them: a
+    /// removal cut before its commit is to be ended (ESC-914).
+    pub async fn out_on_the_server(&mut self, member: MemberId) -> Result<bool, Error> {
+        let (list, leaves) = self.listed().await?;
+        let theirs = leaves.of_member(&list, &member);
+        Ok(!list
             .iter()
-            .any(|l| l.member == member && open.contains(l.device.0.as_slice())))
+            .any(|d| !d.revoked && theirs.iter().any(|t| d.id == t)))
     }
 
-    /// Takes people out of the team on the server, by the devices the group knows of them, then those their open
-    /// invitations let in that the group never took: nobody is left to compare their six words. Then the stream, read
-    /// again.
-    async fn take_out(&mut self, devices: Vec<DeviceId>) -> Result<(), Error> {
+    /// Takes a person out of the team on the server, by the devices the group knows or knew of them, then those their
+    /// open invitations let in that the group never took: nobody is left to compare their six words. A device on the
+    /// account of a member who stays goes alone. Then the stream, read again.
+    async fn take_out(
+        &mut self,
+        member: MemberId,
+        devices: BTreeSet<[u8; 16]>,
+        list: &[wire::DeviceInfo],
+        leaves: &strays::Leaves,
+    ) -> Result<(), Error> {
         let me = self.identity().device;
-        let mut named: Vec<[u8; 16]> = devices.iter().map(|d| d.0).collect();
+        let stay = leaves.accounts_but(list, &member);
+        let mut named = Vec::new();
+        for d in devices {
+            let account = list
+                .iter()
+                .find(|l| l.id == d)
+                .and_then(|l| l.account.as_ref());
+            if account.is_some_and(|a| stay.contains(a)) {
+                match self.client.revoke(&d).await {
+                    Ok(_) => {}
+                    Err(ClientError::Refused { status: 403, .. }) => {
+                        return Err(self.not_admin().await)
+                    }
+                    Err(e) => return Err(e.into()),
+                }
+            } else {
+                named.push(d);
+            }
+        }
         while !named.is_empty() {
             let invited = match self.client.remove_members(&named).await {
                 Ok(said) => said.invited,
@@ -2191,6 +2231,7 @@ impl Team {
         self.read_drops(now, &mut served).await?;
         self.retake_voided_epoch().await?;
         self.commit_departures(&mut served).await?;
+        self.strays_in_step(now, &mut served).await?;
         self.roles_in_step(&mut served).await?;
         self.anchors_in_step()?;
         self.serve_projects(now).await?;
@@ -2982,10 +3023,21 @@ impl Team {
         words: &str,
         now: u64,
     ) -> Result<Applied, Error> {
-        let applied = self
-            .apply(Change::Admit(request.clone(), words.to_string(), now))
-            .await?;
         let joiner = self.device.key_package_identity(&request.key_package).ok();
+        let change = Change::Admit(request.clone(), words.to_string(), now);
+        let applied = match (self.apply(change.clone()).await, &joiner) {
+            // A device that comes back under its id of before (ESC-917): its old leaf goes, then it enters.
+            (
+                Err(e @ Error::Crypto(CryptoError::Invitation(InvitationError::DeviceInTeam))),
+                Some(j),
+            ) => {
+                if !self.make_room(j.device).await? {
+                    return Err(e);
+                }
+                self.apply(change).await?
+            }
+            (applied, _) => applied?,
+        };
         self.step(|t| {
             t.meta.requests.retain(|r| r != request);
             // The projects the invitation gives access to (TS-5), given once the member is in ([`Team::serve`]).

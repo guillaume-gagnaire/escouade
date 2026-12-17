@@ -109,8 +109,9 @@ The code lets nobody in, and the server doesn’t know it. Whoever has it sees t
 
 ### Remove someone
 
-In Members, an administrator clicks “Remove” on the person’s card. All their devices leave the team and its projects, and read nothing of what is written from then on; their open invitations stop working. Their other teams on the server don’t change.
+In Members, an administrator clicks “Remove” on the person’s card. All their devices leave the team and its projects, and read nothing of what is written from then on; their open invitations stop working. Nobody else leaves, and their other teams on the server don’t change.
 
+- **“Is no longer in the team”** shows once the server has confirmed that it has none of their devices left. If it doesn’t answer, Escouade says so and tries again on its own.
 - “New team code” is ticked from the start, since they may know the old one: give the new one to whoever still has to join.
 - **Cut midway** (network, app closed)? Escouade finishes the removal the next time it reads the team. You can also do it again.
 - **An administrator** may have kept the [recovery key](team/join#the-recovery-key). After their removal, “Make a new recovery key” gives a new one, and the old one stops working.

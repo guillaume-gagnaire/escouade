@@ -16,8 +16,9 @@ use serde::{Deserialize, Serialize};
 use crate::auth::{self, Authed, Signed};
 use crate::config::commit_reserve;
 use crate::db::{
-    lease_name_ok, Claim, ClaimAsk, Enrollee, Entry, Fence, Kind, Lease, LeaseAsk, LeaseFence,
-    NewEntry, Page, Quotas, RequestState, Role, Snapshot, StoreError, StoredFile, Stream,
+    lease_name_ok, Claim, ClaimAsk, Enrollee, Entry, EntryOf, Fence, Kind, Lease, LeaseAsk,
+    LeaseFence, NewEntry, Page, Quotas, RequestState, Role, Snapshot, StoreError, StoredFile,
+    Stream,
 };
 use crate::files::{BlobError, WINDOW};
 use crate::live::Event;
@@ -466,6 +467,29 @@ pub mod wire {
         /// team sees the device's id already, the same in each of the account's teams.
         #[serde(default, with = "opt_bytes", skip_serializing_if = "Option::is_none")]
         pub account: Option<Vec<u8>>,
+        /// How it came into the team, to an administrator alone, for a device that is in it (ESC-917).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pub entry: Option<DeviceEntry>,
+    }
+
+    /// How a device came into the team: what an administrator's device tells one that enters from one that has nothing
+    /// to do there any more by (ESC-917).
+    #[derive(Debug, Serialize, Deserialize)]
+    pub struct DeviceEntry {
+        /// The epoch of the team's stream then, and the hour (seconds): the two name this entry (`revoke`).
+        pub epoch: u64,
+        pub since: i64,
+        /// Seconds since, by the server's clock.
+        pub age: u64,
+        /// The device whose invitation, or whose account's code, it came by.
+        #[serde(default, with = "opt_bytes", skip_serializing_if = "Option::is_none")]
+        pub by: Option<Vec<u8>>,
+        /// By the operator's token, to recover the team.
+        #[serde(default)]
+        pub recovery: bool,
+        /// Added to its account, its words not compared yet (ESC-909).
+        #[serde(default)]
+        pub waits: bool,
     }
 
     #[derive(Debug, Serialize, Deserialize)]
@@ -812,7 +836,12 @@ pub(crate) fn store_problem(e: StoreError) -> Problem {
         StoreError::NotAdmin => Problem::new(
             StatusCode::FORBIDDEN,
             "not_admin",
-            "only an administrator changes who has access to a project",
+            "this device is not an administrator of the team",
+        ),
+        StoreError::EnteredAgain => Problem::new(
+            StatusCode::CONFLICT,
+            "entered_again",
+            "this device came into the team again since",
         ),
         StoreError::Taken(c) => Problem::new(
             StatusCode::CONFLICT,
@@ -1654,10 +1683,27 @@ pub async fn devices(State(app): State<Shared>, authed: Authed) -> Result<Cbor<D
         .devices(authed.device.team)
         .await
         .map_err(store_problem)?;
+    let mut entries = std::collections::HashMap::new();
+    if authed.is_admin() {
+        let now = now();
+        let read = app.store.entries(authed.device.team).await;
+        for e in read.map_err(store_problem)? {
+            let entry = DeviceEntry {
+                epoch: e.entry.epoch,
+                since: e.entry.since,
+                age: now.saturating_sub(e.entry.since).max(0) as u64,
+                by: e.by.map(|b| b.to_vec()),
+                recovery: e.recovery,
+                waits: e.waits,
+            };
+            entries.insert(e.device, entry);
+        }
+    }
     Ok(Cbor(Devices {
         devices: devices
             .into_iter()
             .map(|d| DeviceInfo {
+                entry: entries.remove(&d.id),
                 id: d.id.to_vec(),
                 public_key: d.public_key.to_vec(),
                 role: d.role,
@@ -1670,13 +1716,22 @@ pub async fn devices(State(app): State<Shared>, authed: Authed) -> Result<Cbor<D
     }))
 }
 
+/// The entry of a device a revocation is of.
+#[derive(Deserialize)]
+pub struct OfEntry {
+    epoch: Option<u64>,
+    since: Option<i64>,
+}
+
 /// An administrator takes a device out of the team, or a device itself. Its membership ends: the team's routes answer
 /// it 404 at once, and its live connection no longer hears the team. The device stays, with its session, for the other
-/// teams of its account (`docs/TEAM-MULTI.md` §8.2, « révocation »).
+/// teams of its account (`docs/TEAM-MULTI.md` §8.2, « révocation »). With `?epoch=…&since=…`, an administrator's: of that
+/// very entry of the device (ESC-917), 409 `entered_again` when it came in again since.
 pub async fn revoke(
     State(app): State<Shared>,
     authed: Authed,
     Path(InDevice { device }): Path<InDevice>,
+    Query(of): Query<OfEntry>,
 ) -> Result<StatusCode, Problem> {
     let device = path_id(&device)?;
     if device != authed.device.id && !authed.is_admin() {
@@ -1685,12 +1740,15 @@ pub async fn revoke(
         ));
     }
     let team = authed.device.team;
-    if !app
-        .store
-        .revoke(team, device, now())
-        .await
-        .map_err(store_problem)?
-    {
+    let revoked = match (of.epoch, of.since) {
+        (Some(epoch), Some(since)) => {
+            let entry = EntryOf { epoch, since };
+            let by = authed.device.id;
+            app.store.revoke_entry(team, by, device, entry, now()).await
+        }
+        _ => app.store.revoke(team, device, now()).await,
+    };
+    if !revoked.map_err(store_problem)? {
         return Err(Problem::not_found());
     }
     app.hub.publish(&team, Event::Revoked(device));

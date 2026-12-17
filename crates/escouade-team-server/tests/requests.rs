@@ -22,6 +22,7 @@ both!(
     a_request_is_read_by_the_administrators_alone_and_told_to_its_device,
     an_account_has_one_request_a_team,
     the_entry_is_kept_whole_or_not_at_all,
+    an_administrator_out_meanwhile_lets_no_one_in,
     an_entry_sent_again_is_answered_as_the_first_time,
     a_request_is_refused_taken_back_or_its_account_blocked,
     a_request_with_the_code_of_b_never_reaches_a,
@@ -535,6 +536,68 @@ async fn a_request_with_the_code_of_b_never_reaches_a(b: Backend) {
         StatusCode::NOT_FOUND
     );
     assert_eq!(list(&a).await.ok().requests.len(), 1);
+    s.finish().await;
+}
+
+/// The route let them through, then their place or their role ended before the entry's transaction (ESC-917): the entry is
+/// refused there too, and the request still waits for another administrator.
+async fn an_administrator_out_meanwhile_lets_no_one_in(b: Backend) {
+    let s = TestServer::start(&b).await;
+    let (admin, lookup) = team_with_code(&s).await;
+    let (gone, demoted) = (s.add_device(&admin).await, s.add_device(&admin).await);
+    let set = |d: &Device, role: Role| {
+        let path = format!("/v2/teams/:t/devices/{}/role", d.id_hex());
+        let client = admin.client.clone();
+        async move {
+            let said = client
+                .sent(Method::POST, &path, &RoleRequest { role })
+                .await;
+            assert_eq!(said.0, StatusCode::NO_CONTENT);
+        }
+    };
+    for d in [&gone, &demoted] {
+        set(d, Role::Admin).await;
+    }
+    let newcomer = s.new_account().await;
+    let r = request(lookup);
+    ask(&newcomer, &admin.team, &r).await.ok();
+    assert_eq!(admin.revoke(&gone).await, StatusCode::NO_CONTENT);
+    set(&demoted, Role::Member).await;
+
+    let app = s.server.app();
+    let id = |b: &[u8]| -> escouade_team_server::util::Id { b.try_into().unwrap() };
+    let team = id(&admin.team);
+    let enter = |by: &Device| {
+        let entrance = escouade_team_server::db::Entrance {
+            by: id(&by.id),
+            epoch: 0,
+            commit: b"add".to_vec(),
+            welcome: b"welcome".to_vec(),
+            role: Role::Admin,
+        };
+        let page = escouade_team_server::db::Page {
+            entries: 10,
+            bytes: 1 << 20,
+        };
+        let (app, request) = (app.clone(), id(&r.id));
+        async move {
+            app.store
+                .accept_request(team, request, entrance, now(), app.quotas(), page)
+                .await
+        }
+    };
+    for by in [&gone, &demoted, &newcomer] {
+        assert!(matches!(enter(by).await, Err(StoreError::NotAdmin)));
+    }
+    // Nothing of it was kept.
+    assert!(admin.read_team(0).await.entries.is_empty());
+    assert_eq!(list(&admin).await.ok().requests.len(), 1);
+    assert!(mine(&newcomer)
+        .await
+        .iter()
+        .all(|(_, state)| *state == RequestState::Waiting));
+    assert!(enter(&admin).await.is_ok());
+    assert!(list(&admin).await.ok().requests.is_empty());
     s.finish().await;
 }
 

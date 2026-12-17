@@ -114,7 +114,8 @@ Les rôles du serveur sont séparés de ceux des équipes :
 
 ## Le départ d’un membre et la rotation
 
-- Retirer un membre fait d’abord couper ses appareils par le serveur (ses sessions et ses connexions en direct se ferment), puis ouvre une nouvelle époque sans eux : ce qui s’écrit ensuite lui échappe. Révoquer un appareil volé fait de même pour cet appareil.
+- Retirer un membre fait d’abord couper ses appareils par le serveur (ses sessions et ses connexions en direct se ferment), puis ouvre une nouvelle époque sans eux : ce qui s’écrit ensuite lui échappe. L’app relit enfin la liste du serveur, et ne dit le retrait fait que s’il n’y reste aucun de ses appareils ; sinon elle réessaie. Révoquer un appareil volé le coupe sur le serveur, puis change les clés de même.
+- Le poste d’un administrateur compare aussi cette liste à l’équipe à chaque changement de clés, et coupe les appareils qui n’y ont plus rien à faire. La liste ne change jamais qui est dans l’équipe, et un appareil en train d’entrer n’est pas touché.
 - L’ancien contenu n’est pas rechiffré : le membre parti l’a déjà eu, et le rechiffrer ne lui retirerait rien. Le serveur ne le lui sert plus.
 - **Partir de soi-même** : « Quitter » sort tous les appareils du compte de l’équipe. Le serveur les coupe aussitôt, et le poste d’un administrateur en ligne change ensuite les clés.
 - **Un appareil volé** se retire depuis un autre appareil du même compte (Réglages › Serveurs › « Appareils du compte ») : il sort de toutes ses équipes d’un coup.

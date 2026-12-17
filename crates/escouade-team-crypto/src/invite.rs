@@ -279,6 +279,8 @@ pub enum InvitationError {
         "the invitation was cancelled: the six words of its request differed from the invitee's"
     )]
     Refused,
+    #[error("the device of this request is in the team already, by its id: that one is to be removed first")]
+    DeviceInTeam,
 }
 
 fn hmac(secret: &[u8; 32], parts: &[&[u8]]) -> Hmac<Sha256> {
