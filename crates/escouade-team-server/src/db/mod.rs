@@ -291,6 +291,16 @@ pub enum Stream {
     Project(Id),
 }
 
+impl Stream {
+    /// Where its entries are: the table, and the project it is the stream of.
+    fn place(&self) -> (&'static str, Option<&Id>) {
+        match self {
+            Stream::Team => ("team_entries", None),
+            Stream::Project(p) => ("project_entries", Some(p)),
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct NewEntry {
     pub kind: Kind,
@@ -786,6 +796,17 @@ pub(crate) enum Cell {
     Int(Option<i64>),
     Bool(Option<bool>),
     Text(Option<String>),
+}
+
+impl Cell {
+    /// What it weighs in memory beside its own place.
+    fn bytes(&self) -> usize {
+        match self {
+            Cell::Blob(v) => v.as_ref().map_or(0, Vec::len),
+            Cell::Text(v) => v.as_ref().map_or(0, String::len),
+            Cell::Int(_) | Cell::Bool(_) => 0,
+        }
+    }
 }
 
 /// The tables a backup carries, each after those it refers to, with their columns. A column added to the schema goes
@@ -1436,6 +1457,18 @@ pub trait Store: Send + Sync {
         since: u64,
         page: Page,
     ) -> Result<(Vec<Entry>, bool)>;
+    /// The last `count` entries of a stream, the oldest first, without those larger than `max` bytes: what it costs
+    /// does not depend on the length of the stream.
+    async fn last_entries(
+        &self,
+        team: Id,
+        stream: Stream,
+        count: u32,
+        max: usize,
+    ) -> Result<Vec<Entry>>;
+    /// The bytes of the entries the base gave since it was opened, those of an answer and any loaded besides: a read
+    /// weighs what it gives (`tests/reads.rs`).
+    fn entry_bytes_read(&self) -> u64;
 
     /// Keeps a project's snapshot beside the ones before (SR2-01): nothing is forgotten when it comes. Its bytes count
     /// in the quota. Refused when it is not after the last one kept, or beyond the stream.
@@ -1894,6 +1927,21 @@ impl CodeRow {
     }
 }
 
+/// The bytes of the entries the base gave since it was opened ([`Store::entry_bytes_read`]).
+#[derive(Debug, Default)]
+pub(crate) struct Loaded(std::sync::atomic::AtomicU64);
+
+impl Loaded {
+    pub(crate) fn add(&self, bytes: usize) {
+        self.0
+            .fetch_add(bytes as u64, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    pub(crate) fn bytes(&self) -> u64 {
+        self.0.load(std::sync::atomic::Ordering::Relaxed)
+    }
+}
+
 /// The bound of a page of entries.
 #[derive(Clone, Copy, Debug)]
 pub struct Page {
@@ -1901,25 +1949,21 @@ pub struct Page {
     pub bytes: usize,
 }
 
-/// Cuts `rows` (one more than asked was read, to know if more follow) to the page: always one entry, then as many as
-/// fit in its bytes.
-pub(crate) fn paginate(mut rows: Vec<Entry>, page: Page) -> (Vec<Entry>, bool) {
-    let mut more = rows.len() > page.entries as usize;
-    rows.truncate(page.entries as usize);
-    let mut total = 0usize;
-    let mut keep = 0usize;
-    for (i, e) in rows.iter().enumerate() {
-        total += e.payload.len();
-        if i > 0 && total > page.bytes {
-            break;
-        }
-        keep = i + 1;
-    }
-    if keep < rows.len() {
-        more = true;
-        rows.truncate(keep);
-    }
-    (rows, more)
+/// What a page takes of the entries that follow, by their size alone, before a byte of them is loaded: how many (always
+/// one, then as many as fit in its bytes), and whether more follow. `sizes`: one more than the page has entries, so as
+/// to know.
+pub(crate) fn page_of(sizes: &[i64], page: Page) -> (usize, bool) {
+    let mut total = 0u64;
+    let fit = sizes
+        .iter()
+        .take(page.entries as usize)
+        .enumerate()
+        .take_while(|(i, size)| {
+            total += **size as u64;
+            *i == 0 || total <= page.bytes as u64
+        })
+        .count();
+    (fit, fit < sizes.len())
 }
 
 pub async fn open(
@@ -1987,17 +2031,6 @@ mod tests {
             columns.sort();
             mine.sort();
             assert_eq!(mine, columns, "{table} ({file})");
-        }
-    }
-
-    fn entry(seq: u64, size: usize) -> Entry {
-        Entry {
-            seq,
-            kind: Kind::Message,
-            epoch: None,
-            device: vec![0; 16],
-            at: 0,
-            payload: vec![0; size],
         }
     }
 
@@ -2148,17 +2181,17 @@ mod tests {
     }
 
     #[test]
-    fn a_page_holds_one_entry_at_least_and_says_when_more_follow() {
+    fn a_page_takes_one_entry_at_least_and_says_when_more_follow() {
         let page = Page {
             entries: 2,
             bytes: 10,
         };
-        let (rows, more) = paginate(vec![entry(1, 4), entry(2, 4), entry(3, 4)], page);
-        assert_eq!((rows.len(), more), (2, true));
-        let (rows, more) = paginate(vec![entry(1, 40), entry(2, 4)], page);
-        assert_eq!((rows.len(), more), (1, true));
-        let (rows, more) = paginate(vec![entry(1, 4)], page);
-        assert_eq!((rows.len(), more), (1, false));
+        assert_eq!(page_of(&[4, 4, 4], page), (2, true));
+        assert_eq!(page_of(&[40, 4], page), (1, true));
+        assert_eq!(page_of(&[4, 7], page), (1, true));
+        assert_eq!(page_of(&[4, 6], page), (2, false));
+        assert_eq!(page_of(&[4], page), (1, false));
+        assert_eq!(page_of(&[], page), (0, false));
     }
 
     #[test]

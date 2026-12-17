@@ -3,6 +3,7 @@
 //! The connection is in clear (`NoTls`): the base sits beside the server (the compose's network, a socket, a VPN).
 
 use async_trait::async_trait;
+use futures_util::TryStreamExt;
 use tokio::sync::Mutex;
 use tokio_postgres::{Client, NoTls};
 
@@ -433,6 +434,7 @@ async fn charge(
 
 pub struct Postgres {
     client: Mutex<Client>,
+    loaded: Loaded,
 }
 
 fn backend(e: impl std::fmt::Display) -> StoreError {
@@ -578,6 +580,7 @@ impl Postgres {
         }
         Ok(Postgres {
             client: Mutex::new(client),
+            loaded: Loaded::default(),
         })
     }
 
@@ -617,6 +620,7 @@ async fn append_in(
     entry: NewEntry,
     quotas: &Quotas,
     page: Page,
+    loaded: &Loaded,
 ) -> Result<(Entry, u64)> {
     let row = tx
         .query_one(
@@ -676,11 +680,9 @@ async fn append_in(
                         .map(|r| r.get::<_, i64>(0));
                     let preceding = match from {
                         Some(from) => {
-                            paginate(
-                                read_entries(tx, team, stream, from as u64, page, true).await?,
-                                page,
-                            )
-                            .0
+                            read_entries(tx, team, stream, from as u64, page, loaded)
+                                .await?
+                                .0
                         }
                         None => Vec::new(),
                     };
@@ -782,11 +784,9 @@ async fn append_in(
                         .map(|r| r.get::<_, i64>(0));
                     let preceding = match from {
                         Some(from) => {
-                            paginate(
-                                read_entries(tx, team, stream, from as u64, page, true).await?,
-                                page,
-                            )
-                            .0
+                            read_entries(tx, team, stream, from as u64, page, loaded)
+                                .await?
+                                .0
                         }
                         None => Vec::new(),
                     };
@@ -849,44 +849,78 @@ async fn append_in(
     Ok(with_epoch(out, stands))
 }
 
+/// The condition that takes one stream, the team the first parameter, its project the last of `n`.
+fn of_stream(project: Option<&Id>, n: usize) -> String {
+    match project {
+        None => "team_id = $1".into(),
+        Some(_) => format!("team_id = $1 AND project_id = ${n}"),
+    }
+}
+
+type Param<'a> = &'a (dyn tokio_postgres::types::ToSql + Sync);
+
+/// The entries of a stream from the number `from` on, a page at most, and whether more follow: their sizes are read
+/// first (PostgreSQL gives them without the bytes), then the entries the page takes and no other.
 async fn read_entries(
     c: &impl tokio_postgres::GenericClient,
     team: &Id,
     stream: Stream,
-    after: u64,
+    from: u64,
     page: Page,
-    from_seq: bool,
-) -> Result<Vec<Entry>> {
-    let op = if from_seq { ">=" } else { ">" };
-    let limit = page.entries as i64 + 1;
-    let rows = match stream {
-        Stream::Team => {
-            c.query(
-                &format!(
-                    "SELECT seq, kind, epoch, device_id, at, payload FROM team_entries
-                     WHERE team_id = $1 AND seq {op} $2 ORDER BY seq LIMIT $3"
-                ),
-                &[&team.as_slice(), &(after as i64), &limit],
-            )
-            .await?
-        }
-        Stream::Project(project) => {
-            c.query(
-                &format!(
-                    "SELECT seq, kind, epoch, device_id, at, payload FROM project_entries
-                     WHERE team_id = $1 AND project_id = $2 AND seq {op} $3 ORDER BY seq LIMIT $4"
-                ),
-                &[
-                    &team.as_slice(),
-                    &project.as_slice(),
-                    &(after as i64),
-                    &limit,
-                ],
-            )
-            .await?
-        }
+    loaded: &Loaded,
+) -> Result<(Vec<Entry>, bool)> {
+    let (table, project) = stream.place();
+    let (team_id, project_id) = (team.as_slice(), project.map(|p| p.as_slice()));
+    let (from, limit) = (from.min(i64::MAX as u64) as i64, page.entries as i64 + 1);
+    let mut of: Vec<Param> = vec![&team_id, &from, &limit];
+    of.extend(project_id.as_ref().map(|p| p as Param));
+    let rows = c
+        .query(
+            &format!(
+                "SELECT seq, octet_length(payload)::BIGINT FROM {table}
+                 WHERE {} AND seq >= $2 ORDER BY seq LIMIT $3",
+                of_stream(project, 4)
+            ),
+            &of,
+        )
+        .await?;
+    let sizes: Vec<i64> = rows.iter().map(|r| r.get(1)).collect();
+    let (fit, more) = page_of(&sizes, page);
+    let Some(last) = fit.checked_sub(1) else {
+        return Ok((Vec::new(), more));
     };
-    Ok(rows.iter().map(entry_of).collect())
+    let (first, last) = (rows[0].get(0), rows[last].get(0));
+    let entries = entries_between(c, team, stream, first, last, i64::MAX, loaded).await?;
+    Ok((entries, more))
+}
+
+/// The entries of a stream from the number `first` to `last`, without those larger than `max`.
+async fn entries_between(
+    c: &impl tokio_postgres::GenericClient,
+    team: &Id,
+    stream: Stream,
+    first: i64,
+    last: i64,
+    max: i64,
+    loaded: &Loaded,
+) -> Result<Vec<Entry>> {
+    let (table, project) = stream.place();
+    let (team_id, project_id) = (team.as_slice(), project.map(|p| p.as_slice()));
+    let mut of: Vec<Param> = vec![&team_id, &first, &last, &max];
+    of.extend(project_id.as_ref().map(|p| p as Param));
+    let rows = c
+        .query(
+            &format!(
+                "SELECT seq, kind, epoch, device_id, at, payload FROM {table}
+                 WHERE {} AND seq BETWEEN $2 AND $3 AND octet_length(payload)::BIGINT <= $4 ORDER BY seq",
+                of_stream(project, 5)
+            ),
+            &of,
+        )
+        .await?;
+    let entries: Vec<Entry> = rows.iter().map(entry_of).collect();
+    loaded.add(entries.iter().map(|e| e.payload.len()).sum());
+    Ok(entries)
 }
 
 #[async_trait]
@@ -1498,9 +1532,13 @@ impl Store for Postgres {
     ) -> Result<(Entry, u64)> {
         let mut client = self.client.lock().await;
         let tx = client.transaction().await?;
-        let out = append_in(&tx, &team, stream, entry, &quotas, page).await?;
+        let out = append_in(&tx, &team, stream, entry, &quotas, page, &self.loaded).await?;
         tx.commit().await?;
         Ok(out)
+    }
+
+    fn entry_bytes_read(&self) -> u64 {
+        self.loaded.bytes()
     }
 
     async fn drop_entry(
@@ -1527,8 +1565,9 @@ impl Store for Postgres {
             entries: 1,
             bytes: usize::MAX,
         };
-        let Some(entry) = read_entries(&tx, &team, stream, seq, page, true)
+        let Some(entry) = read_entries(&tx, &team, stream, seq, page, &self.loaded)
             .await?
+            .0
             .into_iter()
             .next()
             .filter(|e| e.seq == seq)
@@ -1948,11 +1987,38 @@ impl Store for Postgres {
         page: Page,
     ) -> Result<(Vec<Entry>, bool)> {
         let client = self.client.lock().await;
-        let since = since.min(i64::MAX as u64);
-        Ok(paginate(
-            read_entries(&*client, &team, stream, since, page, false).await?,
-            page,
-        ))
+        let from = since.saturating_add(1);
+        read_entries(&*client, &team, stream, from, page, &self.loaded).await
+    }
+
+    async fn last_entries(
+        &self,
+        team: Id,
+        stream: Stream,
+        count: u32,
+        max: usize,
+    ) -> Result<Vec<Entry>> {
+        let client = self.client.lock().await;
+        let (table, project) = stream.place();
+        let (team_id, project_id) = (team.as_slice(), project.map(|p| p.as_slice()));
+        let count = i64::from(count);
+        let mut of: Vec<Param> = vec![&team_id, &count];
+        of.extend(project_id.as_ref().map(|p| p as Param));
+        let ends = client
+            .query_one(
+                &format!(
+                    "SELECT MIN(seq), MAX(seq) FROM
+                     (SELECT seq FROM {table} WHERE {} ORDER BY seq DESC LIMIT $2) AS newest",
+                    of_stream(project, 3)
+                ),
+                &of,
+            )
+            .await?;
+        let (Some(first), Some(last)) = (ends.get(0), ends.get(1)) else {
+            return Ok(Vec::new());
+        };
+        let max = i64::try_from(max).unwrap_or(i64::MAX);
+        entries_between(&*client, &team, stream, first, last, max, &self.loaded).await
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -2994,30 +3060,29 @@ impl Store for Postgres {
             .start()
             .await?;
         for (table, columns) in COPIED {
-            let portal = tx
-                .bind(
-                    &format!("SELECT {} FROM {table}", column_list(columns)),
-                    &[],
-                )
-                .await?;
+            let all = format!("SELECT {} FROM {table}", column_list(columns));
+            let rows = tx.query_raw(&all, std::iter::empty::<Param>()).await?;
+            let mut rows = std::pin::pin!(rows);
             loop {
-                let rows = tx.query_portal(&portal, COPY_ROWS).await?;
-                let last = rows.len() < COPY_ROWS as usize;
-                let cells = rows
-                    .iter()
-                    .map(|r| {
-                        columns
-                            .iter()
-                            .enumerate()
-                            .map(|(i, (_, kind))| match kind {
-                                Col::Blob => Cell::Blob(r.get(i)),
-                                Col::Int => Cell::Int(r.get(i)),
-                                Col::Bool => Cell::Bool(r.get(i)),
-                                Col::Text => Cell::Text(r.get(i)),
-                            })
-                            .collect()
-                    })
-                    .collect();
+                let (mut cells, mut bytes, mut last) = (Vec::new(), 0, false);
+                while !copy_is_full(cells.len(), bytes) {
+                    let Some(r) = rows.try_next().await? else {
+                        last = true;
+                        break;
+                    };
+                    let row: Vec<Cell> = columns
+                        .iter()
+                        .enumerate()
+                        .map(|(i, (_, kind))| match kind {
+                            Col::Blob => Cell::Blob(r.get(i)),
+                            Col::Int => Cell::Int(r.get(i)),
+                            Col::Bool => Cell::Bool(r.get(i)),
+                            Col::Text => Cell::Text(r.get(i)),
+                        })
+                        .collect();
+                    bytes += row.iter().map(Cell::bytes).sum::<usize>();
+                    cells.push(row);
+                }
                 copy = tokio::task::spawn_blocking(move || {
                     super::sqlite::write_rows(&mut copy, table, columns, cells).map(|()| copy)
                 })
@@ -3033,7 +3098,7 @@ impl Store for Postgres {
 
     async fn restore_from(&self, path: &std::path::Path) -> Result<u64> {
         let path = path.to_path_buf();
-        let (send, mut rows) = tokio::sync::mpsc::channel::<(usize, Vec<Cell>)>(256);
+        let (send, mut rows) = tokio::sync::mpsc::channel::<(usize, Vec<Cell>)>(RESTORE_ROWS);
         let reading = tokio::task::spawn_blocking(move || -> Result<()> {
             super::sqlite::check_copy(&path)?;
             let copy = rusqlite::Connection::open(&path)?;
@@ -3299,8 +3364,26 @@ impl Store for Postgres {
             .await?
             .ok_or(StoreError::NoRequest)?;
         let (commit, welcome, role) = entry.entries(now);
-        let (commit, _) = append_in(&tx, &team, Stream::Team, commit, &quotas, page).await?;
-        let (welcome, _) = append_in(&tx, &team, Stream::Team, welcome, &quotas, page).await?;
+        let (commit, _) = append_in(
+            &tx,
+            &team,
+            Stream::Team,
+            commit,
+            &quotas,
+            page,
+            &self.loaded,
+        )
+        .await?;
+        let (welcome, _) = append_in(
+            &tx,
+            &team,
+            Stream::Team,
+            welcome,
+            &quotas,
+            page,
+            &self.loaded,
+        )
+        .await?;
         let count: i64 = tx
             .query_one(
                 "SELECT COUNT(*) FROM members WHERE team_id = $1 AND revoked_at IS NULL",
@@ -3444,8 +3527,16 @@ impl Store for Postgres {
     }
 }
 
-/// The rows a copy of the base reads at once.
-const COPY_ROWS: i32 = 500;
+/// What a copy of the base holds at once, to one row more, whatever the size of a row.
+const COPY_ROWS: usize = 500;
+const COPY_BYTES: usize = 8 << 20;
+
+fn copy_is_full(rows: usize, bytes: usize) -> bool {
+    rows >= COPY_ROWS || bytes >= COPY_BYTES
+}
+
+/// The rows of an archive read ahead of their writing.
+const RESTORE_ROWS: usize = 8;
 
 fn recovery_of(r: &tokio_postgres::Row) -> Result<Recovery> {
     Ok(Recovery {

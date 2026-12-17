@@ -2255,6 +2255,10 @@ pub async fn append_project(
             "only an administrator says the server's certificate to the team",
         ));
     }
+    // Given to whoever asks (`GET /v2/passages/{team}`): as long as such a word is, not as an entry may be.
+    if project == CERT_STREAM && req.payload.len() > crate::operate::MAX_PASSAGE {
+        return Err(Problem::too_large(crate::operate::MAX_PASSAGE));
+    }
     // The key of the audit of the stations (AU-3): its emitters' (a machine of the team, or an administrator when the
     // team has none). A member who wrote one would have the facts sealed to a key of its own.
     if project == AUDIT_KEY_STREAM && !authed.is_admin() && !authed.is_service() {

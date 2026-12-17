@@ -558,9 +558,11 @@ pub async fn settle_entry(
 
 // ---------- the server's certificate, said by a team's administrator ----------
 
-/// The last words given, and how far the stream is read for them.
-const PASSAGES: usize = 8;
-const PASSAGE_PAGES: usize = 64;
+/// The last words given.
+pub const PASSAGES: usize = 8;
+/// The largest word an administrator's device says there: a `ServerCert` is about 350 bytes, whatever it names. The
+/// words are given to whoever asks, without a session: what they cost stays small.
+pub const MAX_PASSAGE: usize = 4 << 10;
 
 /// `GET /v2/passages/{team}`, without a session: what the administrators of the team signed of the server's
 /// certificate (§4.5). A device whose pinned certificate is gone asks it here **before** it trusts this one: it sends
@@ -570,33 +572,21 @@ pub async fn passages(
     State(app): State<Shared>,
     axum::extract::Path(team): axum::extract::Path<String>,
 ) -> Result<Cbor<Passages>, Problem> {
-    let mut last = std::collections::VecDeque::new();
-    if let Some(team) = crate::util::id_from_hex(&team) {
-        let mut since = 0;
-        for _ in 0..PASSAGE_PAGES {
-            let page = Page {
-                entries: 500,
-                bytes: 1 << 20,
-            };
-            let (entries, more) = app
-                .store
-                .read(team, Stream::Project(crate::api::CERT_STREAM), since, page)
+    let signed = match crate::util::id_from_hex(&team) {
+        None => Vec::new(),
+        Some(team) => {
+            let stream = Stream::Project(crate::api::CERT_STREAM);
+            app.store
+                .last_entries(team, stream, PASSAGES as u32, MAX_PASSAGE)
                 .await
-                .map_err(store_problem)?;
-            for e in entries {
-                since = e.seq;
-                if last.len() == PASSAGES {
-                    last.pop_front();
-                }
-                last.push_back(serde_bytes::ByteBuf::from(e.payload));
-            }
-            if !more {
-                break;
-            }
+                .map_err(store_problem)?
         }
-    }
+    };
     Ok(Cbor(Passages {
-        signed: last.into(),
+        signed: signed
+            .into_iter()
+            .map(|e| serde_bytes::ByteBuf::from(e.payload))
+            .collect(),
     }))
 }
 

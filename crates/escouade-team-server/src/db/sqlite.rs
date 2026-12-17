@@ -5,7 +5,7 @@ use std::path::Path;
 use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
-use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
+use rusqlite::{params, Connection, OptionalExtension, ToSql, TransactionBehavior};
 
 use super::*;
 use crate::util::random;
@@ -390,6 +390,7 @@ fn charge(c: &Connection, team: &Id, bytes: i64, quotas: &Quotas) -> Result<()> 
 
 pub struct Sqlite {
     conn: Arc<Mutex<Connection>>,
+    loaded: Arc<Loaded>,
 }
 
 fn backend(e: impl std::fmt::Display) -> StoreError {
@@ -561,6 +562,7 @@ impl Sqlite {
         conn.busy_timeout(std::time::Duration::from_secs(5))?;
         Ok(Sqlite {
             conn: Arc::new(Mutex::new(conn)),
+            loaded: Arc::default(),
         })
     }
 
@@ -592,6 +594,7 @@ fn append_in(
     entry: NewEntry,
     quotas: &Quotas,
     page: Page,
+    loaded: &Loaded,
 ) -> Result<(Entry, u64)> {
     let (seq, commits, stored, reserved): (i64, i64, i64, bool) = tx.query_row(
         "SELECT seq, commits, stored, reserved FROM teams WHERE id = ?1",
@@ -644,13 +647,7 @@ fn append_in(
                         )
                         .optional()?;
                     let preceding = match from {
-                        Some(from) => {
-                            paginate(
-                                read_entries(tx, team, stream, from as u64, page, true)?,
-                                page,
-                            )
-                            .0
-                        }
+                        Some(from) => read_entries(tx, team, stream, from as u64, page, loaded)?.0,
                         None => Vec::new(),
                     };
                     return Err(StoreError::EpochTaken {
@@ -745,13 +742,7 @@ fn append_in(
                         )
                         .optional()?;
                     let preceding = match from {
-                        Some(from) => {
-                            paginate(
-                                read_entries(tx, team, stream, from as u64, page, true)?,
-                                page,
-                            )
-                            .0
-                        }
+                        Some(from) => read_entries(tx, team, stream, from as u64, page, loaded)?.0,
                         None => Vec::new(),
                     };
                     return Err(StoreError::EpochTaken {
@@ -810,60 +801,78 @@ fn append_in(
     Ok(with_epoch(out, stands))
 }
 
+/// The condition that takes one stream, the team the first parameter, its project the last of `n`.
+fn of_stream(project: Option<&Id>, n: usize) -> String {
+    match project {
+        None => "team_id = ?1".into(),
+        Some(_) => format!("team_id = ?1 AND project_id = ?{n}"),
+    }
+}
+
+/// The entries of a stream from the number `from` on, a page at most, and whether more follow: their sizes are read
+/// first (SQLite gives them without the bytes), then the entries the page takes and no other.
 fn read_entries(
     conn: &Connection,
     team: &Id,
     stream: Stream,
-    after: u64,
+    from: u64,
     page: Page,
-    from_seq: bool,
+    loaded: &Loaded,
+) -> Result<(Vec<Entry>, bool)> {
+    let (table, project) = stream.place();
+    let (team_id, project_id) = (team.as_slice(), project.map(|p| p.as_slice()));
+    let (from, limit) = (from.min(i64::MAX as u64) as i64, page.entries as i64 + 1);
+    let mut of: Vec<&dyn ToSql> = vec![&team_id, &from, &limit];
+    of.extend(project_id.as_ref().map(|p| p as &dyn ToSql));
+    let mut stmt = conn.prepare_cached(&format!(
+        "SELECT seq, length(payload) FROM {table} WHERE {} AND seq >= ?2 ORDER BY seq LIMIT ?3",
+        of_stream(project, 4)
+    ))?;
+    let (seqs, sizes): (Vec<i64>, Vec<i64>) = stmt
+        .query_map(of.as_slice(), |r| Ok((r.get(0)?, r.get(1)?)))?
+        .collect::<rusqlite::Result<Vec<(i64, i64)>>>()?
+        .into_iter()
+        .unzip();
+    let (fit, more) = page_of(&sizes, page);
+    let Some(last) = fit.checked_sub(1) else {
+        return Ok((Vec::new(), more));
+    };
+    let entries = entries_between(conn, team, stream, seqs[0], seqs[last], i64::MAX, loaded)?;
+    Ok((entries, more))
+}
+
+/// The entries of a stream from the number `first` to `last`, without those larger than `max`.
+fn entries_between(
+    conn: &Connection,
+    team: &Id,
+    stream: Stream,
+    first: i64,
+    last: i64,
+    max: i64,
+    loaded: &Loaded,
 ) -> Result<Vec<Entry>> {
-    // `from_seq`: from `after` included (the conflict's preceding entries), else after it.
-    let op = if from_seq { ">=" } else { ">" };
-    let limit = page.entries as i64 + 1;
+    let (table, project) = stream.place();
+    let (team_id, project_id) = (team.as_slice(), project.map(|p| p.as_slice()));
+    let mut of: Vec<&dyn ToSql> = vec![&team_id, &first, &last, &max];
+    of.extend(project_id.as_ref().map(|p| p as &dyn ToSql));
+    let mut stmt = conn.prepare_cached(&format!(
+        "SELECT seq, kind, epoch, device_id, at, payload FROM {table}
+         WHERE {} AND seq BETWEEN ?2 AND ?3 AND length(payload) <= ?4 ORDER BY seq",
+        of_stream(project, 5)
+    ))?;
+    let mut rows = stmt.query(of.as_slice())?;
     let mut out = Vec::new();
-    match stream {
-        Stream::Team => {
-            let mut stmt = conn.prepare_cached(&format!(
-                "SELECT seq, kind, epoch, device_id, at, payload FROM team_entries
-                 WHERE team_id = ?1 AND seq {op} ?2 ORDER BY seq LIMIT ?3"
-            ))?;
-            let rows = stmt.query_map(params![team.as_slice(), after as i64, limit], |r| {
-                Ok(Entry {
-                    seq: r.get::<_, i64>(0)? as u64,
-                    kind: Kind::from_code(r.get(1)?),
-                    epoch: r.get::<_, Option<i64>>(2)?.map(|e| e as u64),
-                    device: r.get(3)?,
-                    at: r.get(4)?,
-                    payload: r.get(5)?,
-                })
-            })?;
-            for row in rows {
-                out.push(row?);
-            }
-        }
-        Stream::Project(project) => {
-            let mut stmt = conn.prepare_cached(&format!(
-                "SELECT seq, kind, epoch, device_id, at, payload FROM project_entries
-                 WHERE team_id = ?1 AND project_id = ?2 AND seq {op} ?3 ORDER BY seq LIMIT ?4"
-            ))?;
-            let rows = stmt.query_map(
-                params![team.as_slice(), project.as_slice(), after as i64, limit],
-                |r| {
-                    Ok(Entry {
-                        seq: r.get::<_, i64>(0)? as u64,
-                        kind: Kind::from_code(r.get(1)?),
-                        epoch: r.get::<_, Option<i64>>(2)?.map(|e| e as u64),
-                        device: r.get(3)?,
-                        at: r.get(4)?,
-                        payload: r.get(5)?,
-                    })
-                },
-            )?;
-            for row in rows {
-                out.push(row?);
-            }
-        }
+    while let Some(r) = rows.next()? {
+        let payload: Vec<u8> = r.get(5)?;
+        loaded.add(payload.len());
+        out.push(Entry {
+            seq: r.get::<_, i64>(0)? as u64,
+            kind: Kind::from_code(r.get(1)?),
+            epoch: r.get::<_, Option<i64>>(2)?.map(|e| e as u64),
+            device: r.get(3)?,
+            at: r.get(4)?,
+            payload,
+        });
     }
     Ok(out)
 }
@@ -1400,9 +1409,10 @@ impl Store for Sqlite {
         quotas: Quotas,
         page: Page,
     ) -> Result<(Entry, u64)> {
+        let loaded = self.loaded.clone();
         self.run(move |c| {
             let tx = c.transaction_with_behavior(TransactionBehavior::Immediate)?;
-            let out = append_in(&tx, &team, stream, entry, &quotas, page)?;
+            let out = append_in(&tx, &team, stream, entry, &quotas, page, &loaded)?;
             tx.commit()?;
             Ok(out)
         })
@@ -1416,13 +1426,42 @@ impl Store for Sqlite {
         since: u64,
         page: Page,
     ) -> Result<(Vec<Entry>, bool)> {
+        let loaded = self.loaded.clone();
+        self.run(move |c| read_entries(c, &team, stream, since.saturating_add(1), page, &loaded))
+            .await
+    }
+
+    async fn last_entries(
+        &self,
+        team: Id,
+        stream: Stream,
+        count: u32,
+        max: usize,
+    ) -> Result<Vec<Entry>> {
+        let loaded = self.loaded.clone();
         self.run(move |c| {
-            Ok(paginate(
-                read_entries(c, &team, stream, since, page, false)?,
-                page,
-            ))
+            let (table, project) = stream.place();
+            let (team_id, project_id) = (team.as_slice(), project.map(|p| p.as_slice()));
+            let mut of: Vec<&dyn ToSql> = vec![&team_id, &count];
+            of.extend(project_id.as_ref().map(|p| p as &dyn ToSql));
+            let ends: (Option<i64>, Option<i64>) = c
+                .prepare_cached(&format!(
+                    "SELECT MIN(seq), MAX(seq) FROM
+                     (SELECT seq FROM {table} WHERE {} ORDER BY seq DESC LIMIT ?2)",
+                    of_stream(project, 3)
+                ))?
+                .query_row(of.as_slice(), |r| Ok((r.get(0)?, r.get(1)?)))?;
+            let (Some(first), Some(last)) = ends else {
+                return Ok(Vec::new());
+            };
+            let max = i64::try_from(max).unwrap_or(i64::MAX);
+            entries_between(c, &team, stream, first, last, max, &loaded)
         })
         .await
+    }
+
+    fn entry_bytes_read(&self) -> u64 {
+        self.loaded.bytes()
     }
 
     async fn drop_entry(
@@ -1433,6 +1472,7 @@ impl Store for Sqlite {
         operator: String,
         now: i64,
     ) -> Result<Option<Dropped>> {
+        let loaded = self.loaded.clone();
         self.run(move |c| {
             let tx = c.transaction_with_behavior(TransactionBehavior::Immediate)?;
             let commits: Option<i64> = tx
@@ -1442,7 +1482,7 @@ impl Store for Sqlite {
                 return Err(StoreError::Drop("the base holds no such team"));
             };
             let page = Page { entries: 1, bytes: usize::MAX };
-            let Some(entry) = read_entries(&tx, &team, stream, seq, page, true)?
+            let Some(entry) = read_entries(&tx, &team, stream, seq, page, &loaded)?.0
                 .into_iter()
                 .next()
                 .filter(|e| e.seq == seq)
@@ -3053,12 +3093,13 @@ impl Store for Sqlite {
         quotas: Quotas,
         page: Page,
     ) -> Result<(Id, Entry, Entry)> {
+        let loaded = self.loaded.clone();
         self.run(move |c| {
             let tx = c.transaction_with_behavior(TransactionBehavior::Immediate)?;
             let (device, _) = waiting(&tx, &team, &request, now)?.ok_or(StoreError::NoRequest)?;
             let (commit, welcome, role) = entry.entries(now);
-            let (commit, _) = append_in(&tx, &team, Stream::Team, commit, &quotas, page)?;
-            let (welcome, _) = append_in(&tx, &team, Stream::Team, welcome, &quotas, page)?;
+            let (commit, _) = append_in(&tx, &team, Stream::Team, commit, &quotas, page, &loaded)?;
+            let (welcome, _) = append_in(&tx, &team, Stream::Team, welcome, &quotas, page, &loaded)?;
             let count: i64 = tx.query_row(
                 "SELECT COUNT(*) FROM members WHERE team_id = ?1 AND revoked_at IS NULL",
                 [team.as_slice()],

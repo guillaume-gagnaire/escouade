@@ -13,6 +13,7 @@ use escouade_team::crypto::{ObjectId, Role};
 use escouade_team::server::{self, Presented, RecoveryToken, CERT_STREAM};
 use escouade_team::wire::*;
 use escouade_team::{ClientError, Error, ServerSession, Team};
+use escouade_team_server::operate::MAX_PASSAGE;
 use std::sync::Arc;
 
 both!(
@@ -336,6 +337,19 @@ async fn a_new_certificate_is_followed_on_an_administrator_s_word_alone(b: Backe
     let given = server::passages(&*anonymous, &team).await.unwrap();
     assert_eq!(given.len(), 1);
     assert!(bob.server_cert_in(&given, &seen, 900).unwrap());
+    // The server bounds such a word: the longest one a device signs is far below, and one past it is refused as such.
+    let longest = alice
+        .device()
+        .sign_server_cert([0xff; 16], [0xff; 32], u64::MAX)
+        .unwrap();
+    let size = escouade_team::wire::encode(&longest).len();
+    assert!(size * 8 <= MAX_PASSAGE, "a word of {size} bytes");
+    let e = alice
+        .client()
+        .append_project(&CERT_STREAM.0, &vec![1; MAX_PASSAGE + 1])
+        .await
+        .unwrap_err();
+    assert_eq!((e.status(), e.code()), (Some(413), Some("too_large")));
     // Not another certificate, another server's, nor an old word played again after a later pin.
     let other = Presented {
         fingerprint: [0xac; 32],
