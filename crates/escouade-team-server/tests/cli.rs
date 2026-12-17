@@ -54,8 +54,10 @@ fn assert_nothing_created(dir: &tempfile::TempDir) {
 
 fn help_of(command: &str, flag: &str, extra: &[&str]) {
     let dir = tempfile::tempdir().unwrap();
-    let port = free_port();
-    let listen = format!("127.0.0.1:{port}");
+    // The port `serve` is given stays the test's own throughout: given back before the run, any process of the machine
+    // may take it, and what answers on it then says nothing of `serve` (see `a_port_given_back_may_be_another_s`).
+    let held = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let listen = held.local_addr().unwrap().to_string();
     let mut args = vec![command, flag];
     args.extend_from_slice(extra);
     if command == "serve" {
@@ -84,10 +86,29 @@ fn help_of(command: &str, flag: &str, extra: &[&str]) {
         text(&out.stderr)
     );
     assert_nothing_created(&dir);
-    assert!(
-        TcpStream::connect(("127.0.0.1", port)).is_err(),
-        "a port was opened"
-    );
+}
+
+/// What `help_of` rests on: a `serve` that does listen on a port already held ends in error and says so, so that a
+/// `--help` that would run it is seen by its status and its output.
+#[test]
+fn serve_on_a_port_held_says_so() {
+    let dir = tempfile::tempdir().unwrap();
+    let held = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let listen = held.local_addr().unwrap().to_string();
+    let out = run(dir.path(), &["serve", "--listen", &listen]);
+    assert_ne!(out.status.code(), Some(0), "{}", text(&out.stdout));
+    assert!(text(&out.stderr).contains(&listen), "{}", text(&out.stderr));
+}
+
+/// Why `help_of` holds its port: one given back is anybody's. Another listener takes it, and a connection to it is
+/// answered without `serve` having run: what the test read before as « a port was opened ».
+#[test]
+fn a_port_given_back_may_be_another_s() {
+    let port = free_port();
+    let Ok(_another) = std::net::TcpListener::bind(("127.0.0.1", port)) else {
+        return; // Taken already by another process: the same proof.
+    };
+    assert!(TcpStream::connect(("127.0.0.1", port)).is_ok());
 }
 
 /// `init` went with protocol 1 (ESC-859): asked, it says where it went, and runs nothing.
@@ -111,22 +132,24 @@ fn init_is_gone_and_says_where() {
     }
 }
 
-/// The binary built without the feature `test-support` (the published one) has no `test-team`: an unknown command,
-/// which creates nothing. Under a build of the whole workspace the tests of the client turn the feature on: this test
-/// runs with `cargo test -p escouade-team-server`, as the server's job does.
+/// The binary built without the feature `test-support` (the published one) has neither `test-team` nor `test-open`:
+/// unknown commands, which create nothing. Under a build of the whole workspace the tests of the client turn the feature
+/// on: this test runs with `cargo test -p escouade-team-server`, as the server's job does.
 #[cfg(not(feature = "test-support"))]
 #[test]
-fn without_the_test_feature_test_team_is_an_unknown_command() {
+fn without_the_test_feature_its_commands_are_unknown() {
     for args in [
         &["test-team"][..],
         &["test-team", "--data", "base"],
         &["help", "test-team"],
+        &["test-open", "--data", "base"],
+        &["help", "test-open"],
     ] {
         let dir = tempfile::tempdir().unwrap();
         let out = run(dir.path(), args);
         assert_eq!(out.status.code(), Some(2), "{args:?}");
         assert!(
-            text(&out.stderr).contains("unknown command: test-team"),
+            text(&out.stderr).contains("unknown command: test-"),
             "{args:?}: {}",
             text(&out.stderr)
         );

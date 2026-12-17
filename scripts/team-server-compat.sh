@@ -6,8 +6,9 @@
 #
 #   sh scripts/team-server-compat.sh [<version>...]     every version of the list by default
 #
-# COMPAT_LIST: the list, tests/compat/team-servers.json by default (the versions published in protocol 2; an empty one
-# runs nothing and succeeds). The servers of protocol 1 are refused by the client since MT-3: no list holds them.
+# COMPAT_LIST: the list, tests/compat/team-servers.json by default: the oldest version still allowed and the latest of
+# each protocol, from the first one published in protocol 2 (2.3.0-beta.23) on. Its "$comment" says how to add one; an
+# empty list is a failure. The servers of protocol 1 are refused by the client since MT-3: no list holds them.
 #
 # COMPAT_STEP: fetch (download and check), test (run the tests on what was fetched), all (the default). The CI's job
 # does all; on Windows, fetch in Git Bash (Node checks the signature) and test in WSL (the program is Linux's):
@@ -29,9 +30,8 @@ else
   versions=$(grep -o '"version": *"[^"]*"' "$list" | sed 's/.*"\([^"]*\)"$/\1/')
 fi
 if [ -z "$versions" ]; then
-  # No published server has this handshake yet: nothing to run against, which is no failure.
-  echo "== no published escouade-team-server in $list yet: nothing to run"
-  exit 0
+  echo "team-server-compat.sh: no version in $list: nothing would be proved" >&2
+  exit 1
 fi
 
 fetch() {
@@ -61,9 +61,8 @@ run() {
   [ -f "$program" ] || { echo "team-server-compat.sh: $v not fetched in $work (COMPAT_STEP=fetch)" >&2; exit 1; }
   said=$("$program" --version)
   [ "$said" = "escouade-team-server $v" ] || { echo "team-server-compat.sh: $program says « $said »" >&2; exit 1; }
-  # What the list says it lacks (`"without": [...]`, on its line or the next ones up to the next version).
-  without=$(awk -v v="\"$v\"" '$0 ~ "\"version\"" { on = index($0, v) > 0 } on && /"without"/ { print }' "$list" |
-    grep -o '"[a-z_]*"' | grep -v without | tr -d '"' | tr '\n' ' ')
+  # What the list says it lacks (`"without": [...]`, on its version's line).
+  without=$(grep -F "\"version\": \"$v\"" "$list" | sed -n 's/.*"without": *\[\([^]]*\)\].*/\1/p' | tr -d '",')
   echo "== the client against escouade-team-server $v${without:+ (without: $without)}"
   (cd "$root/src-tauri" && ESCOUADE_TEAM_COMPAT_SERVER="$program" ESCOUADE_TEAM_COMPAT_WITHOUT="$without" \
     cargo test --locked -p escouade-team --test compat -- --test-threads 2)

@@ -570,8 +570,8 @@ async fn the_administrators_and_the_device_that_asked_hear_it_live(b: Backend) {
     let mut admin_live = admin.live(&s).await;
     let mut member_live = member.live(&s).await;
     let mut newcomer_live = newcomer.live(&s).await;
-    // The connections listen a moment after they open.
-    tokio::time::sleep(Duration::from_millis(200)).await;
+    // The administrator's and the member's listen to the team; the newcomer's to no team yet.
+    s.listened(&[(&admin.team, 2)]).await;
 
     let r = request(lookup);
     ask(&newcomer, &admin.team, &r).await.ok();

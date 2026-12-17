@@ -856,8 +856,10 @@ async fn the_rates_are_limited(b: Backend) {
 async fn raw(addr: std::net::SocketAddr, head: &str, body: &[u8]) -> String {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     let mut stream = tokio::net::TcpStream::connect(addr).await.unwrap();
-    stream.write_all(head.as_bytes()).await.unwrap();
-    stream.write_all(body).await.unwrap();
+    // At once: the server answers a length announced too large from the head alone, then closes. A body sent after it would
+    // meet a closed connection, whose reset loses the answer.
+    let sent = [head.as_bytes(), body].concat();
+    stream.write_all(&sent).await.unwrap();
     let mut buf = vec![0u8; 512];
     let n = tokio::time::timeout(Duration::from_secs(5), stream.read(&mut buf))
         .await

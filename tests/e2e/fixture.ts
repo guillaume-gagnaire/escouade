@@ -18,12 +18,14 @@ import { updateTrouble } from './update-guard';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const EXE = process.env.ESCOUADE_E2E_EXE ?? path.join(ROOT, 'src-tauri', 'target', 'debug', 'escouade.exe');
 /**
- * The program of `second()`: a copy of the app under another name, beside it (made by `secondProgram()`). On an elevated CI
+ * The program of `second()`: a copy of the app under another name, beside it (made by `copyOfApp()`). On an elevated CI
  * runner, WebView2 takes its arguments from the machine policy, by the program's name only (ci.yml): under the app's own
  * name, the second app would get the first one's DevTools port, which it cannot open (ESC-496). Under its own, it has a
  * line of its own there.
  */
 const SECOND_EXE = path.join(path.dirname(EXE), `escouade-second${path.extname(EXE)}`);
+/** The program of `third()`, likewise (ESC-870). */
+const THIRD_EXE = path.join(path.dirname(EXE), `escouade-third${path.extname(EXE)}`);
 /**
  * `ESCOUADE_E2E_POLICY_LIKE=1`: the WebView2 of each launch as an elevated runner starts it (ESC-496), without elevation.
  * There, WebView2 ignores the `WEBVIEW2_*` variables: its folder is the one the app gives by its API
@@ -81,6 +83,9 @@ export interface App {
    * that copy, ci.yml); it is killed with the test (ESC-496).
    */
   second: (data: string) => Promise<Page>;
+  /** A third app beside the two others, as `second()` (ESC-870: three clients, two teams): `escouade-third.exe`, `webview-3`,
+   *  `ESCOUADE_E2E_THIRD_CDP_PORT` else the first port plus two. */
+  third: (data: string) => Promise<Page>;
   /** When the launch the test is on was started (ms since the epoch, just before its process): the startup bench's origin (INT-0). */
   launchedAt: () => number;
   /** Why the launch the test is on ended (`exit code 0 (0x0)` for an app that quit by itself), null while it runs. */
@@ -472,37 +477,39 @@ function webviewEnv(program: string, port: number, folder: string, firstPort: nu
 
 /**
  * The DevTools port the machine policy of ci.yml opens for a program, by its name: the app's own (`escouade.exe`) on the
- * first port, its copy for `second()` (`escouade-second.exe`) on the next one; none for another name.
+ * first port, its copies for `second()` (`escouade-second.exe`) and `third()` (`escouade-third.exe`) on the next ones; none
+ * for another name.
  */
 function policyPortOf(program: string, firstPort: number): number | null {
   const name = path.basename(program).toLowerCase();
   if (name === path.basename(EXE).toLowerCase()) return firstPort;
   if (name === path.basename(SECOND_EXE).toLowerCase()) return firstPort + 1;
+  if (name === path.basename(THIRD_EXE).toLowerCase()) return firstPort + 2;
   return null;
 }
 
 /**
- * The copy of the app `second()` runs (`SECOND_EXE`), made again when the app was built since: the same size and time as
- * the app's program. A copy still running (an app of a test interrupted) cannot be replaced: said so.
+ * The copy of the app `second()` or `third()` runs (`SECOND_EXE`, `THIRD_EXE`), made again when the app was built since:
+ * the same size and time as the app's program. A copy still running (an app of a test interrupted) cannot be replaced: said so.
  */
-function secondProgram(): string {
+function copyOfApp(copy: string): string {
   const same = () => {
-    const [a, b] = [EXE, SECOND_EXE].map((p) => (fs.existsSync(p) ? fs.statSync(p) : null));
+    const [a, b] = [EXE, copy].map((p) => (fs.existsSync(p) ? fs.statSync(p) : null));
     return !!a && !!b && b.size === a.size && Math.abs(b.mtimeMs - a.mtimeMs) < 2000;
   };
-  if (same()) return SECOND_EXE;
+  if (same()) return copy;
   // Copied aside, then put in place at once: two workers may make it at the same time.
-  const part = `${SECOND_EXE}.${process.pid}.part`;
+  const part = `${copy}.${process.pid}.part`;
   try {
     fs.copyFileSync(EXE, part);
     const { atime, mtime } = fs.statSync(EXE);
     fs.utimesSync(part, atime, mtime);
-    fs.renameSync(part, SECOND_EXE);
+    fs.renameSync(part, copy);
   } catch (e) {
     fs.rmSync(part, { force: true });
-    if (!same()) throw new Error(`could not copy the app to ${SECOND_EXE} for a second app (still running?): ${(e as Error).message}`);
+    if (!same()) throw new Error(`could not copy the app to ${copy} for another app (still running?): ${(e as Error).message}`);
   }
-  return SECOND_EXE;
+  return copy;
 }
 
 export type Language = 'fr' | 'en';
@@ -707,11 +714,11 @@ export const test = base.extend<{
       // CI runs elevated, where WebView2 ignores WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: the workflow
       // opens a fixed port through the machine policy instead (tests run one at a time), by the program's name
       // (`second()` runs a copy under another name for that, ESC-496; ESCOUADE_E2E_POLICY_LIKE=1 does the same here).
-      // Outside CI, a port drawn at random, free with the next one (`second()`'s): another worktree's e2e may run an app on
-      // the one drawn, which would never close; another is drawn then (ESC-496).
+      // Outside CI, a port drawn at random, free with the next two (`second()`'s, `third()`'s): another
+      // worktree's e2e may run an app on the one drawn, which would never close; another is drawn then (ESC-496).
       const port = FIXED_PORT
         ? FIXED_PORT
-        : await freePort(() => 9400 + (testInfo.workerIndex * 50 + Math.floor(Math.random() * 50)), { span: 2 });
+        : await freePort(() => 9400 + (testInfo.workerIndex * 50 + Math.floor(Math.random() * 50)), { span: 3 });
       // The instance of the test before may still be dying, and answering on the fixed port of CI: connect() would attach to
       // it. Wait for it to be gone.
       if (FIXED_PORT && !(await waitForPortToClose(port))) {
@@ -905,8 +912,8 @@ export const test = base.extend<{
       const current = () => instance as Instance;
       // The first app's WebView2 folder, which its browser holds until its last process is gone.
       const webviewFolder = path.join(root, 'webview');
-      /** The second app of a test of two live clients, and its port. */
-      const others: { instance: Instance; port: number; data: string }[] = [];
+      /** The second app of a test of two live clients (and the third of three), its port and its WebView2 folder. */
+      const others: { instance: Instance; port: number; data: string; folder: string }[] = [];
       // The ports of the test's apps, for the diagnostics.
       const ports = () => [port, ...others.map((o) => o.port)];
       // Attaches Playwright to the WebView2 of a launch: the first app's (on `port`), or a second one's (`on`).
@@ -1005,6 +1012,50 @@ export const test = base.extend<{
           );
           return app.page;
         };
+        /** `second()` and `third()`: the app number `n`, from its `copy` of the program, on `dataDir`. */
+        const another = async (n: number, copy: string, dataDir: string, givenPort?: string): Promise<Page> => {
+          // The port after the app's before (checked free with the first one's, outside CI), or the one given; with
+          // POLICY_LIKE, never another, as ci.yml's policy.
+          let port2 = givenPort ? Number(givenPort) : port + n - 1;
+          if (!FIXED_PORT && !POLICY_LIKE && !givenPort) {
+            let next = port2;
+            port2 = await freePort(() => next++);
+          } else if (!(await waitForPortToClose(port2))) throw new Error(`something still listens on port ${port2}: no app ${n}`);
+          // Its own program (the policy's line of an elevated runner is by name), WebView2 folder and port: nothing shared
+          // with the other apps but what the test gives them (a team's server), not even a local storage (ESC-496).
+          const program = copyOfApp(copy);
+          const folder = path.join(root, `webview-${n}`);
+          const env2: NodeJS.ProcessEnv = {
+            ...env,
+            ESCOUADE_DATA_DIR: dataDir,
+            ...webviewEnv(program, port2, folder, port),
+            // Its own port of the remote API, after the first app's.
+            ...(REMOTE ? { ESCOUADE_REMOTE_API: String(REMOTE_PORT ? REMOTE_PORT + n - 1 : 0) } : {}),
+          };
+          const errFile = path.join(root, `app-${n}-stderr.log`);
+          const other = { instance: null as unknown as Instance, port: port2, data: dataDir, folder };
+          others.push(other);
+          const p = await appReady(
+            await startAttached(
+              () => startApp(env2, errFile, [], program),
+              (launch) => (other.instance = launch),
+              { port: port2, data: dataDir, stderr: errFile },
+              folder,
+            ),
+          );
+          // The page attached is this app's, not another one's seen through another port: the app says its data folder.
+          const shown = await p.evaluate(() =>
+            (window as unknown as { __TAURI_INTERNALS__: { invoke(c: string): Promise<string> } }).__TAURI_INTERNALS__.invoke('data_dir'),
+          );
+          if (path.resolve(shown).toLowerCase() !== path.resolve(dataDir).toLowerCase()) {
+            throw new Error(
+              `the page on port ${port2} is not the app ${n}'s: its data folder is ${shown}, not ${dataDir}\n` +
+                (await launchLogs(dataDir, errFile)),
+            );
+          }
+          await expect(p.getByRole('button', { name: LABELS[language].addProject }).first()).toBeVisible({ timeout: 45_000 });
+          return p;
+        };
         const app: App = {
           page,
           repo,
@@ -1034,48 +1085,8 @@ export const test = base.extend<{
             datas.add(dataDir);
             return relaunch(true, ranOn);
           },
-          second: async (dataDir: string) => {
-            // The next port (checked free with the first one's, outside CI), or the one given; with POLICY_LIKE, always the
-            // next one, as ci.yml's policy.
-            let port2 = process.env.ESCOUADE_E2E_SECOND_CDP_PORT ? Number(process.env.ESCOUADE_E2E_SECOND_CDP_PORT) : port + 1;
-            if (!FIXED_PORT && !POLICY_LIKE && !process.env.ESCOUADE_E2E_SECOND_CDP_PORT) {
-              let next = port2;
-              port2 = await freePort(() => next++);
-            } else if (!(await waitForPortToClose(port2))) throw new Error(`something still listens on port ${port2}: no second app`);
-            // Its own program (the policy's line of an elevated runner is by name), WebView2 folder and port: nothing shared
-            // with the first app but what the test gives both (a team's server), not even a local storage (ESC-496).
-            const program = secondProgram();
-            const env2: NodeJS.ProcessEnv = {
-              ...env,
-              ESCOUADE_DATA_DIR: dataDir,
-              ...webviewEnv(program, port2, path.join(root, 'webview-2'), port),
-              // Its own port of the remote API, next to the first app's.
-              ...(REMOTE ? { ESCOUADE_REMOTE_API: String(REMOTE_PORT ? REMOTE_PORT + 1 : 0) } : {}),
-            };
-            const errFile = path.join(root, 'app-2-stderr.log');
-            const other = { instance: null as unknown as Instance, port: port2, data: dataDir };
-            others.push(other);
-            const p = await appReady(
-              await startAttached(
-                () => startApp(env2, errFile, [], program),
-                (launch) => (other.instance = launch),
-                { port: port2, data: dataDir, stderr: errFile },
-                path.join(root, 'webview-2'),
-              ),
-            );
-            // The page attached is the second app's, not the first one's seen through another port: the app says its data folder.
-            const shown = await p.evaluate(() =>
-              (window as unknown as { __TAURI_INTERNALS__: { invoke(c: string): Promise<string> } }).__TAURI_INTERNALS__.invoke('data_dir'),
-            );
-            if (path.resolve(shown).toLowerCase() !== path.resolve(dataDir).toLowerCase()) {
-              throw new Error(
-                `the page on port ${port2} is not the second app's: its data folder is ${shown}, not ${dataDir}\n` +
-                  (await launchLogs(dataDir, errFile)),
-              );
-            }
-            await expect(p.getByRole('button', { name: LABELS[language].addProject }).first()).toBeVisible({ timeout: 45_000 });
-            return p;
-          },
+          second: (dataDir: string) => another(2, SECOND_EXE, dataDir, process.env.ESCOUADE_E2E_SECOND_CDP_PORT),
+          third: (dataDir: string) => another(3, THIRD_EXE, dataDir, process.env.ESCOUADE_E2E_THIRD_CDP_PORT),
         };
         // What the app showed and logged, for a failure on CI (annotations are all we get there).
         const state = async () => {
@@ -1088,7 +1099,7 @@ export const test = base.extend<{
             new Promise<string>((r) => setTimeout(() => r('page not answering'), 5000)),
           ]);
           const second = others.map(
-            (o) => `\n--- second app (${o.instance.stopped ?? 'running'}, port ${o.port}) ---\n${tail(path.join(o.data, 'app.log'), 25)}`,
+            (o) => `\n--- another app (${o.instance.stopped ?? 'running'}, port ${o.port}) ---\n${tail(path.join(o.data, 'app.log'), 25)}`,
           );
           return (
             `--- page ---\n${shown}\n--- app (${current().stopped ?? 'running'}) ---\n` +
@@ -1122,7 +1133,7 @@ export const test = base.extend<{
         if (troubles.length) throw new Error(`an app of the test went for a real update of Escouade (ESC-543):\n${troubles.join('\n')}`);
       } finally {
         for (const other of others) {
-          if (other.instance) await killApp(other.instance, path.join(root, 'webview-2'));
+          if (other.instance) await killApp(other.instance, other.folder);
           await waitForPortToClose(other.port);
         }
         if (instance) await killApp(instance, webviewFolder);

@@ -30,14 +30,23 @@ async function freePort(): Promise<number> {
 
 export interface RunningTeamServer {
   host: string;
+  /** Its data folder: the base, the files. */
+  dir: string;
   /** The line of its log that takes it, while it has no owner (MT-2). */
   claimLine(): string;
   stop(): Promise<void>;
 }
 
-/** A new team server, with no team and no owner, on this machine: its binary built when it is not there. */
-export async function startTeamServer(prefix: string): Promise<RunningTeamServer> {
-  if (!fs.existsSync(BIN)) {
+/**
+ * A new team server, with no team and no owner, on this machine: its binary built when it is not there. `args` are options
+ * of `serve` (its bounds, MT-9). `anyoneCreates`: its policy lets every account create a team, set before it starts by the
+ * hidden command `test-open`.
+ */
+export async function startTeamServer(
+  prefix: string,
+  { args = [], anyoneCreates = false }: { args?: string[]; anyoneCreates?: boolean } = {},
+): Promise<RunningTeamServer> {
+  if (!fs.existsSync(BIN) || (anyoneCreates && !hasTestTeam(BIN))) {
     execFileSync('cargo', ['build', '-p', 'escouade-team-server', '--features', 'test-support'], {
       cwd: path.join(ROOT, 'src-tauri'),
       stdio: 'inherit',
@@ -45,7 +54,8 @@ export async function startTeamServer(prefix: string): Promise<RunningTeamServer
   }
   const dir = fs.mkdtempSync(path.join(process.env.TEMP ?? process.env.TMPDIR ?? '/tmp', prefix));
   const host = `127.0.0.1:${await freePort()}`;
-  const child = spawn(BIN, ['serve', '--data', dir, '--listen', host], { stdio: ['ignore', 'pipe', 'pipe'] });
+  if (anyoneCreates) execFileSync(BIN, ['test-open', '--data', dir], { stdio: 'pipe' });
+  const child = spawn(BIN, ['serve', '--data', dir, '--listen', host, ...args], { stdio: ['ignore', 'pipe', 'pipe'] });
   let said = '';
   for (const out of [child.stdout, child.stderr]) out?.on('data', (d: Buffer) => (said += d.toString()));
   const stop = async () => {
@@ -60,7 +70,7 @@ export async function startTeamServer(prefix: string): Promise<RunningTeamServer
     try {
       if ((await fetch(`http://${host}/healthz`)).ok)
         // eslint-disable-next-line no-control-regex
-        return { host, stop, claimLine: () => /Code de prise : [A-Z0-9-]+/.exec(said.replace(/\x1b\[[0-9;]*m/g, ''))?.[0] ?? '' };
+        return { host, dir, stop, claimLine: () => /Code de prise : [A-Z0-9-]+/.exec(said.replace(/\x1b\[[0-9;]*m/g, ''))?.[0] ?? '' };
     } catch {
       // Not up yet.
     }

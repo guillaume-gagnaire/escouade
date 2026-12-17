@@ -1,6 +1,9 @@
 {
-  "$comment": "Les escouade-team-server publiés contre lesquels la CI fait tourner le client d'équipe (ESC-856, docs/TEAM-SERVER.md §14.1) : le job « Team server (published) », scripts/team-server-compat.sh. Seules les versions publiées après « after » y entrent, en protocole 2 (MT-1 et MT-3) : le client refuse un serveur de protocole 1 (MIN_SERVER_PROTOCOL = 2). La plus ancienne version encore permise et la dernière de chaque protocole. Vide, le job le dit et réussit ; MT-11 le reprend quand une version en protocole 2 est publiée. « without » : les fonctions ajoutées depuis, que le test attend « non servies ». crates/escouade-team/tests/protocol.rs vérifie la liste.",
+  "$comment": "Les escouade-team-server publiés contre lesquels la CI fait tourner le client d'équipe (ESC-856, ESC-870, docs/TEAM-SERVER.md §14.1) : le job « Team server (published) », scripts/team-server-compat.sh. La plus ancienne version que MIN_SERVER_PROTOCOL permet, et la dernière publiée de chaque protocole ; aucune avant « first », la première en protocole 2 (le client refuse un serveur de protocole 1). Ajouter une version : à chaque release, la sienne remplace la dernière de son protocole, sur une seule ligne, « without » compris (la plus ancienne reste) ; un protocole monté ajoute la sienne ; MIN_SERVER_PROTOCOL monté retire les lignes en dessous et change « first ». « why » dit pourquoi elle est là. « without » : les fonctions que compat.rs connaît et qu'elle n'a pas (teams : POST /v2/teams, MT-4 ; manage : « Gérer le serveur » sans la console, MT-10 ; leases : les baux) ; le test échoue s'il est faux. L'essayer avant de la commiter : sh scripts/team-server-compat.sh <version>. crates/escouade-team/tests/protocol.rs vérifie la liste.",
   "repository": "guillaume-gagnaire/escouade",
-  "after": "2.3.0-beta.18",
-  "servers": []
+  "first": "2.3.0-beta.23",
+  "servers": [
+    { "version": "2.3.0-beta.23", "protocol": 2, "without": ["teams", "manage"], "why": "la première en protocole 2" },
+    { "version": "2.3.0-beta.24", "protocol": 2, "without": ["teams", "manage"], "why": "la dernière en protocole 2" }
+  ]
 }

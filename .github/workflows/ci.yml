@@ -849,7 +849,7 @@ jobs:
       # with the options that keep its window drawing out of sight (RENDER_UNSEEN in tests/e2e/fixture.ts).
       # The policy goes by the program's name only: the second app of a test of two live clients
       # (`second()` of the fixture) runs from a copy, escouade-second.exe, to get a port of its own
-      # (9223, ESCOUADE_E2E_CDP_PORT + 1); under the same name, it would be given 9222, already the
+      # (9223, ESCOUADE_E2E_CDP_PORT + 1), the third of a test of three (`third()`) from escouade-third.exe (9224); under the same name, it would be given 9222, already the
       # first app's, and open none (ESC-496). Each app's WebView2 folder is given by the app's API
       # (ESCOUADE_WEBVIEW_DIR, which an elevated process follows), one per app and per test.
       - name: Open the app's WebView2 DevTools port
@@ -860,6 +860,7 @@ jobs:
           New-Item -Path $key -Force | Out-Null
           New-ItemProperty -Path $key -Name 'escouade.exe' -Value "--remote-debugging-port=9222 $unseen" -PropertyType String -Force | Out-Null
           New-ItemProperty -Path $key -Name 'escouade-second.exe' -Value "--remote-debugging-port=9223 $unseen" -PropertyType String -Force | Out-Null
+          New-ItemProperty -Path $key -Name 'escouade-third.exe' -Value "--remote-debugging-port=9224 $unseen" -PropertyType String -Force | Out-Null
 
       # A test that fails runs again twice (playwright.config.ts): the one that passes then is reported
       # as flaky, and its trace is kept. Each runner takes a sixth of the tests (Playwright's shards): in 3, a part took
@@ -1348,10 +1349,9 @@ jobs:
   # .github/workflows/fuzz.yml (weekly, or by hand). fuzz/ is a package of its own (its lock, its nightly): nothing of it
   # reaches src-tauri/Cargo.lock nor `cargo deny`.
   # The client of the team server against the published escouade-team-server (ESC-856, docs/TEAM-SERVER.md §14.1): each
-  # version of tests/compat/team-servers.json (the oldest still allowed, the latest of each protocol, among those published
-  # with ESC-856's handshake), its Linux archive from the release checked by its .sha256 and its .sig, then
-  # crates/escouade-team/tests/compat.rs against its program. Until one is published the list is empty: the job says so
-  # and passes.
+  # version of tests/compat/team-servers.json (the oldest still allowed, the latest of each protocol, from the first one
+  # published in protocol 2 on: 2.3.0-beta.23, MT-11), its Linux archive from the release checked by its .sha256 and its
+  # .sig, then crates/escouade-team/tests/compat.rs against its program. The list says how to add a version.
   # A job of its own beside escouade-server's (ESC-855): they may come together later.
   team-server-compat:
     name: Team server (published)

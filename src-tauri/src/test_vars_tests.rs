@@ -29,11 +29,13 @@ const NOT_OF_TESTS: &[(&str, &str)] = &[
     ),
 ];
 
-/// The files compiled for the tests alone (their `mod` is under `#[cfg(test)]`), by the end of their path.
+/// The files compiled for the tests alone, by the end of their path: their `mod` is under `#[cfg(test)]`, or under the
+/// feature `fuzzing`, which the package `fuzz/` alone asks for.
 const TESTS_ALONE: &[&str] = &[
     "src-tauri/src/fluxbench.rs",
     "src-tauri/src/engine/bench/",
     "crates/escouade-team-crypto/src/vectors.rs",
+    "crates/escouade-team-server/src/fuzzing/",
 ];
 
 /// The sources of the app and of its crates, without their tests.

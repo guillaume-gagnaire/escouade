@@ -11,19 +11,25 @@
 //!   it is told the server is too old; a client older than the server serves is told to update. Both ways: a newer
 //!   server takes an older client it still serves (against this tree's alone, played at another protocol).
 //! - A route the server does not have (a newer server's): « not served », and the lease of the team's Overseer waits
-//!   without an error.
+//!   without an error. Those of « Gérer le serveur » without the console (MT-10) too, each of them.
 
 mod common;
 
 use std::net::SocketAddr;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use common::*;
+use escouade_cert::claim::OwnerKey;
+use escouade_cert::client::Way;
+use escouade_cert::verify::public_verifier;
+use escouade_cert::PinStore;
+use escouade_team::claim::{claim_for_device, By};
 use escouade_team::client::patiently;
 use escouade_team::crypto::invite::InviteLink;
 use escouade_team::crypto::{ProjectId, Purpose, Role};
 use escouade_team::lease::{self, LeaseKeeper};
+use escouade_team::server::{self, RecoveryToken};
 use escouade_team::wire::{self, Protocols};
 use escouade_team::{ClientError, Error, LeaseState, LiveEvent, Team, Transport};
 use escouade_team_server::config::Config;
@@ -45,10 +51,8 @@ enum Under {
 struct Bench {
     under: Under,
     relay: Relay,
-    /// The program and the data folder of a published server, for its next team's token.
+    /// The program and the data folder of a published server.
     program: Option<(PathBuf, PathBuf)>,
-    /// Its tokens drawn before it served.
-    tokens: std::sync::Mutex<Vec<String>>,
     _dir: tempfile::TempDir,
 }
 
@@ -61,25 +65,67 @@ impl Drop for Bench {
     }
 }
 
-/// A published server's team: the one-use token of its first administrator, a word of 20 characters or more alone on
-/// its line. The published servers of protocol 2 have no command for it (`init` is gone, the teams are made from
-/// Escouade, MT-4): MT-11 brings this job back against them; until then the CI's list is empty.
-fn init(program: &PathBuf, data: &PathBuf) -> String {
+/// The owner's key of a published server, inscribed in its deployment (`ESCOUADE_OWNER`): of the test alone.
+const OWNER: [u8; 32] = [7; 32];
+
+/// What the list says a published server is without (`"without"`, `ESCOUADE_TEAM_COMPAT_WITHOUT`).
+fn without(what: &str) -> bool {
+    std::env::var("ESCOUADE_TEAM_COMPAT_WITHOUT")
+        .unwrap_or_default()
+        .split_whitespace()
+        .any(|w| w == what)
+}
+
+/// A team on a published server that cannot make one (`"without": ["teams"]`: protocol 2 before `POST /v2/teams`, MT-4,
+/// when Escouade had no gesture for it either): its row and its founder's put in the server's own base, then the
+/// one-use token of an administrator by its command `recovery-token`, as its operator does. The columns are those of
+/// 2.3.0-beta.23 and beta.24, which no longer change: a later server makes its teams itself.
+fn team_in_the_base(program: &Path, data: &Path) -> String {
+    let id = |n: u8| -> [u8; 16] {
+        let mut id = [n; 16];
+        getrandom::fill(&mut id[1..]).unwrap();
+        id
+    };
+    let (team, account, device) = (id(1), id(2), id(3));
+    let db = rusqlite::Connection::open(data.join("team.db")).unwrap();
+    db.busy_timeout(Duration::from_secs(10)).unwrap();
+    db.execute(
+        "INSERT INTO accounts (id, created_at) VALUES (?1, 1)",
+        [&account[..]],
+    )
+    .unwrap();
+    db.execute(
+        "INSERT INTO devices (id, account_id, public_key, created_at) VALUES (?1, ?2, ?3, 1)",
+        [&device[..], &account[..], &[team, device].concat()[..]],
+    )
+    .unwrap();
+    db.execute(
+        "INSERT INTO teams (id, created_at, created_by) VALUES (?1, 1, ?2)",
+        [&team[..], &account[..]],
+    )
+    .unwrap();
+    db.execute(
+        "INSERT INTO memberships (team_id, device_id, role, created_at) VALUES (?1, ?2, 'admin', 1)",
+        [&team[..], &device[..]],
+    )
+    .unwrap();
+    drop(db);
     let out = std::process::Command::new(program)
-        .arg("test-team")
+        .args(["recovery-token", "--team", &hex::encode(team)])
         .env("ESCOUADE_TEAM_DATA", data)
         .output()
         .expect("the published server runs");
     assert!(
         out.status.success(),
-        "init: {}",
+        "recovery-token: {}",
         String::from_utf8_lossy(&out.stderr)
     );
+    // The token: the word of 20 characters or more alone on its line.
     String::from_utf8_lossy(&out.stdout)
         .lines()
         .map(str::trim)
         .find(|l| l.len() >= 20 && !l.contains(char::is_whitespace))
-        .expect("init prints a token")
+        .expect("recovery-token prints a token")
         .to_string()
 }
 
@@ -101,7 +147,6 @@ impl Bench {
             under: Under::Here(server),
             relay,
             program: None,
-            tokens: Default::default(),
             _dir: dir,
         }
     }
@@ -109,7 +154,6 @@ impl Bench {
     async fn published(program: PathBuf) -> Bench {
         let dir = tempfile::tempdir().unwrap();
         let data = dir.path().join("server");
-        let token = init(&program, &data);
         // A free address of the machine's, as this tree's server takes in the tests.
         let addr: SocketAddr = {
             let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
@@ -120,6 +164,7 @@ impl Bench {
             .arg("serve")
             .env("ESCOUADE_TEAM_DATA", &data)
             .env("ESCOUADE_TEAM_LISTEN", addr.to_string())
+            .env("ESCOUADE_OWNER", OwnerKey::of_seed(&OWNER).line())
             .stdout(log.try_clone().unwrap())
             .stderr(log)
             .spawn()
@@ -144,7 +189,6 @@ impl Bench {
             under: Under::Published(child),
             relay,
             program: Some((program, data)),
-            tokens: std::sync::Mutex::new(vec![token]),
             _dir: dir,
         };
         assert!(
@@ -159,15 +203,32 @@ impl Bench {
         matches!(self.under, Under::Published(_))
     }
 
-    async fn team_token(&self) -> String {
-        if let Some(t) = self.tokens.lock().unwrap().pop() {
-            return t;
-        }
-        match (&self.under, &self.program) {
-            (Under::Here(s), _) => s.server.new_team_token().await.unwrap(),
-            (_, Some((program, data))) => init(program, data),
-            _ => unreachable!("a published server has its program"),
-        }
+    /// Takes the server for `place`, by the owner's key, as « Prendre le serveur » does (MT-2).
+    async fn taken_by(&self, place: &Place) {
+        let pins = PinStore::in_memory();
+        let builder = || {
+            reqwest::Client::builder()
+                .no_proxy()
+                .timeout(Duration::from_secs(30))
+        };
+        // Any authority: the server is in http on the loopback, where no certificate is shown.
+        let ca = rcgen::generate_simple_self_signed(vec!["localhost".into()]).unwrap();
+        let mut roots = rustls::RootCertStore::empty();
+        roots.add(ca.cert.der().clone()).unwrap();
+        let way = Way {
+            pins: &pins,
+            public: public_verifier(roots),
+            builder: &builder,
+        };
+        let setup = place.setup();
+        let by = By::Owner {
+            seed: &OWNER,
+            claim_key: None,
+            pasted: None,
+        };
+        claim_for_device(&way, &self.relay.base(), &setup.server, &setup.vault, by)
+            .await
+            .unwrap_or_else(|e| panic!("the server is taken by its owner: {e}"));
     }
 
     fn place(&self) -> Place {
@@ -201,8 +262,16 @@ impl Bench {
         place: &Place,
         who: escouade_team::crypto::MemberId,
     ) -> Result<Team, Error> {
-        let token = self.team_token().await;
-        Team::create(place.setup(), Some(&token), who, None, NOW)
+        // A published server: as the app does, its owner's team made without a token; one that cannot, by its base.
+        let token = match (&self.under, &self.program) {
+            (Under::Here(s), _) => Some(s.server.new_team_token().await.unwrap()),
+            (_, Some((program, data))) if without("teams") => Some(team_in_the_base(program, data)),
+            _ => {
+                self.taken_by(place).await;
+                None
+            }
+        };
+        Team::create(place.setup(), token.as_deref(), who, None, NOW)
             .await
             .map(|(team, _recovery)| team)
     }
@@ -316,6 +385,102 @@ async fn everyday_work_goes_through_whatever_the_server() {
             alice.client().protocol(),
             Protocols::OURS.common(server).unwrap()
         );
+    })
+    .await;
+}
+
+/// The way of the app on a new server (MT-2, MT-4): its owner takes it, then makes a team without a token. A published
+/// server of before `POST /v2/teams` is taken as well, and the team is « not served »: what the list says of it
+/// (`"without": ["teams"]`) is true, and goes once it is not.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn its_owner_takes_the_server_and_makes_a_team_there_or_is_told_it_is_not_served() {
+    patiently(async {
+        let bench = match published() {
+            Some(program) => Bench::published(program).await,
+            None => Bench::here(|c| c.claim.owner = Some(OwnerKey::of_seed(&OWNER))).await,
+        };
+        let place = bench.place();
+        bench.taken_by(&place).await;
+        let made = Team::create(place.setup(), None, member(1), None, NOW).await;
+        if bench.published_run() && without("teams") {
+            let e = made.err().expect("this server makes no team");
+            assert!(matches!(e, Error::Client(ClientError::NotServed)), "{e:?}");
+        } else {
+            let (team, _recovery) = made.expect("the owner's team");
+            assert_eq!(team.client().devices().await.unwrap().len(), 1);
+        }
+    })
+    .await;
+}
+
+/// What « Gérer le serveur » does without the console (MT-10), by the server's owner, by an administrator of a team and
+/// without a session: answered, or « not served » by a server of before (`"without": ["manage"]`), each of them, and
+/// never another error.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_server_is_managed_without_the_console_or_is_told_it_is_not_served() {
+    patiently(async {
+        let bench = match published() {
+            Some(program) => Bench::published(program).await,
+            None => Bench::here(|c| c.claim.owner = Some(OwnerKey::of_seed(&OWNER))).await,
+        };
+        let (place, pa) = (bench.place(), bench.place());
+        bench.taken_by(&place).await;
+        let owner = Team::session(&place.setup()).unwrap().expect("its key");
+        let token = match &bench.program {
+            None => None,
+            Some((program, data)) if without("teams") => Some(team_in_the_base(program, data)),
+            Some(_) => None,
+        };
+        // The owner's own team, on a server that makes one; a team of its base on one that cannot.
+        let by = if token.is_some() { &pa } else { &place };
+        let (alice, _recovery) = Team::create(by.setup(), token.as_deref(), member(1), None, NOW)
+            .await
+            .expect("a team");
+        let (client, id) = (alice.client(), alice.id());
+        let anyone = pa.setup().transport;
+        let recovery = RecoveryToken::draw().unwrap();
+
+        let mut said = vec![
+            ("asked", owner.server_asked().await.err()),
+            ("config", owner.server_config().await.err()),
+            ("audit-key", owner.server_audit_key().await.err()),
+            ("backup's state", owner.backup_state().await.err()),
+            ("backup", owner.make_backup().await.err()),
+            ("restore's state", owner.restore_state().await.err()),
+            ("blocked", client.blocked().await.err()),
+            ("the team's audit-key", client.audit_key().await.err()),
+            (
+                "recovery",
+                server::ask_recovery(&*anyone, &id, &recovery).await.err(),
+            ),
+            (
+                "recovery's state",
+                server::recovery_state(&*anyone, &recovery).await.err(),
+            ),
+            ("passages", server::passages(&*anyone, &id).await.err()),
+        ];
+        let without = bench.published_run() && without("manage");
+        if without {
+            // Refused by a server that has them: it holds a team, it waits for no archive, nothing is asked of it. The
+            // update is not asked of one that has it: it would go and read the releases.
+            said.extend([
+                ("update", owner.server_update().await.err()),
+                ("restore", owner.begin_restore(1).await.err()),
+                ("a piece", owner.restore_piece(0, vec![0]).await.err()),
+                ("apply", owner.apply_restore().await.err()),
+                (
+                    "grant",
+                    owner.settle_recovery(&recovery.hash(), true).await.err(),
+                ),
+            ]);
+        }
+        for (what, e) in said {
+            match e {
+                Some(ClientError::NotServed) => assert!(without, "{what}: this server has it"),
+                None => assert!(!without, "{what}: this server is said to be without it"),
+                Some(e) => panic!("{what}: never another error: {e:?}"),
+            }
+        }
     })
     .await;
 }
@@ -458,11 +623,7 @@ async fn a_route_the_server_does_not_have_is_not_served() {
         // The leases, whether this server has them or not: a server that has them answers (a member is refused them,
         // they are the team's machines'), one of before them does not serve them.
         // The list of the published servers says the one without them (`ESCOUADE_TEAM_COMPAT_WITHOUT`).
-        let without = bench.published_run()
-            && std::env::var("ESCOUADE_TEAM_COMPAT_WITHOUT")
-                .unwrap_or_default()
-                .split_whitespace()
-                .any(|w| w == "leases");
+        let without = bench.published_run() && without("leases");
         match client.lease(lease::OVERSEER).await {
             Err(ClientError::NotServed) => assert!(without, "this server has the leases"),
             Ok(_) | Err(ClientError::Refused { status: 403, .. }) => {

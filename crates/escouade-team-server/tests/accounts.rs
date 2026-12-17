@@ -305,6 +305,9 @@ async fn a_device_taken_out_of_the_account_is_refused_everywhere(b: Backend) {
     let token = paired(&s, &a, &[&first, &second]).await;
     let (new, _) = enter(&s, &token).await.unwrap();
     let mut live = new.live(&s).await;
+    // The one live connection of the server: it listens to both teams once it is open (ESC-897), before anything is
+    // taken out of them.
+    s.listened(&[(&first, 1), (&second, 1)]).await;
     assert_eq!(
         a.client
             .status(

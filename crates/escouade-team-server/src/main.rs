@@ -248,6 +248,16 @@ Usage:
     escouade-team-server test-team [--data <DIR>] [--database <URL>]
 ";
 
+/// The other one: the policy opened to every account (`Creators::Anyone`), before the server starts. A device's app that
+/// is not the owner's creates its team then (`POST /v2/teams`), as on an open server.
+#[cfg(feature = "test-support")]
+const HELP_TEST_OPEN: &str = "\
+escouade-team-server test-open: for the tests alone, let every account create a team.
+
+Usage:
+    escouade-team-server test-open [--data <DIR>] [--database <URL>]
+";
+
 fn command_help(command: &str) -> Option<&'static str> {
     match command {
         "serve" => Some(HELP_SERVE),
@@ -257,6 +267,8 @@ fn command_help(command: &str) -> Option<&'static str> {
         "apply-update" => Some(HELP_APPLY_UPDATE),
         #[cfg(feature = "test-support")]
         "test-team" => Some(HELP_TEST_TEAM),
+        #[cfg(feature = "test-support")]
+        "test-open" => Some(HELP_TEST_OPEN),
         _ => None,
     }
 }
@@ -603,6 +615,20 @@ async fn run(args: Args) -> Result<(), String> {
             println!("    {token}");
             println!();
             Ok(())
+        }
+        #[cfg(feature = "test-support")]
+        "test-open" => {
+            let server = Server::open(args.config()?)
+                .await
+                .map_err(|e| e.to_string())?;
+            let mut policy = server.app().server.policy();
+            policy.creators = escouade_team_server::db::Creators::Anyone;
+            server
+                .app()
+                .store
+                .set_policy(&policy)
+                .await
+                .map_err(|e| e.to_string())
         }
         "recovery-token" => {
             let team = args

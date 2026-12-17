@@ -231,6 +231,23 @@ impl TestServer {
         assert_eq!(r.status(), StatusCode::NO_CONTENT);
     }
 
+    /// Waits until each team has that many live connections that listen to it.
+    pub async fn listened(&self, teams: &[(&[u8], usize)]) {
+        let hub = &self.server.app().hub;
+        let end = tokio::time::Instant::now() + Duration::from_secs(30);
+        for (team, n) in teams {
+            let id: [u8; 16] = (*team).try_into().expect("a team's id");
+            while hub.listeners(&id) != *n {
+                assert!(
+                    tokio::time::Instant::now() < end,
+                    "{} live connections listen to the team, not {n}",
+                    hub.listeners(&id)
+                );
+                tokio::time::sleep(Duration::from_millis(2)).await;
+            }
+        }
+    }
+
     /// The PostgreSQL schema of the test, None on SQLite.
     pub fn schema(&self) -> Option<&str> {
         self.schema.as_deref()

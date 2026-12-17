@@ -6,12 +6,10 @@
 #[macro_use]
 mod common;
 
-use std::time::Duration;
-
 use common::*;
 use escouade_team_server::api::wire::*;
 use escouade_team_server::api::{ARRIVAL_STREAM, MAX_CARD};
-use escouade_team_server::db::Role;
+use escouade_team_server::db::{Quotas, Role};
 use escouade_team_server::transport::cbor;
 use escouade_team_server::util::{now, random};
 use reqwest::{Method, StatusCode};
@@ -113,15 +111,27 @@ async fn a_lookup_replaced_removed_expired_or_unknown_finds_the_same_404(b: Back
         .await
         .ok();
     assert_eq!(remove(&other).await, StatusCode::NO_CONTENT);
-    // A code that expires in a second.
+    // A code that expires: in an hour first, its card found.
     let third = s.new_team().await;
-    put(&third, &code(expiring, b"card", Some(now() + 1)))
+    put(&third, &code(expiring, b"card", Some(now() + 3600)))
         .await
         .ok();
     let got: CodeCard =
         ciborium::from_reader(&card(&newcomer, &hex::encode(expiring)).await.1[..]).unwrap();
     assert!(got.expires.is_some());
-    tokio::time::sleep(Duration::from_millis(2_100)).await;
+    // Its hour over: the base holds it as it was, its expiry behind. No wait, and nothing judged to the second: the
+    // clock may pass to the next one between any two requests.
+    let team: [u8; 16] = third.team.as_slice().try_into().unwrap();
+    let store = &s.server.app().store;
+    let mut kept = store.code_of(team).await.unwrap().expect("the code");
+    assert_eq!(kept.lookup, expiring);
+    kept.expires_at = Some(now() - 1);
+    let quotas = Quotas {
+        team_bytes: u64::MAX,
+        devices: 1,
+        projects: 1,
+    };
+    assert!(store.put_code(team, kept, now(), quotas).await.unwrap());
 
     let unknown = card(&newcomer, &hex::encode(random::<16>())).await;
     assert_eq!(unknown.0, StatusCode::NOT_FOUND);

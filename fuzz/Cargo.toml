@@ -118,6 +118,13 @@ doc = false
 bench = false
 
 [[bin]]
+name = "server-isolation"
+path = "fuzz_targets/server-isolation.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
 name = "server-requests"
 path = "fuzz_targets/server-requests.rs"
 test = false

@@ -90,6 +90,60 @@ async fn the_metrics_say_no_id() {
     s.finish().await;
 }
 
+/// The method of a request is its sender's word: a stranger who makes them up adds one series at most per route and
+/// status, `other`, and their words are nowhere in the metrics.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_made_up_method_adds_no_series() {
+    let s = TestServer::start(&Backend::Sqlite).await;
+    let paths = ["/healthz", "/v2/me", "/nowhere", "/v2/nowhere"];
+    let lines = || {
+        let text = s.server.app().metrics.render(None);
+        text.lines()
+            .filter(|l| l.starts_with("escouade_team_http_requests_total{"))
+            .map(str::to_owned)
+            .collect::<Vec<_>>()
+    };
+    for n in 0..200 {
+        for path in paths {
+            let method = Method::from_bytes(format!("X-MADE-UP-{n}").as_bytes()).unwrap();
+            s.client().status(method, path, None).await;
+        }
+    }
+    // Another path each time: one route still, `unmatched`.
+    for n in 0..50 {
+        s.client()
+            .status(Method::GET, &format!("/v2/nowhere/{n}"), None)
+            .await;
+    }
+    // A known method is counted under its name, whatever the route; its name in another case is another method.
+    for method in ["GET", "HEAD", "OPTIONS", "PATCH", "TRACE", "get"] {
+        let method = Method::from_bytes(method.as_bytes()).unwrap();
+        s.client().status(method, "/healthz", None).await;
+    }
+    let lines = lines();
+    assert!(
+        !lines.iter().any(|l| l.contains("MADE-UP")),
+        "a stranger's word in the metrics: {lines:#?}"
+    );
+    let other: Vec<_> = lines
+        .iter()
+        .filter(|l| l.contains("method=\"other\""))
+        .collect();
+    assert!(
+        (1..=paths.len()).contains(&other.len()),
+        "one series at most per route: {other:#?}"
+    );
+    let counted: u64 = other
+        .iter()
+        .map(|l| l.rsplit(' ').next().unwrap().parse::<u64>().unwrap())
+        .sum();
+    assert_eq!(counted, 200 * paths.len() as u64 + 1, "each one counted");
+    assert!(lines.iter().any(|l| l.contains("method=\"HEAD\"")));
+    assert!(!lines.iter().any(|l| l.contains("nowhere")), "{lines:#?}");
+    assert!(lines.len() < 20, "{lines:#?}");
+    s.finish().await;
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn tls_with_a_given_certificate() {
     let dir = tempfile::tempdir().unwrap();

@@ -73,18 +73,24 @@ fn a_client_speaks_the_highest_protocol_both_speak() {
 
 // ---------- the published servers the CI tries ----------
 
-/// `tests/compat/team-servers.json`, the CI's: only versions published after its `after` (protocol 2, MT-3), so empty
-/// until one is. Each version once, each of a protocol this client speaks (else the job fails on it: take it out once
+/// `tests/compat/team-servers.json`, the CI's: the versions from the first one published in protocol 2 on (its
+/// `first`, 2.3.0-beta.23: MT-11), never empty again: the oldest still allowed and the latest. Each version once, each of a protocol this client speaks (else the job fails on it: take it out once
 /// `MIN_SERVER_PROTOCOL` passes it), every protocol between its oldest and its newest. The servers of protocol 1 are
 /// gone from the lists with `MIN_SERVER_PROTOCOL = 2`: the client refuses them (`ClientError::ServerProtocol1`).
 #[test]
 fn the_lists_of_the_published_servers_hold() {
     let ci = list("tests/compat/team-servers.json");
-    let after = ci["after"].as_str().expect("after");
-    for v in servers(&ci) {
+    let first = ci["first"].as_str().expect("first");
+    let versions = servers(&ci);
+    assert!(
+        !versions.is_empty(),
+        "the job would run nothing: a version published in protocol {} at least",
+        wire::MIN_SERVER_PROTOCOL
+    );
+    for v in versions {
         assert!(
-            release(v) > release(after),
-            "{v} is not after {after}: it does not have the handshake of ESC-856"
+            release(v) >= release(first),
+            "{v} is before {first}, the first server of protocol 2"
         );
     }
     assert!(
@@ -158,7 +164,7 @@ fn a_release_comes_after_its_betas() {
 }
 
 /// The functions `compat.rs` expects « not served » from a server the list says is without them.
-const KNOWN_WITHOUT: &[&str] = &["leases"];
+const KNOWN_WITHOUT: &[&str] = &["leases", "manage", "teams"];
 
 // ---------- the shape ----------
 

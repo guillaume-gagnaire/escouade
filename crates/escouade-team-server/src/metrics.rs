@@ -7,12 +7,14 @@ use std::fmt::Write as _;
 use std::sync::atomic::{AtomicI64, AtomicU64, Ordering};
 use std::sync::Mutex;
 
+use axum::http::Method;
+
 use crate::db::Counts;
 
 #[derive(Default)]
 pub struct Metrics {
     /// (method, route template, status) → requests.
-    requests: Mutex<BTreeMap<(String, String, u16), u64>>,
+    requests: Mutex<BTreeMap<(&'static str, String, u16), u64>>,
     pub auth_failures: AtomicU64,
     pub rate_limited: AtomicU64,
     pub team_entries: AtomicU64,
@@ -42,11 +44,24 @@ fn escape(label: &str) -> String {
         .replace('\n', "\\n")
 }
 
+/// A request's method as the metrics and the log name it: HTTP's own, anything else under `other`. A client may send any
+/// word as a method, and a series is kept for each name: taken as sent, a stranger would grow them without a bound
+/// (ESC-870). The other labels are the server's own: the template of a route of its router (or `unmatched`), its status.
+pub fn method(method: &Method) -> &'static str {
+    const KNOWN: [&str; 9] = [
+        "GET", "HEAD", "POST", "PUT", "DELETE", "OPTIONS", "PATCH", "TRACE", "CONNECT",
+    ];
+    KNOWN
+        .into_iter()
+        .find(|k| *k == method.as_str())
+        .unwrap_or("other")
+}
+
 impl Metrics {
-    pub fn request(&self, method: &str, route: &str, status: u16) {
+    /// `method`: as `method()` names it.
+    pub fn request(&self, method: &'static str, route: &str, status: u16) {
         let mut map = self.requests.lock().unwrap_or_else(|e| e.into_inner());
-        *map.entry((method.to_string(), route.to_string(), status))
-            .or_default() += 1;
+        *map.entry((method, route.to_string(), status)).or_default() += 1;
     }
 
     pub fn inc(counter: &AtomicU64) {

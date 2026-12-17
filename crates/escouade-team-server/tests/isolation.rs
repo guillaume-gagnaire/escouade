@@ -146,7 +146,8 @@ const TABLE: &[(&str, &str, Line)] = &[
     ("POST", "/v2/recovery", Line::Open),
     ("POST", "/v2/recovery/state", Line::Open),
     // The fingerprints of this server its administrators signed, for a device the old certificate kept away: nothing
-    // else of the team, and never whether it is there (`tests/operate.rs`).
+    // else of the team. The one exception to « a team of another answers as one that does not exist », by design: who
+    // has its id learns it is here, once it signed one (`docs/TEAM-MULTI.md` §8.1; `src/fuzzing/isolation.rs`).
     ("GET", "/v2/passages/{team}", Line::Open),
     // The entry that blocks the team, named by its administrator; the server's audit key, for its register.
     ("GET", "/v2/teams/{team}/blocked", Line::Team),

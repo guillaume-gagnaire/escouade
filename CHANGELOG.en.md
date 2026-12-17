@@ -29,6 +29,7 @@ To write an entry: one or two short sentences, for a human reader. What they can
 - Team: a team is recovered without a token to copy. The request reaches the operator’s “Your turn”, who grants it after comparing a code; the 24 words stay the only key.
 - Team: when an entry blocks the team, an administrator asks the operator to remove it from the alert, and the server’s audit key is recorded from Administration › Journal.
 - Team: a message or a change sent just as a teammate reconnects reaches them at once, instead of waiting for the next reading. Letting someone in no longer fails when the server asks the device to wait a moment.
+- Team: a team server’s metrics stay bounded in size, even when a stranger sends requests with made-up methods. Before, each one added a line.
 - Accounts: the “Account” chip changes an agent’s account in the middle of a conversation, at once when it is at rest, else at the end of its turn. An account chosen by hand is no longer left by “Change accounts at” before its 5-hour window resets, and an agent can do it with the `switch_agent_account` tool. Thanks to @OshOEz (#72).
 
 ## [2.3.0-beta.24] — 2026-12-13

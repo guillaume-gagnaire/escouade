@@ -11,11 +11,17 @@
 //!   the device taken out of it, nor anyone on a team they are not a member of; a member never does what is the
 //!   administrator's (enrol a device, change a role, revoke another device, change who has access to a project that
 //!   exists, write the team's list of projects).
+//! - [`isolation`]: a run of requests from two accounts, each with its team: no answer to one carries a byte of the
+//!   other (MT-11).
+
+mod isolation;
+
+pub use isolation::isolation;
 
 use std::net::SocketAddr;
 
 use axum::body::Body;
-use axum::http::{HeaderValue, Method, Request, StatusCode};
+use axum::http::{HeaderMap, HeaderValue, Method, Request, StatusCode};
 use ed25519_dalek::{Signer as _, SigningKey};
 use tower::ServiceExt as _;
 
@@ -155,6 +161,18 @@ async fn call(
     token: Option<&str>,
     body: Vec<u8>,
 ) -> (StatusCode, Vec<u8>) {
+    let (status, _, bytes) = send(router, method, path, token, body).await;
+    (status, bytes)
+}
+
+/// A request, and its whole answer.
+async fn send(
+    router: &axum::Router,
+    method: Method,
+    path: &str,
+    token: Option<&str>,
+    body: Vec<u8>,
+) -> (StatusCode, HeaderMap, Vec<u8>) {
     let mut r = Request::builder()
         .method(method)
         .uri(path)
@@ -168,15 +186,13 @@ async fn call(
         .oneshot(r.body(Body::from(body)).expect("a request"))
         .await
         .expect("an answer");
-    let status = answer.status();
-    let bytes = axum::body::to_bytes(answer.into_body(), 64 << 20)
-        .await
-        .expect("a body");
-    (status, bytes.to_vec())
+    let (parts, body) = answer.into_parts();
+    let bytes = axum::body::to_bytes(body, 64 << 20).await.expect("a body");
+    (parts.status, parts.headers, bytes.to_vec())
 }
 
-async fn enrol(router: &axum::Router, token: &str, seed: u8) -> (Id, String) {
-    let key = SigningKey::from_bytes(&[seed; 32]);
+async fn enrol(router: &axum::Router, token: &str, seed: [u8; 32]) -> (Id, String) {
+    let key = SigningKey::from_bytes(&seed);
     let (status, body) = call(
         router,
         Method::POST,
@@ -272,9 +288,9 @@ impl Bench {
                 cbor::decode::<TokenResponse>(&body).expect("a token").token
             };
             let t = more(router.clone(), admin.1.clone()).await;
-            let member = enrol(&router, &t, 2).await;
+            let member = enrol(&router, &t, [2; 32]).await;
             let t = more(router.clone(), admin.1.clone()).await;
-            let revoked = enrol(&router, &t, 3).await;
+            let revoked = enrol(&router, &t, [3; 32]).await;
             let (status, _) = call(
                 &router,
                 Method::POST,
@@ -437,7 +453,8 @@ fn one(b: &Bench, data: &[u8]) {
 
 #[cfg(test)]
 mod tests {
-    /// Both bodies on a few inputs and on the seeds committed in `fuzz/seeds/` (`server-bodies`, `server-requests`).
+    /// The bodies on a few inputs and on the seeds committed in `fuzz/seeds/` (`server-bodies`, `server-requests`,
+    /// `server-isolation`).
     #[test]
     fn the_targets_hold() {
         let mut state = 0x9e37_79b9_7f4a_7c15u64;
@@ -452,6 +469,11 @@ mod tests {
             let data: Vec<u8> = (0..len).map(|_| next() as u8).collect();
             super::bodies(&data);
             super::requests(&data);
+        }
+        // Runs of requests of the two sides, forty of them.
+        for _ in 0..40 {
+            let data: Vec<u8> = (0..400).map(|_| next() as u8).collect();
+            super::isolation(&data);
         }
         // Every route, by everyone.
         for who in 0..5u8 {
@@ -531,10 +553,250 @@ mod tests {
                     );
                 }
             }
+            // Each route by B's administrator and by its newcomer: on its team, on A's, then with A's ids on its own
+            // (two choices of them) and on A's; twelve routes a seed.
+            // What ends the team, last of its seed.
+            let mut routes: Vec<u8> = (0..super::isolation::ROUTES.len() as u8).collect();
+            routes.sort_by_key(|r| {
+                let ends = ["/v2/teams/{team}", "/v2/teams/{team}/members/me"];
+                ends.contains(&super::isolation::ROUTES[*r as usize].1)
+            });
+            for (n, some) in routes.chunks(12).enumerate() {
+                for (name, who) in [("admin", 4u8), ("newcomer", 7)] {
+                    let mut run = Vec::new();
+                    for route in some {
+                        for (team, ids) in [(0, 0), (1, 0), (0, 1), (0, 5), (1, 1)] {
+                            run.extend([who, *route, team, ids, 0, 8, b'n']);
+                        }
+                    }
+                    write("server-isolation", &format!("{name}-{n}"), &run);
+                }
+            }
+            // The pairing from end to end, then a request answered and a team left.
+            let run = |steps: &[(u8, &str, &str)]| -> Vec<u8> {
+                let route = |method: &str, path: &str| {
+                    super::isolation::ROUTES
+                        .iter()
+                        .position(|r| *r == (method, path))
+                        .expect("a route") as u8
+                };
+                steps
+                    .iter()
+                    .flat_map(|(who, method, path)| [*who, route(method, path), 0, 0, 0, 0])
+                    .collect()
+            };
+            write(
+                "server-isolation",
+                "pairing",
+                &run(&[
+                    (0, "POST", "/v2/teams/{team}/pair"),
+                    (4, "POST", "/v2/teams/{team}/pair"),
+                    (0, "GET", "/v2/pair/{slot}"),
+                    (0, "POST", "/v2/pair/{slot}/try"),
+                    (4, "GET", "/v2/teams/{team}/pair/{slot}/try"),
+                    (0, "GET", "/v2/teams/{team}/pair/{slot}/try"),
+                    (0, "POST", "/v2/teams/{team}/pair/{slot}/answer"),
+                    (0, "POST", "/v2/pair/{slot}/take"),
+                    (0, "POST", "/v2/teams/{team}/pair"),
+                    (0, "DELETE", "/v2/teams/{team}/pair/{slot}"),
+                ]),
+            );
+            write(
+                "server-isolation",
+                "entry",
+                &run(&[
+                    (0, "GET", "/v2/teams/{team}/requests"),
+                    (0, "POST", "/v2/teams/{team}/requests/{request}/accept"),
+                    (3, "GET", "/v2/teams/{team}/stream"),
+                    (4, "POST", "/v2/teams/{team}/requests/{request}/refuse"),
+                    (7, "GET", "/v2/me"),
+                    (3, "DELETE", "/v2/teams/{team}/members/me"),
+                    (3, "GET", "/v2/me"),
+                ]),
+            );
+            // What passes only after another step: each with its ids and its number.
+            let story = |steps: &[(u8, &str, &str, u8, u8)]| -> Vec<u8> {
+                steps
+                    .iter()
+                    .flat_map(|(who, method, path, ids, n)| {
+                        let mut step = run(&[(*who, method, path)]);
+                        step[3] = *ids;
+                        step[5] = *n;
+                        step
+                    })
+                    .collect()
+            };
+            const P: &str = "/v2/teams/{team}/projects/{project}";
+            let p = |rest: &str| format!("{P}{rest}");
+            let (p_stream, p_file) = (p("/stream"), p("/files/{file}"));
+            write(
+                "server-isolation",
+                "leases-and-claims",
+                &story(&[
+                    (2, "POST", "/v2/teams/{team}/leases/{name}", 0, 0),
+                    (2, "GET", "/v2/teams/{team}/leases/{name}", 0, 0),
+                    (2, "POST", "/v2/teams/{team}/leases/{name}/renew", 0, 1),
+                    (2, "POST", "/v2/teams/{team}/leases/{name}/release", 0, 1),
+                    (0, "POST", &p("/claims/{ticket}/renew"), 0, 1),
+                    (0, "POST", &p("/claims/{ticket}/hand"), 4, 1),
+                    (1, "POST", &p("/claims/{ticket}/release"), 0, 2),
+                    (4, "GET", &p("/claims"), 0, 0),
+                    (0, "POST", &p("/claims/{ticket}/hand"), 6, 1),
+                    (0, "POST", &p("/claims/{ticket}/withdraw"), 2, 1),
+                    (0, "POST", &p("/claims/{ticket}/withdraw"), 2, 2),
+                    (0, "GET", "/v2/teams/{team}/files/{file}", 0, 0),
+                ]),
+            );
+            write(
+                "server-isolation",
+                "snapshots",
+                &story(&[
+                    (0, "POST", &p("/stream"), 0, 0),
+                    (0, "POST", &p("/stream"), 0, 0),
+                    (1, "PUT", &p("/snapshot"), 0, 2),
+                    (1, "POST", &p("/snapshot/unreadable"), 0, 2),
+                    (0, "GET", "/v2/teams/{team}/snapshots/unreadable", 0, 0),
+                    (4, "GET", "/v2/teams/{team}/snapshots/unreadable", 0, 0),
+                    (0, "DELETE", &p("/snapshot"), 0, 2),
+                    (5, "GET", &p("/snapshot"), 0, 0),
+                ]),
+            );
+            write(
+                "server-isolation",
+                "devices",
+                &story(&[
+                    (0, "POST", "/v2/teams/{team}/devices/enrollments", 0, 0),
+                    (3, "POST", "/v2/enroll", 0, 0),
+                    (0, "POST", "/v2/teams/{team}/devices/{device}/role", 4, 2),
+                    (0, "POST", "/v2/teams/{team}/devices/{device}/revoke", 4, 0),
+                    (1, "GET", "/v2/teams/{team}/stream", 0, 0),
+                    (5, "GET", "/v2/teams/{team}/devices", 0, 0),
+                    (3, "POST", "/v2/teams", 0, 0),
+                    (3, "GET", "/v2/me", 0, 0),
+                    (7, "GET", "/v2/me", 0, 0),
+                ]),
+            );
+            // What a team says to the operator and to whoever has its id (MT-10), each from both sides and without a
+            // session: on its own team then the other's, under each choice of hash; the granted token used; the
+            // stream of the certificate written past the words given, then the rest of it read.
+            let told = |steps: &[(u8, &str, &str, u8, u8, u8, u8)]| -> Vec<u8> {
+                steps
+                    .iter()
+                    .flat_map(|(who, method, path, team, ids, body, n)| {
+                        let mut step = run(&[(*who, method, path)]);
+                        step[2..].copy_from_slice(&[*team, *ids, *body, *n]);
+                        step
+                    })
+                    .collect()
+            };
+            let mut recovery = Vec::new();
+            for (who, ids) in [(3u8, 0u8), (4, 1), (8, 0), (8, 1)] {
+                for n in 0..4u8 {
+                    recovery.push((who, "POST", "/v2/recovery", n % 2, ids, 0, n));
+                    recovery.push((who, "POST", "/v2/recovery/state", 0, ids, 0, n));
+                }
+            }
+            recovery.extend([
+                (3, "POST", "/v2/enroll", 0, 0, 5, 0),
+                (3, "GET", "/v2/teams/{team}/stream", 0, 0, 0, 0),
+                (7, "GET", "/v2/teams/{team}/stream", 1, 0, 0, 0),
+                (0, "DELETE", "/v2/teams/{team}", 0, 0, 0, 0),
+                (3, "POST", "/v2/recovery/state", 0, 0, 0, 3),
+                (8, "GET", "/v2/passages/{team}", 0, 0, 0, 0),
+            ]);
+            write("server-isolation", "recovery", &told(&recovery));
+            const BLOCKED: &str = "/v2/teams/{team}/blocked";
+            write(
+                "server-isolation",
+                "blocked",
+                &told(&[
+                    (0, "POST", BLOCKED, 0, 0, 0, 0),
+                    (0, "POST", BLOCKED, 0, 2, 0, 1),
+                    (4, "POST", BLOCKED, 1, 1, 0, 0),
+                    (4, "POST", BLOCKED, 0, 1, 0, 1),
+                    (0, "GET", BLOCKED, 0, 0, 0, 0),
+                    (4, "GET", BLOCKED, 0, 0, 0, 0),
+                    (4, "GET", BLOCKED, 1, 0, 0, 0),
+                    (8, "GET", BLOCKED, 0, 0, 0, 0),
+                    (4, "POST", "/v2/server/drop-entry", 1, 1, 0, 1),
+                    (4, "POST", "/v2/server/recovery", 1, 1, 0, 1),
+                    (4, "GET", "/v2/server/asked", 0, 0, 0, 0),
+                ]),
+            );
+            const ANY: u8 = 0xe0; // The stream of the certificate in place of a project.
+            let mut passages = vec![(8, "GET", "/v2/passages/{team}", 0, 0, 0, 0)];
+            for n in 0..9u8 {
+                passages.push((0, "POST", &*p_stream, ANY, 0, 0, n % 3));
+            }
+            passages.extend([
+                (0, "PUT", &*p_file, ANY, 0, 0, 0),
+                (1, "POST", &*p_stream, ANY, 0, 0, 0),
+                (4, "POST", &*p_stream, ANY | 1, 0, 0, 0),
+                (4, "GET", &*p_stream, ANY | 1, 0, 0, 0),
+                (4, "GET", &*p_stream, ANY, 0, 0, 0),
+                (8, "GET", "/v2/passages/{team}", 0, 0, 0, 0),
+                (4, "GET", "/v2/passages/{team}", 0, 0, 0, 0),
+                (4, "GET", "/v2/passages/{team}", 1, 0, 0, 0),
+            ]);
+            write("server-isolation", "passages", &told(&passages));
+            // The backup and the restoration, as their owner would do them.
+            let mut management = Vec::new();
+            for who in [0u8, 4, 8] {
+                for (method, path) in [
+                    ("POST", "/v2/server/backup"),
+                    ("GET", "/v2/server/backup"),
+                    ("GET", "/v2/server/backup/{offset}"),
+                    ("DELETE", "/v2/server/backup"),
+                    ("POST", "/v2/server/restore"),
+                    ("PUT", "/v2/server/restore/{offset}"),
+                    ("GET", "/v2/server/restore"),
+                    ("POST", "/v2/server/restore/apply"),
+                    ("POST", "/v2/server/update"),
+                ] {
+                    management.push((who, method, path, 0, 0, 0, 0));
+                }
+            }
+            write("server-isolation", "management", &told(&management));
+            // Each side keeps something under the same ids as the other: its own comes back, never the other's.
+            write(
+                "server-isolation",
+                "same-ids",
+                &story(&[
+                    (0, "POST", "/v2/teams/{team}/pair", 0, 0),
+                    (0, "POST", "/v2/pair/{slot}/try", 0, 0),
+                    (4, "GET", "/v2/teams/{team}/pair/{slot}/try", 1, 0),
+                    (4, "GET", "/v2/accounts/devices/pair/{slot}/try", 1, 0),
+                    (4, "PUT", "/v2/teams/{team}/files/{file}", 1, 0),
+                    (4, "GET", "/v2/teams/{team}/files/{file}", 1, 0),
+                    (0, "GET", "/v2/teams/{team}/files/{file}", 0, 0),
+                    (4, "POST", &p("/stream"), 1, 0),
+                    (4, "GET", &p("/stream"), 1, 0),
+                    (0, "GET", &p("/stream"), 0, 0),
+                    (4, "POST", &p("/claims/{ticket}"), 1, 0),
+                    (4, "GET", &p("/claims"), 1, 0),
+                    (0, "GET", &p("/claims"), 0, 0),
+                    (4, "GET", &p("/snapshot"), 1, 0),
+                ]),
+            );
+            write(
+                "server-isolation",
+                "account",
+                &story(&[
+                    (0, "POST", "/v2/accounts/devices/pair", 0, 0),
+                    (0, "GET", "/v2/pair/{slot}", 0, 0),
+                    (0, "POST", "/v2/pair/{slot}/try", 0, 0),
+                    (0, "GET", "/v2/accounts/devices/pair/{slot}/try", 0, 0),
+                    (0, "POST", "/v2/accounts/devices/pair/{slot}/answer", 0, 0),
+                    (0, "POST", "/v2/accounts/devices", 0, 0),
+                    (4, "GET", "/v2/me", 0, 0),
+                    (0, "POST", "/v2/accounts/devices/{device}/revoke", 16, 0),
+                ]),
+            );
         }
         for (name, target) in [
             ("server-bodies", super::bodies as fn(&[u8])),
             ("server-requests", super::requests),
+            ("server-isolation", super::isolation),
         ] {
             for e in std::fs::read_dir(root.join(name)).expect("the seeds") {
                 target(&std::fs::read(e.unwrap().path()).unwrap());

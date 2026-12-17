@@ -15,7 +15,8 @@ import net from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Locator, Page } from '@playwright/test';
-import { expect, openSettingsPage, test } from './fixture';
+import { expect, test } from './fixture';
+import { ask, inBox, ipc, makeCode, paste } from './team-entry';
 import { hasTestTeam } from './team-server-bin';
 import { openTeam } from './team-window';
 
@@ -87,18 +88,6 @@ test.afterAll(async () => {
 // The box « À toi » rests on the MCP server: on.
 test.use({ appEnv: { ESCOUADE_TEAMS_EVERY_MS: '800' }, preStart: { run: () => ({ mcpEnabled: true, ...LEA }) } });
 
-/** A command of a window's own core. */
-function ipc<T>(page: Page, cmd: string, args: Record<string, unknown> = {}): Promise<T> {
-  return page.evaluate(
-    ([c, a]) =>
-      (window as unknown as { __TAURI_INTERNALS__: { invoke(c: string, a?: unknown): Promise<unknown> } }).__TAURI_INTERNALS__.invoke(
-        c as string,
-        a,
-      ),
-    [cmd, args] as const,
-  ) as Promise<T>;
-}
-
 async function shot(page: Page, name: string, what?: Locator) {
   if (!SHOTS) return;
   fs.mkdirSync(SHOTS, { recursive: true });
@@ -121,63 +110,6 @@ interface TeamRead {
   requests?: { id: string; suites: string[] }[];
 }
 
-/** Léa's code of the team, made in « Membres »; its link. */
-async function makeCode(page: Page, name: string, id: string): Promise<string> {
-  const window = await openTeam(page, { name, tab: 'Membres' });
-  const code = window.getByTestId('team-code');
-  await code.getByRole('button', { name: 'Créer un code' }).click();
-  await expect(code.getByTestId('team-code-value')).toHaveText(/^[0-9A-Z]{4}(-[0-9A-Z]{4}){3}$/, { timeout: 30_000 });
-  await page.keyboard.press('Escape');
-  const { link } = await ipc<{ link: string }>(page, 'team_code', { team: id });
-  expect(link).toMatch(/^escouade:\/\/team\/code\//);
-  return link;
-}
-
-/** « Rejoindre avec un code » on a link: under the team server known, else by « Ajouter un serveur », where a newcomer
- *  pastes it. */
-async function paste(page: Page, link: string): Promise<Locator> {
-  const dialog = await openSettingsPage(page, 'Serveurs');
-  const under = dialog.getByTestId('team-server').getByRole('button', { name: 'Rejoindre avec un code' });
-  await expect(dialog.getByRole('button', { name: 'Ajouter un serveur' }).first()).toBeVisible();
-  if (await under.count()) {
-    await under.click();
-    await dialog.getByTestId('join-code-field').fill(link);
-  } else {
-    await dialog.getByRole('button', { name: 'Ajouter un serveur' }).first().click();
-    await dialog.getByTestId('add-server-address').fill(link);
-    await dialog.getByTestId('add-server-submit').click();
-    await expect(dialog.getByTestId('join-code-field')).toHaveValue(link);
-  }
-  await dialog.getByRole('button', { name: 'Continuer' }).click();
-  return dialog;
-}
-
-/** Malik opens the link, reads the card of the team it opens, and asks to enter with a word. */
-async function ask(page: Page, link: string, team: { name: string; six: string[] }, word: string): Promise<Locator> {
-  const dialog = await paste(page, link);
-  const card = dialog.getByTestId('join-card');
-  await expect(card).toContainText(team.name, { timeout: 30_000 });
-  await expect(card).toContainText('administrateurs : Léa Moreau');
-  await expect(card.getByTestId('join-card-words').getByRole('listitem')).toHaveText(team.six);
-  await expect(dialog.getByTestId('join-name')).toHaveValue('Malik Benali');
-  await dialog.getByTestId('join-message').fill(word);
-  await shot(page, `rejoindre-${team.six[0]}`, dialog);
-  await dialog.getByTestId('join-ask').click();
-  const wait = dialog.getByTestId('entry-wait');
-  await expect(wait).toHaveAttribute('data-state', 'waiting', { timeout: 30_000 });
-  return wait;
-}
-
-/** The request in Léa's box « À toi »: its pane. */
-async function inBox(page: Page, team: string): Promise<Locator> {
-  await page.getByTestId('inbox-tile').click();
-  const row = page.getByTestId('inbox-queue').locator('[data-testid="ivw-row"][data-source="teamAdmission"]');
-  await expect(row).toHaveCount(1, { timeout: 60_000 });
-  await expect(row).toContainText(`Malik Benali veut entrer dans ${team}`);
-  await row.click();
-  return page.getByTestId('ivw-pane');
-}
-
 /** Every file of the team server's folder, as bytes: what it knows. */
 function serverKnows(text: string): boolean {
   const wanted = Buffer.from(text, 'utf8');
@@ -198,7 +130,7 @@ test('a newcomer asks with the team code; let in with one click, then by the six
   fs.writeFileSync(path.join(malikData, 'settings.json'), JSON.stringify({ ...settings, ...MALIK }));
   const malik = await app.second(malikData);
 
-  const teams: { id: string; name: string; six: string[]; link: string }[] = [];
+  const teams: { id: string; name: string; six: string[]; admin: string; link: string }[] = [];
   for (const [i, name] of ['Acme', 'Bureau d’études'].entries()) {
     const made = await ipc<{ team: TeamRead }>(page, 'team_create', {
       server: host,
@@ -207,7 +139,7 @@ test('a newcomer asks with the team code; let in with one click, then by the six
       escrowPublic: null,
       escrowHolder: null,
     });
-    teams.push({ id: made.team.id, name, six: made.team.fingerprint, link: '' });
+    teams.push({ id: made.team.id, name, six: made.team.fingerprint, admin: LEA.userName, link: '' });
   }
   const [acme, bureau] = teams;
   const listed = async (p: Page, id: string) => (await ipc<TeamRead[]>(p, 'team_list')).find((t) => t.id === id);
@@ -221,14 +153,14 @@ test('a newcomer asks with the team code; let in with one click, then by the six
   });
   await malik.keyboard.press('Escape');
 
-  const wait = await ask(malik, acme.link, acme, WORD);
+  const wait = await ask(malik, acme.link, acme, { name: MALIK.userName, word: WORD }, (d) => shot(malik, `rejoindre-${acme.six[0]}`, d));
   await expect(wait).toContainText('Ta demande est liée au code');
   await expect(wait.getByTestId('entry-words')).toHaveCount(0);
   await expect(malik.getByTestId('team-tile')).toHaveCount(0);
   await shot(malik, 'attente');
 
   await expect(page.getByTestId('team-tile-count')).toHaveText('1', { timeout: 60_000 });
-  let pane = await inBox(page, acme.name);
+  let pane = await inBox(page, acme.name, MALIK.userName);
   await expect(pane.getByTestId('entry-message')).toHaveText(WORD);
   await expect(pane).toContainText('vérifié sur ce poste');
   await expect(pane).toContainText('Le code peut avoir circulé : si tu ne reconnais pas Malik, refuse.');
@@ -258,13 +190,15 @@ test('a newcomer asks with the team code; let in with one click, then by the six
   await page.keyboard.press('Escape');
 
   for (const right of [false, true]) {
-    const waits = await ask(malik, bureau.link, bureau, '');
+    const waits = await ask(malik, bureau.link, bureau, { name: MALIK.userName, word: '' }, (d) =>
+      shot(malik, `rejoindre-${bureau.six[0]}`, d),
+    );
     const items = waits.getByTestId('entry-words').getByRole('listitem');
     await expect(items).toHaveCount(6, { timeout: 30_000 });
     const his = (await items.allTextContents()).map((w) => w.trim().replace(/^\d+/, '')).join(' ');
     if (!right) await shot(malik, 'b-attente');
 
-    pane = await inBox(page, bureau.name);
+    pane = await inBox(page, bureau.name, MALIK.userName);
     const suites = pane.getByTestId('entry-suites');
     await expect(suites.getByRole('radio')).toHaveCount(4);
     const said = await suites.locator('[data-testid^="entry-suite-"]').allTextContents();

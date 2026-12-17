@@ -860,10 +860,11 @@ async fn unknown_route(
     response
 }
 
-/// Counts and logs each request by its route's template: never a path with an id, an address or a token.
+/// Counts and logs each request by its route's template: never a path with an id, an address or a token, nor a method of
+/// the client's making.
 async fn observe(State(app): State<Shared>, req: Request, next: Next) -> Response {
     let started = Instant::now();
-    let method = req.method().as_str().to_string();
+    let method = metrics::method(req.method());
     let route = req
         .extensions()
         .get::<MatchedPath>()
@@ -908,7 +909,7 @@ async fn observe(State(app): State<Shared>, req: Request, next: Next) -> Respons
             app.audit.refused(refusal, who, ip, version.as_deref());
         }
     }
-    app.metrics.request(&method, &route, status.as_u16());
+    app.metrics.request(method, &route, status.as_u16());
     let ms = started.elapsed().as_millis() as u64;
     if status == StatusCode::INTERNAL_SERVER_ERROR {
         tracing::warn!(method, route, status = status.as_u16(), ms, "request");
