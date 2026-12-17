@@ -369,6 +369,8 @@ class SettingsForm {
    * one opening from the next of the same row.
    */
   found = $state<{ row: RowInfo; n: number } | null>(null);
+  /** What is searched in « Projets fermés »: kept when the window comes back from a question it asked, gone when it opens anew. */
+  closedQuery = $state('');
   settings = $state<Settings>({} as Settings);
   /** By project. */
   projects = $state<Record<string, ProjectDraft>>({});
@@ -478,6 +480,7 @@ class SettingsForm {
    */
   open(place: SettingsPlace = {}) {
     this.resume(place);
+    this.closedQuery = '';
     if (this.busy) {
       void this.#chain.then(() => this.#read());
       return;

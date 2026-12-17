@@ -593,6 +593,9 @@ export default defineZone('settings', {
 
   closed: {
     title: 'Closed projects',
+    search: 'Search closed projects',
+    found: { one: '{count} project found', other: '{count} projects found' },
+    noMatch: 'No closed project matches',
     note: 'Their history is kept: adding a project in their folder brings it back.',
     detail: '{size} · last activity on {date}',
     erase: 'Erase history…',

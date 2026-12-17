@@ -5,6 +5,7 @@
   import { api } from '../../lib/ipc';
   import { settingsForm } from '../../lib/settings.svelte';
   import { app } from '../../lib/state.svelte';
+  import { fold } from '../../lib/store';
   import { tip } from '../../lib/tip';
   import type { ClosedProject } from '../../lib/types';
   import Group from './Group.svelte';
@@ -19,6 +20,26 @@
 
   /** The file an entry the app cannot read is: its id is the name of the file, without its extension. */
   const fileOf = (c: ClosedProject) => `${c.id}.json`;
+
+  // The search (issue #70), from as many projects as no longer read at a glance: every word in the name or the folder,
+  // folded as the search of the store folds (case and accents), a folder's slashes typed either way. It only filters.
+  const SEARCH_FROM = 6;
+  const searchable = $derived(closed.length >= SEARCH_FROM);
+  const plain = (text: string) => fold(text).replaceAll('\\', '/');
+  const words = $derived(searchable ? plain(settingsForm.closedQuery).split(/\s+/).filter(Boolean) : []);
+  const shown = $derived(
+    closed.filter((c) => {
+      const text = plain(c.unreadable ? fileOf(c) : `${c.name} ${c.path}`);
+      return words.every((w) => text.includes(w));
+    }),
+  );
+
+  /** Escape empties the field; empty, it goes on to the window, which closes. */
+  function onSearchKey(e: KeyboardEvent) {
+    if (e.key !== 'Escape' || !settingsForm.closedQuery) return;
+    e.stopPropagation();
+    settingsForm.closedQuery = '';
+  }
 
   /** The window that adds a project, on this one's folder and on this history of it (the folder may have several). */
   function reopen(c: ClosedProject) {
@@ -53,8 +74,25 @@
 
 {#if closed.length}
   <Group title={t('settings.closed.title')} note={t('settings.closed.note')}>
+    {#if searchable}
+      <div class="find">
+        <input
+          class="field"
+          type="search"
+          spellcheck="false"
+          bind:value={settingsForm.closedQuery}
+          placeholder={t('settings.closed.search')}
+          aria-label={t('settings.closed.search')}
+          onkeydown={onSearchKey}
+        />
+        <!-- Always there: a screen reader announces what changes in it. -->
+        <span class="count" role="status"
+          >{#if words.length}{shown.length ? t('settings.closed.found', { count: shown.length }) : t('settings.closed.noMatch')}{/if}</span
+        >
+      </div>
+    {/if}
     <ul class="list">
-      {#each closed as c (c.id)}
+      {#each shown as c (c.id)}
         <li class="item">
           {#if c.unreadable}
             <!-- Nothing to reopen: only the file's name and size are known, and the file can only go. -->
@@ -84,6 +122,19 @@
 
 <style>
   /* A closed project (`.closed-row` of the 2.0 design): its colour, its name and what is kept, Rouvrir, Effacer. */
+  .find {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-top: 12px;
+  }
+  .find .field {
+    flex: 0 1 320px;
+  }
+  .count {
+    color: var(--muted);
+    font-size: 12px;
+  }
   .list {
     margin: 8px 0 0;
     padding: 0;

@@ -2,7 +2,7 @@
 title: "Réglages"
 subject: "Fenêtre"
 sources: ["docs/SPEC.md","design/settings-2-2/PROPOSITION.md","design/settings-2-2/CONSTRUCTION.md","design/settings-2-2/index.html","design/settings-2-2/captures/a-plugins.png","design/settings-2-2/captures/a-projet.png","design/settings-2-2/captures/a-comptes.png"]
-tickets: ["ESC-378","ESC-379","ESC-380","ESC-381","ESC-382","ESC-383","ESC-384","ESC-385","ESC-386","ESC-407","ESC-417","ESC-499","ESC-530","ESC-561","ESC-589","ESC-689"]
+tickets: ["ESC-378","ESC-379","ESC-380","ESC-381","ESC-382","ESC-383","ESC-384","ESC-385","ESC-386","ESC-407","ESC-417","ESC-499","ESC-530","ESC-561","ESC-589","ESC-689","ESC-899"]
 decisions: [118,119,120,121,123,124,126,145,147,255,297]
 compared: null
 ---
@@ -66,6 +66,7 @@ Les réglages ne listent que ce qu'apporte un plugin installé : un harness, une
 - Elle ne trouve pas ce qu'une page ne montre pas faute d'un plugin installé : « Ordre des harness », « Continuer sur le harness suivant » et « Modèle de passation » avec un seul harness, « Mettre à jour Claude Code automatiquement » sans Claude Code, le chemin de l'exécutable et les comptes sans harness, les réglages d'Agents qu'aucun harness installé n'a, « Synchronisation », « Import automatique » et la correspondance des statuts sans source de tickets.
 - Tant que le champ a du texte, ses résultats remplacent les entrées de la barre : le libellé, et sous lui où il est (« Avancé », « Général › Avancé » pour une rangée repliée dans Avancé, « demo-api › Git et worktrees »). Un libellé qui commence par ce qui est tapé passe d'abord, puis un libellé qui le contient, puis un libellé qui en a tous les mots, puis une description qui les a ; à égalité, l'ordre de la barre. Un réglage d'un projet vient une fois par projet, le projet choisi d'abord. Sans résultat : « Aucun réglage ne répond à « zzqx » ».
 - ↑ et ↓, dans le champ, vont d'un résultat à l'autre ; Entrée ou un clic l'ouvre : sa page et son projet, « Avancé » déplié si la rangée y est, la rangée amenée au milieu de la page et surlignée en ambre un instant (sans fondu avec « réduire les animations »). Le focus reste dans le champ et ses résultats restent là, pour en ouvrir un autre.
+- Elle ne cherche pas dans les projets fermés : son registre ne porte que des réglages et des pages, fixes. « Projets fermés » y mène à la liste, qui a son propre champ (voir *Fermer un projet*).
 - Échap vide le champ et rend les entrées de la barre ; un second Échap ferme la fenêtre.
 
 ### Les points ambre
@@ -127,7 +128,7 @@ Chaque réglage a sa page dans le registre de la fenêtre, et chaque page son co
 - **Plugins** (d'un projet) : ce que les plugins actifs dans ce projet lui demandent, leurs profils et leurs réglages de portée `project` (ci-dessous).
 - **Équipe** : « Kanban partagé » (« Ton nom dans ce projet », les tickets partagés, « Partager chaque nouveau ticket », voir *Kanban partagé*) ; « Réglages partagés », `.escouade.yml` en sous-titre (son état, ses commandes en attente, « Exporter vers .escouade.yml », voir *Réglages partagés*) ; « Mémoire partagée » (voir *Mémoire partagée*).
 - **Confidentialité** : « Projet privé », et pour un projet privé « Ses fichiers » harness par harness (les harness installés), ses comptes réservés ou partagés (« Réserver … à ce projet », « Ajouter un compte réservé… ») et « Comptes partagés à la limite » (voir *Projets privés*, *Comptes*) ; « Remote control » › « Remote control pour les agents de ce projet », quand un harness installé l'a (voir *Barre latérale*) ; « Plugins dans ce projet » (ci-dessous).
-- **Tous les projets** : « Nouveaux projets » (« Nouveaux projets privés », éteint par défaut), puis « Projets fermés », seulement s'il y en a, avec par projet « Rouvrir » et « Effacer l'historique… », et « Historique illisible » avec « Effacer » (voir *Fermer un projet*). Effacer un historique revient sur cette page.
+- **Tous les projets** : « Nouveaux projets » (« Nouveaux projets privés », éteint par défaut), puis « Projets fermés », seulement s'il y en a, avec un champ de recherche à partir de 6 et, par projet, « Rouvrir » et « Effacer l'historique… », et « Historique illisible » avec « Effacer » (voir *Fermer un projet*). Effacer un historique revient sur cette page.
 
 ### Les plugins d'un projet
 

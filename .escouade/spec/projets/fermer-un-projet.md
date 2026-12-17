@@ -2,7 +2,7 @@
 title: "Fermer un projet"
 subject: "Projets"
 sources: ["docs/SPEC.md"]
-tickets: ["ESC-89","ESC-300","ESC-385"]
+tickets: ["ESC-89","ESC-300","ESC-385","ESC-899"]
 decisions: []
 compared: "2026-10-30T02:50:30+01:00"
 ---
@@ -48,6 +48,7 @@ Fermer un projet le retire de l'app sans rien perdre : son historique (réglages
 ### La liste des projets fermés
 
 - Réglages › Tous les projets › « Projets fermés », seulement s'il y en a, sous la note « Leur historique est gardé : ajouter un projet dans leur dossier le retrouve. », du plus récemment fermé au plus ancien. « Tous les projets fermés… » du menu `+` de la barre des projets y mène. Par projet : pastille, nom, dossier, taille (son fichier, les conversations et les journaux de préparation de ses agents, les fichiers joints à ses agents, les images et les fichiers de ses tickets), « dernière activité le … » (la date la plus récente d'un agent ou d'un ticket, à défaut la fermeture), « Rouvrir » (la fenêtre d'ajout sur son dossier et sur cet historique-là) et « Effacer l'historique… ».
+- À partir de 6 projets fermés, un champ « Rechercher un projet fermé » en tête de la liste la filtre au fil de la frappe : tous les mots tapés, dans n'importe quel ordre, dans le nom ou le dossier, sans tenir compte des majuscules ni des accents ; un historique illisible se trouve par le nom de son fichier. L'ordre ne change pas. À côté du champ, « 2 projets trouvés » ou « Aucun projet fermé ne correspond », annoncé aussi aux lecteurs d'écran. Échap vide le champ ; vide, Échap ferme les réglages. Le texte cherché reste au retour de la confirmation d'un effacement (tant qu'il reste 6 projets fermés) et s'oublie à la fermeture des réglages.
 - Un fichier dont l'identifiant est celui d'un projet ouvert (arrêt brutal entre l'écriture du fichier et l'enregistrement de l'état) est ignoré partout : listes et recherche par dossier.
 - Un fichier de `closed-projects/` illisible (JSON invalide, ou nom qui n'est pas `<id de son contenu>.json`) est listé quand même : « Historique illisible », avec son nom `<id>.json` et sa taille, sans « Rouvrir », avec « Effacer ». La confirmation : « Ce fichier, que l'application ne peut pas lire, est effacé pour de bon. Les autres historiques, les fichiers et les worktrees sur le disque ne sont pas touchés. » ; seul ce fichier est supprimé.
 
