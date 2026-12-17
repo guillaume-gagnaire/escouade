@@ -232,6 +232,14 @@ Voir les [notifications](notifications).
 
 **Solution.** L’annonce dit quelle copie a été reprise, son heure et ce qui a pu se perdre depuis ; ferme-la quand tu l’as lue. Pour reprendre une autre copie, ouvre Réglages › Avancé › « Copies des données » : compare-la à aujourd’hui, puis « Reprendre ». Voir [Un fichier illisible](data#un-fichier-illisible) et [Reprendre une copie](data#reprendre-une-copie).
 
+### Escouade dit qu’elle ne peut pas lire une partie de ses données
+
+**Symptôme.** Au lancement, une boîte « Escouade ne peut pas lire une partie de ses données et n’a pas démarré » nomme un ou plusieurs fichiers. `escouade-server` s’arrête avec le même message.
+
+**Cause.** Un autre programme tient ces fichiers ouverts (antivirus, sauvegarde, synchronisation), ou ton compte n’a pas le droit de les lire. Escouade n’a rien modifié.
+
+**Solution.** Ferme le programme qui les tient, puis clique sur « Réessayer » ou relance Escouade. Si rien ne les tient, vérifie les droits du dossier de données.
+
 ### Des projets ou des tickets ont disparu
 
 **Symptôme.** Un projet, des tickets ou des agents ne sont plus là, après une erreur, une coupure ou un état reparti de travers.

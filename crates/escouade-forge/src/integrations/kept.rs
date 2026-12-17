@@ -50,9 +50,9 @@ impl Kept {
     /// kept), said in the log without its content, and the choice is to make again.
     pub fn new(keychain: Arc<dyn SecretStore>, data: &DataDir) -> Self {
         let path = data.plugin_secrets_file();
-        let file = match std::fs::read(&path) {
-            Err(_) => None,
-            Ok(bytes) => match serde_json::from_slice::<SecretsFile>(&bytes) {
+        let file = match crate::paths::read_kept(&path) {
+            None => None,
+            Some(bytes) => match serde_json::from_slice::<SecretsFile>(&bytes) {
                 Ok(f) => Some(f.secrets),
                 Err(e) => {
                     let aside = path.with_extension("unreadable.json");

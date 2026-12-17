@@ -63,8 +63,7 @@ impl Store {
     /// The store of `root`, read; what a folder no longer holds leaves the list, and what an install left half-made
     /// goes.
     pub fn open(root: &Path) -> Store {
-        let mut index: Index = std::fs::read(root.join(INDEX))
-            .ok()
+        let mut index: Index = escouade_plugin_cli::paths::read_kept(&root.join(INDEX))
             .and_then(|b| serde_json::from_slice(&b).ok())
             .unwrap_or_default();
         index.extensions.retain(|e| {

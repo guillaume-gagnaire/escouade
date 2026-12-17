@@ -98,12 +98,12 @@ fn journal_file(root: &std::path::Path) -> std::path::PathBuf {
 impl Journal {
     pub(super) fn read(root: &std::path::Path) -> Journal {
         let file = journal_file(root);
-        let entries = match std::fs::read(&file) {
-            Ok(b) => serde_json::from_slice(&b).unwrap_or_else(|e| {
+        let entries = match crate::paths::read_kept(&file) {
+            Some(b) => serde_json::from_slice(&b).unwrap_or_else(|e| {
                 log::warn!("teams: {}: {e}", file.display());
                 Vec::new()
             }),
-            Err(_) => Vec::new(),
+            None => Vec::new(),
         };
         Journal {
             entries: parking_lot::Mutex::new(entries),
@@ -121,16 +121,15 @@ impl Journal {
         f(&mut entries);
         let path = journal_file(root);
         if entries.is_empty() {
+            crate::paths::refuse_unread(&path).map_err(|e| e.to_string())?;
             return match std::fs::remove_file(&path) {
                 Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.to_string()),
                 _ => Ok(()),
             };
         }
-        let tmp = path.with_extension("json.tmp");
         serde_json::to_vec_pretty(&*entries)
             .map_err(|e| e.to_string())
-            .and_then(|b| std::fs::write(&tmp, b).map_err(|e| e.to_string()))
-            .and_then(|()| std::fs::rename(&tmp, &path).map_err(|e| e.to_string()))
+            .and_then(|b| crate::paths::write_atomic(&path, &b).map_err(|e| e.to_string()))
     }
 }
 

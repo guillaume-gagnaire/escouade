@@ -130,8 +130,7 @@ fn dev_ms(var: &str) -> Option<u64> {
 
 /// The machine's setting in the folder of the teams `teams_dir` (none: off).
 pub fn read_config(teams_dir: &Path) -> Config {
-    std::fs::read(teams_dir.join(teamoverseer::CONFIG))
-        .ok()
+    paths::read_kept(&teams_dir.join(teamoverseer::CONFIG))
         .and_then(|b| serde_json::from_slice(&b).ok())
         .unwrap_or_default()
 }
@@ -193,8 +192,7 @@ pub fn read_status(teams_dir: &Path) -> Status {
 impl TeamHub {
     pub fn load(data: &crate::paths::DataDir) -> Self {
         let dir = data.root().join("team-overseer");
-        let state: HubState = std::fs::read(dir.join("state.json"))
-            .ok()
+        let state: HubState = paths::read_kept(&dir.join("state.json"))
             .and_then(|b| serde_json::from_slice(&b).ok())
             .unwrap_or_default();
         Self {

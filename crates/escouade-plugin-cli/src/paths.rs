@@ -70,6 +70,102 @@ pub fn tools_dir(data: &Path) -> PathBuf {
     data.join("tools")
 }
 
+/// How long `read_kept` tries again a file that is there and cannot be read: an antivirus, a backup or a
+/// synchronisation holds one for an instant.
+pub const READ_PATIENCE: std::time::Duration = std::time::Duration::from_millis(1500);
+
+const READ_AGAIN: std::time::Duration = std::time::Duration::from_millis(50);
+
+/// The files that are there and that `read_kept` could not read, by place (`place_of`): never written over
+/// (`refuse_unread`) until they are read.
+static UNREAD: parking_lot::Mutex<std::collections::BTreeSet<PathBuf>> =
+    parking_lot::Mutex::new(std::collections::BTreeSet::new());
+
+/// What a file holds, for a reader that starts from defaults without it and writes it again later (ESC-915). None:
+/// not there (at once), or there and unreadable after `READ_PATIENCE`: then said in the log, and every write of this
+/// process over it is refused until a later read succeeds, so that what it holds is never replaced by the defaults.
+pub fn read_kept(path: &Path) -> Option<Vec<u8>> {
+    // Waited for once already: tried, not waited for again.
+    let patience = if UNREAD.lock().contains(&place_of(path)) {
+        std::time::Duration::ZERO
+    } else {
+        READ_PATIENCE
+    };
+    let mut read = None;
+    read_patiently(&[path], patience, |_, bytes| read = Some(bytes));
+    read
+}
+
+/// The files of `paths` that are there and cannot be read, each with its error, after one wait of `READ_PATIENCE` for
+/// all of them; none of them is written over from then on (`read_kept`).
+pub fn unreadable(paths: &[&Path]) -> Vec<(PathBuf, std::io::Error)> {
+    read_patiently(paths, READ_PATIENCE, |_, _| {})
+}
+
+fn read_patiently(
+    paths: &[&Path],
+    patience: std::time::Duration,
+    mut found: impl FnMut(&Path, Vec<u8>),
+) -> Vec<(PathBuf, std::io::Error)> {
+    let until = std::time::Instant::now() + patience;
+    let mut left: Vec<&Path> = paths.to_vec();
+    loop {
+        let mut failed = Vec::new();
+        for path in left {
+            match std::fs::read(path) {
+                Ok(bytes) => {
+                    UNREAD.lock().remove(&place_of(path));
+                    found(path, bytes);
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                    UNREAD.lock().remove(&place_of(path));
+                }
+                Err(e) => failed.push((path, e)),
+            }
+        }
+        if failed.is_empty() || std::time::Instant::now() >= until {
+            return failed
+                .into_iter()
+                .map(|(path, e)| {
+                    UNREAD.lock().insert(place_of(path));
+                    // Its name alone: the journal names no folder of the disk.
+                    log::error!(
+                        "{}: there but cannot be read, left as it is and not written over: {e}",
+                        path.file_name().unwrap_or_default().to_string_lossy()
+                    );
+                    (path.to_path_buf(), e)
+                })
+                .collect();
+        }
+        left = failed.into_iter().map(|(path, _)| path).collect();
+        std::thread::sleep(READ_AGAIN);
+    }
+}
+
+/// Refuses to write over, or to remove, a file `read_kept` could not read: it may be whole. One that is gone since is
+/// free.
+pub fn refuse_unread(path: &Path) -> std::io::Result<()> {
+    if !UNREAD.lock().contains(&place_of(path)) || matches!(path.try_exists(), Ok(false)) {
+        return Ok(());
+    }
+    Err(std::io::Error::new(
+        std::io::ErrorKind::PermissionDenied,
+        format!(
+            "{} could not be read (held by another program?): not written over, close what holds it and start again",
+            path.file_name().unwrap_or_default().to_string_lossy()
+        ),
+    ))
+}
+
+/// A path as two ways of writing it in this process compare: its case set aside under Windows.
+fn place_of(path: &Path) -> PathBuf {
+    if cfg!(windows) {
+        PathBuf::from(path.to_string_lossy().to_lowercase())
+    } else {
+        path.to_path_buf()
+    }
+}
+
 /// Writes a file so that a crash or a power cut leaves either its former content or the new one, whole (ESC-469):
 /// a temporary file beside it, its data forced onto the disk (`sync_all`), then put in its place, the folder forced
 /// too (Unix: its own `sync_all`; Windows: a « write-through » replacement, `MOVEFILE_WRITE_THROUGH`). For whatever is
@@ -112,6 +208,7 @@ fn write_through_temp(
     private: bool,
 ) -> std::io::Result<()> {
     use std::io::Write;
+    refuse_unread(path)?;
     sweep_leftovers(path);
     let tmp = temp_of(path);
     let written = (|| {
@@ -171,11 +268,7 @@ static TURNS: [parking_lot::Mutex<()>; TURN_COUNT] =
 fn turn_of(path: &Path) -> usize {
     use std::hash::{Hash, Hasher};
     let mut h = std::collections::hash_map::DefaultHasher::new();
-    if cfg!(windows) {
-        path.to_string_lossy().to_lowercase().hash(&mut h);
-    } else {
-        path.hash(&mut h);
-    }
+    place_of(path).hash(&mut h);
     (h.finish() % TURN_COUNT as u64) as usize
 }
 
@@ -327,6 +420,89 @@ mod tests {
             .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
             .filter(|n| n.ends_with(".tmp"))
             .collect()
+    }
+
+    /// `path` opened shared with no one, as an antivirus or a backup may hold it.
+    #[cfg(windows)]
+    fn held(path: &Path) -> std::fs::File {
+        use std::os::windows::fs::OpenOptionsExt;
+        std::fs::OpenOptions::new()
+            .read(true)
+            .share_mode(0)
+            .open(path)
+            .unwrap()
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_file_held_an_instant_is_read_once_let_go() {
+        let f = dir("held-an-instant").join("state.json");
+        std::fs::write(&f, "{}").unwrap();
+        let hold = held(&f);
+        // What the readers of before met: a sharing violation, taken for « no file ».
+        assert_eq!(std::fs::read(&f).unwrap_err().raw_os_error(), Some(32));
+        let let_go = std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(400));
+            drop(hold);
+        });
+        assert_eq!(read_kept(&f).as_deref(), Some(&b"{}"[..]));
+        let_go.join().unwrap();
+        write_atomic(&f, b"[]").unwrap();
+        assert_eq!(std::fs::read(&f).unwrap(), b"[]");
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_file_held_for_good_is_never_written_over_until_it_is_read() {
+        let d = dir("held-for-good");
+        let f = d.join("state.json");
+        std::fs::write(&f, "whole").unwrap();
+        let hold = held(&f);
+        let start = std::time::Instant::now();
+        assert_eq!(read_kept(&f), None);
+        assert!(start.elapsed() >= READ_PATIENCE);
+        // Asked again, it is not waited for again.
+        let start = std::time::Instant::now();
+        assert_eq!(read_kept(&f), None);
+        assert!(start.elapsed() < READ_PATIENCE);
+        drop(hold);
+        for write in [write_atomic, write_private, write_cache] {
+            let e = write(&f, b"defaults").unwrap_err();
+            assert_eq!(e.kind(), std::io::ErrorKind::PermissionDenied);
+            assert!(e.to_string().contains("state.json"), "{e}");
+        }
+        assert_eq!(std::fs::read(&f).unwrap(), b"whole");
+        assert!(temporaries(&d).is_empty());
+        // Read at last: written again as before.
+        assert_eq!(read_kept(&f).as_deref(), Some(&b"whole"[..]));
+        write_atomic(&f, b"next").unwrap();
+        assert_eq!(std::fs::read(&f).unwrap(), b"next");
+    }
+
+    #[test]
+    fn what_cannot_be_read_is_refused_to_the_writers_and_what_is_gone_is_free() {
+        // A folder in the file's place: refused by the read on every system, root included.
+        let d = dir("unread");
+        let (bad, absent) = (d.join("bad.json"), d.join("absent.json"));
+        std::fs::create_dir(&bad).unwrap();
+        let failed = unreadable(&[&bad, &absent]);
+        assert_eq!(failed.len(), 1);
+        assert_eq!(failed[0].0, bad);
+        assert!(refuse_unread(&bad).is_err());
+        assert!(write_atomic(&bad, b"x").is_err());
+        write_atomic(&absent, b"x").unwrap();
+        // Moved away by hand: nothing to lose there any more.
+        std::fs::remove_dir(&bad).unwrap();
+        write_atomic(&bad, b"x").unwrap();
+    }
+
+    #[test]
+    fn a_file_that_is_not_there_is_not_waited_for() {
+        let d = dir("absent");
+        let start = std::time::Instant::now();
+        assert_eq!(read_kept(&d.join("state.json")), None);
+        assert!(unreadable(&[&d.join("a.json"), &d.join("sub").join("b.json")]).is_empty());
+        assert!(start.elapsed() < READ_PATIENCE / 2);
     }
 
     #[test]

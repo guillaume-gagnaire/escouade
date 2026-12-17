@@ -221,16 +221,11 @@ fn kinds_lock() -> &'static Mutex<()> {
 }
 
 fn write_kinds(data: &Path, bytes: &[u8]) -> Result<(), String> {
-    let path = data.join(KINDS_FILE);
-    let tmp = data.join(format!("{KINDS_FILE}.tmp"));
-    std::fs::write(&tmp, bytes)
-        .and_then(|()| std::fs::rename(&tmp, &path))
-        .map_err(|e| e.to_string())
+    crate::paths::write_atomic(&data.join(KINDS_FILE), bytes).map_err(|e| e.to_string())
 }
 
 fn read_kinds(data: &Path) -> std::collections::BTreeMap<String, ServerKind> {
-    std::fs::read(data.join(KINDS_FILE))
-        .ok()
+    crate::paths::read_kept(&data.join(KINDS_FILE))
         .and_then(|b| serde_json::from_slice(&b).ok())
         .unwrap_or_default()
 }

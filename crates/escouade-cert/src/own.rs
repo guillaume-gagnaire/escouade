@@ -236,10 +236,13 @@ impl OwnCert {
             use std::os::unix::fs::PermissionsExt;
             let _ = std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700));
         }
-        let id = match std::fs::read_to_string(dir.join(ID_FILE))
-            .ok()
-            .and_then(|t| ServerId::from_hex(&t))
-        {
+        let kept = match std::fs::read_to_string(dir.join(ID_FILE)) {
+            Ok(t) => ServerId::from_hex(&t),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => None,
+            // There and not read (held by another program): never another id drawn over it (ESC-915).
+            Err(e) => return Err(e),
+        };
+        let id = match kept {
             Some(id) => id,
             None => {
                 let id = ServerId::draw();

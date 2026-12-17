@@ -459,10 +459,10 @@ pub fn load_accounts(data: &DataDir, store: &dyn SecretStore, file_copy: bool) -
         }
         a
     };
-    let Ok(text) = std::fs::read_to_string(&path) else {
+    let Some(text) = paths::read_kept(&path) else {
         return none(more);
     };
-    let mut accounts: Accounts = match serde_json::from_str(&text) {
+    let mut accounts: Accounts = match serde_json::from_slice(&text) {
         Ok(a) => a,
         Err(e) => {
             log::error!("invalid {}: {e}", path.display());
@@ -563,10 +563,10 @@ fn save_more(data: &DataDir, more: &super::MoreAccounts, file_copy: bool) -> Res
 /// a « Déconnecter » could not delete go, unless an account has them again.
 fn load_more(data: &DataDir, store: &dyn SecretStore) -> super::MoreAccounts {
     let path = data.ticket_accounts_file();
-    let Ok(text) = std::fs::read_to_string(&path) else {
+    let Some(text) = paths::read_kept(&path) else {
         return Default::default();
     };
-    let mut more: super::MoreAccounts = match serde_json::from_str(&text) {
+    let mut more: super::MoreAccounts = match serde_json::from_slice(&text) {
         Ok(m) => m,
         Err(e) => {
             log::error!("invalid {}: {e}", path.display());
@@ -601,8 +601,7 @@ pub fn mcp_token(
 ) -> Result<String> {
     let path = data.mcp_token_file();
     // Left by a start the keychain refused: newer than any entry, it takes its place.
-    let left = std::fs::read(&path)
-        .ok()
+    let left = paths::read_kept(&path)
         .and_then(|bytes| serde_json::from_slice::<TokenFile>(&bytes).ok())
         .map(|f| f.token)
         .filter(|t| !t.is_empty());

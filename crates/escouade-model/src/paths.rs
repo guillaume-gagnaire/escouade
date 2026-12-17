@@ -1,6 +1,6 @@
 pub use escouade_plugin_cli::paths::{
-    sandbox_dir, sandbox_dir_from, sync_dir_of, tools_data_dir, write_atomic, write_cache,
-    write_private, DATA_DIR_NAME,
+    read_kept, refuse_unread, sandbox_dir, sandbox_dir_from, sync_dir_of, tools_data_dir,
+    unreadable, write_atomic, write_cache, write_private, DATA_DIR_NAME, READ_PATIENCE,
 };
 use std::path::{Path, PathBuf};
 

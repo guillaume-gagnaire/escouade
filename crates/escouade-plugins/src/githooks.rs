@@ -23,8 +23,7 @@ pub struct GitHooks {
 impl GitHooks {
     /// A file that cannot be read accepts nothing: each hook is asked again.
     pub fn new(file: PathBuf) -> Self {
-        let accepted = std::fs::read(&file)
-            .ok()
+        let accepted = crate::paths::read_kept(&file)
             .and_then(|b| serde_json::from_slice(&b).ok())
             .unwrap_or_default();
         Self {
@@ -73,9 +72,7 @@ impl GitHooks {
             .entry(project)
             .or_default()
             .extend(hooks.into_iter().map(|(_, print)| print));
-        let temp = self.file.with_extension("tmp");
-        std::fs::write(&temp, serde_json::to_vec(&*accepted)?)?;
-        std::fs::rename(&temp, &self.file)
+        crate::paths::write_atomic(&self.file, &serde_json::to_vec(&*accepted)?)
     }
 }
 

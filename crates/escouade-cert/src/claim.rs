@@ -284,11 +284,15 @@ pub fn server_id(data: &Path, own: Option<ServerId>) -> std::io::Result<ServerId
         return Ok(id);
     }
     let path = data.join(ID_FILE);
-    if let Some(id) = std::fs::read_to_string(&path)
-        .ok()
-        .and_then(|t| ServerId::from_hex(&t))
-    {
-        return Ok(id);
+    match std::fs::read_to_string(&path) {
+        Ok(t) => {
+            if let Some(id) = ServerId::from_hex(&t) {
+                return Ok(id);
+            }
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        // There and not read (held by another program): never another id drawn over it (ESC-915).
+        Err(e) => return Err(e),
     }
     let id = ServerId::draw();
     std::fs::create_dir_all(data)?;

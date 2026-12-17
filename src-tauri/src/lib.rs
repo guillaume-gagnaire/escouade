@@ -452,6 +452,9 @@ mod specsearch;
 #[cfg(test)]
 mod specsearch_tests;
 mod spectouch;
+mod startfiles;
+#[cfg(test)]
+mod startfiles_tests;
 mod statesave;
 mod stats;
 mod switching;
@@ -882,6 +885,9 @@ pub fn run() {
     builder
         .setup(move |app| {
             init_logging();
+            // Before anything reads the data folder, and before the window: a file that is there and cannot be read starts
+            // nothing on its defaults (ESC-915).
+            startfiles::wait_for(&paths::DataDir::new(paths::default_data_dir()));
             windowthread::watch_app(app.handle().clone(), watched.clone());
             // The window on the remote API (ESC-495), in a build of development whose variables ask for it: its socket
             // bound before the window is made, which is told where it is.

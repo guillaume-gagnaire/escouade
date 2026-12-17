@@ -227,8 +227,7 @@ pub fn browser_ids(data: &DataDir) -> Vec<String> {
 }
 
 fn read_traces(file: &Path) -> Vec<Trace> {
-    std::fs::read(file)
-        .ok()
+    crate::paths::read_kept(file)
         .and_then(|b| serde_json::from_slice(&b).ok())
         .unwrap_or_default()
 }
@@ -240,12 +239,12 @@ fn stamp_of(file: &Path) -> Option<(SystemTime, u64)> {
 
 /// The devices of `file`, their tokens from the file or from `store`.
 fn read_known(file: &Path, store: &dyn SecretStore) -> Vec<(Device, String, bool)> {
-    let kept: Vec<Kept> = match std::fs::read(file) {
-        Ok(bytes) => serde_json::from_slice(&bytes).unwrap_or_else(|e| {
+    let kept: Vec<Kept> = match crate::paths::read_kept(file) {
+        Some(bytes) => serde_json::from_slice(&bytes).unwrap_or_else(|e| {
             log::error!("remote API: {FILE} unreadable ({e}): no device");
             Vec::new()
         }),
-        Err(_) => Vec::new(),
+        None => Vec::new(),
     };
     let mut known = Vec::new();
     for k in kept {

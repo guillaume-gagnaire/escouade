@@ -1530,9 +1530,15 @@ pub(crate) fn locate_gh() -> Option<PathBuf> {
 }
 
 fn read_json<T: serde::de::DeserializeOwned>(path: &Path) -> Option<T> {
-    let text = std::fs::read_to_string(path).ok()?;
-    match serde_json::from_str(&text) {
-        Ok(v) => Some(v),
+    read_json_bytes(path).map(|(v, _)| v)
+}
+
+/// `read_json`, with the bytes read. None: not there; does not read (set aside); or there and refused by the system
+/// (`paths::read_kept`), and then never written over.
+fn read_json_bytes<T: serde::de::DeserializeOwned>(path: &Path) -> Option<(T, Vec<u8>)> {
+    let bytes = paths::read_kept(path)?;
+    match serde_json::from_slice(&bytes) {
+        Ok(v) => Some((v, bytes)),
         Err(e) => {
             // `backups::recover` has put a file that does not read aside before: set aside here all the same, under
             // a name of its own, never over another (ESC-469).
@@ -1551,13 +1557,11 @@ fn read_json<T: serde::de::DeserializeOwned>(path: &Path) -> Option<T> {
 /// an English system the day the app is updated. Whatever `language` says, when the key is there,
 /// is the user's.
 fn read_settings(path: &Path) -> Settings {
-    let Some(mut settings) = read_json::<Settings>(path) else {
+    let Some((mut settings, bytes)) = read_json_bytes::<Settings>(path) else {
         return Settings::default();
     };
-    let has_language = std::fs::read_to_string(path)
-        .ok()
-        .and_then(|text| serde_json::from_str::<Value>(&text).ok())
-        .is_some_and(|v| v.get("language").is_some());
+    let has_language =
+        serde_json::from_slice::<Value>(&bytes).is_ok_and(|v| v.get("language").is_some());
     if !has_language {
         settings.language = "fr".into();
         settings.claude_language = "ui".into();

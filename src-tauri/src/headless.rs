@@ -146,6 +146,7 @@ impl Headless {
     /// The same, on `host` (`escouade-server`'s: its resources, its secrets in a file).
     pub fn start_with(data: DataDir, host: Arc<HeadlessHost>) -> Result<Self> {
         let lock = InstanceLock::acquire(data.root())?;
+        crate::startfiles::check(&data)?;
         Ok(Self::start_locked(lock, data, host))
     }
 

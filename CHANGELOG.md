@@ -47,6 +47,7 @@ Pour écrire une entrée : une ou deux phrases courtes, pour un lecteur humain. 
 - Serveurs : Escouade ne suit plus les redirections d’un serveur. « Ajouter un serveur » dit où l’adresse renvoie, pour que tu donnes celle du serveur lui-même.
 - Serveurs : si le fichier des empreintes est illisible, Escouade ne se connecte plus aux serveurs sans preuve et te propose de les prouver de nouveau, dans Réglages › Serveurs ou « Ajouter un serveur ».
 - Sécurité : « Installer un serveur » tire une clé de prise par installation, les réponses d’un serveur encore inconnu sont bornées. Récupérer une équipe et refaire sa clé de secours ne se font plus que sur le bureau.
+- Démarrage : si un antivirus ou une sauvegarde tient un instant tes réglages ou tes projets, Escouade attend au lieu de repartir de zéro. S’ils restent illisibles, elle ne démarre pas, n’écrit rien par-dessus, et te dit quels fichiers libérer.
 
 ## [2.3.0-beta.24] — 2026-12-13
 

@@ -207,10 +207,14 @@ pub fn notice_path(root: &Path) -> PathBuf {
 }
 
 /// What a start finds of the run before: None, it stopped cleanly (no marker); a marker that does not read (zeros
-/// after a power cut on a system that lost the write, a file cut short) is a brutal stop all the same, its work unknown
-/// (`Marker::default`: the state saved tells it).
+/// after a power cut on a system that lost the write, a file cut short, one another program holds) is a brutal stop all
+/// the same, its work unknown (`Marker::default`: the state saved tells it).
 pub fn read_marker(root: &Path) -> Option<Marker> {
-    let bytes = std::fs::read(marker_path(root)).ok()?;
+    let path = marker_path(root);
+    if matches!(path.try_exists(), Ok(false)) {
+        return None;
+    }
+    let bytes = crate::paths::read_kept(&path).unwrap_or_default();
     Some(serde_json::from_slice(&bytes).unwrap_or_default())
 }
 

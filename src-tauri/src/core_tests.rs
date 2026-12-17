@@ -7883,11 +7883,14 @@ async fn allowing_a_commit_once_lets_its_hook_run_until_it_changes() {
         let hooks = h.core.plugin_runtime.git_hooks();
         hooks.let_run(&p.id, &cwd, &[hook])
     };
-    for (by, decision, then) in [
+    for (nth, (by, decision, then)) in [
         (None, "deny", false),
         (Some("Claude Desktop"), "allow", false),
         (None, "allow", true),
-    ] {
+    ]
+    .into_iter()
+    .enumerate()
+    {
         assert!(!judged());
         h.core
             .send_message(&id, "permission commit".into(), vec![])
@@ -7895,12 +7898,13 @@ async fn allowing_a_commit_once_lets_its_hook_run_until_it_changes() {
             .unwrap();
         h.wait("the card", |h| h.agent(&id).status == AgentStatus::Waiting)
             .await;
-        let said = h.notices(&id, "info");
-        assert!(
-            said.last()
-                .is_some_and(|n| n.starts_with("Hook git nouveau ou modifié : pre-commit.")),
-            "{said:?}"
-        );
+        // Said once the card is there, just after the status.
+        h.wait("the hook said", |h| {
+            let said = h.notices(&id, "info");
+            let hook = |n: &&String| n.starts_with("Hook git nouveau ou modifié : pre-commit.");
+            said.iter().filter(hook).count() == nth + 1
+        })
+        .await;
         h.core
             .answer_permission_by(&id, "req_perm", decision, None, by)
             .unwrap();

@@ -378,8 +378,7 @@ impl Core {
         let mut c = self.team_costs.lock();
         if c.file.is_none() {
             c.file = Some(
-                std::fs::read(self.costs_file_path())
-                    .ok()
+                crate::paths::read_kept(&self.costs_file_path())
                     .and_then(|b| serde_json::from_slice(&b).ok())
                     .unwrap_or_default(),
             );
@@ -390,7 +389,7 @@ impl Core {
     fn save_costs_file(&self) {
         let file = self.with_costs(|c| c.file.clone().unwrap_or_default());
         if let Ok(b) = serde_json::to_vec_pretty(&file) {
-            if let Err(e) = std::fs::write(self.costs_file_path(), b) {
+            if let Err(e) = crate::paths::write_atomic(&self.costs_file_path(), &b) {
                 log::warn!("team costs: {e}");
             }
         }

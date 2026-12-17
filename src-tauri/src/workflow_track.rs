@@ -1039,8 +1039,7 @@ impl crate::core::Core {
             return;
         }
         let tracks: HashMap<String, AgentTrack> =
-            std::fs::read(self.data.workflow_tracks_file(project_id))
-                .ok()
+            crate::paths::read_kept(&self.data.workflow_tracks_file(project_id))
                 .and_then(|b| serde_json::from_slice(&b).ok())
                 .unwrap_or_default();
         st.tracks.insert(project_id.to_string(), tracks);

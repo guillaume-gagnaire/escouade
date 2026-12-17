@@ -560,15 +560,8 @@ pub fn set_aside_as(path: &Path, now: DateTime<Utc>, label: &str) -> std::io::Re
 /// there: the file is set aside all the same, and the app starts without it; the recovery says so.
 pub fn recover(data: &Path, file: &str, now: DateTime<Utc>) -> Option<Recovery> {
     let path = data.join(file);
-    let bytes = match std::fs::read(&path) {
-        Ok(b) => b,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return None,
-        Err(e) => {
-            // Not read, but maybe whole (held by another program): left as it is.
-            log::error!("{}: cannot be read: {e}", file);
-            return None;
-        }
-    };
+    // Not there; or there and not read, but maybe whole (held by another program): left as it is (ESC-915).
+    let bytes = crate::paths::read_kept(&path)?;
     if reads(file, &bytes) {
         return None;
     }
@@ -655,8 +648,7 @@ pub fn recover_all(data: &Path, now: DateTime<Utc>) -> Vec<Recovery> {
 
 /// The recoveries not yet read by the user (they stay until `dismiss`, across starts).
 pub fn notices(data: &Path) -> Vec<Recovery> {
-    std::fs::read(data.join(NOTICES))
-        .ok()
+    crate::paths::read_kept(&data.join(NOTICES))
         .and_then(|b| serde_json::from_slice(&b).ok())
         .unwrap_or_default()
 }
@@ -980,8 +972,7 @@ pub fn take_back_readable(data: &Path, now: DateTime<Utc>) -> Vec<Restored> {
 
 /// The copies taken back by hand not yet told.
 pub fn restored(data: &Path) -> Vec<Restored> {
-    std::fs::read(data.join(RESTORED))
-        .ok()
+    crate::paths::read_kept(&data.join(RESTORED))
         .and_then(|b| serde_json::from_slice(&b).ok())
         .unwrap_or_default()
 }

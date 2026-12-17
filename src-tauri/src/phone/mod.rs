@@ -370,12 +370,12 @@ impl Phone {
     /// The access of the core of `data`, as its file keeps it; nothing runs until `apply`.
     pub fn load(data: &DataDir, secrets: Arc<dyn SecretStore>) -> Arc<Self> {
         let file = data.root().join(FILE);
-        let saved = match std::fs::read(&file) {
-            Ok(bytes) => serde_json::from_slice(&bytes).unwrap_or_else(|e| {
+        let saved = match crate::paths::read_kept(&file) {
+            Some(bytes) => serde_json::from_slice(&bytes).unwrap_or_else(|e| {
                 log::error!("phone: {FILE} unreadable ({e}): the access starts off");
                 Saved::default()
             }),
-            Err(_) => Saved::default(),
+            None => Saved::default(),
         };
         // The tests' network: no Tailscale of the machine either.
         let net_off = probes_asked().is_some();

@@ -750,8 +750,8 @@ pub fn forge(kind: &str) -> &'static str {
 }
 
 fn read_or_make_id(file: &std::path::Path) -> Option<String> {
-    if let Ok(text) = std::fs::read_to_string(file) {
-        if let Ok(id) = uuid::Uuid::parse_str(text.trim()) {
+    if let Some(text) = paths::read_kept(file) {
+        if let Ok(id) = uuid::Uuid::parse_str(String::from_utf8_lossy(&text).trim()) {
             return Some(id.to_string());
         }
     }

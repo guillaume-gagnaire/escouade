@@ -2053,7 +2053,8 @@ function startSession() {
               usage,
               last_tool_name: phase.split(' : ')[1],
             });
-            await beat();
+            // Long enough to be seen: on a loaded machine, the lines of a few beats reach the core as one change.
+            await beat(400);
           }
           system({
             subtype: 'task_notification',

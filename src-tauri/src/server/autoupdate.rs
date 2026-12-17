@@ -753,8 +753,7 @@ pub fn write_settings(
     managed: &crate::locks::Managed,
 ) -> Result<()> {
     let file = data.settings_file();
-    let mut value: serde_json::Value = std::fs::read(&file)
-        .ok()
+    let mut value: serde_json::Value = crate::paths::read_kept(&file)
         .and_then(|b| serde_json::from_slice(&b).ok())
         .filter(serde_json::Value::is_object)
         .unwrap_or_else(|| serde_json::json!({}));

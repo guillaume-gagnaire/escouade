@@ -195,8 +195,7 @@ struct FileSecrets(PathBuf);
 
 impl FileSecrets {
     fn read(&self) -> BTreeMap<String, String> {
-        std::fs::read(&self.0)
-            .ok()
+        crate::paths::read_kept(&self.0)
             .and_then(|b| serde_json::from_slice(&b).ok())
             .unwrap_or_default()
     }
@@ -521,8 +520,7 @@ impl Servers {
         policy: Policy,
     ) -> Arc<Servers> {
         let file = root.join(FILE);
-        let mut saved = std::fs::read(&file)
-            .ok()
+        let mut saved = crate::paths::read_kept(&file)
             .and_then(|b| serde_json::from_slice::<Saved>(&b).ok())
             .unwrap_or_default();
         // The servers known from before EX-6 (ESC-876): kept, to add again by their https address.
@@ -618,8 +616,7 @@ impl Servers {
     // ---------- the tokens ----------
 
     fn file_tokens(&self) -> BTreeMap<String, String> {
-        std::fs::read(&self.tokens_file)
-            .ok()
+        crate::paths::read_kept(&self.tokens_file)
             .and_then(|b| serde_json::from_slice(&b).ok())
             .unwrap_or_default()
     }

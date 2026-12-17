@@ -1105,8 +1105,7 @@ fn team_audit(args: &Args, what: &TeamAuditCommand) -> Result<()> {
     let running = status::read(&data)
         .is_some_and(|s| status::healthy(&s, crate::model::now_ms(), status::alive).is_ok());
     let read_global = || -> MachineConfig {
-        std::fs::read(teams.join(CONFIG_FILE))
-            .ok()
+        crate::paths::read_kept(&teams.join(CONFIG_FILE))
             .and_then(|b| serde_json::from_slice(&b).ok())
             .unwrap_or_default()
     };
@@ -1965,6 +1964,8 @@ pub async fn serve(
     // The data folder first: nothing of it is touched while another process holds it.
     // Its refusal keeps its type (`FolderHeld`): the exit code says it (`EXIT_HELD`).
     let lock = crate::headless::InstanceLock::acquire(data.root())?;
+    // A file that is there and cannot be read starts nothing on its defaults (ESC-915); the supervisor starts it again.
+    crate::startfiles::check(&data)?;
     let store = Arc::new(secrets::FileStore::open(&data)?);
     let mut host = HeadlessHost::new(resources()).with_secrets(store.clone());
     // In a build of development only, another version (the e2e of « Mettre à jour le serveur », ESC-702).

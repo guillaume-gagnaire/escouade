@@ -1021,8 +1021,7 @@ impl Plugins {
     /// keeps them, for the seed to install it with them (`sync_seed`) when the sort wants it, or a gesture; its secrets
     /// stay in the keychain. It is not noted uninstalled: the user did not take it away.
     fn index(&self) -> Index {
-        let Some(raw) = std::fs::read(self.data.plugins_file())
-            .ok()
+        let Some(raw) = crate::paths::read_kept(&self.data.plugins_file())
             .and_then(|b| serde_json::from_slice::<RawIndex>(&b).ok())
         else {
             return Index::default();
@@ -2173,8 +2172,7 @@ impl Plugins {
     }
 
     fn seed_notes(&self) -> seed::Notes {
-        std::fs::read(self.seed_notes_file())
-            .ok()
+        crate::paths::read_kept(&self.seed_notes_file())
             .and_then(|b| serde_json::from_slice(&b).ok())
             .unwrap_or_default()
     }

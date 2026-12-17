@@ -44,8 +44,7 @@ impl Hub {
     /// Its state as the last run left it, in `<data>/overseer/state.json`.
     pub fn load(data: &crate::paths::DataDir) -> Self {
         let dir = data.root().join("overseer");
-        let state: State = std::fs::read(dir.join("state.json"))
-            .ok()
+        let state: State = crate::paths::read_kept(&dir.join("state.json"))
             .and_then(|b| serde_json::from_slice(&b).ok())
             .unwrap_or_default();
         let group = std::env::var("ESCOUADE_OVERSEER_GROUP_MS")

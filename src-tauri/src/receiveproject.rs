@@ -241,8 +241,7 @@ pub fn host_of(url: &str) -> (String, u16, bool) {
 }
 
 fn marks(data: &Path) -> HashMap<String, String> {
-    std::fs::read(marks_file(data))
-        .ok()
+    crate::paths::read_kept(&marks_file(data))
         .and_then(|b| serde_json::from_slice(&b).ok())
         .unwrap_or_default()
 }

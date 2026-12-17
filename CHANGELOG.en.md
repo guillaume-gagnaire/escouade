@@ -47,6 +47,7 @@ To write an entry: one or two short sentences, for a human reader. What they can
 - Servers: Escouade no longer follows a server’s redirects. “Add a server” says where the address sends, so that you give the server’s own.
 - Servers: if the file of fingerprints cannot be read, Escouade no longer connects to servers without a proof and offers to prove them again, in Settings › Servers or “Add a server”.
 - Security: “Install a server” draws a claim key for each installation, and the answers of a server not known yet are bounded. Recovering a team and making its recovery key again are done on the desktop only.
+- Startup: if an antivirus or a backup holds your settings or your projects for a moment, Escouade waits instead of starting from scratch. If they stay unreadable, it does not start, writes nothing over them, and tells you which files to free.
 
 ## [2.3.0-beta.24] — 2026-12-13
 

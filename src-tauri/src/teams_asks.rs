@@ -144,8 +144,7 @@ impl Teams {
     }
 
     fn pending_recoveries(&self) -> Vec<PendingRecovery> {
-        let all: Vec<PendingRecovery> = std::fs::read(self.recoveries_file())
-            .ok()
+        let all: Vec<PendingRecovery> = crate::paths::read_kept(&self.recoveries_file())
             .and_then(|b| serde_json::from_slice(&b).ok())
             .unwrap_or_default();
         let (kept, over): (Vec<_>, Vec<_>) = all
@@ -163,11 +162,8 @@ impl Teams {
 
     fn save_recoveries(&self, all: &[PendingRecovery]) -> Result<(), String> {
         let path = self.recoveries_file();
-        let tmp = path.with_extension("json.tmp");
         let bytes = serde_json::to_vec_pretty(all).map_err(|e| e.to_string())?;
-        std::fs::write(&tmp, bytes)
-            .and_then(|()| std::fs::rename(&tmp, &path))
-            .map_err(|e| format!("{}: {e}", path.display()))
+        crate::paths::write_atomic(&path, &bytes).map_err(|e| format!("{}: {e}", path.display()))
     }
 
     /// Asks who runs `server` to let the team `team` (its id, on the rescue sheet) be recovered on this device.

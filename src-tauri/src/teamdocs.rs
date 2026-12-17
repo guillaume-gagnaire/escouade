@@ -71,8 +71,7 @@ pub struct Manifest {
 
 impl Manifest {
     pub fn load(path: &Path) -> Manifest {
-        std::fs::read(path)
-            .ok()
+        crate::paths::read_kept(path)
             .and_then(|b| serde_json::from_slice(&b).ok())
             .unwrap_or_default()
     }
@@ -82,16 +81,13 @@ impl Manifest {
         if let Some(dir) = path.parent() {
             std::fs::create_dir_all(dir)?;
         }
-        let mut all: serde_json::Map<String, serde_json::Value> = std::fs::read(path)
-            .ok()
+        let mut all: serde_json::Map<String, serde_json::Value> = crate::paths::read_kept(path)
             .and_then(|b| serde_json::from_slice(&b).ok())
             .unwrap_or_default();
         if let serde_json::Value::Object(mine) = serde_json::to_value(self)? {
             all.extend(mine);
         }
-        let tmp = path.with_extension("json.tmp");
-        std::fs::write(&tmp, serde_json::to_vec_pretty(&all)?)?;
-        std::fs::rename(&tmp, path)?;
+        crate::paths::write_atomic(path, &serde_json::to_vec_pretty(&all)?)?;
         Ok(())
     }
 }

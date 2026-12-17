@@ -71,9 +71,7 @@ pub fn config_path(teams: &Path, team: Option<&str>) -> PathBuf {
 }
 
 fn read_config(path: &Path) -> Option<MachineConfig> {
-    std::fs::read(path)
-        .ok()
-        .and_then(|b| serde_json::from_slice(&b).ok())
+    crate::paths::read_kept(path).and_then(|b| serde_json::from_slice(&b).ok())
 }
 
 /// The audit machine of the team `team`: its own setting, else the one of every team.
@@ -90,9 +88,7 @@ pub fn save_config(teams: &Path, team: Option<&str>, config: &MachineConfig) -> 
         std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     }
     let bytes = serde_json::to_vec_pretty(config).map_err(|e| e.to_string())?;
-    let tmp = path.with_extension("tmp");
-    std::fs::write(&tmp, bytes).map_err(|e| e.to_string())?;
-    std::fs::rename(&tmp, &path).map_err(|e| e.to_string())
+    crate::paths::write_atomic(&path, &bytes).map_err(|e| e.to_string())
 }
 
 /// What the audit machine of a team did last.
@@ -191,8 +187,7 @@ fn told_path(teams: &Path, team: &str) -> PathBuf {
 }
 
 fn load_told(teams: &Path, team: &str) -> Told {
-    std::fs::read(told_path(teams, team))
-        .ok()
+    crate::paths::read_kept(&told_path(teams, team))
         .and_then(|b| serde_json::from_slice(&b).ok())
         .unwrap_or_default()
 }
@@ -200,7 +195,7 @@ fn load_told(teams: &Path, team: &str) -> Told {
 fn save_told(teams: &Path, team: &str, told: &Told) {
     if let Ok(b) = serde_json::to_vec(told) {
         let _ = std::fs::create_dir_all(team_dir(teams, team));
-        let _ = std::fs::write(told_path(teams, team), b);
+        let _ = crate::paths::write_atomic(&told_path(teams, team), &b);
     }
 }
 

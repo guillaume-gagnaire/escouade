@@ -394,11 +394,11 @@ async fn the_journal_is_written_as_the_work_changes_not_for_each_line_of_output(
     let (p, _) = h.project(false).await;
     let a = worked(&h, &p.id).await;
     let before = h.core.crash_mark.lock().writes;
-    h.turn(&a, "flood 2s").await;
+    h.turn(&a, "flood 3s").await;
     let lines = h.items(&a).len();
     let writes = h.core.crash_mark.lock().writes - before;
-    // Its turn began and ended: two changes, whatever came in between.
-    assert!(lines > 20, "{lines}");
+    // Its turn began and ended: two changes, whatever came in between (some thirty items; a third on a loaded machine).
+    assert!(lines > 10, "{lines}");
     assert!(writes <= 4, "{writes} writes for a turn of {lines} items");
     assert!(crash::read_marker(h.core.data.root())
         .unwrap()
@@ -790,10 +790,9 @@ async fn an_agent_of_opencode_a_plugin_harness_goes_on_on_its_session() {
         .send_message(&id, "lent".into(), vec![])
         .await
         .unwrap();
-    h.wait("its turn running", |h| {
-        h.agent(&id).status == AgentStatus::Running
-    })
-    .await;
+    // Running for an instant only: its command soon asks for the user's leave.
+    h.wait("its turn under way", |h| h.agent(&id).status.is_active())
+        .await;
     let (re, _app) = brutal_restart(&h);
     re.recover_after_crash();
     let items = |re: &Core| re.agent(&id).unwrap().lock().conv.items();

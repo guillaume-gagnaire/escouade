@@ -64,8 +64,7 @@ impl Ledger {
 
     /// What the file holds: the groups the previous launch noted and did not end.
     pub fn left(&self) -> Vec<Noted> {
-        std::fs::read(&self.file)
-            .ok()
+        crate::paths::read_kept(&self.file)
             .and_then(|b| serde_json::from_slice(&b).ok())
             .unwrap_or_default()
     }

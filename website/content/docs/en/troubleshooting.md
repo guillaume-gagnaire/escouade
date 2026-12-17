@@ -232,6 +232,14 @@ See [notifications](notifications).
 
 **Fix.** The notice says which copy was taken back, its time and what may have been lost since; close it once read. To take back another copy, open Settings › Advanced › “Copies of the data”: compare it to today, then “Take back”. See [An unreadable file](data#an-unreadable-file) and [Taking a copy back](data#taking-a-copy-back).
 
+### Escouade says it cannot read part of its data
+
+**Symptom.** At launch, a box saying “Escouade cannot read part of its data and has not started” names one or more files. `escouade-server` stops with the same message.
+
+**Cause.** Another program holds these files open (an antivirus, a backup, a synchronisation), or your account may not read them. Escouade changed nothing.
+
+**Fix.** Close the program that holds them, then click “Try again” or start Escouade again. If nothing holds them, check the rights of the data folder.
+
 ### Projects or tickets are gone
 
 **Symptom.** A project, tickets or agents are no longer there, after a mistake, a power cut or a state that started wrong.

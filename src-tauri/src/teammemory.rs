@@ -569,8 +569,7 @@ pub struct Manifest {
 
 impl Manifest {
     pub fn load(path: &Path) -> Manifest {
-        std::fs::read(path)
-            .ok()
+        crate::paths::read_kept(path)
             .and_then(|b| serde_json::from_slice(&b).ok())
             .unwrap_or_default()
     }

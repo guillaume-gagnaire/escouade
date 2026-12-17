@@ -2342,6 +2342,7 @@ dependencies = [
  "quote",
  "rcgen",
  "reqwest 0.12.28",
+ "rfd",
  "ring",
  "rmcp",
  "rusqlite",

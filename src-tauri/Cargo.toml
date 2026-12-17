@@ -19,6 +19,7 @@ desktop = [
     "dep:tauri",
     "dep:tauri-plugin-deep-link",
     "dep:tauri-plugin-dialog",
+    "dep:rfd",
     "dep:tauri-plugin-global-shortcut",
     "dep:tauri-plugin-opener",
     "dep:tauri-plugin-process",
@@ -223,6 +224,11 @@ tauri-winrt-notification = { version = "0.8", optional = true }
 # versions Tauri's wry already uses (`windows-core` for `Interface::cast`, which webview2-com does not re-export).
 webview2-com = { version = "0.39", optional = true }
 windows-core = { version = "0.62", optional = true }
+
+[target.'cfg(any(windows, target_os = "macos"))'.dependencies]
+# The box of the start that cannot read its files (ESC-915), before any window: the version the dialog plugin uses. Under
+# Linux, GTK's own (`startfiles::asked_again`).
+rfd = { version = "0.18", default-features = false, features = ["common-controls-v6"], optional = true }
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"

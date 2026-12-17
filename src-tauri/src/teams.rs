@@ -1083,19 +1083,19 @@ impl Teams {
             log::warn!("teams: {}: {e}", root.display());
         }
         let id_file = root.join("device.id");
-        let install = std::fs::read_to_string(&id_file)
-            .ok()
+        // Not read though there (ESC-915): the one of this run alone, never written over the one the keys are under.
+        let install = crate::paths::read_kept(&id_file)
+            .and_then(|b| String::from_utf8(b).ok())
             .map(|s| s.trim().to_string())
             .filter(|s| s.len() == 16 && s.chars().all(|c| c.is_ascii_hexdigit()))
             .unwrap_or_else(|| {
                 let id = random_hex::<8>();
-                if let Err(e) = std::fs::write(&id_file, &id) {
+                if let Err(e) = crate::paths::write_atomic(&id_file, id.as_bytes()) {
                     log::warn!("teams: {}: {e}", id_file.display());
                 }
                 id
             });
-        let known: Vec<Known> = std::fs::read(root.join("teams.json"))
-            .ok()
+        let known: Vec<Known> = crate::paths::read_kept(&root.join("teams.json"))
             .and_then(|b| serde_json::from_slice(&b).ok())
             .unwrap_or_default();
         let teams = Teams {
@@ -1205,11 +1205,9 @@ impl Teams {
     fn save(&self) {
         let known = self.known.lock().clone();
         let path = self.root.join("teams.json");
-        let tmp = path.with_extension("json.tmp");
         let written = serde_json::to_vec_pretty(&known)
             .map_err(|e| e.to_string())
-            .and_then(|b| std::fs::write(&tmp, b).map_err(|e| e.to_string()))
-            .and_then(|_| std::fs::rename(&tmp, &path).map_err(|e| e.to_string()));
+            .and_then(|b| crate::paths::write_atomic(&path, &b).map_err(|e| e.to_string()));
         if let Err(e) = written {
             log::warn!("teams: {}: {e}", path.display());
         }
