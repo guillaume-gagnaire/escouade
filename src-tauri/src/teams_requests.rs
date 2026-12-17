@@ -53,7 +53,7 @@ pub struct CodeCardView {
 #[derive(Clone, Debug, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct AskingView {
-    /// `waiting`, `refused`, `gone` (seven days, or the server no longer has it), `otherTeam`.
+    /// `waiting`, `refused`, `gone` (seven days, or the server no longer has it), `otherTeam`, `oldCard`.
     pub state: String,
     /// Seconds since the epoch.
     pub at: i64,
@@ -182,6 +182,7 @@ pub(super) fn asking_view(t: &Team) -> Option<AskingView> {
         Answer::Refused => "refused",
         Answer::Gone => "gone",
         Answer::OtherTeam => "otherTeam",
+        Answer::OldCard => "oldCard",
     };
     Some(AskingView {
         state: state.into(),

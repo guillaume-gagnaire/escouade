@@ -8,6 +8,7 @@
 //! The cryptographic layer of the client, `escouade-team` (TS-2), which adds the keychain, the storage and the
 //! server around it; pure and synchronous, without any I/O.
 
+pub mod adminchain;
 pub mod anchor;
 pub mod auditkey;
 pub mod beacon;
@@ -32,6 +33,8 @@ pub mod teamcode;
 pub mod void;
 
 #[cfg(test)]
+mod adminchain_tests;
+#[cfg(test)]
 mod codejoin_tests;
 #[cfg(test)]
 mod tests;
@@ -40,6 +43,7 @@ mod vectors;
 
 use openmls::prelude::Ciphersuite;
 
+pub use adminchain::{AdminChain, Origin};
 pub use anchor::{Anchor, AnchorGrant};
 pub use auditkey::AuditKey;
 pub use beacon::Beacon;
@@ -107,9 +111,22 @@ pub enum Error {
     NotInProject,
     #[error("the server already holds a commit for this epoch")]
     Conflict,
-    /// The card of the code is signed by no administrator of the team it leads to (MT-6).
+    /// The card of the code is signed by no administrator of the team it leads to (MT-6): one who never was, or no
+    /// longer is.
     #[error("the card of this code is not signed by an administrator of the team")]
     CardAuthor,
+    /// A card, or the group a Welcome brings, whose administrators do not go back to the team's founder (ESC-907).
+    #[error("the administrators shown do not go back to the founder of the team")]
+    Unrooted,
+    /// The team was made before its administrators were signed (ESC-907): its code enters it no more.
+    #[error("this team was made by an older Escouade, whose administrators are not signed: nobody enters it by a code")]
+    NoChain,
+    /// The card was made too long ago, or is dated from the future.
+    #[error("the card of this code is out of date")]
+    StaleCard,
+    /// A presentation sealed for another request, or for another KeyPackage (ESC-907).
+    #[error("this presentation goes with another request")]
+    OtherRequest,
     #[error("encoding: {0}")]
     Encoding(String),
     #[error("no randomness")]

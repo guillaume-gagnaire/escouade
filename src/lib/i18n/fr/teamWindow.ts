@@ -126,7 +126,7 @@ export default {
   verify: {
     title: 'Arrivées',
     label: 'Vérifier chaque arrivée',
-    hint: 'Le nouveau venu t’envoie six mots, que tu retrouves parmi trois suites avant de le faire entrer.',
+    hint: 'Le nouveau venu t’envoie six mots, que tu retrouves parmi trois suites avant de le faire entrer. Toujours le cas quand le code donne le rôle d’administrateur.',
     on: 'Activé par un administrateur',
     off: 'Désactivé',
   },

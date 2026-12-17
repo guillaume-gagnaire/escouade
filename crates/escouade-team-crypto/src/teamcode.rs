@@ -10,7 +10,10 @@
 //!   fingerprint of the server's own certificate. Signed by the leaf of the administrator who made it, then sealed by
 //!   XChaCha20-Poly1305 under the card key, the team's id in the associated data ([`TeamCard::seal`]). Without the code
 //!   the server cannot make a card that opens, nor change one: a card opened under another code, under another team's
-//!   id, or changed by a byte, is refused ([`TeamCard::open`]).
+//!   id, or changed by a byte, is refused ([`TeamCard::open`]). With it, one still has to be an administrator: the
+//!   card carries the [`Origin`] of its author, signature by signature from the founder the genesis names
+//!   (`adminchain.rs`, ESC-907), checked before it is given. It is dated: made again each day by the administrators'
+//!   devices, refused past [`CARD_LIFE`] ([`TeamCard::check_date`]).
 //! - **The requests key** ([`RequestsKey`]): an HPKE pair of the team (the [`EpochKey`] of the costs' model, TS-16),
 //!   whose secret half is wrapped for the administrators' devices alone. The newcomer's presentation is sealed to it
 //!   (MT-6), and the administrators keep the code itself sealed to it in the team's stream ([`RequestsKey::seal_book`]):
@@ -25,13 +28,15 @@ use hmac::{Hmac, KeyInit, Mac};
 use openmls_traits::crypto::OpenMlsCrypto;
 use openmls_traits::random::OpenMlsRand;
 use serde::{Deserialize, Serialize};
-use sha2::Sha256;
+use sha2::{Digest, Sha256};
 use zeroize::{Zeroize, ZeroizeOnDrop, Zeroizing};
 
+use crate::adminchain::Origin;
 use crate::content::verify_ed25519;
 use crate::epochkey::{EpochKey, Use};
 use crate::keys::{aead_open, aead_seal};
 use crate::recovery::Sealed;
+use crate::roster::TeamFingerprint;
 use crate::Error;
 
 /// The bytes of a code: 80 bits.
@@ -52,6 +57,11 @@ const REQUEST_MAC: &[u8] = b"escouade/team-code/request/v1";
 
 /// The largest sealed card a client opens or the server keeps (`docs/TEAM-MULTI.md` §9).
 pub const MAX_CARD: usize = 8 << 10;
+
+/// How old a card may be (seconds): the administrators' devices make it again each day they are open.
+pub const CARD_LIFE: u64 = 14 * 24 * 3600;
+/// How far ahead of this device's clock a card may be dated: two clocks never quite agree.
+pub const CARD_AHEAD: u64 = 24 * 3600;
 
 /// Crockford's base 32: no I, L, O, U.
 const ALPHABET: &[u8; 32] = b"0123456789ABCDEFGHJKMNPQRSTVWXYZ";
@@ -206,6 +216,9 @@ pub struct TeamCard {
     pub group_id: Vec<u8>,
     #[serde(with = "hex::serde")]
     pub fingerprint: [u8; 32],
+    /// What proves the card's author, from the founder on (ESC-907).
+    #[serde(default)]
+    pub origin: Origin,
     pub admins: Vec<CardAdmin>,
     /// The public half of the requests key, and the epoch of that pair (its HPKE associated data).
     #[serde(with = "hex::serde")]
@@ -246,24 +259,62 @@ mod opt_hex32 {
     }
 }
 
+/// The form of a sealed card: 2 since it carries its author's origin (ESC-907).
+const CARD_FORM: u8 = 2;
+
 /// The card and its signature, as sealed.
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct SignedCard {
-    #[serde(with = "hex::serde")]
-    card: Vec<u8>,
+    form: u8,
+    /// The card, as text (its JSON): what is signed.
+    card: String,
     #[serde(with = "hex::serde")]
     author: Vec<u8>,
     #[serde(with = "hex::serde")]
     signature: Vec<u8>,
 }
 
-/// A card opened: what it says, and the signature key of the leaf that signed it (MT-6 checks it is an
-/// administrator's of the group the Welcome brings).
+/// A card of before ESC-907, told apart to be said so: nothing of it is trusted.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+#[allow(dead_code)]
+struct OldCard {
+    card: String,
+    author: String,
+    signature: String,
+}
+
+/// What a sealed card holds, or that it is one of before ESC-907.
+fn read_signed(plain: &[u8]) -> Result<SignedCard, Error> {
+    let wrong = match serde_json::from_slice::<SignedCard>(plain) {
+        Ok(signed) if signed.form == CARD_FORM => return Ok(signed),
+        Ok(signed) => format!("card: form {}", signed.form),
+        Err(e) => format!("card: {e}"),
+    };
+    Err(match serde_json::from_slice::<OldCard>(plain) {
+        Ok(_) => Error::NoChain,
+        Err(_) => Error::Encoding(wrong),
+    })
+}
+
+/// A card opened: what it says, and the signature key of the leaf that signed it, which goes back to the founder. The
+/// group the Welcome brings is checked against it ([`crate::codejoin`]): its author an administrator there still.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct OpenedCard {
     pub card: TeamCard,
     pub author: Vec<u8>,
+}
+
+impl OpenedCard {
+    /// 80 bits that name the founder's key: what a link of the code can carry to say which team it is before the
+    /// server answers.
+    pub fn founder_print(&self) -> [u8; 10] {
+        let mut h = Sha256::new();
+        h.update(b"escouade/team-founder/v1\0");
+        h.update(&self.card.origin.genesis.owner_key);
+        h.finalize()[..10].try_into().expect("a digest is longer")
+    }
 }
 
 fn card_signed(team: &[u8; 16], card: &[u8], author: &[u8]) -> Vec<u8> {
@@ -293,10 +344,11 @@ impl TeamCard {
         nonce: [u8; 24],
         sign: impl FnOnce(&[u8]) -> Result<Vec<u8>, Error>,
     ) -> Result<Vec<u8>, Error> {
-        let card = serde_json::to_vec(self).map_err(|e| Error::Encoding(e.to_string()))?;
-        let signature = sign(&card_signed(&self.team, &card, &author))?;
+        let card = serde_json::to_string(self).map_err(|e| Error::Encoding(e.to_string()))?;
+        let signature = sign(&card_signed(&self.team, card.as_bytes(), &author))?;
         let plain = Zeroizing::new(
             serde_json::to_vec(&SignedCard {
+                form: CARD_FORM,
                 card,
                 author,
                 signature,
@@ -326,7 +378,9 @@ impl TeamCard {
     }
 
     /// The card of `team` the server gave for the code's lookup: opened under the code's card key, its signature
-    /// checked, its team the one asked. Under another code, for another team, or changed by a byte: refused.
+    /// checked, its team the one asked, its author named by a chain of signatures from the founder of the team its
+    /// fingerprint says. Under another code, for another team, changed by a byte, or signed by anyone else: refused.
+    /// Its date is the caller's to check ([`TeamCard::check_date`]).
     pub fn open(sealed: &[u8], keys: &CodeKeys, team: &[u8; 16]) -> Result<OpenedCard, Error> {
         if sealed.len() > MAX_CARD || sealed.len() < 24 {
             return Err(Error::Decrypt);
@@ -334,22 +388,36 @@ impl TeamCard {
         let (nonce, ciphertext) = sealed.split_at(24);
         let nonce: [u8; 24] = nonce.try_into().expect("24 bytes");
         let plain = Zeroizing::new(aead_open(&keys.card, &nonce, &card_aad(team), ciphertext)?);
-        let signed: SignedCard =
-            serde_json::from_slice(&plain).map_err(|e| Error::Encoding(format!("card: {e}")))?;
+        let signed = read_signed(&plain)?;
         verify_ed25519(
             &signed.author,
-            &card_signed(team, &signed.card, &signed.author),
+            &card_signed(team, signed.card.as_bytes(), &signed.author),
             &signed.signature,
         )?;
-        let card: TeamCard = serde_json::from_slice(&signed.card)
+        let card: TeamCard = serde_json::from_str(&signed.card)
             .map_err(|e| Error::Encoding(format!("card: {e}")))?;
         if card.team != *team {
             return Err(Error::Decrypt);
+        }
+        let said = TeamFingerprint::of(&card.group_id, &card.origin.genesis);
+        if said.0 != card.fingerprint || card.origin.author(&said)?[..] != signed.author[..] {
+            return Err(Error::Unrooted);
         }
         Ok(OpenedCard {
             card,
             author: signed.author,
         })
+    }
+
+    /// Refuses a card made more than [`CARD_LIFE`] before `now` (seconds since 1970), or dated from the future: the
+    /// server may keep an old one, whose author is no longer an administrator.
+    pub fn check_date(&self, now: u64) -> Result<(), Error> {
+        if self.made_at.saturating_add(CARD_LIFE) <= now
+            || self.made_at > now.saturating_add(CARD_AHEAD)
+        {
+            return Err(Error::StaleCard);
+        }
+        Ok(())
     }
 
     /// Whether the code it stands for has expired at `now` (seconds since 1970).
@@ -487,6 +555,9 @@ impl EpochKey<Requests> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::adminchain::AdminChain;
+    use crate::identity::MemberId;
+    use crate::roster::Genesis;
     use ed25519_dalek::{Signer as _, SigningKey};
     use openmls_rust_crypto::OpenMlsRustCrypto;
     use openmls_traits::OpenMlsProvider;
@@ -500,11 +571,23 @@ mod tests {
     }
 
     fn card() -> TeamCard {
+        let group_id = vec![0xa0; 32];
+        // The founder's own card: their leaf is the genesis's.
+        let genesis = Genesis {
+            owner: MemberId([1; 16]),
+            owner_key: leaf().verifying_key().to_bytes().to_vec(),
+            created_at: 1_799_000_000,
+        };
+        let team = TeamFingerprint::of(&group_id, &genesis);
+        let author = genesis.owner_key.clone();
         TeamCard {
             team: TEAM,
             name: "Acme".into(),
-            group_id: vec![0xa0; 32],
-            fingerprint: [0x49; 32],
+            origin: AdminChain::default()
+                .origin(&group_id, &genesis, &author)
+                .unwrap(),
+            group_id,
+            fingerprint: team.0,
             admins: vec![CardAdmin {
                 member: hex::encode([1u8; 16]),
                 name: "Léa Moreau".into(),
@@ -660,23 +743,29 @@ mod tests {
         of_b.team = [0x11; 16];
         let mut plain_team = of_b.clone();
         plain_team.team = TEAM;
-        let card_bytes = serde_json::to_vec(&of_b).unwrap();
+        let text = serde_json::to_string(&of_b).unwrap();
         let sig = key
-            .sign(&card_signed(&TEAM, &card_bytes, &author))
+            .sign(&card_signed(&TEAM, text.as_bytes(), &author))
             .to_bytes()
             .to_vec();
-        let plain = serde_json::to_vec(&SignedCard {
-            card: card_bytes,
-            author: author.clone(),
-            signature: sig,
-        })
-        .unwrap();
-        let mut forged = [5u8; 24].to_vec();
-        forged.extend(aead_seal(&keys.card, &[5; 24], &card_aad(&TEAM), &plain));
-        assert!(matches!(
-            TeamCard::open(&forged, &keys, &TEAM),
-            Err(Error::Decrypt)
-        ));
+        let mut plain = serde_json::json!({
+            "form": CARD_FORM,
+            "card": text,
+            "author": hex::encode(&author),
+            "signature": hex::encode(sig),
+        });
+        let sealed_as = |plain: &serde_json::Value| {
+            let mut bytes = [5u8; 24].to_vec();
+            let plain = serde_json::to_vec(plain).unwrap();
+            bytes.extend(aead_seal(&keys.card, &[5; 24], &card_aad(&TEAM), &plain));
+            TeamCard::open(&bytes, &keys, &TEAM)
+        };
+        assert!(matches!(sealed_as(&plain), Err(Error::Decrypt)));
+        // A form to come: not read. One of before its author's origin: said as such.
+        plain["form"] = 3.into();
+        assert!(matches!(sealed_as(&plain), Err(Error::Encoding(_))));
+        plain.as_object_mut().unwrap().remove("form");
+        assert!(matches!(sealed_as(&plain), Err(Error::NoChain)));
     }
 
     #[test]

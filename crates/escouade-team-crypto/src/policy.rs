@@ -15,7 +15,10 @@
 //!   the roster's; it may remove an older recovery leaf, nothing else;
 //! - **a leaf** never changes its identity or its signature key in a commit;
 //! - **afterwards**, every device leaf belongs to a member of the roster, a recovery leaf has the roster's recovery
-//!   key, and the team keeps an administrator.
+//!   key, and the team keeps an administrator;
+//! - **the administrators' chain** (`adminchain.rs`, ESC-907) only grows, by links the committer signed for this epoch,
+//!   and the keys it leaves in place are exactly those of the administrators' devices and of the recovery key: nobody
+//!   is named without a signature, nor leaves without one.
 //!
 //! The server is not a leaf: it cannot commit, so it cannot slip a key in. A GroupInfo would let it try an external
 //! commit, which these rules refuse; and it never sees one in the clear (`recovery.rs`).
@@ -28,8 +31,9 @@
 
 use openmls::prelude::{LeafNodeIndex, MlsGroup, Proposal, Sender, StagedCommit};
 
+use crate::adminchain::rooted;
 use crate::identity::{DeviceKind, Identity};
-use crate::roster::{Role, Roster};
+use crate::roster::{Role, Roster, TeamFingerprint};
 use crate::Error;
 
 fn refuse(why: impl Into<String>) -> Error {
@@ -195,6 +199,7 @@ pub fn check_commit(
         }
         _ => return Err(refuse("a commit from outside the group")),
     };
+    let by = committer.signature_key.clone();
     let admin = is_admin(&old, &committer);
     if scope == CommitScope::Admin && !admin {
         return Err(refuse(
@@ -318,5 +323,42 @@ pub fn check_commit(
     if new.admins() == 0 {
         return Err(refuse("a team keeps at least one administrator"));
     }
+    check_chain(group, &old, &new, &after, &by)?;
     Ok(new)
+}
+
+/// The administrators' chain after a commit by the leaf of key `by` (ESC-907). A team made before has none, and gets
+/// none.
+fn check_chain(
+    group: &MlsGroup,
+    old: &Roster,
+    new: &Roster,
+    after: &[Leaf],
+    by: &[u8],
+) -> Result<(), Error> {
+    let (was, is) = match (&old.chain, &new.chain) {
+        (None, None) => return Ok(()),
+        (Some(was), Some(is)) => (was, is),
+        _ => return Err(refuse("the administrators' chain neither goes nor comes")),
+    };
+    let known = was.links().len();
+    let epoch = group.epoch().as_u64();
+    if !is.links().starts_with(was.links()) {
+        return Err(refuse("the administrators' chain only grows"));
+    }
+    if is.links()[known..]
+        .iter()
+        .any(|l| l.by != by || l.epoch != epoch)
+    {
+        return Err(refuse(
+            "a link of the administrators' chain that the committer did not sign for this epoch",
+        ));
+    }
+    let team = TeamFingerprint::of(group.group_id().as_slice(), &new.genesis);
+    let leaves = after
+        .iter()
+        .map(|l| (l.identity, l.signature_key.as_slice()));
+    rooted(is, &team, new, leaves, known)
+        .map(|_| ())
+        .map_err(|_| refuse("the administrators' chain does not name the team's administrators"))
 }

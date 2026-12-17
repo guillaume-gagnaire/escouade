@@ -47,6 +47,9 @@ export default {
     goneText: 'Personne n’a répondu à temps. Demande un code à un administrateur de l’équipe, puis recommence.',
     otherTeam: 'Le serveur montre une autre équipe que celle du code.',
     otherTeamText: 'Rien n’a été envoyé à cette autre équipe. Préviens qui t’a donné le code.',
+    oldCard: 'Ce code n’est plus à jour.',
+    oldCardText:
+      'L’administrateur qui l’avait signé ne l’est plus. Demande à un administrateur de te retirer de l’équipe, puis refais ta demande avec le code actuel.',
     remove: 'Retirer de la liste',
     entered: 'Tu es dans {team}.',
   },
@@ -68,6 +71,9 @@ export default {
     block: 'Refuser et bloquer ce compte',
     refuseOld: 'Refuser toutes celles de l’ancien code',
     question: '{team} vérifie chaque arrivée. Quels sont les six mots que {name} t’a envoyés ?',
+    /** Le code donne le rôle d'administrateur : la vérification est d'office. */
+    questionAdmin:
+      '{name} deviendra administrateur : vérifie d’abord que c’est la bonne personne. Quels sont les six mots que {name} t’a envoyés ?',
     none: 'Aucune de ces suites',
     suitesHint: 'Une seule suite est la sienne ; les deux autres sont tirées au hasard sur ce poste. Une autre suite refuse la demande.',
     refuseNone: 'Refuser la demande',

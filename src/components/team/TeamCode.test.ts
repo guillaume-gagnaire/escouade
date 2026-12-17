@@ -143,7 +143,9 @@ describe('Réglages › « Vérifier chaque arrivée » (MT-5)', () => {
     const sw = await screen.findByRole('switch', { name: 'Vérifier chaque arrivée' });
     expect(sw).toHaveAttribute('aria-checked', 'false');
     expect(
-      screen.getByText('Le nouveau venu t’envoie six mots, que tu retrouves parmi trois suites avant de le faire entrer.'),
+      screen.getByText(
+        'Le nouveau venu t’envoie six mots, que tu retrouves parmi trois suites avant de le faire entrer. Toujours le cas quand le code donne le rôle d’administrateur.',
+      ),
     ).toBeInTheDocument();
     await userEvent.click(sw);
     await waitFor(() => expect(be.called('team_code_change')[0]?.args).toEqual({ team: ID, gesture: 'verify', on: true }));

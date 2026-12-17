@@ -1811,7 +1811,7 @@ impl Team {
             // A false Welcome (the server's): the invitee asks again (`invite.rs`).
             log::warn!("team: a Welcome refused: {e}");
             if let Some(a) = self.meta.asking.as_mut() {
-                a.false_welcome();
+                a.false_welcome(&e);
             }
             return Ok(());
         }

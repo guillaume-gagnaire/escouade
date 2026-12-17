@@ -189,6 +189,7 @@ describe('« Rejoindre avec un code » (MT-6)', () => {
     ['refused', 'Demande refusée'],
     ['gone', 'Demande expirée'],
     ['otherTeam', 'Le serveur montre une autre équipe que celle du code.'],
+    ['oldCard', 'Ce code n’est plus à jour.'],
   ] as const)('%s: said, and taken from the list', async (state, text) => {
     list = [asked({ state })];
     teams.list = list;

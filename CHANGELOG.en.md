@@ -33,6 +33,8 @@ To write an entry: one or two short sentences, for a human reader. What they can
 - Team server: slow or silent connections no longer use up its memory, and a device that falls behind reads again what it missed, without losing anything.
 - Team: when an entry blocks the team, an administrator asks the operator to remove it from the alert, and the server’s audit key is recorded from Administration › Journal.
 - Team: a message or a change sent just as a teammate reconnects reaches them at once, instead of waiting for the next reading. Letting someone in no longer fails when the server asks the device to wait a moment.
+- Team: joining with a code checks that the administrator who lets you in was appointed, signature after signature, from the founder on, and the six words are always asked when the code gives the administrator role. Think of “New code” when an administrator leaves.
+- Breaking, for a team created with 2.3.0-beta.24 or earlier: it keeps its members and its invitation links, but nobody joins it with a code any more. To have one, create a new team; update all its devices together.
 - Team: a team server’s metrics stay bounded in size, even when a stranger sends requests with made-up methods. Before, each one added a line.
 - Accounts: the “Account” chip changes an agent’s account in the middle of a conversation, at once when it is at rest, else at the end of its turn. An account chosen by hand is no longer left by “Change accounts at” before its 5-hour window resets, and an agent can do it with the `switch_agent_account` tool. Thanks to @OshOEz (#72).
 - Security: a team server keeps its memory and its speed when a team has written a lot. Reading a long journal no longer slows down the server’s other teams.

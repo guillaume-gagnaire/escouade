@@ -1,7 +1,8 @@
 //! MT-6 against the real `escouade-team-server` (`docs/TEAM-MULTI.md` §6.4 to §6.6, §7.3 to §7.5): a newcomer who has
 //! the code opens the team's card without an account, asks to enter, and waits; an administrator's device checks the
 //! MAC before anything of the request is shown, then lets them in in one transaction; with « Vérifier chaque arrivée »
-//! it finds the newcomer's six words again among three suites. The server, here, lies whenever the test tells it to.
+//! it finds the newcomer's six words again among three suites. Whoever lets in goes back to the founder of the team by
+//! a chain of signatures (ESC-907, §7.6). The server, here, lies whenever the test tells it to.
 
 mod common;
 
@@ -9,10 +10,11 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use common::*;
 use escouade_team::bycode::{self, Answer, Demand, Entered};
-use escouade_team::crypto::teamcode::CardAdmin;
+use escouade_team::crypto::teamcode::{request_mac, CardAdmin};
 use escouade_team::crypto::{Arrival, Change, CodeAdmission, Intro, RequestSecret, Role, TeamCode};
 use escouade_team::teamcode::{self, Context, Gesture};
-use escouade_team::{wire, Error, LiveEvent, LiveFeed, Team};
+use escouade_team::{wire, CryptoError, Error, LiveEvent, LiveFeed, Team};
+use sha2::{Digest, Sha256};
 
 const NAME: &str = "Malik Benali";
 const MESSAGE: &str = "Salut, c'est Malik, on s'est vus lundi.";
@@ -120,7 +122,7 @@ async fn one_click_lets_the_newcomer_in_and_the_server_reads_nothing(backend: Ba
     let w = World::on(&backend).await;
     let (pa, pn) = (w.place(), w.place());
     let mut alice = w.create(&pa, member(1)).await;
-    let code = new_code(&mut alice, Arrival::Admin).await;
+    let code = new_code(&mut alice, Arrival::Member).await;
     for p in [&pa, &pn] {
         *p.liar.seen.lock().unwrap() = Some(Vec::new());
     }
@@ -146,7 +148,7 @@ async fn one_click_lets_the_newcomer_in_and_the_server_reads_nothing(backend: Ba
     let d = &seen[0];
     assert_eq!((d.name.as_str(), d.message.as_str()), (NAME, MESSAGE));
     assert_eq!(d.id, asking.request);
-    assert_eq!(d.role, Arrival::Admin);
+    assert_eq!(d.role, Arrival::Member);
     assert!(!d.old_code && !d.known);
     assert!(d.suites.is_none(), "no words without the option");
 
@@ -159,7 +161,7 @@ async fn one_click_lets_the_newcomer_in_and_the_server_reads_nothing(backend: Ba
         let members = t.members().unwrap();
         assert!(members
             .iter()
-            .any(|(m, r, _)| *m == me && *r == Role::Admin));
+            .any(|(m, r, _)| *m == me && *r == Role::Member));
     }
     assert!(demands(&mut alice).await.is_empty());
     // They read what is written after, and the server takes their writes.
@@ -434,14 +436,7 @@ async fn the_welcome_of_another_team_is_refused(backend: Backend) {
     bycode::admit(&mut alice, &ctx(), asking.request, None)
         .await
         .unwrap();
-    let entries = alice.client().read_team(0, None).await.unwrap().entries;
-    let welcome = |e: &&wire::Entry| {
-        matches!(
-            wire::decode::<wire::TeamMessage>(&e.payload),
-            Ok(wire::TeamMessage::Welcome { .. })
-        )
-    };
-    let seq = entries.iter().find(welcome).expect("the Welcome").seq;
+    let seq = welcome_seq(&alice).await;
     pn.liar.lies.lock().unwrap().team_payload = Some((seq, theirs));
     assert_eq!(malik.hear_answer(now()).await.unwrap(), Answer::OtherTeam);
     assert!(!malik.is_in());
@@ -507,6 +502,381 @@ async fn the_card_is_read_again_now_and_then_while_the_request_waits(backend: Ba
     w.finish().await;
 }
 
+// === Back to the founder (ESC-907, §7.6) ===
+
+/// The administrators' devices read the team, twice: what one gives (a wrap of the requests key), the others take.
+async fn all_read(admins: &mut [&mut Team]) {
+    for _ in 0..2 {
+        for t in admins.iter_mut() {
+            t.sync().await.unwrap();
+            t.serve(NOW).await.unwrap();
+            teamcode::read(t, &ctx()).await.unwrap();
+        }
+    }
+}
+
+/// `admin` puts its own card, a newcomer asks on it, and `admin` lets them in: what the newcomer hears.
+async fn lets_in(w: &World, admin: &mut Team, code: &TeamCode) -> Answer {
+    all_read(&mut [admin]).await;
+    put_its_card(admin).await;
+    let place = w.place();
+    let mut newcomer = ask(&place, code).await;
+    let author = newcomer.device().arriving().unwrap().cards[0]
+        .author
+        .clone();
+    assert_eq!(author, admin.device().signature_key());
+    let d = demands(admin).await.remove(0);
+    let done = bycode::admit(admin, &ctx(), d.id, None).await;
+    assert_eq!(done.unwrap(), Entered::In);
+    newcomer.hear_answer(now()).await.unwrap()
+}
+
+/// The card on the server is this device's: it reads the team the day after, hence makes it again.
+async fn put_its_card(admin: &mut Team) {
+    let tomorrow = Context {
+        now: now() + teamcode::CARD_RENEW_SECS + 60,
+        ..ctx()
+    };
+    for ctx in [tomorrow, ctx()] {
+        teamcode::read(admin, &ctx).await.unwrap();
+    }
+}
+
+/// The card the server has for `code`, to serve it again.
+async fn card_of(place: &Place, code: &TeamCode) -> wire::CodeCard {
+    escouade_team::client::code_card(&*place.liar, &code.keys().lookup)
+        .await
+        .unwrap()
+        .unwrap()
+}
+
+/// Whoever lets in is an administrator whose signatures go back to the founder: the founder, one named by another, one
+/// whose leaf turned, the founder's new device, and the others once the founder is gone.
+async fn every_administrator_that_goes_back_to_the_founder_lets_in(backend: Backend) {
+    let w = World::on(&backend).await;
+    let (pa, pa2, pb, pc) = (w.place(), w.place(), w.place(), w.place());
+    let mut alice = w.create(&pa, member(1)).await;
+    let mut bob = w.join(&mut alice, &pb, member(2), Role::Admin).await;
+    alice.serve(NOW).await.unwrap();
+    let mut carol = w.join(&mut bob, &pc, member(3), Role::Admin).await;
+    all_read(&mut [&mut alice, &mut bob, &mut carol]).await;
+    let code = new_code(&mut alice, Arrival::Member).await;
+    all_read(&mut [&mut alice, &mut bob, &mut carol]).await;
+    let lineage = |t: &Team| t.device().card_origin().unwrap().lineage.len();
+    assert_eq!((lineage(&alice), lineage(&bob), lineage(&carol)), (0, 1, 2));
+    for admin in [&mut alice, &mut bob, &mut carol] {
+        assert_eq!(lets_in(&w, admin, &code).await, Answer::In);
+    }
+    carol.sync().await.unwrap();
+    carol.rotate().await.unwrap();
+    assert_eq!(lets_in(&w, &mut carol, &code).await, Answer::In);
+
+    // The founder changes device: the new one is named by the old one, which then goes.
+    alice.sync().await.unwrap();
+    let mut desk = own_device(&mut alice, &pa2, member(1)).await;
+    all_read(&mut [&mut alice, &mut desk]).await;
+    desk.revoke_device(alice.identity().device).await.unwrap();
+    assert_eq!(lineage(&desk), 1);
+    assert_eq!(lets_in(&w, &mut desk, &code).await, Answer::In);
+
+    // The founder goes: the team is the others'.
+    carol.sync().await.unwrap();
+    carol.remove_member(member(1)).await.unwrap();
+    assert_eq!(lets_in(&w, &mut carol, &code).await, Answer::In);
+    assert_eq!(lets_in(&w, &mut bob, &code).await, Answer::In);
+    w.finish().await;
+}
+
+async fn own_device(admin: &mut Team, place: &Place, who: escouade_team::crypto::MemberId) -> Team {
+    let purpose = escouade_team::crypto::Purpose::OwnDevice(who);
+    let (link, token) = admin.invite(purpose, NOW).await.unwrap();
+    let mut device = Team::join(place.setup(), &token.unwrap(), &link, who)
+        .await
+        .unwrap();
+    admin.sync().await.unwrap();
+    let request = admin.requests().last().cloned().unwrap();
+    let words = device.join_words().unwrap().join(" ");
+    admin.admit(&request, &words, NOW).await.unwrap();
+    assert!(device.sync().await.unwrap().joined);
+    device
+}
+
+/// A team whose only device is lost, brought back by the 24 words: its new administrator lets in.
+async fn a_team_recovered_by_the_24_words_lets_in(backend: Backend) {
+    let w = World::on(&backend).await;
+    let (pa, rescue, pr) = (w.place(), w.place(), w.place());
+    let token = w.server.server.new_team_token().await.unwrap();
+    let (mut alice, recovery) = Team::create(pa.setup(), Some(&token), member(1), None, NOW)
+        .await
+        .unwrap();
+    new_code(&mut alice, Arrival::Member).await;
+    let six = alice.device().fingerprint().unwrap().words().join(" ");
+    let id = alice.id();
+    drop(alice);
+    let token = w.server.server.new_recovery_token(id).await.unwrap();
+    let words = recovery.words().join(" ");
+    let (mut back, _) = Team::recover_onto(rescue.setup(), pr.setup(), &token, &words, &six, NOW)
+        .await
+        .unwrap();
+    // The devices that were lost go, and the code drawn on them with them.
+    back.remove_member(member(1)).await.unwrap();
+    let code = new_code(&mut back, Arrival::Member).await;
+    let place = w.place();
+    let mut newcomer = ask(&place, &code).await;
+    let d = demands(&mut back).await.remove(0);
+    let done = bycode::admit(&mut back, &ctx(), d.id, None).await;
+    assert_eq!(done.unwrap(), Entered::In);
+    assert_eq!(newcomer.hear_answer(now()).await.unwrap(), Answer::In);
+    w.finish().await;
+}
+
+/// The server serves again the card of an administrator made a member, or removed, since: the group the newcomer is let
+/// in says they are one no longer, and nothing of it stays.
+async fn the_card_of_a_former_administrator_is_refused(backend: Backend) {
+    for removed in [false, true] {
+        let w = World::on(&backend).await;
+        let (pa, pb, pn, pm) = (w.place(), w.place(), w.place(), w.place());
+        let mut alice = w.create(&pa, member(1)).await;
+        let mut bob = w.join(&mut alice, &pb, member(2), Role::Admin).await;
+        let code = new_code(&mut alice, Arrival::Member).await;
+        all_read(&mut [&mut alice, &mut bob]).await;
+        put_its_card(&mut bob).await;
+        let theirs = card_of(&pn, &code).await;
+        if removed {
+            alice.remove_member(member(2)).await.unwrap();
+        } else {
+            alice.set_role(member(2), Role::Member).await.unwrap();
+        }
+        all_read(&mut [&mut alice]).await;
+
+        pn.liar.lies.lock().unwrap().card_swap = Some(theirs);
+        let mut malik = ask(&pn, &code).await;
+        let d = demands(&mut alice).await.remove(0);
+        let done = bycode::admit(&mut alice, &ctx(), d.id, None).await;
+        assert_eq!(done.unwrap(), Entered::In);
+        assert_eq!(malik.hear_answer(now()).await.unwrap(), Answer::OldCard);
+        assert!(!malik.is_in(), "removed: {removed}");
+
+        // The card the team has now, made again by who stays: in.
+        let mut mia = ask(&pm, &code).await;
+        let d = demands(&mut alice).await.remove(0);
+        bycode::admit(&mut alice, &ctx(), d.id, None).await.unwrap();
+        assert_eq!(mia.hear_answer(now()).await.unwrap(), Answer::In);
+        w.finish().await;
+    }
+}
+
+/// An administrator made a member whose device has not read it lets no one in: its Welcome is of a group that does not go
+/// on from the card, which says they are one no longer.
+async fn the_welcome_of_a_former_administrator_is_refused(backend: Backend) {
+    let w = World::on(&backend).await;
+    let (pa, pb, pn) = (w.place(), w.place(), w.place());
+    let mut alice = w.create(&pa, member(1)).await;
+    let mut bob = w.join(&mut alice, &pb, member(2), Role::Admin).await;
+    let code = new_code(&mut alice, Arrival::Member).await;
+    bob.sync().await.unwrap();
+    alice.set_role(member(2), Role::Member).await.unwrap();
+    all_read(&mut [&mut alice]).await;
+    let mut malik = ask(&pn, &code).await;
+    let asking = malik.asking().unwrap().clone();
+    let change = Change::AdmitByCode(CodeAdmission {
+        request: asking.sent.clone(),
+        team: alice.id(),
+        role: Role::Member,
+        secret: RequestSecret(*code.keys().request),
+    });
+    let made = bob.device_mut().stage(&change).unwrap();
+    let (invitation, delivery) = made.welcome.unwrap();
+    let theirs = wire::encode(&wire::TeamMessage::Welcome {
+        invitation,
+        delivery,
+    });
+    demands(&mut alice).await;
+    bycode::admit(&mut alice, &ctx(), asking.request, None)
+        .await
+        .unwrap();
+    let seq = welcome_seq(&alice).await;
+    pn.liar.lies.lock().unwrap().team_payload = Some((seq, theirs));
+    assert_eq!(malik.hear_answer(now()).await.unwrap(), Answer::OtherTeam);
+    assert!(!malik.is_in());
+    w.finish().await;
+}
+
+/// Where the last Welcome is in the team's stream.
+async fn welcome_seq(t: &Team) -> u64 {
+    let entries = t.client().read_team(0, None).await.unwrap().entries;
+    let welcome = |e: &&wire::Entry| {
+        matches!(
+            wire::decode::<wire::TeamMessage>(&e.payload),
+            Ok(wire::TeamMessage::Welcome { .. })
+        )
+    };
+    entries.iter().rev().find(welcome).expect("the Welcome").seq
+}
+
+/// A presentation sealed for one request is not shown for another, nor with another KeyPackage: although the MAC holds
+/// (whoever has the code makes one), the administrator never reads a name beside a key it was not sealed with.
+async fn a_presentation_put_with_another_key_is_dropped_unseen(backend: Backend) {
+    let w = World::on(&backend).await;
+    let (pa, pn, pm) = (w.place(), w.place(), w.place());
+    let mut alice = w.create(&pa, member(1)).await;
+    let code = new_code(&mut alice, Arrival::Member).await;
+    let malik = ask(&pn, &code).await.asking().unwrap().sent.clone();
+    let mut mia = ask(&pm, &code).await;
+    let hers = mia.asking().unwrap().request;
+    let (team, keys) = (alice.id(), code.keys());
+    // `id` with Mia's key and Malik's presentation.
+    let put = |id: [u8; 16]| {
+        let (malik, request_key) = (malik.clone(), keys.request.clone());
+        pa.liar.lies.lock().unwrap().requests_edit = Some(Box::new(move |page| {
+            page.requests.retain(|r| r.id == hers);
+            for r in &mut page.requests {
+                r.id = id.to_vec();
+                r.intro = malik.intro.clone();
+                let digest = Sha256::digest(&r.intro).into();
+                r.mac =
+                    request_mac(&request_key, &team, r.gen, &id, &r.key_package, &digest).into();
+            }
+        }));
+    };
+    for id in [malik.request, hers] {
+        put(id);
+        assert!(demands(&mut alice).await.is_empty(), "shown");
+        assert!(matches!(
+            bycode::admit(&mut alice, &ctx(), id, None).await,
+            Err(Error::RequestGone)
+        ));
+    }
+    // As she sent it: shown, under the name she gave.
+    pa.liar.lies.lock().unwrap().requests_edit = None;
+    let seen = demands(&mut alice).await;
+    assert!(seen.iter().any(|d| d.id == hers && d.name == NAME));
+    assert_eq!(mia.hear_answer(now()).await.unwrap(), Answer::Waiting);
+    w.finish().await;
+}
+
+/// A code that makes administrators asks the six words of each arrival, « Vérifier chaque arrivée » off.
+async fn a_code_for_administrators_always_asks_the_six_words(backend: Backend) {
+    let w = World::on(&backend).await;
+    let (pa, pn) = (w.place(), w.place());
+    let mut alice = w.create(&pa, member(1)).await;
+    let code = new_code(&mut alice, Arrival::Admin).await;
+    assert!(!teamcode::view(&alice, now()).unwrap().verify_arrivals);
+    let mut malik = ask(&pn, &code).await;
+    let card = &malik.asking().unwrap().card;
+    assert!(card.verify_arrivals, "the card says it");
+    let theirs = malik.join_words().unwrap().join(" ");
+    let d = demands(&mut alice).await.remove(0);
+    assert_eq!(d.role, Arrival::Admin);
+    let suites = d.suites.expect("three suites");
+    assert!(suites.contains(&theirs));
+    assert!(matches!(
+        bycode::admit(&mut alice, &ctx(), d.id, None).await,
+        Err(Error::WordsNeeded)
+    ));
+    let done = bycode::admit(&mut alice, &ctx(), d.id, Some(&theirs)).await;
+    assert_eq!(done.unwrap(), Entered::In);
+    assert_eq!(malik.hear_answer(now()).await.unwrap(), Answer::In);
+    let me = malik.identity().member;
+    let members = alice.members().unwrap();
+    let named = |(m, r, _): &(_, Role, _)| *m == me && *r == Role::Admin;
+    assert!(members.iter().any(named));
+    // Named through the founder, they let in in their turn once the code makes members again.
+    all_read(&mut [&mut malik, &mut alice]).await;
+    let members_too = Gesture::Settings {
+        role: Arrival::Member,
+        expires: None,
+    };
+    change(&mut alice, members_too).await;
+    all_read(&mut [&mut malik, &mut alice]).await;
+    assert_eq!(lets_in(&w, &mut malik, &code).await, Answer::In);
+    w.finish().await;
+}
+
+/// An administrator's device makes the card again each day. One two weeks old says nothing any more, whether nobody came
+/// or the server serves it in place of the last; nor does one that goes back, read again during the wait.
+async fn an_old_card_is_refused_and_the_team_makes_it_again_each_day(backend: Backend) {
+    let w = World::on(&backend).await;
+    let (pa, pn) = (w.place(), w.place());
+    let mut alice = w.create(&pa, member(1)).await;
+    let code = new_code(&mut alice, Arrival::Member).await;
+    let day = 24 * 3600;
+    let made = |c: Option<escouade_team::crypto::OpenedCard>| c.unwrap().card.made_at as i64;
+    let first = made(open_at(&pn, &code, now()).await.unwrap());
+    let old = card_of(&pn, &code).await;
+    let on = |later: i64| Context {
+        now: first + later,
+        ..ctx()
+    };
+    // The same day, it stays as it is; the day after, it is made again.
+    teamcode::read(&mut alice, &on(day - 60)).await.unwrap();
+    assert_eq!(made(open_at(&pn, &code, now()).await.unwrap()), first);
+    teamcode::read(&mut alice, &on(day)).await.unwrap();
+    assert_eq!(
+        made(open_at(&pn, &code, first + day).await.unwrap()),
+        first + day
+    );
+
+    // Two weeks on: the last still opens, the first no more.
+    let later = first + 14 * day;
+    open_at(&pn, &code, later).await.unwrap().unwrap();
+    pn.liar.lies.lock().unwrap().card_swap = Some(old.clone());
+    assert!(matches!(
+        open_at(&pn, &code, later).await,
+        Err(Error::Crypto(CryptoError::StaleCard))
+    ));
+    open_at(&pn, &code, later - 1).await.unwrap().unwrap();
+    pn.liar.lies.lock().unwrap().card_swap = None;
+
+    // Read again during the wait: the older one changes nothing.
+    let mut malik = ask(&pn, &code).await;
+    let read = |t: &Team| t.asking().unwrap().card.made_at as i64;
+    assert_eq!(read(&malik), first + day);
+    pn.liar.lies.lock().unwrap().card_swap = Some(old);
+    malik.hear_answer(now() + 3600).await.unwrap();
+    assert_eq!(read(&malik), first + day);
+    w.finish().await;
+}
+
+async fn open_at(
+    place: &Place,
+    code: &TeamCode,
+    now: i64,
+) -> Result<Option<escouade_team::crypto::OpenedCard>, Error> {
+    teamcode::open_card(&*place.liar, code, now).await
+}
+
+/// A team whose administrators are not signed (made before ESC-907): its code and its card go, and a new code is
+/// refused with what to do.
+async fn a_team_made_before_has_no_code_any_more(backend: Backend) {
+    let w = World::on(&backend).await;
+    let (pa, pn) = (w.place(), w.place());
+    let mut alice = w.create(&pa, member(1)).await;
+    let code = new_code(&mut alice, Arrival::Member).await;
+    // Its roster, as such a team has it.
+    let mut roster = alice.roster().unwrap();
+    roster.chain = None;
+    let (provider, signer, group) = alice.device_mut().mls();
+    let extensions = roster.to_extensions().unwrap();
+    group
+        .update_group_context_extensions(provider, extensions, signer)
+        .unwrap();
+    group.merge_pending_commit(provider).unwrap();
+
+    let v = teamcode::read(&mut alice, &ctx()).await.unwrap();
+    assert!(v.code.is_none() && !v.published);
+    assert!(open_at(&pn, &code, now()).await.unwrap().is_none());
+    let new = Gesture::New {
+        role: Arrival::Member,
+        expires: None,
+    };
+    assert!(matches!(
+        teamcode::change(&mut alice, &ctx(), new).await,
+        Err(Error::Crypto(CryptoError::NoChain))
+    ));
+    w.finish().await;
+}
+
 both!(
     the_card_is_read_again_now_and_then_while_the_request_waits,
     one_click_lets_the_newcomer_in_and_the_server_reads_nothing,
@@ -516,4 +886,12 @@ both!(
     the_entry_is_whole_whatever_happens_meanwhile,
     the_welcome_of_another_team_is_refused,
     the_wait_is_live_and_survives_a_restart,
+    every_administrator_that_goes_back_to_the_founder_lets_in,
+    a_team_recovered_by_the_24_words_lets_in,
+    the_card_of_a_former_administrator_is_refused,
+    the_welcome_of_a_former_administrator_is_refused,
+    a_presentation_put_with_another_key_is_dropped_unseen,
+    a_code_for_administrators_always_asks_the_six_words,
+    an_old_card_is_refused_and_the_team_makes_it_again_each_day,
+    a_team_made_before_has_no_code_any_more,
 );

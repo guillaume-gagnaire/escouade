@@ -100,7 +100,7 @@ The ordinary way: one code for the whole team. Members › “Team code”, for 
 
 - **“Create a code”**, then “Copy the invitation” (the sentence with the address and the code) or “Copy the link”.
 - **“Joins as”**: the role of whoever joins with this code, Member by default. **“Expires”**: never, 24 h, 7 days or 30 days.
-- **“New code”** replaces the old one, which no longer finds the team; **“Disable”** removes it. Do it as soon as a code has gone around.
+- **“New code”** replaces the old one, which no longer finds the team; **“Disable”** removes it. Do it as soon as a code has gone around, or an administrator leaves the team or the role.
 
 The code lets nobody in, and the server doesn’t know it. Whoever has it sees the team’s name and its administrators’ names, nothing else.
 
@@ -111,7 +111,7 @@ Each request comes to [“Your turn”](inbox) and to Members › “To handle�
 > [!WARNING]
 > The code doesn’t prove who the person is: it may have gone around. If you don’t recognize them, “Refuse”, or “Refuse and block this account”.
 
-- **“Verify each arrival”**, in Settings of the team’s window, is off by default. Turned on, the person sends you six words, which you find among three sequences before letting them in; a wrong sequence refuses the request.
+- **“Verify each arrival”**, in Settings of the team’s window, is off by default. Turned on, or when the code gives the administrator role, the person sends you six words, which you find among three sequences before letting them in; a wrong sequence refuses the request.
 - The projects open to the whole team are open to them; a project kept to a few members stays closed until you add them to it.
 - Letting someone in is done on the computer only. From the phone, you can refuse.
 

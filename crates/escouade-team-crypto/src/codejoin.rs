@@ -5,28 +5,33 @@
 //! 1. The newcomer opened the card with the code ([`crate::TeamCard::open`]). Its device makes an MLS KeyPackage, seals
 //!    its presentation (a name, a few words: [`Intro`]) by HPKE to the requests key of the card, and binds the whole to
 //!    the code: `HMAC-SHA-256` under the code's request key, over the team, the code's generation, the request's id,
-//!    the KeyPackage and the digest of the sealed presentation ([`CodeRequest`]).
+//!    the KeyPackage and the digest of the sealed presentation ([`CodeRequest`]). The sealed presentation itself names
+//!    the request and the KeyPackage it goes with (ESC-907): the MAC is made again by whoever has the code, what is
+//!    sealed to the administrators is not, so a presentation found with another key is refused ([`open_intro`]).
 //! 2. An administrator's device checks that MAC with the code it keeps **first** ([`CodeRequest::proves`]): whoever
 //!    does not have the code (the server, a passer-by) writes no request, nor puts its own KeyPackage or presentation in
 //!    a newcomer's. Then the KeyPackage, its signature and who it says it is. What fails is never shown.
 //! 3. It admits the request with a commit and, before the server takes it, the Welcome with its confirmation: both go in
 //!    one transaction with the membership.
-//! 4. The newcomer checks the group it enters: the fingerprint of the team is the card's, the confirmation proves the
-//!    code, and the card was signed by an administrator of that group.
+//! 4. The newcomer checks the group it enters ([`Arriving`]): the fingerprint of the team is the card's, the
+//!    confirmation proves the code, its administrators go back to the founder by the team's chain (`adminchain.rs`),
+//!    which goes on from the card's; the Welcome was signed by one of them, and the card's author still is one.
 //!
 //! **What the MAC does not say.** The code circulates: someone who has it makes a request whose MAC holds. An
-//! administrator lets in someone they recognize, in one click; with « Vérifier chaque arrivée » they find the
-//! newcomer's six words ([`arrival_code`]) again among three suites, two of them drawn on their device.
+//! administrator lets in someone they recognize, in one click; with « Vérifier chaque arrivée » (always, for a code that
+//! makes administrators) they find the newcomer's six words ([`arrival_code`]) again among three suites, two of them
+//! drawn on their device.
 
 use openmls_traits::crypto::OpenMlsCrypto;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use zeroize::{Zeroize, ZeroizeOnDrop};
 
+use crate::adminchain::{key32, rooted};
 use crate::invite::{AdmissionCode, InvitationError};
 use crate::recovery::Sealed;
-use crate::roster::Role;
-use crate::teamcode::{request_mac, verify_request_mac, CodeKeys, RequestsKey};
+use crate::roster::{Role, Roster, TeamFingerprint};
+use crate::teamcode::{request_mac, verify_request_mac, CodeKeys, OpenedCard, RequestsKey};
 use crate::{Error, Identity};
 
 /// How long a request waits for an administrator (§7.3): seven days.
@@ -47,6 +52,18 @@ pub struct Intro {
     pub name: String,
     #[serde(default)]
     pub message: String,
+}
+
+/// What is sealed to the administrators: the presentation, and what it goes with.
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct SealedIntro {
+    #[serde(with = "hex::serde")]
+    request: [u8; 16],
+    /// The SHA-256 of the KeyPackage.
+    #[serde(with = "hex::serde")]
+    key_package: [u8; 32],
+    intro: Intro,
 }
 
 /// A text of a stranger, as it may be shown: no control character, nor one that turns the direction of what follows.
@@ -159,17 +176,23 @@ pub fn arrival_code(
     AdmissionCode(h.finalize().into())
 }
 
-/// A newcomer's presentation, sealed for `request` to the requests key `public` of `epoch`: the encapsulated key, then
-/// the ciphertext.
+/// A newcomer's presentation, sealed for `request` and its `key_package` to the requests key `public` of `epoch`: the
+/// encapsulated key, then the ciphertext.
 pub fn seal_intro(
     crypto: &impl OpenMlsCrypto,
     public: &[u8],
     team: &[u8; 16],
     epoch: u64,
     request: &[u8; 16],
+    key_package: &[u8],
     intro: &Intro,
 ) -> Result<Vec<u8>, Error> {
-    let plain = serde_json::to_vec(&intro.cleaned()).map_err(|e| Error::Encoding(e.to_string()))?;
+    let plain = serde_json::to_vec(&SealedIntro {
+        request: *request,
+        key_package: Sha256::digest(key_package).into(),
+        intro: intro.cleaned(),
+    })
+    .map_err(|e| Error::Encoding(e.to_string()))?;
     let sealed = RequestsKey::seal_intro(crypto, public, team, epoch, request, &plain)?;
     if sealed.kem_output.len() != KEM_OUTPUT {
         return Err(Error::Encoding("an encapsulated key is 32 bytes".into()));
@@ -178,6 +201,8 @@ pub fn seal_intro(
 }
 
 /// The presentation of a request, opened by an administrator's device with the requests key of `epoch`.
+/// [`Error::OtherRequest`] when it was sealed for another request or another KeyPackage: whoever sealed it is not who
+/// this key would let in.
 pub fn open_intro(
     key: &RequestsKey,
     crypto: &impl OpenMlsCrypto,
@@ -194,9 +219,13 @@ pub fn open_intro(
         ciphertext: ciphertext.to_vec(),
     };
     let plain = key.open_intro(crypto, team, epoch, &request.request, &sealed)?;
-    serde_json::from_slice::<Intro>(&plain)
-        .map(|i| i.cleaned())
-        .map_err(|e| Error::Encoding(format!("a presentation: {e}")))
+    let opened: SealedIntro = serde_json::from_slice(&plain)
+        .map_err(|e| Error::Encoding(format!("a presentation: {e}")))?;
+    let key_package: [u8; 32] = Sha256::digest(&request.key_package).into();
+    if opened.request != request.request || opened.key_package != key_package {
+        return Err(Error::OtherRequest);
+    }
+    Ok(opened.intro.cleaned())
 }
 
 /// A request this administrator's device checked: its MAC, its KeyPackage and the signature of it.
@@ -248,23 +277,84 @@ pub struct Arriving {
     #[serde(with = "hex::serde")]
     pub fingerprint: [u8; 32],
     pub secret: RequestSecret,
-    /// The signature keys of the administrators who signed the card as this device read it: the first reading, then
-    /// those after it while the request waits (a card is signed again when its administrator leaves).
-    pub authors: Vec<String>,
+    /// The cards read: the first, then those after it while the request waits (a card is made again when the
+    /// administrators change, and each day). Empty for a request of before ESC-907, which no Welcome answers.
+    #[serde(default)]
+    pub cards: Vec<HeardCard>,
 }
 
-/// The authors of the card kept while a request waits.
-const MAX_AUTHORS: usize = 8;
+/// What a card said of the administrators, when this device read it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HeardCard {
+    /// The signature key of its author.
+    #[serde(with = "hex::serde")]
+    pub author: Vec<u8>,
+    /// The length of the administrators' chain, and its head.
+    pub links: u32,
+    #[serde(with = "hex::serde")]
+    pub head: [u8; 32],
+    pub made_at: u64,
+    pub generation: u32,
+}
+
+/// The cards kept while a request waits.
+const MAX_CARDS: usize = 8;
 
 impl Arriving {
-    pub(crate) fn heard(&mut self, author: &[u8]) {
-        let author = hex::encode(author);
-        if !self.authors.contains(&author) {
-            self.authors.push(author);
-            if self.authors.len() > MAX_AUTHORS {
-                self.authors.remove(0);
+    /// Keeps a card read: false for one that goes back (a generation before, a shorter chain, or the same chain at an
+    /// earlier date), which says nothing. A longer chain is a later card, whatever the clock of its author says.
+    pub(crate) fn heard(&mut self, opened: &OpenedCard) -> bool {
+        let card = HeardCard {
+            author: opened.author.clone(),
+            links: opened.card.origin.links,
+            head: opened.card.origin.head,
+            made_at: opened.card.made_at,
+            generation: opened.card.generation,
+        };
+        if let Some(last) = self.cards.last() {
+            if card.generation < last.generation
+                || (card.links, card.made_at) < (last.links, last.made_at)
+            {
+                return false;
+            }
+            let same =
+                (&card.author, card.links, card.head) == (&last.author, last.links, last.head);
+            if same {
+                self.cards.pop();
             }
         }
+        self.cards.push(card);
+        if self.cards.len() > MAX_CARDS {
+            // The first stays: what the request was made on.
+            self.cards.remove(1);
+        }
+        true
+    }
+
+    /// Whether the group a Welcome brings is the one the cards lead to (§7.6): its administrators go back to the
+    /// founder, the Welcome is signed by one of them (`welcomed_by`), their chain goes through the head of each card
+    /// read, and the author of the last one is an administrator still.
+    pub(crate) fn check_group<'a>(
+        &self,
+        roster: &Roster,
+        leaves: impl Iterator<Item = (Identity, &'a [u8])>,
+        welcomed_by: &[u8],
+    ) -> Result<(), Error> {
+        let team = TeamFingerprint(self.fingerprint);
+        let chain = roster.chain.as_ref().ok_or(Error::Unrooted)?;
+        let keys = rooted(chain, &team, roster, leaves, 0)?;
+        if !keys.contains_key(&key32(welcomed_by)?) {
+            return Err(Error::Unrooted);
+        }
+        let goes_on = |c: &HeardCard| chain.head_at(&team, c.links as usize) == Some(c.head);
+        if !self.cards.iter().all(goes_on) {
+            return Err(Error::Unrooted);
+        }
+        let last = self.cards.last().ok_or(Error::CardAuthor)?;
+        if !keys.contains_key(&key32(&last.author)?) {
+            return Err(Error::CardAuthor);
+        }
+        Ok(())
     }
 }
 

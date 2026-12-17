@@ -93,6 +93,13 @@ describe('a request to enter by the team code (MT-6)', () => {
     );
   });
 
+  it('a code that makes administrators says why it asks', async () => {
+    render(EntryRequest, props(request({ role: 'admin', verify: true, suites: SUITES })));
+    const why =
+      'Malik deviendra administrateur : vérifie d’abord que c’est la bonne personne. Quels sont les six mots que Malik t’a envoyés ?';
+    expect(screen.getByRole('group', { name: why })).toBeInTheDocument();
+  });
+
   it('« Aucune de ces suites » refuses, and says so on its button', async () => {
     render(EntryRequest, props(request({ verify: true, suites: SUITES })));
     await userEvent.click(screen.getByRole('radio', { name: 'Aucune de ces suites' }));

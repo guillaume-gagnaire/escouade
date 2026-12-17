@@ -9,20 +9,25 @@
 //!   - the **book** ([`Book`]): the code, its generation, the codes replaced in the last seven days (to check the
 //!     requests made under them, MT-6), sealed to the requests key: a member's device does not read it, nor the server;
 //!   - **« Vérifier chaque arrivée »** (`Verify`), off until an administrator turns it on. It lives here, signed and
-//!     sealed under the team's key, and on the card: the server can neither forge it nor turn it off.
+//!     sealed under the team's key, and on the card: the server can neither forge it nor turn it off. A code that makes
+//!     administrators verifies each arrival whatever it says ([`verifies`], ESC-907).
 //! - **The card** ([`escouade_team_crypto::TeamCard`]): made again by an administrator's device whenever what it says
 //!   changes (the code, its role or expiry, the setting, the requests key, the administrators, the server's
-//!   certificate), signed by its leaf, sealed under the code, and put on the server with the code's lookup
-//!   (`PUT /v2/teams/{t}/code`). « Désactiver » takes it away (`DELETE`). The code itself never leaves the device.
+//!   certificate), and each day ([`CARD_RENEW_SECS`]: a newcomer refuses an old one), signed by its leaf, sealed under
+//!   the code, and put on the server with the code's lookup (`PUT /v2/teams/{t}/code`). « Désactiver » takes it away
+//!   (`DELETE`). The code itself never leaves the device. A team whose administrators are not signed (made before
+//!   ESC-907, `docs/TEAM-MULTI.md` §7.6) has no card, hence no code.
 //! - **The newcomer** ([`open_card`]): the lookup and the card key from the code typed, the card asked by the lookup,
 //!   opened under the code and the team's id: one that does not open, or expired, is « Ce code ne correspond à aucune
-//!   équipe de ce serveur ».
+//!   équipe de ce serveur »; one that does not go back to the founder of its team, or is out of date, is refused.
 
 use std::collections::BTreeMap;
 
 use escouade_team_crypto::recovery::Sealed;
 use escouade_team_crypto::teamcode::{CardAdmin, Requests};
-use escouade_team_crypto::{Arrival, Identity, OpenedCard, RequestsKey, Role, TeamCard, TeamCode};
+use escouade_team_crypto::{
+    Arrival, Error as CryptoError, Identity, OpenedCard, RequestsKey, Role, TeamCard, TeamCode,
+};
 use openmls_traits::OpenMlsProvider;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -42,6 +47,10 @@ const STATE: &str = "teamcode";
 /// How long a code replaced or taken away stays kept, to check the requests made under it (§7.1): the life of a
 /// request, seven days.
 pub const KEEP_ENDED_SECS: i64 = 7 * 24 * 3600;
+
+/// How long a card stays on the server before an administrator's device makes it again: a day, for a card a newcomer
+/// refuses after two weeks (`escouade_team_crypto::teamcode::CARD_LIFE`).
+pub const CARD_RENEW_SECS: i64 = 24 * 3600;
 
 /// The expiries offered (M4-C): never, 24 hours, 7 days, 30 days.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -189,6 +198,8 @@ struct State {
     verify: bool,
     /// The digest of the card this device last put on the server, None when it took the code away or put none.
     published: Option<String>,
+    /// When it did (seconds).
+    published_at: i64,
 }
 
 /// What the card says beside the code, that the stream does not hold: the core gives it.
@@ -371,6 +382,17 @@ fn to_wire(role: Arrival) -> wire::Role {
     }
 }
 
+/// Whether the six words of an arrival are asked: « Vérifier chaque arrivée », and always for a code that makes
+/// administrators, who read everything and let others in.
+pub(crate) fn verifies(setting: bool, role: Arrival) -> bool {
+    setting || role == Arrival::Admin
+}
+
+/// Whether the team's administrators are signed back to its founder: without it, no card holds (ESC-907).
+fn has_chain(team: &Team) -> Result<bool, Error> {
+    Ok(team.device().roster()?.chain.is_some())
+}
+
 /// The card the stream calls for now, when there is a code and a requests key.
 fn card_of(team: &Team, state: &State, ctx: &Context) -> Result<Option<(TeamCard, String)>, Error> {
     let (Some(book), Some((epoch, key))) = (&state.book, state.ring.current()) else {
@@ -379,18 +401,22 @@ fn card_of(team: &Team, state: &State, ctx: &Context) -> Result<Option<(TeamCard
     let Some(current) = &book.current else {
         return Ok(None);
     };
+    if !has_chain(team)? {
+        return Ok(None);
+    }
     let mut card = TeamCard {
         team: team.id(),
         name: ctx.name.clone(),
         group_id: team.device().group_id()?,
         fingerprint: team.device().fingerprint()?.0,
+        origin: team.device().card_origin()?,
         admins: ctx.admins.clone(),
         requests_key: key.public.clone(),
         requests_epoch: epoch,
         generation: current.generation,
         role: current.role,
         expires: current.expires.map(|e| e.max(0) as u64),
-        verify_arrivals: state.verify,
+        verify_arrivals: verifies(state.verify, current.role),
         server_cert: ctx.server_cert,
         made_at: 0,
     };
@@ -409,7 +435,8 @@ async fn reconcile(team: &Team, state: &mut State, ctx: &Context) -> Result<(), 
     let wanted = card_of(team, state, ctx)?;
     match wanted {
         Some((card, digest)) => {
-            if state.published.as_deref() == Some(digest.as_str()) {
+            let recent = (0..CARD_RENEW_SECS).contains(&(ctx.now - state.published_at));
+            if recent && state.published.as_deref() == Some(digest.as_str()) {
                 return Ok(());
             }
             let current = state
@@ -433,6 +460,7 @@ async fn reconcile(team: &Team, state: &mut State, ctx: &Context) -> Result<(), 
                 })
                 .await?;
             state.published = Some(digest);
+            state.published_at = ctx.now;
         }
         None => {
             // The stream holds no code (taken away), and this device put one: it goes.
@@ -472,22 +500,36 @@ async fn serve(team: &Team, state: &mut State, ctx: &Context) -> Result<(), Erro
     reconcile(team, state, ctx).await
 }
 
-fn view_of(state: &State, now: i64) -> View {
+/// A book this device cannot open although it holds the key: an administrator who can gives it. Not on the only
+/// administrator's device left (the team brought back by its 24 words): nobody has it, « Nouveau code » begins another.
+fn waits_for_the_book(team: &Team, state: &State) -> bool {
+    state.raw_book.is_some()
+        && state.book.is_none()
+        && state.ring.holds()
+        && admin_devices(team).map_or(true, |d| d.len() > 1)
+}
+
+fn view_of(team: &Team, state: &State, now: i64) -> View {
+    // A code no card stands for is not one to give.
+    let given = has_chain(team).unwrap_or(false);
     let book = state.book.as_ref();
     View {
         holds: state.ring.holds(),
-        code: book.and_then(|b| b.current.as_ref()).and_then(|c| {
-            let code = TeamCode::parse(&c.code).ok()?;
-            Some(CodeView {
-                code: code.grouped(),
-                compact: code.compact(),
-                generation: c.generation,
-                role: c.role,
-                expires: c.expires,
-                expired: c.expires.is_some_and(|at| at <= now),
-                set_at: c.set_at,
-            })
-        }),
+        code: book
+            .and_then(|b| b.current.as_ref())
+            .filter(|_| given)
+            .and_then(|c| {
+                let code = TeamCode::parse(&c.code).ok()?;
+                Some(CodeView {
+                    code: code.grouped(),
+                    compact: code.compact(),
+                    generation: c.generation,
+                    role: c.role,
+                    expires: c.expires,
+                    expired: c.expires.is_some_and(|at| at <= now),
+                    set_at: c.set_at,
+                })
+            }),
         ended: book
             .map(|b| {
                 b.ended
@@ -505,7 +547,7 @@ fn view_of(state: &State, now: i64) -> View {
             .unwrap_or_default(),
         verify_arrivals: state.verify,
         published: state.published.is_some(),
-        unreadable: state.raw_book.is_some() && state.book.is_none() && state.ring.holds(),
+        unreadable: waits_for_the_book(team, state),
         alarm: state.ring.alarm,
         refused: state.ring.refused,
     }
@@ -520,12 +562,12 @@ pub async fn read(team: &mut Team, ctx: &Context) -> Result<View, Error> {
         result = serve(team, &mut state, ctx).await;
     }
     team.save_extra(STATE, &state)?;
-    result.map(|()| view_of(&state, ctx.now))
+    result.map(|()| view_of(team, &state, ctx.now))
 }
 
 /// What this device knows, as last read.
 pub fn view(team: &Team, now: i64) -> Result<View, Error> {
-    Ok(view_of(&load(team)?, now))
+    Ok(view_of(team, &load(team)?, now))
 }
 
 /// « Vérifier chaque arrivée », as this device last read it in the team's stream.
@@ -554,13 +596,16 @@ pub async fn change(team: &mut Team, ctx: &Context, gesture: Gesture) -> Result<
             "the requests key is not here yet: try again in a moment".into(),
         ));
     }
-    if state.raw_book.is_some() && state.book.is_none() {
+    if waits_for_the_book(team, &state) {
         return Err(Error::Refused(
             "this device cannot read the team code yet: an administrator who can must open the team".into(),
         ));
     }
     let now = ctx.now;
     match gesture {
+        Gesture::New { .. } | Gesture::Settings { .. } if !has_chain(team)? => {
+            return Err(CryptoError::NoChain.into());
+        }
         Gesture::Verify(on) => {
             let entry = ArrivalEntry::Verify { on };
             team.client()
@@ -618,7 +663,7 @@ pub async fn change(team: &mut Team, ctx: &Context, gesture: Gesture) -> Result<
     }
     .await;
     team.save_extra(STATE, &state)?;
-    result.map(|()| view_of(&state, now))
+    result.map(|()| view_of(team, &state, now))
 }
 
 /// The codes an administrator's device checks a request against (MT-6): the current one and those replaced or taken
@@ -672,8 +717,9 @@ pub(crate) fn judging(team: &Team, now: i64) -> Result<Option<Judging>, Error> {
 
 /// The newcomer's side (§6.4): the card of the code typed, asked by its lookup alone and opened under the code and the
 /// team's id the server gave. None for a code that finds nothing on this server (wrong, replaced, taken away, expired:
-/// « Ce code ne correspond à aucune équipe de ce serveur »); an error for a card that does not open or holds as it
-/// should not (the server showing another team under this lookup). No account is needed, nor made.
+/// « Ce code ne correspond à aucune équipe de ce serveur »); an error for a card that does not open, does not go back
+/// to the founder of its team, or is out of date (the server showing another team under this lookup, or an old card).
+/// No account is needed, nor made.
 pub async fn open_card(
     transport: &dyn Transport,
     code: &TeamCode,
@@ -689,9 +735,11 @@ pub async fn open_card(
         .try_into()
         .map_err(|_| Error::Server("a team's id is 16 bytes".into()))?;
     let opened = TeamCard::open(&found.card, &keys, &team)?;
-    if opened.card.expired(now.max(0) as u64) {
+    let now = now.max(0) as u64;
+    if opened.card.expired(now) {
         return Ok(None);
     }
+    opened.card.check_date(now)?;
     Ok(Some(opened))
 }
 

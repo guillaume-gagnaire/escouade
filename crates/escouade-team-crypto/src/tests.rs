@@ -21,7 +21,7 @@ use crate::*;
 const NOW: u64 = 1_800_000_000;
 const SERVER: &str = "team.example.org";
 
-fn member(n: u8) -> MemberId {
+pub(crate) fn member(n: u8) -> MemberId {
     MemberId([n; 16])
 }
 
@@ -33,7 +33,7 @@ fn object(n: u8) -> ObjectId {
     ObjectId([n; 16])
 }
 
-fn publish(relay: &mut Relay, publication: Publication) {
+pub(crate) fn publish(relay: &mut Relay, publication: Publication) {
     relay.publish(publication).expect("the server takes it");
 }
 
@@ -52,7 +52,7 @@ fn code_of(request: &JoinRequest) -> String {
 }
 
 /// The owner creates the team.
-fn new_team(escrow: Option<EscrowTeamHalf>) -> (Relay, TeamDevice, RecoveryKey) {
+pub(crate) fn new_team(escrow: Option<EscrowTeamHalf>) -> (Relay, TeamDevice, RecoveryKey) {
     let mut relay = Relay::default();
     let mut owner = TeamDevice::new(member(1)).unwrap();
     let (recovery, publication) = owner.create_team(NOW, escrow).unwrap();
@@ -61,7 +61,12 @@ fn new_team(escrow: Option<EscrowTeamHalf>) -> (Relay, TeamDevice, RecoveryKey) 
 }
 
 /// The whole invitation, as the link travels (a URL, parsed again), the admin online.
-fn join(relay: &mut Relay, admin: &mut TeamDevice, purpose: Purpose, who: MemberId) -> TeamDevice {
+pub(crate) fn join(
+    relay: &mut Relay,
+    admin: &mut TeamDevice,
+    purpose: Purpose,
+    who: MemberId,
+) -> TeamDevice {
     let link = admin
         .invite(purpose, NOW, DEFAULT_LIFETIME, SERVER)
         .unwrap();
@@ -76,14 +81,14 @@ fn join(relay: &mut Relay, admin: &mut TeamDevice, purpose: Purpose, who: Member
     device
 }
 
-fn sync(relay: &Relay, devices: &mut [&mut TeamDevice]) {
+pub(crate) fn sync(relay: &Relay, devices: &mut [&mut TeamDevice]) {
     for d in devices.iter_mut() {
         d.sync(&relay.commits).unwrap();
     }
 }
 
 /// A KeyPackage of a device that is not in the team (Mallory's).
-fn outsider_key_package(who: MemberId) -> KeyPackage {
+pub(crate) fn outsider_key_package(who: MemberId) -> KeyPackage {
     let mut outsider = TeamDevice::new(who).unwrap();
     let link = InviteLink {
         server: SERVER.into(),
@@ -2131,7 +2136,7 @@ fn a_key_package_put_in_the_invitees_place_has_other_words_and_is_refused() {
 
 /// A commit of `device` made by raw MLS, past the API's checks (what a pirate's client would send): its adds, its
 /// roster, the scope its authenticated data says.
-fn raw_commit(
+pub(crate) fn raw_commit(
     device: &mut TeamDevice,
     adds: Vec<KeyPackage>,
     roster: Option<Roster>,

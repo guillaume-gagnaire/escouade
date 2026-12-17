@@ -231,7 +231,7 @@
                     {t(
                       team.asking?.state === 'refused'
                         ? 'servers.teams.refusedPill'
-                        : team.asking?.state === 'gone'
+                        : team.asking?.state === 'gone' || team.asking?.state === 'oldCard'
                           ? 'servers.teams.gonePill'
                           : team.asking?.state === 'otherTeam'
                             ? 'servers.teams.otherPill'

@@ -42,6 +42,9 @@ export default defineZone('teamEntry', {
     goneText: 'Nobody answered in time. Ask an administrator of the team for a code, then start again.',
     otherTeam: 'The server shows another team than the one of the code.',
     otherTeamText: 'Nothing was sent to that other team. Tell whoever gave you the code.',
+    oldCard: 'This code is out of date.',
+    oldCardText:
+      'The administrator who had signed it no longer is one. Ask an administrator to remove you from the team, then ask again with the current code.',
     remove: 'Remove from the list',
     entered: 'You are in {team}.',
   },
@@ -62,6 +65,7 @@ export default defineZone('teamEntry', {
     block: 'Refuse and block this account',
     refuseOld: 'Refuse all those of the old code',
     question: '{team} checks each arrival. Which six words did {name} send you?',
+    questionAdmin: '{name} will be an administrator: first check this is the right person. Which six words did {name} send you?',
     none: 'None of these',
     suitesHint: 'Only one set is theirs; the two others are drawn at random on this computer. Another set refuses the request.',
     refuseNone: 'Refuse the request',

@@ -125,7 +125,7 @@ export default defineZone('teamWindow', {
   verify: {
     title: 'Arrivals',
     label: 'Verify each arrival',
-    hint: 'The newcomer sends you six words, which you find among three sequences before letting them in.',
+    hint: 'The newcomer sends you six words, which you find among three sequences before letting them in. Always so when the code gives the administrator role.',
     on: 'Turned on by an administrator',
     off: 'Off',
   },

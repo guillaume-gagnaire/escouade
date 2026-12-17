@@ -15,6 +15,7 @@ use openmls::prelude::{
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
+use crate::adminchain::AdminChain;
 use crate::identity::MemberId;
 use crate::Error;
 
@@ -50,6 +51,17 @@ pub struct Genesis {
     pub owner_key: Vec<u8>,
     /// Seconds since the epoch, on the owner's device.
     pub created_at: u64,
+}
+
+/// No team's: a card of before ESC-907, kept by a device whose request waited, says none.
+impl Default for Genesis {
+    fn default() -> Self {
+        Self {
+            owner: MemberId([0; 16]),
+            owner_key: Vec::new(),
+            created_at: 0,
+        }
+    }
 }
 
 /// The public half of the recovery key (`recovery.rs`).
@@ -88,6 +100,10 @@ pub struct Roster {
     pub members: BTreeMap<MemberId, Role>,
     pub recovery: RecoveryPublic,
     pub escrow: Option<EscrowPublic>,
+    /// What proves the administrators, back to the founder (`adminchain.rs`). None in a team made before ESC-907: it
+    /// keeps its members and its invitation links, and the team code enters it no more.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub chain: Option<AdminChain>,
 }
 
 impl Roster {

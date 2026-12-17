@@ -7,10 +7,11 @@
 //!
 //! **The administrator's device** ([`read`], [`admit`], [`refuse`]): it reads the requests, then the team's stream (the
 //! codes kept, « Vérifier chaque arrivée »), and judges each one: its MAC **first**, with the code of its generation;
-//! then its KeyPackage, signed, of the very device that asked. One that fails is dropped on the server without anything
-//! of it being shown. What holds is given with the name and the message, opened here.
+//! then its KeyPackage, signed, of the very device that asked; then its presentation, sealed for this request and this
+//! KeyPackage. One that fails is dropped on the server without anything of it being shown. What holds is given with the
+//! name and the message, opened here.
 //!
-//! **« Vérifier chaque arrivée »**: the request is given with three suites of six words, the newcomer's and two drawn
+//! **« Vérifier chaque arrivée »**, always for a code that makes administrators: the request is given with three suites of six words, the newcomer's and two drawn
 //! here, in an order drawn here; they stay the same while the request waits, and go nowhere. [`admit`] takes the suite
 //! the newcomer sent: another refuses the request, and tells the administrators.
 
@@ -18,8 +19,8 @@ use std::collections::BTreeMap;
 
 use ed25519_dalek::SigningKey;
 use escouade_team_crypto::{
-    codejoin, AdmissionCode, Arrival, Change, CodeAdmission, CodeRequest, Intro, MemberId,
-    ObjectId, OpenedCard, Purpose, RequestSecret, Role, TeamCard, TeamCode,
+    codejoin, AdmissionCode, Arrival, Change, CodeAdmission, CodeRequest, Error as CryptoError,
+    Intro, MemberId, ObjectId, OpenedCard, Purpose, RequestSecret, Role, TeamCard, TeamCode,
 };
 use openmls_traits::OpenMlsProvider;
 use serde::{Deserialize, Serialize};
@@ -73,8 +74,16 @@ impl std::fmt::Debug for Asking {
 }
 
 impl Asking {
-    pub(super) fn false_welcome(&mut self) {
-        self.over = Some(Answer::OtherTeam);
+    pub(super) fn false_welcome(&mut self, why: &CryptoError) {
+        self.over = Some(match why {
+            CryptoError::CardAuthor => Answer::OldCard,
+            _ => Answer::OtherTeam,
+        });
+    }
+
+    /// Made by a version whose cards did not go back to the founder (ESC-907): no Welcome answers it.
+    fn unrooted(&self) -> bool {
+        self.card.origin.genesis.owner_key.is_empty()
     }
 }
 
@@ -88,8 +97,11 @@ pub enum Answer {
     Refused,
     /// Seven days without an answer, or the server no longer has it.
     Gone,
-    /// Let in, but by a group that is not the card's: « Le serveur montre une autre équipe que celle du code. »
+    /// Let in, but by a group that is not the card's, or whose administrators do not go back to its founder: « Le
+    /// serveur montre une autre équipe que celle du code. »
     OtherTeam,
+    /// Let in, but the administrator who signed the card read last is one no longer: the code is to be asked again.
+    OldCard,
 }
 
 /// This device's key for the server: the account's it has there, or the one of an account born now, for the holder of
@@ -241,6 +253,10 @@ impl Team {
         if let Some(over) = asking.over {
             return Ok(over);
         }
+        if asking.unrooted() {
+            self.cancel_request().await?;
+            return Ok(Answer::Gone);
+        }
         if !asking.posted {
             self.post_request().await?;
         }
@@ -297,9 +313,11 @@ impl Team {
                     && card.card.fingerprint == asking.card.fingerprint =>
             {
                 self.step(|t| {
-                    t.device.hear_card(&card);
-                    if let Some(a) = t.meta.asking.as_mut() {
-                        a.card = card.card;
+                    // A card older than the one read before says nothing: the server kept it.
+                    if t.device.hear_card(&card) {
+                        if let Some(a) = t.meta.asking.as_mut() {
+                            a.card = card.card;
+                        }
                     }
                     Ok(())
                 })
@@ -418,7 +436,7 @@ pub(super) fn shown_name(name: &str) -> String {
 
 enum Verdict {
     Holds(Box<Judged>),
-    /// Dropped: its MAC is false (`true`), or its KeyPackage does not hold.
+    /// Dropped: its MAC is false (`true`), or its KeyPackage or its presentation does not hold.
     False(bool),
     /// Its presentation is sealed to a key this device does not hold: left to another administrator's.
     NotHere,
@@ -456,11 +474,22 @@ fn judge(team: &Team, j: &Judging, r: &wire::WaitingRequest, kept: &mut Kept) ->
         }
     };
     let crypto = team.device.provider().crypto();
-    let Some(intro) = j.keys.iter().find_map(|(epoch, key)| {
-        codejoin::open_intro(key, crypto, &team.id, *epoch, &request).ok()
-    }) else {
-        return Verdict::NotHere;
+    let opened = j.keys.iter().find_map(|(epoch, key)| {
+        match codejoin::open_intro(key, crypto, &team.id, *epoch, &request) {
+            // Sealed to another pair of the requests key.
+            Err(CryptoError::Decrypt) => None,
+            opened => Some(opened),
+        }
+    });
+    let intro = match opened {
+        Some(Ok(intro)) => intro,
+        Some(Err(e)) => {
+            log::warn!("team: the presentation of a request does not hold: {e}");
+            return Verdict::False(false);
+        }
+        None => return Verdict::NotHere,
     };
+    let verify = teamcode::verifies(j.verify, code.role);
     let theirs = arrival.code.words().join(" ");
     let suites = kept
         .entry(hex::encode(id))
@@ -476,11 +505,11 @@ fn judge(team: &Team, j: &Judging, r: &wire::WaitingRequest, kept: &mut Kept) ->
             role: code.role,
             old_code: code.ended_at.is_some(),
             known: r.known,
-            suites: j.verify.then_some(suites),
+            suites: verify.then_some(suites),
         },
         request,
         secret: RequestSecret(*keys.request),
-        verify: j.verify,
+        verify,
     }))
 }
 

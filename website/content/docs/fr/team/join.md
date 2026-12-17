@@ -100,7 +100,7 @@ Le chemin ordinaire : un seul code pour toute l’équipe. Membres › « Code 
 
 - **« Créer un code »**, puis « Copier l’invitation » (la phrase avec l’adresse et le code) ou « Copier le lien ».
 - **« Arrivée comme »** : le rôle de qui entre par ce code, Membre par défaut. **« Expire »** : jamais, 24 h, 7 jours ou 30 jours.
-- **« Nouveau code »** remplace l’ancien, qui ne trouve plus l’équipe ; **« Désactiver »** le retire. Fais-le dès qu’un code a circulé.
+- **« Nouveau code »** remplace l’ancien, qui ne trouve plus l’équipe ; **« Désactiver »** le retire. Fais-le dès qu’un code a circulé, ou qu’un administrateur quitte l’équipe ou son rôle.
 
 Le code ne fait entrer personne, et le serveur ne le connaît pas. Qui l’a voit le nom de l’équipe et ceux de ses administrateurs, rien d’autre.
 
@@ -111,7 +111,7 @@ Chaque demande arrive dans [« À toi »](inbox) et dans Membres › « À tr
 > [!WARNING]
 > Le code ne prouve pas qui est la personne : il a pu circuler. Si tu ne la reconnais pas, « Refuser », ou « Refuser et bloquer ce compte ».
 
-- **« Vérifier chaque arrivée »**, dans Réglages de la fenêtre de l’équipe, est éteint d’office. Allumé, la personne t’envoie six mots, que tu retrouves parmi trois suites avant de la faire entrer ; une mauvaise suite refuse la demande.
+- **« Vérifier chaque arrivée »**, dans Réglages de la fenêtre de l’équipe, est éteint d’office. Allumé, ou quand le code donne le rôle d’administrateur, la personne t’envoie six mots, que tu retrouves parmi trois suites avant de la faire entrer ; une mauvaise suite refuse la demande.
 - Les projets ouverts à toute l’équipe lui sont ouverts ; un projet gardé à quelques membres reste fermé jusqu’à ce que tu l’y ajoutes.
 - Faire entrer se fait sur l’ordinateur seulement. Depuis le téléphone, on peut refuser.
 

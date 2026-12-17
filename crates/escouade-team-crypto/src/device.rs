@@ -29,6 +29,7 @@ use openmls_traits::OpenMlsProvider;
 use serde::{Deserialize, Serialize};
 use zeroize::{Zeroize, ZeroizeOnDrop};
 
+use crate::adminchain::{administrators, key32, rooted, AdminChain, Holder, LinkKind, Origin};
 use crate::anchor::{Anchor, AnchorGrant};
 use crate::beacon::Beacon;
 use crate::codejoin::{Arriving, CodeAdmission, CodeArrival, CodeRequest, Intro, RequestSecret};
@@ -220,23 +221,12 @@ pub(crate) fn encode(message: &MlsMessageOut) -> Result<Vec<u8>, Error> {
     message.tls_serialize_detached().map_err(mls)
 }
 
-/// The card of the code was signed by a leaf of an administrator of the group entered (§7.1): a card made by someone
-/// who only has the code is refused.
-fn card_signed_by_an_admin(
-    group: &MlsGroup,
-    roster: &Roster,
-    arriving: &Arriving,
-) -> Result<(), Error> {
-    for m in group.members() {
-        let identity = Identity::from_credential(&m.credential)?;
-        if identity.kind == DeviceKind::Device
-            && roster.role(&identity.member) == Some(Role::Admin)
-            && arriving.authors.contains(&hex::encode(&m.signature_key))
-        {
-            return Ok(());
-        }
-    }
-    Err(Error::CardAuthor)
+/// The leaves of a group, each with its signature key.
+fn leaves_of(group: &MlsGroup) -> Result<Vec<(Identity, Vec<u8>)>, Error> {
+    group
+        .members()
+        .map(|m| Ok((Identity::from_credential(&m.credential)?, m.signature_key)))
+        .collect()
 }
 
 pub(crate) fn decode(bytes: &[u8]) -> Result<MlsMessageIn, Error> {
@@ -507,7 +497,8 @@ impl<P: OpenMlsProvider> TeamDevice<P> {
     }
 
     /// The team's card (MT-5), signed by this device's leaf and sealed under the code's card key (`TeamCard::seal`).
-    /// Only an administrator's device makes one: the newcomer checks, once in the group, that the leaf was one.
+    /// Only an administrator's device makes one: the newcomer checks that its leaf goes back to the founder
+    /// ([`Self::card_origin`]), and is an administrator's of the group it enters.
     pub fn seal_card(
         &self,
         card: &crate::teamcode::TeamCard,
@@ -522,6 +513,14 @@ impl<P: OpenMlsProvider> TeamDevice<P> {
             self.signer.to_public_vec(),
             |bytes| self.signer.sign(bytes).map_err(mls),
         )
+    }
+
+    /// What proves this device as the author of a card: its lineage from the founder, in the team's chain (ESC-907).
+    pub fn card_origin(&self) -> Result<Origin, Error> {
+        self.require_admin()?;
+        let roster = self.roster()?;
+        let chain = roster.chain.as_ref().ok_or(Error::NoChain)?;
+        chain.origin(&self.group_id()?, &roster.genesis, self.signer.public())
     }
 
     /// This administrator's word on the certificate of the team's server (`servercert.rs`), signed by its leaf.
@@ -628,7 +627,7 @@ impl<P: OpenMlsProvider> TeamDevice<P> {
             self.keep_anchor(half.anchor);
             half.public
         });
-        let roster = Roster {
+        let mut roster = Roster {
             genesis: Genesis {
                 owner: self.identity.member,
                 owner_key: self.signer.to_public_vec(),
@@ -637,24 +636,17 @@ impl<P: OpenMlsProvider> TeamDevice<P> {
             members: [(self.identity.member, Role::Admin)].into_iter().collect(),
             recovery: recovery.public(self.provider.crypto())?,
             escrow,
+            chain: Some(AdminChain::default()),
         };
         let group_id: [u8; 32] = self
             .provider
             .rand()
             .random_array()
             .map_err(|_| Error::Random)?;
-        let group = MlsGroup::builder()
-            .with_group_id(GroupId::from_slice(&group_id))
-            .ciphersuite(CIPHERSUITE)
-            .with_wire_format_policy(MIXED_CIPHERTEXT_WIRE_FORMAT_POLICY)
-            .use_ratchet_tree_extension(true)
-            .max_past_epochs(0)
-            .with_group_context_extensions(roster.to_extensions()?)
-            .with_capabilities(capabilities())
-            .build(&self.provider, &self.signer, self.credential_with_key())
-            .map_err(mls)?;
-        self.group = Some(group);
-        let record = self.enter_epoch()?;
+        // The founder's first signature: the recovery key is an administrator.
+        let own = [(self.identity, self.signer.to_public_vec())];
+        self.sign_chain(&group_id, 0, &mut roster, &own)?;
+        let record = self.begin_group(&group_id, &roster)?;
         let (recovery_wrap, escrow_wrap) = self.wraps(&record)?;
         Ok((
             recovery,
@@ -664,6 +656,26 @@ impl<P: OpenMlsProvider> TeamDevice<P> {
                 ..Default::default()
             },
         ))
+    }
+
+    /// An MLS group at its epoch 0, this device its only leaf.
+    pub(crate) fn begin_group(
+        &mut self,
+        group_id: &[u8],
+        roster: &Roster,
+    ) -> Result<EpochRecord, Error> {
+        let group = MlsGroup::builder()
+            .with_group_id(GroupId::from_slice(group_id))
+            .ciphersuite(CIPHERSUITE)
+            .with_wire_format_policy(MIXED_CIPHERTEXT_WIRE_FORMAT_POLICY)
+            .use_ratchet_tree_extension(true)
+            .max_past_epochs(0)
+            .with_group_context_extensions(roster.to_extensions()?)
+            .with_capabilities(capabilities())
+            .build(&self.provider, &self.signer, self.credential_with_key())
+            .map_err(mls)?;
+        self.group = Some(group);
+        self.enter_epoch()
     }
 
     /// Records the group's current epoch, and moves the checkpoint.
@@ -967,6 +979,85 @@ impl<P: OpenMlsProvider> TeamDevice<P> {
         })
     }
 
+    /// Signs, in the chain of `roster`, what changes of its administrators once the group has `leaves` (ESC-907): each
+    /// device that becomes an administrator's and each key that stops being one. A team made before has no chain, and
+    /// gets none.
+    fn sign_chain(
+        &self,
+        group_id: &[u8],
+        epoch: u64,
+        roster: &mut Roster,
+        leaves: &[(Identity, Vec<u8>)],
+    ) -> Result<(), Error> {
+        let Some(mut chain) = roster.chain.take() else {
+            return Ok(());
+        };
+        let team = TeamFingerprint::of(group_id, &roster.genesis);
+        let now = chain.in_place(&team, &roster.genesis, chain.links().len())?;
+        let wanted = administrators(roster, leaves.iter().map(|(who, key)| (*who, &key[..])))?;
+        let by = key32(self.signer.public())?;
+        let whose = |holder: &Holder| match holder {
+            Holder::Device(member) => (LinkKind::Device, *member),
+            Holder::Recovery => (LinkKind::Recovery, MemberId([0; 16])),
+        };
+        let named = wanted
+            .iter()
+            .filter(|(key, _)| !now.contains_key(*key))
+            .map(|(key, holder)| {
+                let (kind, member) = whose(holder);
+                (kind, member, *key)
+            });
+        let mut ended: Vec<_> = now
+            .iter()
+            .filter(|(key, _)| !wanted.contains_key(*key))
+            .map(|(key, holder)| (LinkKind::End, whose(holder).1, *key))
+            .collect();
+        // An administrator who leaves the role signs their own end last.
+        ended.sort_by_key(|(_, _, key)| *key == by);
+        for link in named.chain(ended) {
+            chain.push(&team, link, epoch, by, |bytes| {
+                self.signer.sign(bytes).map_err(mls)
+            })?;
+        }
+        roster.chain = Some(chain);
+        Ok(())
+    }
+
+    /// The roster a commit leaves: `roster`, or the current one, its chain signed for the leaves after the commit. None
+    /// when nothing of it changes.
+    fn roster_after(
+        &self,
+        adds: &[KeyPackage],
+        removals: &[LeafNodeIndex],
+        roster: Option<Roster>,
+    ) -> Result<Option<Roster>, Error> {
+        if !self.is_admin()? {
+            return Ok(roster);
+        }
+        let group = self.group()?;
+        let mut leaves = Vec::new();
+        for m in group.members() {
+            if !removals.contains(&m.index) {
+                leaves.push((Identity::from_credential(&m.credential)?, m.signature_key));
+            }
+        }
+        for kp in adds {
+            let node = kp.leaf_node();
+            leaves.push((
+                Identity::from_credential(node.credential())?,
+                node.signature_key().as_slice().to_vec(),
+            ));
+        }
+        let old = self.roster()?;
+        let mut new = roster.clone().unwrap_or_else(|| old.clone());
+        let epoch = group.epoch().as_u64();
+        self.sign_chain(group.group_id().as_slice(), epoch, &mut new, &leaves)?;
+        Ok(match roster {
+            None if new == old => None,
+            _ => Some(new),
+        })
+    }
+
     fn stage_commit(
         &mut self,
         adds: Vec<KeyPackage>,
@@ -976,6 +1067,7 @@ impl<P: OpenMlsProvider> TeamDevice<P> {
     ) -> Result<Publication, Error> {
         self.current_record()?;
         let scope = self.commit_scope()?;
+        let roster = self.roster_after(&adds, &removals, roster)?;
         let provider = &self.provider;
         let group = self.group.as_mut().ok_or(Error::NotInTeam)?;
         let from_epoch = group.epoch().as_u64();
@@ -1430,6 +1522,7 @@ impl<P: OpenMlsProvider> TeamDevice<P> {
             &team,
             card.card.requests_epoch,
             &request,
+            &key_package,
             intro,
         )?;
         let made = CodeRequest::made(
@@ -1446,9 +1539,9 @@ impl<P: OpenMlsProvider> TeamDevice<P> {
             team,
             fingerprint: card.card.fingerprint,
             secret: RequestSecret(*keys.request),
-            authors: Vec::new(),
+            cards: Vec::new(),
         };
-        arriving.heard(&card.author);
+        arriving.heard(card);
         self.arriving = Some(arriving);
         Ok(made)
     }
@@ -1459,13 +1552,11 @@ impl<P: OpenMlsProvider> TeamDevice<P> {
     }
 
     /// The card read again while the request waits: the administrator who signed it may have changed. A card of
-    /// another team says nothing.
-    pub fn hear_card(&mut self, card: &OpenedCard) {
-        if let Some(a) = self.arriving.as_mut() {
-            if a.team == card.card.team && a.fingerprint == card.card.fingerprint {
-                a.heard(&card.author);
-            }
-        }
+    /// another team, or older than the one read before, says nothing: false.
+    pub fn hear_card(&mut self, card: &OpenedCard) -> bool {
+        self.arriving.as_mut().is_some_and(|a| {
+            a.team == card.card.team && a.fingerprint == card.card.fingerprint && a.heard(card)
+        })
     }
 
     /// A request by the code, checked by an administrator's device without staging anything: its MAC first (before
@@ -1579,7 +1670,9 @@ impl<P: OpenMlsProvider> TeamDevice<P> {
     }
 
     /// The invitee joins by the Welcome: the group must be the team of its link (of the card of its code, MT-6), and
-    /// the confirmation must prove the link's secret (the code). Its history is then read by [`Self::read_history`].
+    /// the confirmation must prove the link's secret (the code). Its administrators must go back to the founder of the
+    /// team, and for a code, which many have, the Welcome must be one of theirs ([`Arriving`], ESC-907). Its history is
+    /// then read by [`Self::read_history`].
     pub fn accept_welcome(&mut self, delivery: &WelcomeDelivery) -> Result<(), Error> {
         let arriving = self.arriving.clone();
         let (team, secret) = match (&self.joining, &arriving) {
@@ -1598,6 +1691,12 @@ impl<P: OpenMlsProvider> TeamDevice<P> {
         if TeamFingerprint::of(&group_id, &roster.genesis) != team {
             return Err(InvitationError::WrongTeam.into());
         }
+        let welcomed_by = staged
+            .welcome_sender()
+            .map_err(mls)?
+            .signature_key()
+            .as_slice()
+            .to_vec();
         let mut group = staged.into_group(&self.provider).map_err(mls)?;
         let checked = verify_welcome_confirmation(
             &secret.0,
@@ -1607,9 +1706,15 @@ impl<P: OpenMlsProvider> TeamDevice<P> {
             &delivery.confirmation,
         )
         .map_err(Error::from)
-        .and_then(|()| match (&self.joining, &arriving) {
-            (None, Some(a)) => card_signed_by_an_admin(&group, &roster, a),
-            _ => Ok(()),
+        .and_then(|()| {
+            let leaves = leaves_of(&group)?;
+            let leaves = leaves.iter().map(|(who, key)| (*who, key.as_slice()));
+            match (&self.joining, &arriving, &roster.chain) {
+                (None, Some(a), _) => a.check_group(&roster, leaves, &welcomed_by),
+                (_, _, Some(chain)) => rooted(chain, &team, &roster, leaves, 0).map(|_| ()),
+                // A team made before its administrators were signed, by a link of its own.
+                _ => Ok(()),
+            }
         });
         if let Err(e) = checked {
             // Nothing of the group refused stays on the device.

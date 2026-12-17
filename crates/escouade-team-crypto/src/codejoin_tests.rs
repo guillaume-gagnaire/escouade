@@ -36,16 +36,13 @@ fn acme() -> Acme {
 
 impl Acme {
     fn card(&self) -> OpenedCard {
-        self.card_by(&self.admin)
-    }
-
-    fn card_by(&self, author: &TeamDevice) -> OpenedCard {
         OpenedCard {
             card: TeamCard {
                 team: TEAM,
                 name: "Acme".into(),
                 group_id: self.admin.group_id().unwrap(),
                 fingerprint: self.admin.fingerprint().unwrap().0,
+                origin: self.admin.card_origin().unwrap(),
                 admins: Vec::new(),
                 requests_key: self.requests.public(),
                 requests_epoch: 1,
@@ -56,7 +53,7 @@ impl Acme {
                 server_cert: None,
                 made_at: NOW,
             },
-            author: author.signature_key(),
+            author: self.admin.signature_key(),
         }
     }
 
@@ -267,29 +264,54 @@ fn a_welcome_of_another_team_than_the_cards_is_refused() {
     assert!(device.epoch().is_err());
 }
 
+/// A presentation says which request and which KeyPackage it goes with: put with others, it is refused although whoever
+/// has the code makes a MAC that holds.
 #[test]
-fn a_card_no_administrator_signed_leads_nowhere() {
-    let mut acme = acme();
+fn a_presentation_put_with_another_request_or_another_key_is_refused() {
+    let acme = acme();
     let keys = code().keys();
-    // A card made by someone who has the code and is no administrator of the team.
-    let stranger = newcomer(8);
-    let mut device = newcomer(2);
-    let request = device
-        .request_by_code(&keys, &acme.card_by(&stranger), &malik())
-        .unwrap();
-    let welcome = acme.let_in(&request, Role::Member).unwrap();
+    let crypto = acme.admin.crypto();
+    let asks = |n: u8| {
+        newcomer(n)
+            .request_by_code(&keys, &acme.card(), &malik())
+            .unwrap()
+    };
+    let (malik_s, other) = (asks(2), asks(3));
+    let opens = |request: [u8; 16], key_package: &[u8], intro: &[u8]| {
+        let made = CodeRequest::made(
+            &keys,
+            &TEAM,
+            1,
+            request,
+            key_package.to_vec(),
+            intro.to_vec(),
+        );
+        assert!(made.proves(&keys, &TEAM), "its MAC holds");
+        open_intro(&acme.requests, crypto, &TEAM, 1, &made)
+    };
+    let intro = &malik_s.intro;
+    assert_eq!(
+        opens(malik_s.request, &malik_s.key_package, intro).unwrap(),
+        malik()
+    );
+    // With another key, under the same id: it opens, and says it is not this key's.
     assert!(matches!(
-        device.accept_welcome(&welcome),
-        Err(Error::CardAuthor)
+        opens(malik_s.request, &other.key_package, intro),
+        Err(Error::OtherRequest)
     ));
-    // Read again before the entry, signed by an administrator: in.
-    let mut device = newcomer(3);
-    let request = device
-        .request_by_code(&keys, &acme.card_by(&stranger), &malik())
-        .unwrap();
-    device.hear_card(&acme.card());
-    let welcome = acme.let_in(&request, Role::Member).unwrap();
-    device.accept_welcome(&welcome).unwrap();
+    // In another request: it does not even open.
+    for key_package in [&malik_s.key_package, &other.key_package] {
+        assert!(opens(other.request, key_package, intro).is_err());
+    }
+    // One of before, that says nothing of what it goes with: not read.
+    let bare = serde_json::to_vec(&malik()).unwrap();
+    let public = acme.requests.public();
+    let sealed = RequestsKey::seal_intro(crypto, &public, &TEAM, 1, &other.request, &bare).unwrap();
+    let sealed = [sealed.kem_output, sealed.ciphertext].concat();
+    assert!(matches!(
+        opens(other.request, &other.key_package, &sealed),
+        Err(Error::Encoding(_))
+    ));
 }
 
 #[test]

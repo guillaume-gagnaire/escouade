@@ -22,12 +22,13 @@ export interface CodeCardView {
 
 /** This device's request to a team it is not in (`teams::AskingView`). */
 export interface AskingView {
-  state: 'waiting' | 'refused' | 'gone' | 'otherTeam';
+  state: 'waiting' | 'refused' | 'gone' | 'otherTeam' | 'oldCard';
   /** Seconds since the epoch. */
   at: number;
   expires: number;
   admins: string[];
-  /** The six words to send to an administrator; none when the team does not verify the arrivals. */
+  /** The six words to send to an administrator; none when the team does not verify the arrivals (it always does for a
+   *  code that makes administrators). */
   words: string[];
 }
 

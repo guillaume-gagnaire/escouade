@@ -341,6 +341,18 @@ pub fn say(e: &TeamError) -> String {
         TeamError::TeamProtocol1 => escouade_team::TEAM_PROTOCOL_1.into(),
         // The entry by the team code (MT-6).
         TeamError::CodeUnknown => NO_SUCH_CODE.into(),
+        TeamError::Crypto(CryptoError::NoChain) => tr!(
+            "Cette équipe a été créée avec une version d’Escouade qui ne signait pas ses administrateurs : on n’y entre plus par un code. Ses membres et ses liens d’invitation continuent ; pour retrouver le code, crée une nouvelle équipe.",
+            "This team was created with a version of Escouade that did not sign its administrators: no one enters it by a code any more. Its members and its invitation links go on; to have the code again, create a new team."
+        ),
+        TeamError::Crypto(CryptoError::StaleCard) => tr!(
+            "La carte de ce code est périmée : aucun administrateur de l’équipe n’a ouvert Escouade depuis deux semaines, ou l’horloge de cet appareil est fausse. Préviens un administrateur, puis réessaie.",
+            "The card of this code is out of date: no administrator of the team has opened Escouade for two weeks, or this device’s clock is wrong. Tell an administrator, then try again."
+        ),
+        TeamError::Crypto(CryptoError::Unrooted | CryptoError::CardAuthor) => tr!(
+            "La carte de ce code n’est pas signée par un administrateur de l’équipe : rien n’a été envoyé. Préviens qui t’a donné le code.",
+            "The card of this code is not signed by an administrator of the team: nothing was sent. Tell whoever gave you the code."
+        ),
         TeamError::AskerBlocked => "Cette équipe ne prend plus de demande de ton compte : un de ses administrateurs l’a bloqué.".into(),
         TeamError::AlreadyInTeam => "Cet appareil est déjà dans cette équipe, ou sa demande y attend.".into(),
         TeamError::RequestGone => "Cette demande n’attend plus : un autre administrateur y a répondu, ou elle a été annulée.".into(),

@@ -102,7 +102,11 @@
 
   {#if request.verify}
     <fieldset data-testid="entry-suites">
-      <legend>{t('teamEntry.ask.question', { team: teamName, name: first })}</legend>
+      <legend>
+        {request.role === 'admin'
+          ? t('teamEntry.ask.questionAdmin', { name: first })
+          : t('teamEntry.ask.question', { team: teamName, name: first })}
+      </legend>
       {#each request.suites as s, i (s)}
         <label class="suite" class:on={picked === s}>
           <input type="radio" name="entry-{request.id}" value={s} checked={picked === s} onchange={() => (picked = s)} disabled={busy} />
