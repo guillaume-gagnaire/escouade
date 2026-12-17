@@ -12,6 +12,7 @@ import {
   settingsEntry,
   closeSettings,
   shellReady,
+  shownText,
   runInShell,
 } from './fixture';
 import { editorLines, explorerRow, openInExplorer, vscodeTabs, workbench } from './vscode';
@@ -568,8 +569,13 @@ test('a keystroke whose echo comes late is noted in the log, with where the time
   await runInShell(page, 'Set-Content e2e-ready.txt ok');
   await expect.poll(() => fs.existsSync(path.join(app.repo, 'e2e-ready.txt')), { timeout: 30_000 }).toBe(true);
   // A program that answers each key 800 ms late: the time is the program's, the log must say so.
-  await page.keyboard.type('while ($true) { $k = [Console]::ReadKey($true); Start-Sleep -Milliseconds 800; [Console]::Write($k.KeyChar) }');
+  await page.keyboard.type(
+    "Write-Output ('started' + '-loop'); while ($true) { $k = [Console]::ReadKey($true); Start-Sleep -Milliseconds 800; [Console]::Write($k.KeyChar) }",
+  );
   await page.keyboard.press('Enter');
+  // Only the oldest key still without its echo is timed: the key of the test goes once the command's own are all shown, which
+  // its first output tells (a slow runner still waited for one of them, and the key was never timed).
+  await expect.poll(async () => (await shownText(page)).includes('started-loop'), { timeout: 30_000 }).toBe(true);
   const log = () => fs.readFileSync(path.join(app.data, 'app.log'), 'utf8');
   const slow =
     /echo of a 1-byte write shown after (\d+) ms: written (\d+) ms after the backend got it, first output (\d+) ms after, the echo (\d+) ms after/g;
