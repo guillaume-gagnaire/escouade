@@ -342,6 +342,8 @@ function reasonForm(agent: string, f: ReviewFile, b: ReviewBlock): HTMLElement {
     redrawFile(agent, f.path);
   };
   const send = async () => {
+    // Sent already, or refused and the file being read again: the hash to decide on is not known yet.
+    if (go.disabled) return;
     const reason = field.value;
     const open = forms.get(key);
     go.disabled = true;

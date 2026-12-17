@@ -176,6 +176,8 @@ test.describe('refusing a block written, with Claude Code', () => {
     // The notification of the refusal of step 2 may still be there (the timers of a window behind are slowed).
     const refusedToasts = toast(page, 'Bloc de pain008.ts défait');
     const shown = await refusedToasts.count();
+    // The refusal is said before the file is read again: sent before that, it would go against the old hash.
+    await expect(workbench(page).getByTestId('review-send')).toBeEnabled();
     await reason.press('Control+Enter');
     await expect.poll(disk).toContain('ligne50 = 50;');
 
@@ -192,6 +194,8 @@ test.describe('refusing a block written, with Claude Code', () => {
     await reason.fill('Encore non');
     await reason.press('Control+Enter');
     await expect.poll(disk).toContain('ligne50 = 50;');
+    // The disk is written first, the note held after: Ctrl+Z puts back a refusal whose note is held.
+    await expect(conv(page).locator('[data-testid="review-line"][data-status="held"]')).toBeVisible();
     // The focus in the text (where the editor takes its keys), not on a line laid in it.
     await workbench(page)
       .locator('.editor-instance .monaco-diff-editor .editor.modified')
