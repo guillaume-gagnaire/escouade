@@ -417,8 +417,12 @@ impl Core {
 
     /// Passes the agent of the ticket `id` to the device `to` (hex), its uncommitted work as `wip` says (the module's
     /// doc). Refused with why, before anything changes, when it cannot; a remote that does not answer leaves
-    /// everything as it was.
+    /// everything as it was. A gesture of the window: patient with the server's 429s, as the team's other gestures.
     pub async fn team_handoff(self: &Arc<Self>, id: &str, to: &str, wip: Wip) -> Result<()> {
+        escouade_team::client::patiently(self.team_handoff_now(id, to, wip)).await
+    }
+
+    async fn team_handoff_now(self: &Arc<Self>, id: &str, to: &str, wip: Wip) -> Result<()> {
         let plan = self.team_handoff_plan(id).await?;
         if let Some(why) = plan.refusal.clone() {
             bail!(why);
@@ -662,8 +666,12 @@ impl Core {
     }
 
     /// « Annuler le passage »: the ticket comes back to this machine while it was not taken, its agent with it; the
-    /// offer and the deposit are erased.
+    /// offer and the deposit are erased. A gesture: patient with the server's 429s.
     pub async fn team_handoff_cancel(self: &Arc<Self>, id: &str) -> Result<()> {
+        escouade_team::client::patiently(self.team_handoff_cancel_now(id)).await
+    }
+
+    async fn team_handoff_cancel_now(self: &Arc<Self>, id: &str) -> Result<()> {
         let t = self.ticket(id)?;
         let tt = t.team.clone().unwrap_or_default();
         let hd = tt.handoff.clone().filter(|h| h.outgoing).ok_or_else(gone)?;
@@ -761,7 +769,7 @@ impl Core {
 
     /// « Prendre »: the agent passed to this machine goes on here, on `engine` (its own when this machine has it, else
     /// the one the user picks): the branch fetched, a worktree, the patch, then a new session whose first message is
-    /// the handover file. The offer and the deposit are erased once taken.
+    /// the handover file. The offer and the deposit are erased once taken. A gesture: patient with the server's 429s.
     pub async fn team_handoff_take(
         self: &Arc<Self>,
         id: &str,
@@ -773,7 +781,7 @@ impl Core {
                 "This passage is already being taken."
             ));
         }
-        let out = self.handoff_take(id, engine, false).await;
+        let out = escouade_team::client::patiently(self.handoff_take(id, engine, false)).await;
         self.handoffs_taking.lock().remove(id);
         out
     }

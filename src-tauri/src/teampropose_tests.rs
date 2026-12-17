@@ -317,6 +317,14 @@ async fn a_refusal_says_why_and_a_restricted_access_keeps_the_project_to_its_mem
     w.task.abort();
 }
 
+/// A reading of the team at the server's pace: a test reads back to back where the product reads every few seconds,
+/// and on a fast machine (the CI's Linux) a reading refused by a 429 was logged and let go (run 50157075641).
+async fn reads(teams: &crate::teams::Teams, team: &str) {
+    escouade_team::client::patiently(teams.sync(team))
+        .await
+        .unwrap();
+}
+
 /// Holds a team as a reading that waits for a server far away does.
 async fn held(
     teams: &crate::teams::Teams,
@@ -383,19 +391,19 @@ async fn the_views_kept_follow_an_answer_given_elsewhere_and_go_with_the_team() 
         .team_share_propose(&pb.id, &w.team, None)
         .await
         .unwrap();
-    w.alice.sync(&w.team).await.unwrap();
+    reads(&w.alice, &w.team).await;
     {
         let _reading = held(&w.alice, &w.team).await;
         assert_eq!(w.ha.core.team_project_asks().len(), 1);
     }
 
     // Carol answers from her computer: Alice's next reading takes the line away.
-    carol.sync(&w.team).await.unwrap();
+    reads(&carol, &w.team).await;
     carol
         .answer_project(&w.team, &mine.id, None, "Pas maintenant")
         .await
         .unwrap();
-    w.alice.sync(&w.team).await.unwrap();
+    reads(&w.alice, &w.team).await;
     {
         let _reading = held(&w.alice, &w.team).await;
         assert!(

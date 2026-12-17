@@ -316,10 +316,13 @@ pub(crate) fn find(h: &crate::core_tests::Harness, project: &str, title: &str) -
         .cloned()
 }
 
-/// A reading of the Kanban, the claims read too (a test has no live feed to tell of a claim).
+/// A reading of the Kanban, the claims read too (a test has no live feed to tell of a claim). At the server's pace: a
+/// test reads back to back where the product reads every few seconds; on a fast machine (the CI's Linux) the device's
+/// bucket emptied, the reading refused (a 429) was logged and let go, and the test saw what was there before (run
+/// 50157075641). Its waits are let pass, as a gesture's.
 pub(crate) async fn read(h: &crate::core_tests::Harness, project: &str) {
     h.core.team_claims_at.lock().clear();
-    h.core.sync_team_board(project).await;
+    escouade_team::client::patiently(h.core.sync_team_board(project)).await;
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

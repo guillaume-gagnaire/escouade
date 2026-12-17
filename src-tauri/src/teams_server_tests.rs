@@ -29,8 +29,19 @@ struct Place {
 const OWNER_SEED: [u8; 32] = [21; 32];
 const CLAIM_KEY: [u8; 32] = [22; 32];
 
+/// The rates as served, but the address's: every computer of a test is on 127.0.0.1 and they share one bucket of the
+/// address, where real ones have one each. A recovery's test (four computers and the operator) asks some 170 requests
+/// in two seconds: on a fast machine (the CI's Mac) it emptied the default burst (run 50157075641). Each device keeps
+/// its own bucket, and the pairing's its own (`teamboard::tests::server_with` does the same).
 async fn place(at: Option<SocketAddr>) -> Place {
-    place_with(at, Rates::default()).await
+    let rates = Rates {
+        per_address: escouade_team_server::config::Rate {
+            per_second: 1000.0,
+            burst: 4000.0,
+        },
+        ..Rates::default()
+    };
+    place_with(at, rates).await
 }
 
 /// A server whose rates let pass what a test asks at once.

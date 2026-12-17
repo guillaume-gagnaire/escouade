@@ -87,6 +87,26 @@ async fn handed_file(h: &Harness, id: &str) -> (String, String) {
     (agent, text)
 }
 
+/// A machine takes a passage on its own in a task of its own after a reading, not patient (the product's): one the
+/// server refused (a 429, the device's bucket emptied by a test that reads back to back, run 50157075641) is taken at
+/// the next reading. Reads `project` until the ticket `id` has its agent here, then gives its handover file.
+async fn read_until_taken(h: &Harness, project: &str, id: &str) -> (String, String) {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
+    loop {
+        read(h, project).await;
+        for _ in 0..30 {
+            if ticket(h, id).agent_id.is_some() {
+                return handed_file(h, id).await;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the machine never took the passage"
+        );
+    }
+}
+
 #[test]
 fn an_agent_passes_to_a_teammate_then_to_the_teams_machine() {
     // Its future holds a whole handover (two cores and a team's server): in a debug build it outgrows the 2 MiB of a
@@ -372,7 +392,8 @@ async fn passes_to_a_teammate_then_to_the_teams_machine() {
     // Bob is a member: the machine does not take on its own what he passes (SR3-05); it waits for a human of the
     // machine, in its box « À toi ».
     read(&ha, &pa.id).await;
-    let refused = ha.core.team_handoff_take_alone(&t.id).await;
+    // What the machine does after a reading, here at the server's pace (its own task's 429 waits the next reading).
+    let refused = escouade_team::client::patiently(ha.core.team_handoff_take_alone(&t.id)).await;
     let why = refused.expect_err("not taken on its own").to_string();
     assert!(why.contains("humain"), "{why}");
     let waiting = ticket(&ha, &t.id);
@@ -398,8 +419,7 @@ async fn passes_to_a_teammate_then_to_the_teams_machine() {
     };
     ha.core.set_team_machine_takes(&team, Some(&rule));
     assert_eq!(ha.core.team_machine_takes(&team), MachineTakes::Members);
-    read(&ha, &pa.id).await;
-    let (machine_agent, file) = handed_file(&ha, &t.id).await;
+    let (machine_agent, file) = read_until_taken(&ha, &pa.id, &t.id).await;
     assert_ne!(machine_agent, agent);
     assert!(file.contains("Bob Durand"), "{file}");
     let m_wt = std::path::PathBuf::from(ha.agent(&machine_agent).cwd);
