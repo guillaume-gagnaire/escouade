@@ -169,6 +169,97 @@ async fn the_claim_key_proves_the_certificate_before_anything_is_signed_or_pinne
     );
 }
 
+/// An http server of the loopback that gives `head` to each request, then `body` bytes as long as they are taken; what it
+/// was asked, and how many of them it wrote.
+async fn answering(head: String, body: usize) -> (String, Arc<std::sync::Mutex<(u32, usize)>>) {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    let seen = Arc::new(std::sync::Mutex::new((0, 0)));
+    let s = seen.clone();
+    tokio::spawn(async move {
+        while let Ok((mut tcp, _)) = listener.accept().await {
+            let mut chunk = vec![0u8; 16 << 10];
+            if tcp.read(&mut chunk).await.unwrap_or(0) == 0 {
+                continue;
+            }
+            s.lock().unwrap().0 += 1;
+            if tcp.write_all(head.as_bytes()).await.is_err() {
+                continue;
+            }
+            let mut left = body;
+            while left > 0 {
+                let Ok(n) = tcp.write(&chunk[..left.min(16 << 10)]).await else {
+                    break;
+                };
+                left -= n;
+                s.lock().unwrap().1 += n;
+            }
+        }
+    });
+    (url, seen)
+}
+
+/// The claim and the team's client follow no redirect, and say where the address sends; the claim stops reading an answer
+/// that does not end (ESC-909).
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn neither_the_claim_nor_the_client_follows_a_redirect_nor_reads_without_an_end() {
+    use escouade_team::client::{Call, HttpTransport, Transport};
+    let (elsewhere, asked) = answering("HTTP/1.1 200 OK\r\n\r\n".into(), 0).await;
+    let (url, _) = answering(
+        format!("HTTP/1.1 307 Temporary Redirect\r\nlocation: {elsewhere}/v2\r\ncontent-length: 0\r\nconnection: close\r\n\r\n"),
+        0,
+    )
+    .await;
+    let pins = PinStore::in_memory();
+    let way = Way {
+        pins: &pins,
+        public: public_verifier(roots()),
+        builder: &builder,
+    };
+    let device = SigningKey::from_bytes(&[5; 32]).verifying_key();
+    let by = || By::Owner {
+        seed: &OWNER,
+        claim_key: Some(&CLAIM_KEY),
+        pasted: None,
+    };
+    let to = format!("{elsewhere}/v2");
+    let refused = claim(&way, &url, &device, by()).await;
+    assert!(
+        matches!(&refused, Err(ClaimError::Refusal(escouade_cert::Refusal::Redirects { to: t, .. })) if *t == to),
+        "{:?}",
+        refused.err()
+    );
+    let client = escouade_cert::client::secure(&way, &url).unwrap().client;
+    let transport = HttpTransport::new(&url, client, None, None).unwrap();
+    let call = Call {
+        method: escouade_team::client::Method::Post,
+        path: "/v2/session".into(),
+        token: Some("a-token".into()),
+        body: b"x".to_vec(),
+        content_type: Some("application/cbor"),
+    };
+    match transport.call(call).await {
+        Err(escouade_team::ClientError::Redirected(t)) => assert_eq!(t, to),
+        other => panic!("{other:?}"),
+    }
+    assert_eq!(asked.lock().unwrap().0, 0, "nothing asked where it sends");
+
+    let endless = 64 << 20;
+    let (url, seen) = answering(
+        "HTTP/1.1 200 OK\r\nconnection: close\r\n\r\n".into(),
+        endless,
+    )
+    .await;
+    assert!(claim(&way, &url, &device, by()).await.is_err());
+    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    assert!(
+        seen.lock().unwrap().1 < endless / 4,
+        "{:?}",
+        seen.lock().unwrap()
+    );
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn the_line_of_the_log_proves_the_certificate_before_the_code_leaves() {
     let s = own_server(|_| {}).await;

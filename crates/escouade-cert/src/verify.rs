@@ -10,7 +10,7 @@
 //! nothing secret, so it accepts a server's own certificate to see it), and the two that carry secrets: public
 //! validation alone for a server not pinned, the pinned fingerprint alone for a server pinned.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
@@ -291,69 +291,145 @@ pub fn origin_of(url: &str) -> Option<String> {
 }
 
 /// The pinned fingerprints, by server ([`origin_of`]), in a file of the client's data.
+///
+/// **A file that is there and cannot be read is not « no pins »** (ESC-909): the servers that had their own certificate
+/// are not known any more, and a public one in its place would pass. The store is then `lost`: a server is reached only
+/// once proved again, by its fingerprint, or by the person's word that its certificate is public
+/// ([`PinStore::doubts`]). It stays so over a restart, until each server used is proved.
 #[derive(Debug)]
 pub struct PinStore {
     path: Option<PathBuf>,
-    pins: Mutex<BTreeMap<String, Pin>>,
+    kept: Mutex<Kept>,
+}
+
+#[derive(Clone, Debug, Default)]
+struct Kept {
+    pins: BTreeMap<String, Pin>,
+    lost: bool,
+    /// While lost: the servers the person said have a public certificate.
+    public: BTreeSet<String>,
+    /// The file on the disk is the one that cannot be read: put aside at the first writing, never erased.
+    aside: bool,
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Default)]
 struct PinsFile {
     #[serde(default)]
     servers: BTreeMap<String, Pin>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    lost: bool,
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    public: BTreeSet<String>,
+}
+
+/// The file read: None when there is none. Another program holding it for an instant is waited for.
+fn read_pins(path: &Path) -> std::io::Result<Option<PinsFile>> {
+    let mut tries = 0;
+    loop {
+        match std::fs::read(path) {
+            Ok(bytes) => {
+                return serde_json::from_slice(&bytes)
+                    .map(Some)
+                    .map_err(std::io::Error::other)
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+            Err(e) if tries == 5 => return Err(e),
+            Err(_) => {
+                tries += 1;
+                std::thread::sleep(std::time::Duration::from_millis(50));
+            }
+        }
+    }
 }
 
 impl PinStore {
-    /// The pins kept in `path` (none when it is absent or unreadable: said in the log).
+    /// The pins kept in `path`: none when it is absent, lost when it cannot be read.
     pub fn open(path: &Path) -> Self {
-        let pins = match std::fs::read(path) {
-            Ok(bytes) => match serde_json::from_slice::<PinsFile>(&bytes) {
-                Ok(f) => f.servers,
-                Err(e) => {
-                    log::warn!("tls pins: {} not read: {e}", path.display());
-                    BTreeMap::new()
+        let kept = match read_pins(path) {
+            Ok(file) => {
+                let f = file.unwrap_or_default();
+                Kept {
+                    pins: f.servers,
+                    lost: f.lost,
+                    public: f.public,
+                    aside: false,
                 }
-            },
-            Err(_) => BTreeMap::new(),
+            }
+            Err(e) => {
+                log::error!(
+                    "tls pins: {} cannot be read ({e}): each server is to be proved again",
+                    path.display()
+                );
+                Kept {
+                    lost: true,
+                    aside: true,
+                    ..Kept::default()
+                }
+            }
         };
         PinStore {
             path: Some(path.to_path_buf()),
-            pins: Mutex::new(pins),
+            kept: Mutex::new(kept),
         }
+    }
+
+    fn lock(&self) -> std::sync::MutexGuard<'_, Kept> {
+        self.kept.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Whether `origin` is to be proved again before anything goes to it: the pins were lost, it has none since, and the
+    /// person did not say its certificate is public.
+    pub fn doubts(&self, origin: &str) -> bool {
+        let k = self.lock();
+        k.lost && !k.pins.contains_key(origin) && !k.public.contains(origin)
+    }
+
+    /// The person says `origin` has a public certificate: what a lost file of pins no longer tells.
+    pub fn confirm_public(&self, origin: &str) -> std::io::Result<()> {
+        self.change(|k| {
+            if k.lost {
+                k.public.insert(origin.to_string());
+            }
+        })
     }
 
     /// Pins in memory alone (tests).
     pub fn in_memory() -> Self {
         PinStore {
             path: None,
-            pins: Mutex::new(BTreeMap::new()),
+            kept: Mutex::new(Kept::default()),
         }
     }
 
     pub fn get(&self, origin: &str) -> Option<Pin> {
-        self.pins
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .get(origin)
-            .cloned()
+        self.lock().pins.get(origin).cloned()
     }
 
     pub fn all(&self) -> BTreeMap<String, Pin> {
-        self.pins.lock().unwrap_or_else(|e| e.into_inner()).clone()
+        self.lock().pins.clone()
     }
 
     /// `origin` pinned to `pin` (None: no longer pinned), and the file written.
     pub fn set(&self, origin: &str, pin: Option<Pin>) -> std::io::Result<()> {
-        let mut pins = self.pins.lock().unwrap_or_else(|e| e.into_inner());
-        match pin {
-            Some(p) => pins.insert(origin.to_string(), p),
-            None => pins.remove(origin),
-        };
+        self.change(|k| {
+            k.public.remove(origin);
+            match pin {
+                Some(p) => k.pins.insert(origin.to_string(), p),
+                None => k.pins.remove(origin),
+            };
+        })
+    }
+
+    fn change(&self, what: impl FnOnce(&mut Kept)) -> std::io::Result<()> {
+        let mut k = self.lock();
+        what(&mut k);
         let Some(path) = &self.path else {
             return Ok(());
         };
         let file = PinsFile {
-            servers: pins.clone(),
+            servers: k.pins.clone(),
+            lost: k.lost,
+            public: k.public.clone(),
         };
         let bytes = serde_json::to_vec_pretty(&file).map_err(std::io::Error::other)?;
         if let Some(dir) = path.parent() {
@@ -361,6 +437,14 @@ impl PinStore {
         }
         let tmp = path.with_extension("json.tmp");
         std::fs::write(&tmp, bytes)?;
+        if k.aside {
+            let aside = path.with_extension("json.unreadable");
+            // A copy first: at no moment is there no file, which would say « nothing lost ».
+            std::fs::copy(path, &aside)
+                .map(drop)
+                .or_else(|_| std::fs::rename(path, &aside))?;
+            k.aside = false;
+        }
         std::fs::rename(&tmp, path)
     }
 
@@ -378,7 +462,12 @@ impl PinStore {
                         "tls pins: {origin} passed to a public certificate, signed by its old key: no longer pinned"
                     ),
                 }
-                self.set(origin, to.clone())
+                self.set(origin, to.clone())?;
+                match to {
+                    Some(_) => Ok(()),
+                    // Its old key signed the passage: no doubt left on it, the pins lost or not.
+                    None => self.confirm_public(origin),
+                }
             }
             _ => Ok(()),
         }
@@ -423,6 +512,46 @@ impl PinStore {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// ESC-909: a file of pins that cannot be read is not « no pins »: a server is doubted until it is proved again, over a
+    /// restart too, and the file is put aside, never erased.
+    #[test]
+    fn a_file_of_pins_that_cannot_be_read_doubts_every_server() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("server-pins.json");
+        let (a, b) = ("team.acme.fr:443", "run.acme.fr:443");
+        assert!(!PinStore::open(&path).doubts(a), "no file: nothing lost");
+        std::fs::write(&path, b"{ \"servers\": { cut").unwrap();
+        let store = PinStore::open(&path);
+        assert!(store.doubts(a) && store.doubts(b));
+        assert_eq!(
+            std::fs::read(&path).unwrap(),
+            b"{ \"servers\": { cut",
+            "opening writes nothing"
+        );
+        let pin = Pin {
+            fingerprint: crate::Fingerprint([7; 32]),
+            server: crate::ServerId([1; 16]),
+            kind: crate::Kind::Team,
+            since: 1,
+        };
+        store.set(a, Some(pin.clone())).unwrap();
+        assert!(!store.doubts(a), "proved again");
+        assert!(store.doubts(b));
+        assert_eq!(
+            std::fs::read(path.with_extension("json.unreadable")).unwrap(),
+            b"{ \"servers\": { cut"
+        );
+        // Over a restart: still lost for the other, until the person says its certificate is public.
+        let store = PinStore::open(&path);
+        assert_eq!(store.get(a), Some(pin));
+        assert!(store.doubts(b));
+        store.confirm_public(b).unwrap();
+        assert!(!PinStore::open(&path).doubts(b));
+        // Removed, then added again: to prove again.
+        store.set(b, None).unwrap();
+        assert!(store.doubts(b));
+    }
 
     #[test]
     fn origins() {

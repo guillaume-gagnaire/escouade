@@ -246,6 +246,39 @@ describe('« Ajouter un serveur »', () => {
     expect(screen.queryByTestId('add-server-kind')).toBeNull();
   });
 
+  it('proves a server again once the file of the fingerprints was lost: pasted for its own certificate, confirmed for a public one', async () => {
+    let own = true;
+    let proved = false;
+    const prove = vi.fn((_: unknown) => {
+      proved = true;
+    });
+    backend = fakeBackend({
+      servers_recognize: () =>
+        proved ? run({}) : { outcome: 'problem', problem: { kind: 'pinsLost', host: 'escouade.acme.fr', own }, tried: [] },
+      servers_claim_lines: () => ({ owner: OWNER, claimKey: '0f'.repeat(32) }),
+      servers_prove_again: (a: any) => prove(a),
+    });
+    await typeAndGo('escouade.acme.fr');
+    const box = await screen.findByTestId('add-server-problem');
+    expect(box).toHaveTextContent('Prouve de nouveau escouade.acme.fr.');
+    const go = within(box).getByRole('button', { name: 'Prouver' });
+    expect(go).toBeDisabled();
+    await userEvent.type(within(box).getByLabelText('Empreinte du serveur'), 'AB3D-EF5G');
+    await userEvent.click(go);
+    expect(prove).toHaveBeenLastCalledWith(expect.objectContaining({ url: 'https://escouade.acme.fr', pasted: 'AB3D-EF5G' }));
+    expect(await screen.findByTestId('add-server-kind')).toBeInTheDocument();
+
+    cleanup();
+    own = false;
+    proved = false;
+    await typeAndGo('escouade.acme.fr');
+    const again = await screen.findByTestId('add-server-prove');
+    expect(within(again).queryByRole('textbox')).toBeNull();
+    await userEvent.click(within(again).getByRole('button', { name: 'Continuer avec ce certificat' }));
+    expect(prove).toHaveBeenCalledTimes(2);
+    expect(await screen.findByTestId('add-server-kind')).toBeInTheDocument();
+  });
+
   const failures: [string, Recognition & { outcome: 'problem' }, string[], boolean][] = [
     [
       'not Escouade, with what was tried',
@@ -310,6 +343,21 @@ describe('« Ajouter un serveur »', () => {
       'a pinned certificate changed without a signature',
       { outcome: 'problem', problem: { kind: 'certificateChanged', host: 'team.acme.fr' }, tried: [{ step: 'reach', ok: true }] },
       ['a changé sans être signé par l’ancien', 'retire-le et ajoute-le de nouveau'],
+      false,
+    ],
+    [
+      'an address that sends elsewhere, said and not followed',
+      {
+        outcome: 'problem',
+        problem: { kind: 'redirect', host: 'team.acme.fr', to: 'https://autre.example.net/accueil' },
+        tried: [{ step: 'wellKnown', ok: false }],
+      },
+      [
+        'team.acme.fr renvoie vers une autre adresse.',
+        'Donne l’adresse du serveur lui-même.',
+        'Il renvoie vers https://autre.example.net/accueil',
+        'Rien n’a été envoyé : ni code, ni clé.',
+      ],
       false,
     ],
     [

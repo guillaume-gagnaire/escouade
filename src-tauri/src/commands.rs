@@ -6589,7 +6589,8 @@ pub async fn team_account_pair_start(
     teams.account_pair_start(&server).await
 }
 
-/// One step of the account's code: the try read, the answer sent, then the new device's requests and its six words.
+/// One step of the account's code: the try read, the answer sent, then the new device's requests and its six words. The
+/// desktop's only, as the admission it leads to (ESC-909).
 #[tauri::command]
 pub async fn team_account_pair_step(
     teams: TeamsState<'_>,
@@ -6615,7 +6616,7 @@ pub async fn team_account_pair_admit(
     teams.account_pair_admit(&server, &words).await
 }
 
-/// « Les mots diffèrent »: nothing admitted, the invitations of the code cancelled.
+/// « Les mots diffèrent »: nothing admitted, the invitations of the code cancelled, the new device out of the account.
 #[tauri::command]
 pub async fn team_account_pair_refuse(
     teams: TeamsState<'_>,
@@ -8722,6 +8723,20 @@ pub fn servers_claim_lines(servers: ServersState) -> Res<crate::servers::claim::
     servers.claim_lines().map_err(err)
 }
 
+/// A server proved again once the file of the fingerprints was lost (ESC-909): by the fingerprint pasted of its own
+/// certificate, or by the person's word that it has a public one.
+#[cfg(feature = "desktop")]
+#[tauri::command]
+pub async fn servers_prove_again(
+    core: CoreState<'_>,
+    url: String,
+    pasted: Option<String>,
+) -> Res<()> {
+    let settings = core.settings.read().clone();
+    let data = core.data.root().to_path_buf();
+    crate::servertrust::prove_again(&settings, &data, &url, pasted.as_deref()).await
+}
+
 /// « Prendre le serveur » (EX-2): the server recognized at `ask.url` claimed by this computer, by its owner key or by
 /// the line of its log; nothing is signed, sent nor pinned before its certificate is proved. Its id, or the problem.
 #[cfg(feature = "desktop")]
@@ -8806,7 +8821,7 @@ pub(crate) async fn claim_team(
     let pasted = ask.pasted.clone().filter(|p| !p.trim().is_empty());
     let secrets = match &line {
         Some(_) => None,
-        None => match servers.claim_secrets() {
+        None => match servers.claim_secrets(&ask.url) {
             Ok(s) => Some(s),
             Err(e) => return refused("keychain", e.to_string()),
         },
@@ -8824,7 +8839,7 @@ pub(crate) async fn claim_team(
     match teams.claim_server(&ask.url, by).await {
         Ok(claimed) => {
             if claimed.used_claim_key {
-                servers.claim_key_used();
+                servers.claim_key_used(&ask.url);
             }
             Outcome::Ok { value: claimed }
         }
@@ -8843,7 +8858,7 @@ pub(crate) async fn claim_team(
 fn claim_reason(e: &escouade_team::claim::ClaimError, by_key: bool) -> &str {
     use escouade_team::claim::ClaimError;
     match e {
-        ClaimError::Reach(_) | ClaimError::Net(_) => "net",
+        ClaimError::Reach(_) | ClaimError::Net(_) | ClaimError::Refusal(_) => "net",
         ClaimError::Proof(_) if by_key => "mac",
         ClaimError::Proof(_) => "fingerprint",
         ClaimError::NeedsProof => "proof",
@@ -8859,6 +8874,7 @@ fn claim_said(e: &escouade_team::claim::ClaimError, by_key: bool) -> String {
     use escouade_team::claim::ClaimError;
     match e {
         ClaimError::Reach(e) | ClaimError::Net(e) => e.clone(),
+        ClaimError::Refusal(r) => crate::servertrust::said(r),
         ClaimError::Proof(_) if by_key => tr!(
             "La preuve du certificat ne tient pas : ce n’est pas la clé de prise de ce poste, ou pas le serveur attendu. Rien n’a été signé.",
             "The certificate's proof does not hold: not this computer's claim key, or not the server expected. Nothing was signed."

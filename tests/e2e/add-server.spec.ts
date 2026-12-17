@@ -28,10 +28,18 @@ async function shot(page: Page, name: string) {
 }
 
 /** A fake server on the loopback (a port the system gives): what `/.well-known/escouade` answers, and the heads it saw. */
-async function fake(wellKnown: object | null): Promise<{ address: string; heads: http.IncomingHttpHeaders[]; close: () => void }> {
+async function fake(
+  wellKnown: object | null,
+  sendsTo?: string,
+): Promise<{ address: string; heads: http.IncomingHttpHeaders[]; close: () => void }> {
   const heads: http.IncomingHttpHeaders[] = [];
   const server = http.createServer((req, res) => {
     heads.push(req.headers);
+    if (sendsTo) {
+      res.writeHead(302, { Location: sendsTo });
+      res.end();
+      return;
+    }
     if (wellKnown && req.url === '/.well-known/escouade') {
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify(wellKnown));
@@ -60,6 +68,9 @@ test('« Ajouter un serveur »: one field, the kind recognized alone, a form of 
   // An execution server taken already (EX-2, ESC-874): no claim offered, a pairing code to ask its owner.
   const taken = await fake({ escouade: 'run', protocol: 2, minProtocol: 1, claimable: false });
   const other = await fake(null);
+  // An address that sends elsewhere (ESC-909): said, not followed.
+  const elsewhere = await fake({ escouade: 'team', protocol: 2, minProtocol: 2, claimable: false, tls: 'public' });
+  const sends = await fake(null, `${elsewhere.address}/accueil?x=1`);
   try {
     const settings = await openSettingsPage(page, 'Serveurs');
     await settings.getByTestId('servers-connect').click();
@@ -151,6 +162,17 @@ test('« Ajouter un serveur »: one field, the kind recognized alone, a form of 
     await expect(tried).toContainText('Ni un serveur d’équipe d’avant, ni un escouade-server');
     await shot(page, 'erreur');
 
+    // An address that sends elsewhere: said, with where; nothing asked there.
+    await field.fill(sends.address);
+    await add.getByTestId('add-server-submit').click();
+    const redirected = add.getByTestId('add-server-problem');
+    await expect(redirected).toHaveAttribute('data-kind', 'redirect', { timeout: 30_000 });
+    await expect(redirected).toContainText('renvoie vers une autre adresse. Escouade ne suit pas les redirections d’un serveur.');
+    await expect(redirected).toContainText(`Il renvoie vers ${elsewhere.address}/accueil`);
+    await expect(redirected).not.toContainText('x=1');
+    expect(elsewhere.heads).toHaveLength(0);
+    await shot(page, 'redirige');
+
     // Back to the tab by its crumb: nothing was kept, so its empty state (ESC-866).
     await page.getByTestId('add-server-back').click();
     await expect(page.getByTestId('servers-empty')).toBeVisible();
@@ -160,5 +182,7 @@ test('« Ajouter un serveur »: one field, the kind recognized alone, a form of 
     run.close();
     taken.close();
     other.close();
+    sends.close();
+    elsewhere.close();
   }
 });

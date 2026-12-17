@@ -175,7 +175,27 @@
           </div>
         {/if}
 
-        {#if g.certificateChanged}
+        {#if g.accountOwed}
+          <p class="owed" role="status" data-testid="account-owed">{t('servers.teams.owed')}</p>
+        {/if}
+
+        {#if g.pinsLost}
+          <form class="confirm" onsubmit={(e) => (e.preventDefault(), void prove(g.host))} data-testid="pins-lost">
+            <b>{t('servers.teams.pinsLost')}</b>
+            <p>{t('servers.teams.pinsLostText')}</p>
+            <div class="acts">
+              <input
+                class="field mono"
+                bind:value={pasted[g.host]}
+                autocomplete="off"
+                spellcheck="false"
+                placeholder={t('servers.add.problem.pinsLost.paste')}
+                aria-label={t('servers.add.problem.pinsLost.paste')}
+              />
+              <button class="btn" disabled={busy === g.host}>{t('teamServer.certificate.prove')}</button>
+            </div>
+          </form>
+        {:else if g.certificateChanged}
           <form class="confirm" onsubmit={(e) => (e.preventDefault(), void prove(g.host))} data-testid="certificate-changed">
             <b>{t('teamServer.certificate.changed')}</b>
             <p>{t('teamServer.certificate.changedText')}</p>
@@ -403,6 +423,12 @@
     flex-wrap: wrap;
     gap: 8px;
     padding: 12px 14px 14px 56px;
+  }
+  .owed {
+    margin: 0;
+    padding: 12px 14px 0 56px;
+    color: var(--muted);
+    font-size: 12.5px;
   }
   .confirm {
     display: grid;

@@ -3,14 +3,19 @@
 //! comparison of six words; the new device is then in every team of the account on that server, and the pins of the
 //! servers this device holds came with it. « Retirer » takes a device of the account out of all its teams.
 //!
+//! A device that is not admitted does not stay (ESC-909): words that differ, the window closed, the time over, the app
+//! stopped meanwhile, it is taken out of the account on the server, its invitations dropped. What is to undo is written
+//! down (`teams/account-pairings.json`) before the new device can enter: a server that does not answer is asked again at
+//! each round of the watch, after a restart too, and the screen says what is still to do.
+//!
 //! The work is `escouade_team::account`'s; here, the teams of the server locked together (in the order of their ids),
 //! the pins of the data folder, and the views.
 
 use std::sync::Arc;
 
 use escouade_team::account::{self, AccountAdmission, AccountPairState, AccountPairing};
-use escouade_team::{PairCode, Team};
-use serde::Serialize;
+use escouade_team::{ClientError, Error as TeamError, PairCode, Team};
+use serde::{Deserialize, Serialize};
 
 use super::{
     address, now, say, words_of, Known, Shared, TeamView, Teams, PAIR_WAIT, TEAM_PROTOCOL,
@@ -25,8 +30,11 @@ pub struct AccountPairView {
     pub server: String,
     pub expires_at: u64,
     /// `waiting` (the code shown), `sent` (the new device enters), `words` (its six words to compare), `admitted`,
-    /// `refused`, `wrongCode`.
+    /// `refused`, `expired`, `wrongCode`.
     pub state: String,
+    /// Refused or expired, the server did not answer: the new device is still in the account there, and is taken out as
+    /// soon as the server answers.
+    pub owed: bool,
     /// The six words, once every team's request came (`words`).
     pub words: Vec<String>,
     /// How many teams of the account the new device enters.
@@ -49,6 +57,88 @@ pub(super) struct Under {
     pairing: AccountPairing,
     admission: Option<AccountAdmission>,
     state: String,
+    /// When the pairing is over without an admission (seconds): the code's own end, then the time to compare the words.
+    until: u64,
+    owed: bool,
+}
+
+impl Under {
+    fn waits(&self) -> bool {
+        matches!(self.state.as_str(), "waiting" | "sent" | "words")
+    }
+}
+
+/// A device that may have entered the account by a code of this one, and is not admitted.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct Unsettled {
+    base: String,
+    host: String,
+    /// The hash of the one-use right it enters by: what the server knows it by, no secret.
+    grant: String,
+    /// (team, invitation), hex.
+    invitations: Vec<(String, String)>,
+    /// Its window is open on this desktop: nothing to undo yet. Never so after a restart.
+    #[serde(skip)]
+    under_way: bool,
+}
+
+/// The devices not admitted, as kept on disk.
+#[derive(Default)]
+pub(super) struct Journal {
+    entries: parking_lot::Mutex<Vec<Unsettled>>,
+    /// One undoing at a time.
+    turn: tokio::sync::Mutex<()>,
+}
+
+fn journal_file(root: &std::path::Path) -> std::path::PathBuf {
+    root.join("account-pairings.json")
+}
+
+impl Journal {
+    pub(super) fn read(root: &std::path::Path) -> Journal {
+        let file = journal_file(root);
+        let entries = match std::fs::read(&file) {
+            Ok(b) => serde_json::from_slice(&b).unwrap_or_else(|e| {
+                log::warn!("teams: {}: {e}", file.display());
+                Vec::new()
+            }),
+            Err(_) => Vec::new(),
+        };
+        Journal {
+            entries: parking_lot::Mutex::new(entries),
+            turn: tokio::sync::Mutex::new(()),
+        }
+    }
+
+    /// Changes the entries, on disk first in the order of the gestures.
+    fn change(
+        &self,
+        root: &std::path::Path,
+        f: impl FnOnce(&mut Vec<Unsettled>),
+    ) -> Result<(), String> {
+        let mut entries = self.entries.lock();
+        f(&mut entries);
+        let path = journal_file(root);
+        if entries.is_empty() {
+            return match std::fs::remove_file(&path) {
+                Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.to_string()),
+                _ => Ok(()),
+            };
+        }
+        let tmp = path.with_extension("json.tmp");
+        serde_json::to_vec_pretty(&*entries)
+            .map_err(|e| e.to_string())
+            .and_then(|b| std::fs::write(&tmp, b).map_err(|e| e.to_string()))
+            .and_then(|()| std::fs::rename(&tmp, &path).map_err(|e| e.to_string()))
+    }
+}
+
+fn pairs(invitations: &[([u8; 16], [u8; 16])]) -> Vec<(String, String)> {
+    invitations
+        .iter()
+        .map(|(t, i)| (hex::encode(t), hex::encode(i)))
+        .collect()
 }
 
 pub(super) type AccountPairings =
@@ -104,24 +194,160 @@ impl Teams {
         let session = account::session(&setup)
             .map_err(|e| say(&e))?
             .ok_or_else(|| "Cet appareil n’a pas de compte sur ce serveur.".to_string())?;
+        // The code before it, if one was left there.
+        self.account_pair_cancel(&host).await;
         let pairing = AccountPairing::start(&session, now())
             .await
             .map_err(|e| say(&e))?;
+        // Written down before the code is shown: no device enters that this one would forget to take out.
+        let entry = Unsettled {
+            base,
+            host: host.clone(),
+            grant: hex::encode(pairing.grant),
+            invitations: Vec::new(),
+            under_way: true,
+        };
+        if let Err(e) = self.account_journal.change(&self.root, |j| j.push(entry)) {
+            pairing.cancel(&session).await;
+            return Err(format!("Rien n’est ajouté : {e}"));
+        }
         let under = Under {
+            until: pairing.expires_at,
             pairing,
             admission: None,
             state: "waiting".into(),
+            owed: false,
         };
         let view = view_of(&under, &host);
-        let old = self
-            .account_pairings
+        self.account_pairings
             .lock()
             .insert(host.clone(), Arc::new(tokio::sync::Mutex::new(under)));
-        if let Some(old) = old {
-            let old = old.lock().await;
-            old.pairing.cancel(&session).await;
-        }
         Ok(view)
+    }
+
+    /// The pairing with `grant` is over, the device admitted or never entered: nothing left to undo.
+    fn settled(&self, grant: &str) {
+        let done = self
+            .account_journal
+            .change(&self.root, |j| j.retain(|e| e.grant != grant));
+        if let Err(e) = done {
+            // Still written down, it is undone at the next launch: a device admitted would then leave the account, and is
+            // added again. The other way round, one refused would stay.
+            log::warn!("teams: an account's pairing not forgotten: {e}");
+        }
+    }
+
+    /// Whether a device not admitted is still to be taken out of the account on `host`.
+    pub(super) fn account_owed(&self, host: &str) -> bool {
+        self.account_journal
+            .entries
+            .lock()
+            .iter()
+            .any(|e| !e.under_way && e.host.eq_ignore_ascii_case(host))
+    }
+
+    /// Takes the device of `grant` out of the account, its invitations with it. False: the server did not answer, and it
+    /// stays written down for the watch.
+    async fn give_up_device(&self, grant: &str) -> bool {
+        let _turn = self.account_journal.turn.lock().await;
+        let entry = {
+            let mut entries = self.account_journal.entries.lock();
+            let Some(e) = entries.iter_mut().find(|e| e.grant == grant) else {
+                return true;
+            };
+            e.under_way = false;
+            e.clone()
+        };
+        match self.undo(&entry).await {
+            Ok(()) => {
+                self.settled(grant);
+                true
+            }
+            Err(TeamError::Client(ClientError::SignInRefused)) => {
+                // This device is out of the account itself: it has nothing left to ask there, and the server takes a
+                // device nobody admits out by itself.
+                log::warn!("teams: a device not admitted left to the server: this one is out");
+                self.settled(grant);
+                true
+            }
+            Err(e) => {
+                log::info!(
+                    "teams: a device not admitted still to take out: {}",
+                    say(&e)
+                );
+                false
+            }
+        }
+    }
+
+    async fn undo(&self, entry: &Unsettled) -> Result<(), TeamError> {
+        let net = |e: String| TeamError::Client(ClientError::Net(e));
+        let mut grant = [0u8; 32];
+        hex::decode_to_slice(&entry.grant, &mut grant).map_err(|e| net(e.to_string()))?;
+        let invitations: Vec<([u8; 16], [u8; 16])> = entry
+            .invitations
+            .iter()
+            .filter_map(|(t, i)| Some((super::hex_id(t).ok()?, super::hex_id(i).ok()?)))
+            .collect();
+        let setup = self.setup(&entry.base, &entry.host).map_err(net)?;
+        let Some(session) = account::session(&setup)? else {
+            return Ok(());
+        };
+        let shared = self.teams_on(&entry.host).await;
+        let mut guards = Vec::new();
+        for (_, t) in &shared {
+            guards.push(t.lock().await);
+        }
+        let mut refs: Vec<&mut Team> = guards.iter_mut().map(|g| &mut **g).collect();
+        account::give_up(&session, &grant, &invitations, &mut refs).await
+    }
+
+    /// The round of the watch: a pairing whose time is over ends, and every device still to take out is tried again.
+    pub(crate) async fn settle_account_pairings(&self) {
+        let under: Vec<(String, Arc<tokio::sync::Mutex<Under>>)> = self
+            .account_pairings
+            .lock()
+            .iter()
+            .map(|(h, u)| (h.clone(), u.clone()))
+            .collect();
+        for (_, u) in under {
+            // One held is at a step, which sees its time itself.
+            let Ok(mut u) = u.try_lock() else { continue };
+            if u.waits() && now() >= u.until {
+                self.expire(&mut u).await;
+            }
+        }
+        let owed: Vec<String> = self
+            .account_journal
+            .entries
+            .lock()
+            .iter()
+            .filter(|e| !e.under_way)
+            .map(|e| e.grant.clone())
+            .collect();
+        let mut moved = false;
+        for grant in owed {
+            moved |= self.give_up_device(&grant).await;
+        }
+        if moved {
+            (self.changed)();
+        }
+    }
+
+    /// The time of the pairing of `host` over now (the tests do not wait for it).
+    #[cfg(test)]
+    pub(crate) async fn account_pairing_out_of_time(&self, host: &str) {
+        let under = self.account_pairings.lock().get(host).cloned();
+        if let Some(u) = under {
+            u.lock().await.until = 0;
+        }
+    }
+
+    async fn expire(&self, u: &mut Under) {
+        u.state = "expired".into();
+        u.admission = None;
+        u.owed = !self.give_up_device(&hex::encode(u.pairing.grant)).await;
+        (self.changed)();
     }
 
     /// One step: the new device's try read, the answer sent; then its requests read in each team, and the six words.
@@ -134,6 +360,13 @@ impl Teams {
             .cloned()
             .ok_or_else(|| "Aucun code en cours pour ce serveur.".to_string())?;
         let mut u = under.lock().await;
+        if u.waits() && now() >= u.until {
+            self.expire(&mut u).await;
+        }
+        if !matches!(u.state.as_str(), "waiting" | "sent") {
+            u.owed = u.owed && self.account_owed(&host);
+            return Ok(view_of(&u, &host));
+        }
         let setup = self.setup(&base, &host)?;
         let session = account::session(&setup)
             .map_err(|e| say(&e))?
@@ -150,14 +383,39 @@ impl Teams {
             let state = u
                 .pairing
                 .step(&session, &mut refs, &names, &pins, now())
-                .await
-                .map_err(|e| say(&e))?;
-            u.state = match state {
-                AccountPairState::Waiting => "waiting",
-                AccountPairState::Sent => "sent",
-                AccountPairState::WrongCode => "wrongCode",
+                .await;
+            let grant = hex::encode(u.pairing.grant);
+            let made = pairs(&u.pairing.invitations);
+            if !made.is_empty() {
+                let kept = self.account_journal.change(&self.root, |j| {
+                    if let Some(e) = j.iter_mut().find(|e| e.grant == grant) {
+                        e.invitations = made;
+                    }
+                });
+                if let Err(e) = kept {
+                    log::warn!("teams: the invitations of an account's pairing not kept: {e}");
+                }
             }
-            .into();
+            match state {
+                Ok(AccountPairState::Waiting) => {}
+                Ok(AccountPairState::Sent) => {
+                    u.state = "sent".into();
+                    u.until = now() + account::ADMISSION_SECS;
+                }
+                Ok(AccountPairState::WrongCode) => {
+                    u.state = "wrongCode".into();
+                    self.settled(&grant);
+                }
+                // The code is no more, or its answer was cut short (it has one): the device is given up.
+                Err(e) if matches!(e, TeamError::CodeGone) || !u.pairing.invitations.is_empty() => {
+                    log::info!("teams: an account's pairing over: {}", say(&e));
+                    drop(refs);
+                    drop(guards);
+                    self.expire(&mut u).await;
+                    return Ok(view_of(&u, &host));
+                }
+                Err(e) => return Err(say(&e)),
+            }
         }
         if u.state == "sent" {
             for t in refs.iter_mut() {
@@ -176,13 +434,13 @@ impl Teams {
         Ok(view_of(&u, &host))
     }
 
-    /// « Les mots sont les mêmes »: the new device is admitted in every team; other words, nothing.
+    /// « Les mots sont les mêmes »: the new device is admitted in every team, then on the server; other words, nothing.
     pub async fn account_pair_admit(
         &self,
         server: &str,
         words: &[String],
     ) -> Result<AccountPairView, String> {
-        let (_, host) = address(server)?;
+        let (base, host) = address(server)?;
         let under = self
             .account_pairings
             .lock()
@@ -190,6 +448,16 @@ impl Teams {
             .cloned()
             .ok_or_else(|| "Aucun code en cours pour ce serveur.".to_string())?;
         let mut u = under.lock().await;
+        if u.waits() && now() >= u.until {
+            self.expire(&mut u).await;
+        }
+        if u.state == "expired" {
+            return Ok(view_of(&u, &host));
+        }
+        let setup = self.setup(&base, &host)?;
+        let session = account::session(&setup)
+            .map_err(|e| say(&e))?
+            .ok_or_else(|| "Cet appareil n’a pas de compte sur ce serveur.".to_string())?;
         let admission = u
             .admission
             .clone()
@@ -200,17 +468,34 @@ impl Teams {
             guards.push(t.lock().await);
         }
         let mut refs: Vec<&mut Team> = guards.iter_mut().map(|g| &mut **g).collect();
-        account::admit(&admission, &words.join(" "), &mut refs, now())
-            .await
-            .map_err(|e| say(&e))?;
+        let done = account::admit(
+            &session,
+            &u.pairing.grant,
+            &admission,
+            &words.join(" "),
+            &mut refs,
+            now(),
+        )
+        .await;
         drop(refs);
         drop(guards);
+        match done {
+            Ok(()) => {}
+            Err(TeamError::DeviceTooLate) => {
+                self.expire(&mut u).await;
+                return Ok(view_of(&u, &host));
+            }
+            // Cut short: the gesture goes on from there, or the window closed undoes it.
+            Err(e) => return Err(say(&e)),
+        }
+        self.settled(&hex::encode(u.pairing.grant));
         u.state = "admitted".into();
         (self.changed)();
         Ok(view_of(&u, &host))
     }
 
-    /// « Les mots diffèrent »: every invitation of the pairing cancelled, the administrators told.
+    /// « Les mots diffèrent »: every invitation of the pairing cancelled, the administrators told, and the device taken
+    /// out of the account.
     pub async fn account_pair_refuse(&self, server: &str) -> Result<AccountPairView, String> {
         let (_, host) = address(server)?;
         let under = self
@@ -226,16 +511,22 @@ impl Teams {
             guards.push(t.lock().await);
         }
         let mut refs: Vec<&mut Team> = guards.iter_mut().map(|g| &mut **g).collect();
-        account::refuse(&u.pairing.invitations, &mut refs, now())
-            .await
-            .map_err(|e| say(&e))?;
+        if let Err(e) = account::refuse(&u.pairing.invitations, &mut refs, now()).await {
+            log::info!(
+                "teams: a device refused, its teams not all told: {}",
+                say(&e)
+            );
+        }
         drop(refs);
         drop(guards);
         u.state = "refused".into();
+        u.admission = None;
+        u.owed = !self.give_up_device(&hex::encode(u.pairing.grant)).await;
+        (self.changed)();
         Ok(view_of(&u, &host))
     }
 
-    /// The code given up (the window closed).
+    /// The code given up (the window closed): a device that entered meanwhile is taken out.
     pub async fn account_pair_cancel(&self, server: &str) {
         let Ok((base, host)) = address(server) else {
             return;
@@ -250,6 +541,33 @@ impl Teams {
             .map(|s| account::session(&s).ok().flatten())
         {
             u.pairing.cancel(&session).await;
+        }
+        let grant = hex::encode(u.pairing.grant);
+        if u.state == "waiting" && u.pairing.invitations.is_empty() {
+            // Nothing was answered to anyone.
+            self.settled(&grant);
+        } else if u.waits() {
+            self.give_up_device(&grant).await;
+            (self.changed)();
+        }
+    }
+
+    /// The account of `host` leaves this device: what is left to undo there is tried a last time.
+    pub(super) async fn forget_account_pairings(&self, host: &str) {
+        self.account_pairings.lock().remove(host);
+        let grants: Vec<String> = self
+            .account_journal
+            .entries
+            .lock()
+            .iter()
+            .filter(|e| e.host.eq_ignore_ascii_case(host))
+            .map(|e| e.grant.clone())
+            .collect();
+        for grant in grants {
+            if !self.give_up_device(&grant).await {
+                log::warn!("teams: a device not admitted left to the server, which takes it out");
+                self.settled(&grant);
+            }
         }
     }
 
@@ -363,6 +681,7 @@ fn view_of(u: &Under, host: &str) -> AccountPairView {
         server: host.to_string(),
         expires_at: u.pairing.expires_at,
         state: u.state.clone(),
+        owed: u.owed,
         words: u
             .admission
             .as_ref()

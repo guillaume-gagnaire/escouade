@@ -6,7 +6,9 @@
 //! - **The claim key** (`server-claim-key`, 32 bytes drawn here, kept until a claim used it): the line
 //!   `ESCOUADE_CLAIM_KEY=…`, a secret of one use that binds the first contact to the certificate. The challenge of a
 //!   server that holds its own certificate carries the MAC of its fingerprint under it: checked against the
-//!   certificate **this connection** presents before anything is signed or pinned, then forgotten.
+//!   certificate **this connection** presents before anything is signed or pinned, then forgotten. « Installer un
+//!   serveur » has its own for each resource it creates (`server-install-claim-key`, ESC-909): the machine one server is
+//!   installed on never holds what proves another.
 //! - **The claim code of the log**: its line pasted whole carries the short fingerprint; compared with the certificate
 //!   presented before the code leaves, which leaves on that connection alone (`servertrust::prove`).
 //! - **Nothing blind**: a server's own certificate is pinned on one of these proofs (or the fingerprint pasted), never
@@ -35,6 +37,8 @@ use super::recognize::Io;
 pub const OWNER_SECRET: &str = "server-owner-key";
 /// The claim key that waits for its claim, in the keychain.
 pub const CLAIM_SECRET: &str = "server-claim-key";
+/// The claim key of the installation under way, with the resource it was drawn for: `<resource> <key>`.
+pub const INSTALL_SECRET: &str = "server-install-claim-key";
 /// How long each step of a claim may take.
 const WAIT: Duration = Duration::from_secs(20);
 
@@ -99,6 +103,41 @@ pub fn lines(store: &dyn SecretStore) -> anyhow::Result<ClaimLines> {
         owner,
         claim_key: hex::encode(key),
     })
+}
+
+/// The claim key of the installation of `service`, if it has one.
+pub fn install_key(store: &dyn SecretStore, service: &str) -> Option<[u8; 32]> {
+    let kept = store.get(INSTALL_SECRET).ok().flatten()?;
+    let (of, key) = kept.split_once(' ')?;
+    (of == service).then(|| seed_of(key)).flatten()
+}
+
+/// The two lines that inscribe this computer in the resource `service` an installation made: its claim key is its own,
+/// drawn the first time, the same when the installation is tried again on it (ESC-909).
+pub fn install_lines(store: &dyn SecretStore, service: &str) -> anyhow::Result<ClaimLines> {
+    let owner = c::OwnerKey::of_seed(&owner_seed(store)?).line();
+    let key = match install_key(store, service) {
+        Some(k) => k,
+        None => {
+            let k = draw()?;
+            let text = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(k);
+            store.set(INSTALL_SECRET, &format!("{service} {text}"))?;
+            k
+        }
+    };
+    Ok(ClaimLines {
+        owner,
+        claim_key: hex::encode(key),
+    })
+}
+
+/// The claim key of an installation forgotten: it passed, or another takes its place.
+pub fn forget_install_key(store: &dyn SecretStore) {
+    if let Err(e) = store.delete(INSTALL_SECRET) {
+        log::warn!(
+            "servers: the claim key of an installation not forgotten by the keychain: {e:#}"
+        );
+    }
 }
 
 /// The claim key forgotten: it bound one first contact, and is worth nothing after.

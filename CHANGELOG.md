@@ -40,6 +40,11 @@ Pour écrire une entrée : une ou deux phrases courtes, pour un lecteur humain. 
 - Équipe : récupérer une équipe montre d’abord la date de l’état retrouvé, ses membres et leurs appareils. Ceux que tu retires sortent avant toute nouvelle écriture, et ceux que ce poste savait partis sont déjà cochés ; annuler n’écrit rien.
 - Équipe : quand un serveur revient sur un état plus ancien, l’alerte demande s’il a été restauré et mène à la récupération, sans retirer l’équipe du poste.
 - Sécurité : un serveur d’équipe garde sa mémoire et sa vitesse quand une équipe a beaucoup écrit. Lire un long journal ne ralentit plus les autres équipes du serveur.
+- Équipe : « Ajouter un appareil à mon compte » ne donne plus aucun droit avant la comparaison des six mots. Un appareil refusé, abandonné ou hors délai sort aussitôt du compte ; si le serveur ne répond pas, Escouade le dit et réessaie, même après un redémarrage. Le serveur d’équipe et l’app se mettent à jour ensemble pour ajouter un appareil.
+- Équipe : « Rejoindre mon compte par un code » se trouve aussi sur un poste qui n’a encore aucun serveur.
+- Serveurs : Escouade ne suit plus les redirections d’un serveur. « Ajouter un serveur » dit où l’adresse renvoie, pour que tu donnes celle du serveur lui-même.
+- Serveurs : si le fichier des empreintes est illisible, Escouade ne se connecte plus aux serveurs sans preuve et te propose de les prouver de nouveau, dans Réglages › Serveurs ou « Ajouter un serveur ».
+- Sécurité : « Installer un serveur » tire une clé de prise par installation, les réponses d’un serveur encore inconnu sont bornées. Récupérer une équipe et refaire sa clé de secours ne se font plus que sur le bureau.
 
 ## [2.3.0-beta.24] — 2026-12-13
 

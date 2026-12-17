@@ -5,7 +5,9 @@
   // mêmes » lets it into each team at once (a commit « ses propres appareils » per team). « Appareils du compte » lists
   // the account's devices, each but this one with « Retirer »: out of every team, refused by the server. « Rejoindre
   // mon compte par un code » is the new device's side: the server's address and the code, then the six words to tell
-  // the other device.
+  // the other device. Refused, given up (the window closed, the page left) or out of time, the new device is taken out
+  // of the account (ESC-909): the panel says so, or that the server does not answer and it will be done.
+  import { onDestroy } from 'svelte';
   import { t } from '../../lib/i18n';
   import { app } from '../../lib/state.svelte';
   import {
@@ -17,6 +19,9 @@
     type AccountPairView,
     type ServerAccountView,
   } from '../../lib/teams.svelte';
+
+  // What the new device's entry gave, kept by the page: the first server of a computer changes the page around this one.
+  let { joined = $bindable(null) }: { joined?: AccountJoinView | null } = $props();
 
   // A gesture asked from a server's menu.
   let seen = 0;
@@ -39,7 +44,8 @@
     timer = null;
   }
 
-  $effect(() => stop);
+  // The page left is the window closed: the code is given up.
+  onDestroy(() => void cancel());
 
   async function step() {
     if (!pairing) return;
@@ -70,7 +76,7 @@
     stop();
     const p = pairing;
     pairing = null;
-    if (p && p.state !== 'admitted' && p.state !== 'refused') await teamsApi.accountPairCancel(p.server).catch(() => {});
+    if (p && ['waiting', 'sent', 'words'].includes(p.state)) await teamsApi.accountPairCancel(p.server).catch(() => {});
   }
 
   async function admit() {
@@ -125,7 +131,11 @@
   // The new device's side.
   let address = $state('');
   let code = $state('');
-  let joined = $state<AccountJoinView | null>(null);
+  /** The form unfolded: by the person, and while it has the six words to show. */
+  let opened = $state(false);
+  $effect(() => {
+    if (joined) opened = true;
+  });
 
   async function join(e: SubmitEvent) {
     e.preventDefault();
@@ -166,8 +176,12 @@
         </div>
       {:else if p.state === 'admitted'}
         <p data-testid="team-account-admitted">{t('servers.teamAccount.admitted', { count: p.teams })}</p>
+      {:else if p.owed}
+        <p role="status" data-testid="team-account-owed">{t('servers.teamAccount.owed')}</p>
       {:else if p.state === 'refused'}
-        <p>{t('servers.teamAccount.refused')}</p>
+        <p role="status" data-testid="team-account-refused">{t('servers.teamAccount.refused')}</p>
+      {:else if p.state === 'expired'}
+        <p role="status" data-testid="team-account-expired">{t('servers.teamAccount.expired')}</p>
       {:else}
         <p>{t('servers.teamAccount.wrongCode')}</p>
       {/if}
@@ -201,6 +215,7 @@
                 {t('servers.teamAccount.remove')}
               </button>
             {:else}
+              {#if d.pending?.includes(id)}<span class="muted">{t('servers.teamAccount.pendingDevice')}</span>{/if}
               <button class="btn ghost danger" onclick={() => (removing = id)} data-testid="team-account-remove">
                 {t('servers.teamAccount.remove')}
               </button>
@@ -214,7 +229,7 @@
     </div>
   {/if}
 
-  <details class="join" data-testid="team-account-join-open">
+  <details class="join" bind:open={opened} data-testid="team-account-join-open">
     <summary>{t('servers.teamAccount.joinTitle')}</summary>
     <form onsubmit={join} data-testid="team-account-join">
       <p class="muted">{t('servers.teamAccount.joinText')}</p>

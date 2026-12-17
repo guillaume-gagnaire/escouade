@@ -36,7 +36,7 @@
   import InstallServer from './InstallServer.svelte';
   import JoinPage from './JoinPage.svelte';
   import TeamServers from './TeamServers.svelte';
-  import { teams, type TeamView } from '../../lib/teams.svelte';
+  import { teams, type AccountJoinView, type TeamView } from '../../lib/teams.svelte';
   import { app } from '../../lib/state.svelte';
   import { lockLine } from '../../lib/locks.svelte';
   import { callIn, ownLocks, spacesState } from '../../lib/spaces.svelte';
@@ -62,6 +62,9 @@
   const listed = $derived(!adding.open && !installing.open && !joining.open && !creating.open && !managing.server);
   /** No server of either kind on this computer: the empty state says what each is. */
   const nothing = $derived(!!servers.view && list.length === 0 && teams.loaded && teams.list.length === 0 && teams.managed.length === 0);
+
+  /** The entry of this computer into the account of another: its six words stay while the page gains its first server. */
+  let joined = $state<AccountJoinView | null>(null);
 
   /**
    * The teams each execution server is the machine of (§ 12.1: « Machine de l'équipe Acme »), read from its own core
@@ -250,11 +253,14 @@
       {@render connectButton()}
     </div>
   </div>
+  <!-- A new computer has no server yet: the code of another device of the account is its way in. -->
+  <TeamAccountDevices bind:joined />
 {:else}
   <Group title={t('servers.settings.teamTitle')} note={t('servers.settings.teamNote')} data-testid="team-servers-group">
     <TeamServers />
-    <!-- The account this device has on its team servers (ESC-867, MT-8): add a device to it, take one out. -->
-    <TeamAccountDevices />
+    <!-- The account this device has on its team servers (ESC-867, MT-8): add a device to it, take one out. Once
+         the teams are read: the page may be the empty one then, and what was opened here would close. -->
+    {#if teams.loaded || connection.server}<TeamAccountDevices bind:joined />{/if}
   </Group>
   <Group title={t('servers.settings.runTitle')} note={t('servers.settings.runNote')} data-testid="servers-group">
     {#if list.length}

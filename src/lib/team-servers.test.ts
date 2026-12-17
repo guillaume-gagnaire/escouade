@@ -41,6 +41,14 @@ describe('teamServers', () => {
     expect(teamServers([team({ name: 'Acme', legacy: true })])[0].state).toBe('before');
   });
 
+  it('says what one of its teams says of the server: proved again, a refused device still to take out', () => {
+    expect(teamServers([team({ name: 'Acme' })])[0]).toMatchObject({ pinsLost: false, accountOwed: false });
+    expect(teamServers([team({ name: 'Acme', pinsLost: true }), team({ name: 'Lab', accountOwed: true })])[0]).toMatchObject({
+      pinsLost: true,
+      accountOwed: true,
+    });
+  });
+
   it('has no server for no team', () => {
     expect(teamServers([])).toEqual([]);
     // One claimed, without a team yet (MT-10): there, with its role.

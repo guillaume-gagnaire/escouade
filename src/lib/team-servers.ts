@@ -23,6 +23,10 @@ export interface TeamServerGroup {
   managed: ManagedServer | null;
   /** It presents another certificate, that nothing proves yet (MT-10). */
   certificateChanged: boolean;
+  /** The file of the fingerprints was lost: proved again before anything goes to it (ESC-909). */
+  pinsLost: boolean;
+  /** A device refused is still to be taken out of the account there, as soon as it answers (ESC-909). */
+  accountOwed: boolean;
 }
 
 const byName = (a: TeamView, b: TeamView) => a.name.localeCompare(b.name);
@@ -51,6 +55,8 @@ export function teamServers(list: readonly TeamView[], managed: readonly Managed
         error: failed?.lastError ?? null,
         managed: mine,
         certificateChanged: !!mine?.certificateChanged || all.some((t) => t.certificateChanged),
+        pinsLost: all.some((t) => t.pinsLost),
+        accountOwed: all.some((t) => t.accountOwed),
       };
     });
 }

@@ -21,6 +21,8 @@ both!(
     a_grant_names_only_the_teams_of_its_device,
     a_device_taken_out_of_the_account_is_refused_everywhere,
     the_last_administrator_of_a_team_stays,
+    a_device_given_up_before_its_admission_is_out_of_the_account,
+    a_device_nobody_admits_in_time_is_taken_out,
 );
 
 /// The account's slot, opened by `by`.
@@ -65,7 +67,34 @@ fn answer(token: &str, teams: &[&[u8]]) -> AccountPairAnswer {
             .iter()
             .map(|t| serde_bytes::ByteBuf::from(t.to_vec()))
             .collect(),
+        admits: true,
     }
+}
+
+fn entry(token: &str, what: &str) -> String {
+    format!(
+        "/v2/accounts/devices/entries/{}/{what}",
+        hex::encode(token_hash(token))
+    )
+}
+
+/// `by` says the words of the device that entered with `token` were the same.
+async fn admit(by: &Device, token: &str) -> StatusCode {
+    by.client
+        .status(Method::POST, &entry(token, "admit"), None)
+        .await
+        .0
+}
+
+/// `by` gives up the device of `token`: its id, when it had entered.
+async fn give_up(by: &Device, token: &str) -> Option<Vec<u8>> {
+    let (status, said) = by
+        .client
+        .status(Method::POST, &entry(token, "revoke"), None)
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let ended: AccountEntryEnded = ciborium::from_reader(&said[..]).unwrap();
+    ended.device
 }
 
 /// The whole relay: `by` opens, the new device tries, `by` answers with a grant of `teams`, the new device takes the
@@ -155,11 +184,26 @@ async fn a_new_device_enters_the_account_and_each_of_its_teams_in_one_go(b: Back
         .map(|t| (t.team.clone(), t.role))
         .collect();
     teams.sort_by(|x, y| x.0.cmp(&y.0));
+    let mut waits = vec![
+        (first.clone(), Role::Member),
+        (second.clone(), Role::Member),
+    ];
+    waits.sort_by(|x, y| x.0.cmp(&y.0));
+    assert_eq!(teams, waits, "a member of each team, until it is admitted");
+    assert_eq!(admit(&a, &token).await, StatusCode::NO_CONTENT);
+    assert_eq!(
+        admit(&a, &token).await,
+        StatusCode::NO_CONTENT,
+        "said again, the same"
+    );
+    let me: Me = new.client.get("/v2/me").await.ok();
+    let mut teams: Vec<_> = me.teams.iter().map(|t| (t.team.clone(), t.role)).collect();
+    teams.sort_by(|x, y| x.0.cmp(&y.0));
     let mut expected = vec![(first.clone(), Role::Admin), (second.clone(), Role::Member)];
     expected.sort_by(|x, y| x.0.cmp(&y.0));
     assert_eq!(
         teams, expected,
-        "each team, with the role of the device that added it"
+        "each team, with the role of the device that admits it"
     );
     // Its `me`, and the old device's: one account, two devices.
     let me: Me = new.client.get("/v2/me").await.ok();
@@ -304,6 +348,7 @@ async fn a_device_taken_out_of_the_account_is_refused_everywhere(b: Backend) {
     let (a, first, second, _other) = in_two_teams(&s).await;
     let token = paired(&s, &a, &[&first, &second]).await;
     let (new, _) = enter(&s, &token).await.unwrap();
+    assert_eq!(admit(&a, &token).await, StatusCode::NO_CONTENT);
     let mut live = new.live(&s).await;
     // The one live connection of the server: it listens to both teams once it is open (ESC-897), before anything is
     // taken out of them.
@@ -381,11 +426,106 @@ async fn a_device_taken_out_of_the_account_is_refused_everywhere(b: Backend) {
     s.finish().await;
 }
 
+/// ESC-909: the words differed, or the person gave up: the device that entered is out of the account, and a token not
+/// used yet enters nothing. Said again and again, it changes nothing more; it is never admitted after.
+async fn a_device_given_up_before_its_admission_is_out_of_the_account(b: Backend) {
+    let s = TestServer::start(&b).await;
+    let (a, first, second, _other) = in_two_teams(&s).await;
+    let token = paired(&s, &a, &[&first, &second]).await;
+    let (new, _) = enter(&s, &token).await.unwrap();
+    // It says nothing to itself, nor admits itself.
+    let (status, _) = new
+        .client
+        .status(Method::POST, &entry(&token, "admit"), None)
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert_eq!(give_up(&a, &token).await, Some(new.id.clone()));
+    assert_eq!(give_up(&a, &token).await, Some(new.id.clone()), "again");
+    assert_eq!(admit(&a, &token).await, StatusCode::NOT_FOUND);
+    assert_eq!(
+        new.client.status(Method::GET, "/v2/me", None).await.0,
+        StatusCode::UNAUTHORIZED
+    );
+    assert!(new.clone().sign_in().await.is_err());
+    let me: Me = a.client.get("/v2/me").await.ok();
+    assert!(me.devices.iter().any(|d| d.id == new.id && d.revoked));
+    for team in [&first, &second] {
+        let devices: Devices = a.on(team).client.get("/v2/teams/:t/devices").await.ok();
+        assert!(devices.devices.iter().any(|d| d.id == new.id && d.revoked));
+    }
+    // Given up before anyone entered: its token is worth nothing.
+    let token = paired(&s, &a, &[&first]).await;
+    assert_eq!(give_up(&a, &token).await, None);
+    assert_eq!(
+        enter(&s, &token).await.err(),
+        Some(StatusCode::UNAUTHORIZED)
+    );
+    // An app that would not admit it adds nothing: said at once.
+    let slot = open(&a).await;
+    try_slot(&s, &slot).await;
+    let mut before = answer(&new_token(), &[&first]);
+    before.admits = false;
+    let r = a
+        .client
+        .request(
+            Method::POST,
+            &format!("/v2/accounts/devices/pair/{slot}/answer"),
+        )
+        .header("content-type", "application/cbor")
+        .body(escouade_team_server::transport::cbor::encode(&before))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(r.status(), StatusCode::CONFLICT);
+    s.finish().await;
+}
+
+/// ESC-909: a device nobody admits is refused once its time is over, then taken out, even when the one that added it
+/// never comes back.
+async fn a_device_nobody_admits_in_time_is_taken_out(b: Backend) {
+    let s = TestServer::start(&b).await;
+    let a = s.new_team().await;
+    let store = &s.server.app().store;
+    let now = escouade_team_server::util::now();
+    let (key, token) = (SigningKey::from_bytes(&random::<32>()), new_token());
+    let made = store
+        .add_account_device(
+            a.account.as_slice().try_into().unwrap(),
+            key.verifying_key().to_bytes(),
+            vec![a.team.as_slice().try_into().unwrap()],
+            escouade_team_server::db::Waiting {
+                until: now - 1,
+                grant: token_hash(&token),
+            },
+            now - 1800,
+            s.server.app().quotas(),
+        )
+        .await
+        .unwrap();
+    let mut new = Device {
+        key,
+        id: made.id.to_vec(),
+        team: Vec::new(),
+        account: a.account.clone(),
+        client: s.client(),
+    };
+    assert!(new.sign_in().await.is_err(), "refused before the sweep");
+    assert_eq!(admit(&a, &token).await, StatusCode::NOT_FOUND);
+    escouade_team_server::api::sweep_waiting(s.server.app())
+        .await
+        .unwrap();
+    let me: Me = a.client.get("/v2/me").await.ok();
+    assert!(me.devices.iter().any(|d| d.id == new.id && d.revoked));
+    assert!(me.devices.iter().any(|d| d.id == a.id && !d.revoked));
+    s.finish().await;
+}
+
 async fn the_last_administrator_of_a_team_stays(b: Backend) {
     let s = TestServer::start(&b).await;
     let a = s.new_team().await;
     let token = paired(&s, &a, &[&a.team]).await;
     let (new, _) = enter(&s, &token).await.unwrap();
+    assert_eq!(admit(&a, &token).await, StatusCode::NO_CONTENT);
     // The new device takes the first one out: it is an administrator too, so the team keeps one.
     assert_eq!(
         new.client
@@ -424,6 +564,7 @@ async fn the_last_administrator_of_a_team_stays(b: Backend) {
         added.teams.is_empty(),
         "a grant of no team: the account alone"
     );
+    assert_eq!(admit(&new, &token2).await, StatusCode::NO_CONTENT);
     let (status, said) = third
         .client
         .status(

@@ -197,6 +197,9 @@ pub mod wire {
         pub revoked: bool,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         pub seen: Option<i64>,
+        /// Added, its words not compared yet (ESC-909): it has no right.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        pub pending: bool,
     }
 
     /// A team of the device signed in, and its role there on the server.
@@ -329,6 +332,10 @@ pub mod wire {
     pub struct PairOpened {
         pub slot: String,
         pub expires_in: u64,
+        /// A slot of an account (ESC-909): the device that enters by it waits, without any right, until it is admitted.
+        /// A server of before says nothing: the client adds no device there.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        pub pending: bool,
     }
 
     #[derive(Debug, Serialize, Deserialize)]
@@ -371,6 +378,17 @@ pub mod wire {
         #[serde(with = "serde_bytes")]
         pub token_hash: Vec<u8>,
         pub teams: Vec<serde_bytes::ByteBuf>,
+        /// The device that answers knows the new one waits until it says it admitted (ESC-909): an app of before would
+        /// leave it without a right.
+        #[serde(default)]
+        pub admits: bool,
+    }
+
+    /// ESC-909: what a device added became once given up: its id when it had entered.
+    #[derive(Debug, Serialize, Deserialize)]
+    pub struct AccountEntryEnded {
+        #[serde(default, with = "opt_bytes", skip_serializing_if = "Option::is_none")]
+        pub device: Option<Vec<u8>>,
     }
 
     /// MT-8: the new device enters the account, with the token of the sealed answer and its key for the server.
@@ -893,7 +911,7 @@ fn with_reserve(quota: u64) -> u64 {
 }
 
 impl crate::App {
-    fn quotas(&self) -> Quotas {
+    pub fn quotas(&self) -> Quotas {
         let team_bytes = self.limits.team_quota;
         Quotas {
             team_bytes,
@@ -1160,11 +1178,14 @@ pub async fn me(State(app): State<Shared>, signed: Signed) -> Result<Cbor<Me>, P
         device: signed.device.id.to_vec(),
         devices: devices
             .into_iter()
+            // One that waits for its admission learns nothing of the others.
+            .filter(|d| signed.device.pending_until.is_none() || d.id == signed.device.id)
             .map(|d| AccountDeviceInfo {
                 id: d.id.to_vec(),
                 public_key: d.public_key.to_vec(),
                 revoked: d.revoked_at.is_some(),
                 seen: d.seen_at,
+                pending: d.revoked_at.is_none() && d.pending_until.is_some(),
             })
             .collect(),
         teams: teams
@@ -1184,7 +1205,7 @@ pub async fn challenge(
 ) -> Result<Cbor<ChallengeResponse>, Problem> {
     let id = device_id(&req.device)?;
     let known = app.store.device(id).await.map_err(store_problem)?;
-    if known.as_ref().is_none_or(|d| d.revoked_at.is_some()) {
+    if known.as_ref().is_none_or(|d| !d.may_sign_in(now())) {
         Metrics::inc(&app.metrics.auth_failures);
         let cause = match known {
             Some(_) => SessionRefusal::Revoked,
@@ -1232,7 +1253,7 @@ pub async fn session(
         .device(id)
         .await
         .map_err(store_problem)?
-        .filter(|d| d.revoked_at.is_none())
+        .filter(|d| d.may_sign_in(now()))
         .ok_or_else(|| refuse(SessionRefusal::Revoked))?;
     if !auth::verify(&device.public_key, &id, &challenge, &req.signature) {
         return Err(refuse(SessionRefusal::BadSignature));
@@ -1650,6 +1671,7 @@ pub async fn pair_open(
     Ok(Cbor(PairOpened {
         slot,
         expires_in: crate::pair::TTL.as_secs(),
+        pending: false,
     }))
 }
 
@@ -1751,6 +1773,7 @@ pub async fn account_pair_open(
     Ok(Cbor(PairOpened {
         slot,
         expires_in: crate::pair::TTL.as_secs(),
+        pending: true,
     }))
 }
 
@@ -1805,6 +1828,13 @@ pub async fn account_pair_answer(
         .as_slice()
         .try_into()
         .map_err(|_| Problem::bad_request("bad_size", "a token's hash is 32 bytes"))?;
+    if !req.admits {
+        return Err(Problem::new(
+            StatusCode::CONFLICT,
+            "app_too_old",
+            "this app does not admit a device it adds: update it",
+        ));
+    }
     if req.teams.len() > crate::pair::MAX_GRANT_TEAMS {
         return Err(Problem::bad_request("bad_size", "too many teams"));
     }
@@ -1852,7 +1882,9 @@ pub async fn account_pair_close(
 }
 
 /// `POST /v2/accounts/devices`: the new device enters the account with the token of the answer it opened (once), and
-/// the teams of the grant, each with the role there of the device that opened the slot, if it still is in them.
+/// the teams of the grant the device that opened the slot still is in. **It has no right there until it is admitted**
+/// ([`account_entry_admit`], ESC-909): the words of both screens are compared first, and a device nobody admitted in
+/// [`WAITING_SECS`] is taken out.
 pub async fn account_device_add(
     State(app): State<Shared>,
     ClientIp(ip): ClientIp,
@@ -1882,23 +1914,43 @@ pub async fn account_device_add(
         .filter(|d| d.revoked_at.is_none() && d.account == grant.account)
         .ok_or_else(refused)?;
     let theirs = app.store.memberships(by.id).await.map_err(store_problem)?;
-    let teams: Vec<crate::db::Membership> = theirs
+    let teams: Vec<Id> = theirs
         .into_iter()
         .filter(|m| grant.teams.contains(&m.team) && m.role != Role::Service)
+        .map(|m| m.team)
         .collect();
+    let hash = token_hash(&req.token);
     let now = now();
     let device = app
         .store
-        .add_account_device(grant.account, public_key, teams.clone(), now, app.quotas())
+        .add_account_device(
+            grant.account,
+            public_key,
+            teams.clone(),
+            crate::db::Waiting {
+                until: now + WAITING_SECS,
+                grant: hash,
+            },
+            now,
+            app.quotas(),
+        )
         .await
         .map_err(store_problem)?;
-    for m in &teams {
+    // Given up while it was being made: out at once.
+    if app.pairs.is_given_up(&hash, &grant.account) {
+        app.store
+            .revoke_account_device(grant.account, device.id, now)
+            .await
+            .map_err(store_problem)?;
+        return Err(refused());
+    }
+    for team in &teams {
         app.audit.enrolled(
             &crate::db::Device {
                 id: device.id,
-                team: m.team,
+                team: *team,
                 public_key,
-                role: m.role,
+                role: Role::Member,
                 created_at: now,
                 revoked_at: None,
                 seen_at: None,
@@ -1913,12 +1965,136 @@ pub async fn account_device_add(
         device: device.id.to_vec(),
         teams: teams
             .into_iter()
-            .map(|m| TeamInfo {
-                team: m.team.to_vec(),
-                role: m.role,
+            .map(|team| TeamInfo {
+                team: team.to_vec(),
+                role: Role::Member,
             })
             .collect(),
     }))
+}
+
+/// How long a device added to an account waits for its admission at most: the code's ten minutes, the person's
+/// comparison, and some. The device that adds it gives up before (`escouade-team`, `account::ADMISSION_SECS`).
+pub const WAITING_SECS: i64 = 30 * 60;
+
+#[derive(Deserialize)]
+pub struct InEntry {
+    grant: String,
+}
+
+impl InEntry {
+    /// The SHA-256 of the entry's token, in hexadecimal.
+    fn hash(&self) -> Result<[u8; 32], Problem> {
+        let mut hash = [0u8; 32];
+        hex::decode_to_slice(&self.grant, &mut hash).map_err(|_| Problem::not_found())?;
+        Ok(hash)
+    }
+}
+
+/// `POST /v2/accounts/devices/entries/{grant}/admit` (ESC-909): the words of a device added were the same. It is a full
+/// device of the account from here, with the role the device that calls has in each of its teams. Once admitted, the
+/// same answer again. None waiting (its time over, or given up): 404.
+pub async fn account_entry_admit(
+    State(app): State<Shared>,
+    signed: Signed,
+    Path(entry): Path<InEntry>,
+) -> Result<StatusCode, Problem> {
+    let grant = entry.hash()?;
+    no_machine(&app, &signed).await?;
+    let account = signed.device.account;
+    let outside = || {
+        Metrics::inc(&app.metrics.refused_access);
+        Problem::not_found()
+    };
+    let device = app
+        .store
+        .device_of_grant(account, grant)
+        .await
+        .map_err(store_problem)?
+        .filter(|d| d.id != signed.device.id)
+        .ok_or_else(outside)?;
+    let admitted = app
+        .store
+        .admit_account_device(account, signed.device.id, grant, now())
+        .await
+        .map_err(store_problem)?;
+    let Some(teams) = admitted else {
+        let already = device.revoked_at.is_none() && device.pending_until.is_none();
+        return if already {
+            Ok(StatusCode::NO_CONTENT)
+        } else {
+            Err(outside())
+        };
+    };
+    for m in teams {
+        app.audit.role_changed(
+            crate::audit::By {
+                team: m.team,
+                device: signed.device.id,
+                ip: signed.ip,
+            },
+            &device.id,
+            Role::Member,
+            m.role,
+        );
+    }
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// `POST /v2/accounts/devices/entries/{grant}/revoke` (ESC-909): the words differed, or the person gave up. The token
+/// enters nothing any more, and the device that entered with it, if one did, is taken out of the account and of each
+/// team. Again and again without harm; answers the device's id, for the commits that may have to take it out.
+pub async fn account_entry_revoke(
+    State(app): State<Shared>,
+    signed: Signed,
+    Path(entry): Path<InEntry>,
+) -> Result<Cbor<AccountEntryEnded>, Problem> {
+    let grant = entry.hash()?;
+    let account = signed.device.account;
+    app.pairs.give_up(grant, &account);
+    let Some(device) = app
+        .store
+        .device_of_grant(account, grant)
+        .await
+        .map_err(store_problem)?
+    else {
+        return Ok(Cbor(AccountEntryEnded { device: None }));
+    };
+    if device.id == signed.device.id {
+        return Err(not_oneself());
+    }
+    take_out(&app, &signed, device.id).await?;
+    Ok(Cbor(AccountEntryEnded {
+        device: Some(device.id.to_vec()),
+    }))
+}
+
+/// The devices nobody admitted in time, taken out of their account and of its teams.
+pub async fn sweep_waiting(app: &Shared) -> Result<(), StoreError> {
+    for device in app.store.waiting_over(now()).await? {
+        let gone = app
+            .store
+            .revoke_account_device(device.account, device.id, now())
+            .await;
+        let teams = match gone {
+            Ok(teams) => teams,
+            // It is refused already (`AccountDevice::may_sign_in`): the others' turn.
+            Err(e) => {
+                tracing::warn!("a device left waiting: {e}");
+                continue;
+            }
+        };
+        app.sessions.close_device(&device.id);
+        for team in teams.unwrap_or_default() {
+            app.hub.publish(&team, Event::Revoked(device.id));
+            app.audit.wait_over(&team, &device.id);
+        }
+    }
+    Ok(())
+}
+
+fn not_oneself() -> Problem {
+    Problem::bad_request("self", "a device does not revoke itself from its account")
 }
 
 /// `POST /v2/accounts/devices/{device}/revoke`: another device of the account is taken out of the account: out of each
@@ -1931,19 +2107,24 @@ pub async fn account_device_revoke(
 ) -> Result<StatusCode, Problem> {
     let device = path_id(&device)?;
     if device == signed.device.id {
-        return Err(Problem::bad_request(
-            "self",
-            "a device does not revoke itself from its account",
-        ));
+        return Err(not_oneself());
     }
+    if !take_out(&app, &signed, device).await? {
+        Metrics::inc(&app.metrics.refused_access);
+        return Err(Problem::not_found());
+    }
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Takes a device out of the account of `signed`, and of each of its teams; false when it is none of it any more.
+async fn take_out(app: &Shared, signed: &Signed, device: Id) -> Result<bool, Problem> {
     let Some(teams) = app
         .store
         .revoke_account_device(signed.device.account, device, now())
         .await
         .map_err(store_problem)?
     else {
-        Metrics::inc(&app.metrics.refused_access);
-        return Err(Problem::not_found());
+        return Ok(false);
     };
     app.sessions.close_device(&device);
     for team in teams {
@@ -1957,7 +2138,7 @@ pub async fn account_device_revoke(
             &device,
         );
     }
-    Ok(StatusCode::NO_CONTENT)
+    Ok(true)
 }
 
 // === The page of an invitation link ===
@@ -2219,6 +2400,11 @@ pub async fn append_team(
     authed: Authed,
     Cbor(req): Cbor<AppendRequest>,
 ) -> Result<Cbor<Appended>, Problem> {
+    if authed.waiting && (req.kind != Kind::Message || req.lease.is_some()) {
+        return Err(Problem::forbidden(
+            "a device that waits for its admission writes its request to enter, and nothing else",
+        ));
+    }
     append(&app, &authed, Stream::Team, req).await
 }
 

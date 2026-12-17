@@ -602,11 +602,6 @@ Elles agissent sur le cœur, quelle que soit la machine du client :
 - `suggest_worktree_steps`
 - `target_cis`
 - `task_output` · téléphone
-- `team_account_join` : le nouvel appareil entre dans le compte par le code court de l’autre (MT-8), et dans chacune de ses équipes
-- `team_account_pair_cancel`
-- `team_account_pair_refuse` : « Les mots diffèrent » : rien n’entre, les invitations du code annulées
-- `team_account_pair_start` : « Ajouter un appareil à mon compte » (MT-8) : un code court pour toutes les équipes du compte
-- `team_account_pair_step`
 - `team_ask_by_code` : « Demander à entrer » (MT-6) : la demande liée au code, le nom et le mot scellés pour les administrateurs
 - `team_ask_cancel` : « Annuler la demande » (MT-6)
 - `team_ask_drop` : « Demander à l’opérateur de la retirer » (MT-10, ESC-869) : l’entrée qui bloque l’équipe ou un projet, signalée par un de ses administrateurs
@@ -650,7 +645,6 @@ Elles agissent sur le cœur, quelle que soit la machine du client :
 - `team_memory_quarantine`
 - `team_memory_set_review`
 - `team_memory_view`
-- `team_new_recovery`
 - `team_overseer_retry` · téléphone
 - `team_overseer_say` · téléphone : un message au fil de l'équipe, signé par l'appareil du cœur (OE-4)
 - `team_overseer_switch`
@@ -676,13 +670,6 @@ Elles agissent sur le cœur, quelle que soit la machine du client :
 - `team_project_remove`
 - `team_projects`
 - `team_projects_retry`
-- `team_recover` : avec le choix de qui part, fait sur l’état montré (ESC-908)
-- `team_recover_asked` : une récupération accordée : les 24 mots et les six mots de l’équipe la rendent sur cet appareil (MT-10)
-- `team_recover_look` : l’état qu’une récupération ramènerait (sa date, ses membres, leurs appareils), sans rien écrire (ESC-908)
-- `team_recover_look_asked` : l’état que ramènerait une récupération accordée, sans rien écrire (ESC-908)
-- `team_recoveries` : les récupérations demandées par cet appareil et leur réponse (MT-10)
-- `team_recovery_ask` : « Récupérer une équipe » (MT-10) : demandée à qui tient le serveur ; le jeton tiré ici, seule son empreinte envoyée
-- `team_recovery_forget` : une demande de récupération retirée de cet appareil (MT-10)
 - `team_refuse`
 - `team_remove_snapshot`
 - `team_server_account` : le compte de l’appareil sur un serveur (MT-3, `GET /v2/me`) : ses appareils, ses équipes et celles de ce poste
@@ -831,6 +818,7 @@ Refusées à distance avec l'erreur `desk-only` : le client les fait chez lui.
 - `servers_install_close` : « Installer un serveur » (ESC-878) : ne plus suivre l’installation, ou en fermer le résultat ; ce qui est sur Coolify y reste : toujours depuis le poste
 - `servers_install_state` : « Installer un serveur » (ESC-878) : les étapes de l’installation, l’adresse de Coolify et le projet retenus, si un jeton est gardé (jamais le jeton) : toujours depuis le poste
 - `servers_pair` : « Ajouter un serveur » par https (ESC-875) : un autre poste se fait admettre par le code du propriétaire, sa clé inscrite sur le serveur, le certificat prouvé d’abord : toujours depuis le poste
+- `servers_prove_again` : « Prouver à nouveau » un serveur quand le fichier des empreintes de ce poste ne se lit plus (ESC-909), jamais à distance
 - `servers_recognize` : « Ajouter un serveur » (ESC-873) : ce poste reconnaît la sorte d’une adresse, sans rien de secret : toujours depuis le poste, quel que soit le cœur de la fenêtre
 - `servers_view` : les serveurs que connaît ce poste, leur porte et leur clé (ESC-537, EX-6) : toujours ceux du poste, quel que soit le cœur de la fenêtre
 - `set_held` : la fenêtre du poste : ses liens, son état, sa fin
@@ -843,7 +831,12 @@ Refusées à distance avec l'erreur `desk-only` : le client les fait chez lui.
 - `speech_info` : le micro, les haut-parleurs et leurs modèles : la voix tourne sur le poste
 - `speech_preview` : le micro, les haut-parleurs et leurs modèles : la voix tourne sur le poste
 - `speech_preview_online` : le micro, les haut-parleurs et leurs modèles : la voix tourne sur le poste
+- `team_account_join` : le nouvel appareil entre dans le compte par le code de l’autre (MT-8), du bureau seul comme l’admission (ESC-909)
 - `team_account_pair_admit` : l’admission d’un appareil du compte dans toutes ses équipes (MT-8) : ses six mots se comparent avec son écran, jamais à distance
+- `team_account_pair_cancel` : la fenêtre du code fermée : l’appareil pas encore admis sort du compte (ESC-909), jamais à distance
+- `team_account_pair_refuse` : « Les mots diffèrent » : rien n’entre, l’appareil sort du compte (MT-8, ESC-909), jamais à distance
+- `team_account_pair_start` : « Ajouter un appareil à mon compte » (MT-8) : le code qui ouvre le compte à un appareil, jamais à distance (ESC-909)
+- `team_account_pair_step` : les étapes de ce code, jusqu’aux six mots à comparer, jamais à distance (ESC-909)
 - `team_account_remove_device` : retirer un appareil du compte de toutes ses équipes (MT-8), un geste comme l’admission, jamais à distance
 - `team_admit` : l’admission d’un appareil dans une équipe (SR2-08) : ses six mots se comparent avec l’écran de l’invité, jamais à distance
 - `team_code` : le code d’équipe tel que cet appareil l’a lu (MT-5), qu’un administrateur seul copie, jamais à distance
@@ -851,6 +844,14 @@ Refusées à distance avec l'erreur `desk-only` : le client les fait chez lui.
 - `team_delete` : « Effacer l’équipe » de son serveur, son nom tapé (MT-4), un geste d’administrateur sans retour, jamais à distance
 - `team_leave` : « Quitter l’équipe » avec tous les appareils du compte (MT-4), jamais à distance
 - `team_machine_remove` : retirer une machine de l’équipe (OE-1), un geste d’administrateur comme l’admission, jamais à distance
+- `team_new_recovery` : une nouvelle clé de secours : ses 24 mots ne se montrent que sur le poste (ESC-909)
+- `team_recover` : reprendre une équipe par ses 24 mots, tapés sur le poste seul (ESC-909), avec le choix de qui part, fait sur l’état montré (ESC-908)
+- `team_recover_asked` : une récupération accordée : les 24 mots et les six mots de l’équipe la rendent sur ce poste (MT-10), tapés sur le poste seul (ESC-909)
+- `team_recover_look` : l’état qu’une récupération ramènerait (sa date, ses membres, leurs appareils), sans rien écrire (ESC-908)
+- `team_recover_look_asked` : l’état que ramènerait une récupération accordée, sans rien écrire (ESC-908)
+- `team_recoveries` : les récupérations demandées par cet appareil et leur réponse (MT-10)
+- `team_recovery_ask` : « Récupérer une équipe » (MT-10) : demandée à qui tient le serveur ; le jeton tiré ici, seule son empreinte envoyée
+- `team_recovery_forget` : une demande de récupération retirée de cet appareil (MT-10)
 - `team_request_admit` : « Faire entrer » qui demande par le code d’équipe (MT-6), un geste d’administrateur, jamais à distance
 - `team_request_refuse` : « Refuser », « Refuser et bloquer ce compte » (MT-6), jamais à distance ; un téléphone refuse depuis « À toi » (`inbox_view_act`), sans voir les trois suites de six mots
 - `team_requests_refuse_old` : « Refuser toutes celles de l’ancien code » (MT-6), jamais à distance
@@ -1035,6 +1036,7 @@ Fait au 2026-12-11 depuis la v2.3.0-beta.14 (le plus ancien serveur permis) et l
 | `beforeProtocols` sur le problème de version d'un serveur (ESC-855) | ici | La vue d'un poste sur ses serveurs, jamais lue d'un serveur ; noté additif dans `protocol-shape.txt` |
 | `ToClient::Refused`, `HostEvent` | — | Empreintes changées par ESC-850 et ESC-853 seulement, rien sur le fil |
 | Les commandes des Docs retirées (ESC-848) | protocole 2 | Le client d'aujourd'hui ne les appelle plus |
+| Le code d’un appareil du compte et la clé de secours, du bureau seul (ESC-909) | protocole 3 | Une fenêtre les fait chez elle, comme les autres commandes du bureau ; celle d’avant qui les demande au serveur est refusée par leur nom |
 | Ce qu'un serveur du protocole 1 envoie encore des Docs : `discussion` d'un agent, `Feature::Docs`, les signaux `documents` et `specEdits`, les événements `docsShare` et `docsCompared`, les champs des Docs du manifeste et de `TeamDocsView` | protocole 1 | Ignoré : aucun écouteur, des champs en trop (le job de compatibilité le vérifie : aucune erreur dans la page) |
 | Le refus d'un serveur d'avant les protocoles, dans la voiture | ici | **Corrigé ici** : `car::conn::refusal` dit de mettre le serveur à jour, plus le texte de l'ancien serveur |
 

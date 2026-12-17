@@ -3,8 +3,8 @@
 //! whatever they ask, in whatever order.
 //!
 //! - **The two sides**, A and B, made anew for each input: an administrator, a member, a machine of the team and a
-//!   newcomer (an account outside the team, which holds its code). Each side attacks and is attacked. A ninth sender
-//!   has no session.
+//!   newcomer (an account outside the team, which holds its code); a device of the administrator's account waits for its
+//!   admission (ESC-909). Each side attacks and is attacked. A ninth sender has no session.
 //! - **What is looked for in each answer** (its headers and its body), raw or in hexadecimal: a mark of 16 random bytes
 //!   that every content of the other side carries (entries, snapshots, files, cards, KeyPackages, presentations,
 //!   pairing messages), its team's id, its accounts, its public keys, its sessions and tokens, its code's lookup, its
@@ -39,7 +39,7 @@ use crate::api::wire::*;
 use crate::api::CERT_STREAM;
 use crate::backup::wire::RestoreBegin;
 use crate::config::{Config, Rates};
-use crate::db::{entry_digest, Creators, Kind, Page, Role, Stream, CHECK_BYTES};
+use crate::db::{entry_digest, Creators, Kind, Page, Role, Stream, Waiting, CHECK_BYTES};
 use crate::operate::wire::{
     EntryReport, EntrySettle, Passages, RecoveryAnswer, RecoveryAsk, RecoveryLook, RecoverySettle,
     RecoveryState,
@@ -68,6 +68,8 @@ pub(super) const ROUTES: &[(&str, &str)] = &[
     ("GET", "/v2/accounts/devices/pair/{slot}/try"),
     ("POST", "/v2/accounts/devices/pair/{slot}/answer"),
     ("POST", "/v2/accounts/devices/{device}/revoke"),
+    ("POST", "/v2/accounts/devices/entries/{grant}/admit"),
+    ("POST", "/v2/accounts/devices/entries/{grant}/revoke"),
     ("POST", "/v2/accounts"),
     ("GET", "/v2/codes/{lookup}"),
     ("PUT", "/v2/teams/{team}/code"),
@@ -215,6 +217,8 @@ struct Side {
     tokens: Vec<String>,
     /// The hash of an enrolment token of its team that may still serve.
     enrollment: [u8; 32],
+    /// The hash of the token a device of its administrator's account entered with: it waits for its admission (ESC-909).
+    grant: [u8; 32],
     /// The tokens of its two recoveries, drawn by their asker: one that waits for the operator, one granted.
     recoveries: [String; 2],
     /// The digests of the first entry of its team's stream, then of each project's: what it names to the operator.
@@ -353,6 +357,34 @@ impl Bench {
         }
     }
 
+    /// A device added to the account of `by`, its words not compared yet: the hash of the token it entered with.
+    async fn waits(&self, secrets: &mut Secrets, team: Id, by: &Dev) -> [u8; 32] {
+        let app = self.server.app();
+        let now = crate::util::now();
+        let by = app.store.device(by.id).await.expect("the base");
+        let (public, grant): ([u8; 32], [u8; 32]) = (random(), random());
+        let waiting = Waiting {
+            until: now + 600,
+            grant,
+        };
+        let made = app
+            .store
+            .add_account_device(
+                by.expect("a device").account,
+                public,
+                vec![team],
+                waiting,
+                now,
+                app.quotas(),
+            )
+            .await
+            .expect("a device that waits");
+        secrets.bytes(&public, "a public key", false);
+        secrets.bytes(&made.id, "a device", true);
+        secrets.bytes(&grant, "a token's hash", false);
+        grant
+    }
+
     /// A side, its team filled: something of it behind each route that reads.
     async fn side(&self) -> Side {
         let mut secrets = Secrets::default();
@@ -389,6 +421,7 @@ impl Bench {
         secrets.token(&waits, "a token");
         let enrollment = token_hash(&waits);
         secrets.bytes(&enrollment, "a token's hash", false);
+        let grant = self.waits(&mut secrets, team, &devices[0]).await;
         devices.push(self.account(&mut secrets).await);
         let mut side = Side {
             team,
@@ -402,6 +435,7 @@ impl Bench {
             slots: Vec::new(),
             tokens: Vec::new(),
             enrollment,
+            grant,
             recoveries: [new_token(), new_token()],
             digests: Vec::new(),
             passage: random(),
@@ -738,6 +772,7 @@ fn body_of(s: &Step<'_>, me: &Side, by: &Dev, named: &Named<'_>) -> Vec<u8> {
             sealed: content,
             token_hash: crate::util::token_hash(&token).to_vec(),
             teams: vec![ByteBuf::from(me.team.to_vec())],
+            admits: true,
         }),
         "/v2/teams/{team}/pair/{slot}/answer" => encode(&PairAnswer { sealed: content }),
         "/v2/accounts" => encode(&AccountAsk {
@@ -913,6 +948,7 @@ async fn play(bench: &Bench, sides: &mut [Side; 2], s: &Step<'_>) {
             .replace("{ticket}", &hex::encode(ticket))
             .replace("{request}", &hex::encode(request))
             .replace("{enrollment}", &hex::encode(of.enrollment))
+            .replace("{grant}", &hex::encode(of.grant))
             .replace("{device}", &hex::encode(device_id))
             .replace("{slot}", &slot)
             .replace("{lookup}", &hex::encode(lookup))

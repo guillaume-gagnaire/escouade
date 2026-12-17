@@ -21,9 +21,9 @@ use std::time::Duration;
 
 use common::*;
 use escouade_team_server::api::wire::*;
-use escouade_team_server::db::{Role, OLD_BASE};
+use escouade_team_server::db::{Role, Waiting, OLD_BASE};
 use escouade_team_server::transport::cbor;
-use escouade_team_server::util::{random, token_hash};
+use escouade_team_server::util::{now, random, token_hash};
 use reqwest::{Method, StatusCode};
 
 both!(
@@ -33,6 +33,7 @@ both!(
     the_live_connection_of_b_hears_nothing_of_a,
     me_lists_the_teams_of_its_account_only,
     the_account_routes_of_b_touch_nothing_of_a,
+    a_device_that_waits_for_its_admission_has_no_right_on_any_route,
     a_code_lookup_says_nothing_of_a_code_of_a,
     a_full_quota_in_b_leaves_a_writing,
     a_device_taken_out_of_a_is_still_served_in_b,
@@ -109,6 +110,17 @@ const TABLE: &[(&str, &str, Line)] = &[
     (
         "POST",
         "/v2/accounts/devices/{device}/revoke",
+        Line::Account,
+    ),
+    // A device added that waits, by the hash of its token (ESC-909).
+    (
+        "POST",
+        "/v2/accounts/devices/entries/{grant}/admit",
+        Line::Account,
+    ),
+    (
+        "POST",
+        "/v2/accounts/devices/entries/{grant}/revoke",
         Line::Account,
     ),
     // The claim of a new server (MT-2): nothing of a team, its key's signature or the code of its log.
@@ -875,6 +887,25 @@ async fn the_account_routes_of_b_touch_nothing_of_a(b: Backend) {
         .await
         .ok();
     let slot = opened.slot;
+    // A device of A's that waits for its admission.
+    let grant: [u8; 32] = random();
+    let waits = s
+        .server
+        .app()
+        .store
+        .add_account_device(
+            a.admin.account.as_slice().try_into().unwrap(),
+            random(),
+            vec![a.admin.team.as_slice().try_into().unwrap()],
+            Waiting {
+                until: now() + 600,
+                grant,
+            },
+            now(),
+            s.server.app().quotas(),
+        )
+        .await
+        .unwrap();
     let before = a.seen().await;
     let routes = routes_of_the_router();
     let mut tried = 0;
@@ -887,6 +918,7 @@ async fn the_account_routes_of_b_touch_nothing_of_a(b: Backend) {
             for device in [&a.admin, &a.member] {
                 let path = path
                     .replace("{slot}", &slot)
+                    .replace("{grant}", &hex::encode(grant))
                     .replace("{device}", &device.id_hex());
                 let body = (method == Method::POST).then(|| {
                     if path.ends_with("/answer") {
@@ -895,6 +927,7 @@ async fn the_account_routes_of_b_touch_nothing_of_a(b: Backend) {
                             sealed: vec![1; 8],
                             token_hash: vec![0; 32],
                             teams: vec![serde_bytes::ByteBuf::from(a.admin.team.clone())],
+                            admits: true,
                         })
                     } else {
                         cbor::encode(&PairOpen {
@@ -913,6 +946,9 @@ async fn the_account_routes_of_b_touch_nothing_of_a(b: Backend) {
                 let status = r.send().await.unwrap().status();
                 if path == "/v2/accounts/devices/pair" {
                     // B opens its own slot: nothing of A.
+                    assert_eq!(status, StatusCode::OK, "{method} {path}");
+                } else if path.contains("/entries/") && path.ends_with("/revoke") {
+                    // None of B's: nothing to give up, and nothing told (A's still waits, below).
                     assert_eq!(status, StatusCode::OK, "{method} {path}");
                 } else {
                     assert_eq!(status, StatusCode::NOT_FOUND, "{method} {path}");
@@ -954,7 +990,110 @@ async fn the_account_routes_of_b_touch_nothing_of_a(b: Backend) {
         let me: Me = d.client.get("/v2/me").await.ok();
         assert!(me.devices.iter().all(|x| !x.revoked));
     }
+    let me: Me = a.admin.client.get("/v2/me").await.ok();
+    assert!(me.devices.iter().any(|d| d.id == waits.id && d.pending));
     assert_eq!(a.seen().await, before, "nothing of A moved");
+    s.finish().await;
+}
+
+/// ESC-909: a device added to an account, its words not compared yet, is refused by **every route that takes a
+/// session**, its own team's and the server's included though its account owns the server: but its own `me`, and its
+/// request to enter. The routes are read in the router: one added later is refused too, or is named here.
+async fn a_device_that_waits_for_its_admission_has_no_right_on_any_route(b: Backend) {
+    let s = TestServer::start(&b).await;
+    let owner = s.claim_owner().await;
+    let a = Team::filled(&s).await;
+    // The server's owner, an administrator of A's team.
+    let token = a.admin.enrollment_token().await;
+    let mut owner = owner;
+    owner.join(&token).await.ok();
+    owner.set_team(&a.admin.team);
+    role(&a.admin, &owner, Role::Admin).await;
+    let key = ed25519_dalek::SigningKey::from_bytes(&random::<32>());
+    let grant: [u8; 32] = random();
+    let made = s
+        .server
+        .app()
+        .store
+        .add_account_device(
+            owner.account.as_slice().try_into().unwrap(),
+            key.verifying_key().to_bytes(),
+            vec![a.admin.team.as_slice().try_into().unwrap()],
+            Waiting {
+                until: now() + 600,
+                grant,
+            },
+            now(),
+            s.server.app().quotas(),
+        )
+        .await
+        .unwrap();
+    let mut new = Device {
+        key,
+        id: made.id.to_vec(),
+        team: a.admin.team.clone(),
+        account: owner.account.clone(),
+        client: s.client(),
+    };
+    new.sign_in().await.unwrap();
+    new.set_team(&a.admin.team);
+    let open = [("GET", "/v2/me"), ("POST", "/v2/teams/{team}/stream")];
+    let before = a.seen().await;
+    let mut tried = 0;
+    for (method, path, line) in TABLE {
+        if *line == Line::Open || open.contains(&(*method, *path)) {
+            continue;
+        }
+        let filled = a
+            .fill(path, &a.admin.team)
+            .replace("{grant}", &hex::encode(grant));
+        let body = (*method != "GET").then(|| vec![0xa0]);
+        let (status, said) = new
+            .client
+            .status(method.parse().unwrap(), &filled, body)
+            .await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{method} {path}");
+        let problem: Problem = ciborium::from_reader(&said[..]).unwrap();
+        assert_eq!(problem.error, "pending", "{method} {path}");
+        tried += 1;
+    }
+    assert!(tried > 60, "{tried} tries");
+    // With its session, the routes that take one or none: refused too.
+    for path in ["/v2/teams", "/v2/enroll"] {
+        let (status, _) = new
+            .client
+            .status(Method::POST, path, Some(vec![0xa0]))
+            .await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{path}");
+    }
+    assert_eq!(a.seen().await, before, "nothing moved");
+    // Its `me` tells it nothing of the account's other devices.
+    let me: Me = new.client.get("/v2/me").await.ok();
+    assert!(me.devices.iter().all(|d| d.id == new.id && d.pending));
+    // Its request to enter goes; a commit does not.
+    new.message(b"a request to enter").await;
+    let commit = new.commit_own(1, b"a commit").await;
+    assert_eq!(commit.refused().0, StatusCode::FORBIDDEN);
+    // Admitted: what its account may, it may.
+    let admit = format!("/v2/accounts/devices/entries/{}/admit", hex::encode(grant));
+    assert_eq!(
+        owner.client.status(Method::POST, &admit, None).await.0,
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(
+        new.client
+            .status(Method::GET, "/v2/server/policy", None)
+            .await
+            .0,
+        StatusCode::OK
+    );
+    let devices: Devices = a.admin.client.get("/v2/teams/:t/devices").await.ok();
+    let it = devices.devices.iter().find(|d| d.id == new.id).unwrap();
+    assert_eq!(
+        it.role,
+        Role::Admin,
+        "the role of the device that admits it"
+    );
     s.finish().await;
 }
 

@@ -14,6 +14,12 @@ pub enum Refusal {
     ChangedUnsigned { host: String },
     /// A server's own certificate, no proof of it yet: nothing secret leaves.
     NeedsProof { host: String },
+    /// The address answers by sending elsewhere (ESC-909): a server of Escouade never does, and what is sent to it (a
+    /// token, a code, a request) is for that address alone. `to`: the origin and the path it names, empty when none.
+    Redirects { host: String, to: String },
+    /// The file of the pins is there and cannot be read (ESC-909): whether this server had its own certificate is not
+    /// known any more, so a public one is not enough until the person says so again.
+    PinsUnreadable { host: String },
 }
 
 impl Refusal {
@@ -44,6 +50,24 @@ impl Refusal {
             (Refusal::NeedsProof { host }, false) => format!(
                 "{host} has its own certificate. To trust it, Escouade needs the claim code of its log, or its fingerprint."
             ),
+            (Refusal::Redirects { host, to }, true) if to.is_empty() => format!(
+                "{host} renvoie vers une autre adresse. Escouade ne suit pas les redirections d’un serveur : donne l’adresse du serveur lui-même."
+            ),
+            (Refusal::Redirects { host, to }, false) if to.is_empty() => format!(
+                "{host} sends to another address. Escouade follows no redirect of a server: give the address of the server itself."
+            ),
+            (Refusal::Redirects { host, to }, true) => format!(
+                "{host} renvoie vers {to}. Escouade ne suit pas les redirections d’un serveur : donne l’adresse du serveur lui-même."
+            ),
+            (Refusal::Redirects { host, to }, false) => format!(
+                "{host} sends to {to}. Escouade follows no redirect of a server: give the address of the server itself."
+            ),
+            (Refusal::PinsUnreadable { host }, true) => format!(
+                "Le fichier des empreintes des serveurs est illisible sur cet ordinateur. Escouade ne se connecte plus à {host} tant que tu ne l’as pas prouvé de nouveau."
+            ),
+            (Refusal::PinsUnreadable { host }, false) => format!(
+                "The file of the servers’ fingerprints cannot be read on this computer. Escouade no longer connects to {host} until you prove it again."
+            ),
         }
     }
 
@@ -54,6 +78,8 @@ impl Refusal {
             Refusal::BadCertificate { .. } => "certificate",
             Refusal::ChangedUnsigned { .. } => "certificate-changed",
             Refusal::NeedsProof { .. } => "certificate-proof",
+            Refusal::Redirects { .. } => "redirect",
+            Refusal::PinsUnreadable { .. } => "pins-unreadable",
         }
     }
 }

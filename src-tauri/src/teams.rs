@@ -339,6 +339,12 @@ pub fn say(e: &TeamError) -> String {
         TeamError::Client(c) if c.code() == Some("last_admin") => LAST_ADMIN.into(),
         TeamError::Crypto(CryptoError::Decrypt) => "Ces mots n’ouvrent pas la dernière clé de secours de l’équipe : est-ce la clé en vigueur ?".into(),
         TeamError::Client(ClientError::Net(m)) => format!("Le serveur d’équipe ne répond pas : {m}"),
+        // Never followed (ESC-909): said, with where it sends.
+        TeamError::Client(ClientError::Redirected(to)) if to.is_empty() => "Ce serveur d’équipe renvoie vers une autre adresse. Escouade ne suit pas les redirections d’un serveur : rien n’y a été envoyé.".into(),
+        TeamError::Client(ClientError::Redirected(to)) => format!("Ce serveur d’équipe renvoie vers {to}. Escouade ne suit pas les redirections d’un serveur : rien n’y a été envoyé."),
+        TeamError::DeviceTooLate => "Le temps de l’ajouter est passé : le serveur a sorti cet appareil de ton compte. Recommence avec un nouveau code.".into(),
+        TeamError::Client(c) if c.code() == Some("pending") => "Cet appareil n’a encore aucun droit ici : compare d’abord les six mots sur ton autre appareil.".into(),
+        TeamError::Client(c) if c.code() == Some("app_too_old") => "L’Escouade de ton autre appareil est trop ancienne pour ajouter un appareil : mets-la à jour.".into(),
         TeamError::TeamProtocol1 => escouade_team::TEAM_PROTOCOL_1.into(),
         // The entry by the team code (MT-6).
         TeamError::CodeUnknown => NO_SUCH_CODE.into(),
@@ -654,6 +660,10 @@ pub struct TeamView {
     /// The server presents another certificate, unsigned by the one pinned, that no administrator vouched for yet
     /// (MT-10): its fingerprint may be pasted.
     pub certificate_changed: bool,
+    /// The file of the fingerprints was lost (ESC-909): this server is proved again before anything goes to it.
+    pub pins_lost: bool,
+    /// A device refused or given up is still in this device's account on the server, which did not answer (ESC-909).
+    pub account_owed: bool,
     /// `left` or `erased` (MT-4): the copies stay here until « Retirer de cet appareil ».
     pub ended: Option<String>,
 }
@@ -677,6 +687,8 @@ pub struct ServerAccountView {
     pub account: String,
     /// The account's devices not revoked.
     pub devices: Vec<String>,
+    /// Those that entered by a code and wait for their six words to be compared (ESC-909): no right until then.
+    pub pending: Vec<String>,
     /// This device, among them (MT-8: the others may be taken out from here).
     pub me: String,
     pub teams: Vec<ServerAccountTeamView>,
@@ -905,6 +917,8 @@ pub struct Teams {
     pairings: Mutex<BTreeMap<String, Arc<tokio::sync::Mutex<Pairing>>>>,
     /// « Ajouter un appareil à mon compte » under way (MT-8), by the server's host.
     account_pairings: team_account::AccountPairings,
+    /// The devices that may have entered the account by a code and are not admitted (ESC-909): what is left to undo.
+    account_journal: team_account::Journal,
     /// The live feed of each team (TS-5): a frame of the server reads the team at once, instead of waiting for the
     /// watch.
     live: Mutex<BTreeMap<String, tokio::task::JoinHandle<()>>>,
@@ -1062,6 +1076,7 @@ impl Teams {
                 store,
                 prefix: format!("{install}.rescue."),
             }),
+            account_journal: team_account::Journal::read(&root),
             root,
             settings,
             changed,
@@ -1273,6 +1288,8 @@ impl Teams {
             legacy: known.legacy(),
             blocking: None,
             certificate_changed: self.changed_certs.lock().contains(&known.host),
+            pins_lost: !known.legacy() && crate::servertrust::doubts(&self.data(), &known.base),
+            account_owed: self.account_owed(&known.host),
             ended: known.ended.clone(),
         };
         let Some(team) = team.filter(|_| joined) else {
@@ -2289,6 +2306,7 @@ impl Teams {
             .filter(|k| k.host.eq_ignore_ascii_case(&host))
             .map(|k| k.id.clone())
             .collect();
+        self.forget_account_pairings(&host).await;
         for id in ids {
             self.forget(&id).await?;
         }
@@ -2319,6 +2337,12 @@ impl Teams {
                 .devices
                 .iter()
                 .filter(|d| !d.revoked)
+                .map(|d| hex::encode(&d.id))
+                .collect(),
+            pending: me
+                .devices
+                .iter()
+                .filter(|d| !d.revoked && d.pending)
                 .map(|d| hex::encode(&d.id))
                 .collect(),
             teams: me
@@ -2442,6 +2466,7 @@ impl Teams {
                     let _ = self.sync_heard(&id).await;
                 }
             }
+            self.settle_account_pairings().await;
             self.read_managed(false).await;
             tokio::time::sleep(every).await;
         }

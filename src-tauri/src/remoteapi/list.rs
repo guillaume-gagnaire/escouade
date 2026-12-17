@@ -203,7 +203,6 @@ escouade_command::commands! {
         commands::team_create,
         commands::team_escrow_new,
         commands::team_confirm_words,
-        commands::team_new_recovery,
         commands::team_invite,
         commands::team_own_device,
         commands::team_refuse,
@@ -217,21 +216,8 @@ escouade_command::commands! {
         commands::team_pair_step,
         commands::team_pair_cancel,
         commands::team_pair_join,
-        // « Ajouter un appareil à mon compte » (MT-8): the code, its steps, and the new device's side.
-        commands::team_account_pair_start,
-        commands::team_account_pair_step,
-        commands::team_account_pair_cancel,
-        commands::team_account_pair_refuse,
-        commands::team_account_join,
-        commands::team_recover,
-        commands::team_recover_look,
-        // « Récupérer une équipe » asked of who runs the server, the entry that blocks a team named to them, and the
-        // server's audit key inscribed (MT-10): the team's, whichever machine the client is on.
-        commands::team_recovery_ask,
-        commands::team_recoveries,
-        commands::team_recover_asked,
-        commands::team_recover_look_asked,
-        commands::team_recovery_forget,
+        // The entry that blocks a team named to who runs the server, and the server's audit key inscribed (MT-10): the
+        // team's, whichever machine the client is on.
         commands::team_ask_drop,
         commands::team_audit_inscribe_server,
         commands::team_sync,
@@ -654,6 +640,23 @@ escouade_command::commands! {
         // out of all of them.
         commands::team_account_pair_admit,
         commands::team_account_remove_device,
+        // « Ajouter un appareil à mon compte » whole (ESC-909): the code that opens the account to a device, its steps, and
+        // the new device's side.
+        commands::team_account_pair_start,
+        commands::team_account_pair_step,
+        commands::team_account_pair_cancel,
+        commands::team_account_pair_refuse,
+        commands::team_account_join,
+        // The recovery key (ESC-909): drawn again, or typed, on the desktop only. « Récupérer une équipe » whole with it:
+        // the request asked of who runs the server, the state shown before anything is written, the team brought back.
+        commands::team_new_recovery,
+        commands::team_recover,
+        commands::team_recover_look,
+        commands::team_recovery_ask,
+        commands::team_recoveries,
+        commands::team_recover_asked,
+        commands::team_recover_look_asked,
+        commands::team_recovery_forget,
         // A machine of the team taken out (OE-1), an administrator's gesture as an admission.
         commands::team_machine_remove,
         // A role changed (TU-2), an administrator's gesture as an admission.
@@ -759,6 +762,7 @@ escouade_command::commands! {
         commands::servers_view,
         commands::servers_recognize,
         commands::servers_claim_lines,
+        commands::servers_prove_again,
         commands::servers_claim,
         commands::servers_claim_team,
         commands::servers_install_state,

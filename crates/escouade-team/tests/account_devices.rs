@@ -1,7 +1,7 @@
 //! « Ajouter un appareil à mon compte » (MT-8, `docs/TEAM-MULTI.md` §3.3, §4.5), end to end against the real
 //! `escouade-team-server`: two devices of one account, two teams. One short code (SPAKE2, one try), one comparison of
 //! six words, and the new device is in both teams; the pins of the servers come with it; a wrong code or other words
-//! let nothing in; « Retirer » takes it out of both teams (a commit in each, the epoch turned) and the server refuses
+//! let nothing in, and the device refused is out of the account (ESC-909); « Retirer » takes it out of both teams (a commit in each, the epoch turned) and the server refuses
 //! it everywhere.
 
 mod common;
@@ -102,6 +102,8 @@ async fn added(w: &World, two: &mut Two, phone: &Place) -> (AccountPairing, Vec<
     assert_eq!(admission.code, shown, "one comparison: the same six words");
     assert_eq!(admission.teams.len(), 2);
     account::admit(
+        &two.a.client().server().clone(),
+        &pairing.grant,
         &admission,
         &shown.words().join(" "),
         &mut [&mut two.a, &mut two.b],
@@ -191,7 +193,10 @@ async fn other_words_admit_nothing() {
     two.a.sync().await.unwrap();
     two.b.sync().await.unwrap();
     let admission = account::admission(&pairing.invitations, &[&two.a, &two.b], NOW).unwrap();
+    let session = two.a.client().server().clone();
     let refused = account::admit(
+        &session,
+        &pairing.grant,
         &admission,
         "abandon ability able about above absent",
         &mut [&mut two.a, &mut two.b],
@@ -207,11 +212,138 @@ async fn other_words_admit_nothing() {
     account::refuse(&pairing.invitations, &mut [&mut two.a, &mut two.b], NOW)
         .await
         .unwrap();
+    account::give_up(
+        &session,
+        &pairing.grant,
+        &pairing.invitations,
+        &mut [&mut two.a, &mut two.b],
+    )
+    .await
+    .unwrap();
     for t in teams.iter_mut() {
         assert!(!t.sync().await.map(|s| s.joined).unwrap_or(false));
     }
     assert_eq!(two.a.members().unwrap()[0].2.len(), 1);
+    out_of_the_account(&two, &phone, &teams).await;
     w.finish().await;
+}
+
+/// ESC-909: the device that entered is out of the account and has no right on the server.
+async fn out_of_the_account(two: &Two, phone: &Place, teams: &[Team]) {
+    let id = teams[0].identity().device.0;
+    let me = two.a.client().server().me().await.unwrap();
+    assert!(me.devices.iter().any(|d| d.id == id && d.revoked));
+    assert_eq!(me.devices.iter().filter(|d| !d.revoked).count(), 1);
+    let session = Team::session(&phone.setup()).unwrap().unwrap();
+    assert!(session.me().await.is_err());
+    assert!(session.server_policy().await.is_err());
+}
+
+/// ESC-909: before its words are compared, the device that entered reads nothing of its teams and has no right on the
+/// server; it waits without an error, its request sent. The window closed then, the server out of reach first: it is
+/// said, and done later, by the hash alone.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_device_not_admitted_has_no_right_and_is_given_up_later_if_the_server_is_mute() {
+    let w = World::new().await;
+    let (laptop, carol, phone) = (w.place(), w.place(), w.place());
+    let mut two = two_teams(&w, &laptop, &carol).await;
+    let (pairing, gift) = pair(&mut two, &phone, |c| c.shown()).await;
+    let (_, mut teams) = account::enter(&phone.setup(), &gift.unwrap())
+        .await
+        .unwrap();
+    let theirs = Team::session(&phone.setup()).unwrap().unwrap();
+    assert_eq!(
+        theirs.server_policy().await.unwrap_err().code(),
+        Some("pending")
+    );
+    for t in teams.iter_mut() {
+        assert_eq!(
+            t.client().read_team(0, None).await.unwrap_err().code(),
+            Some("pending")
+        );
+        let read = t.sync().await.expect("it waits, without an error");
+        assert!(!read.joined && read.entries == 0);
+    }
+    // Its request came, though.
+    two.a.sync().await.unwrap();
+    two.b.sync().await.unwrap();
+    assert!(account::admission(&pairing.invitations, &[&two.a, &two.b], NOW).is_some());
+    let session = two.a.client().server().clone();
+    laptop.liar.lies.lock().unwrap().offline = true;
+    let owed = account::give_up(
+        &session,
+        &pairing.grant,
+        &pairing.invitations,
+        &mut [&mut two.a, &mut two.b],
+    )
+    .await;
+    assert!(
+        matches!(owed, Err(Error::Client(ClientError::Net(_)))),
+        "{owed:?}"
+    );
+    // Here, nobody enters by its invitations any more.
+    assert!(account::admission(&pairing.invitations, &[&two.a, &two.b], NOW).is_none());
+    laptop.liar.lies.lock().unwrap().offline = false;
+    for _ in 0..2 {
+        account::give_up(
+            &session,
+            &pairing.grant,
+            &pairing.invitations,
+            &mut [&mut two.a, &mut two.b],
+        )
+        .await
+        .unwrap();
+    }
+    out_of_the_account(&two, &phone, &teams).await;
+    w.finish().await;
+}
+
+/// ESC-909: an admission cut short between the teams and the server: done again, it ends; given up instead, the device
+/// leaves the groups it had entered.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_admission_cut_short_is_done_again_or_undone() {
+    for again in [true, false] {
+        let w = World::new().await;
+        let (laptop, carol, phone) = (w.place(), w.place(), w.place());
+        let mut two = two_teams(&w, &laptop, &carol).await;
+        let (pairing, gift) = pair(&mut two, &phone, |c| c.shown()).await;
+        let (_, teams) = account::enter(&phone.setup(), &gift.unwrap())
+            .await
+            .unwrap();
+        two.a.sync().await.unwrap();
+        two.b.sync().await.unwrap();
+        let admission = account::admission(&pairing.invitations, &[&two.a, &two.b], NOW).unwrap();
+        let words = admission.code.words().join(" ");
+        // One team's commit went; the rest did not.
+        let (first, own) = &admission.teams[0];
+        let team = if two.a.id() == *first {
+            &mut two.a
+        } else {
+            &mut two.b
+        };
+        team.admit_invitation(own.invitation, &own.code.words().join(" "), NOW)
+            .await
+            .unwrap();
+        let session = two.a.client().server().clone();
+        let both = &mut [&mut two.a, &mut two.b];
+        if again {
+            account::admit(&session, &pairing.grant, &admission, &words, both, NOW)
+                .await
+                .unwrap();
+            let theirs = Team::session(&phone.setup()).unwrap().unwrap();
+            assert_eq!(theirs.me().await.unwrap().devices.len(), 2);
+        } else {
+            account::give_up(&session, &pairing.grant, &pairing.invitations, both)
+                .await
+                .unwrap();
+            for t in [&two.a, &two.b] {
+                let id = teams[0].identity().device;
+                assert!(t.device().leaves().unwrap().iter().all(|l| l.device != id));
+            }
+            out_of_the_account(&two, &phone, &teams).await;
+        }
+        w.finish().await;
+    }
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

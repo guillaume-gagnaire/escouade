@@ -87,7 +87,7 @@ async fn a_wrong_claim_key_is_refused_before_anything_is_signed_or_pinned() {
     assert!(crate::servertrust::pinned_fingerprint(&root, &url).is_none());
     assert!(server.app().claim.is_open(), "the server is not taken");
     // The claim key is kept for a claim that proves it.
-    assert!(servers.claim_secrets().unwrap().1.is_some());
+    assert!(servers.claim_secrets(&url).unwrap().1.is_some());
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -112,7 +112,7 @@ async fn this_computer_takes_a_new_team_server_by_its_key_and_signs_in_as_its_ow
     assert!(claimed.fingerprint.is_some());
     assert!(!server.app().claim.is_open());
     assert!(!server.app().claim.has_claim_key());
-    assert!(servers.claim_secrets().unwrap().1.is_none());
+    assert!(servers.claim_secrets(&url).unwrap().1.is_none());
     // The device's key for the account kept: it signs in, the owner of the server, in no team yet.
     let account = teams.server_account(&url).await.unwrap();
     assert!(account.teams.is_empty());

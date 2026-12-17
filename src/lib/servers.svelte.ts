@@ -127,6 +127,12 @@ export function openServers(
 
 export type ServerKind = 'team' | 'run';
 
+/** A server proved again once the file of the fingerprints was lost (ESC-909): by the fingerprint of its log, or with
+ * none for a public certificate. */
+export function proveAgain(url: string, pasted?: string): Promise<void> {
+  return local<void>('servers_prove_again', { url, pasted });
+}
+
 /** What a step of the recognition found (`servers::recognize::Tried`). */
 export interface Tried {
   step: 'reach' | 'certificate' | 'wellKnown' | 'teamBefore' | 'page' | 'hello';
@@ -155,6 +161,8 @@ export type AddProblem =
   | { kind: 'empty' | 'ssh' | 'http' | 'link' }
   | { kind: 'policy'; message: string }
   | { kind: 'noName' | 'certificate' | 'certificateChanged' | 'notEscouade'; host: string }
+  | { kind: 'redirect'; host: string; to: string }
+  | { kind: 'pinsLost'; host: string; own: boolean }
   | { kind: 'unreachable'; host: string; detail: string }
   | { kind: 'proxy'; host: string; reason: string }
   | { kind: 'teamBefore'; host: string; protocol: number }

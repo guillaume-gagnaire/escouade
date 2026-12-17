@@ -8,7 +8,16 @@
   // with « Ce qu'Escouade a essayé ».
   import { onDestroy, tick } from 'svelte';
   import { t } from '../../lib/i18n';
-  import { adding, openServers, recognize, type AddProblem, type Recognition, type Recognized, type Tried } from '../../lib/servers.svelte';
+  import {
+    adding,
+    openServers,
+    proveAgain,
+    recognize,
+    type AddProblem,
+    type Recognition,
+    type Recognized,
+    type Tried,
+  } from '../../lib/servers.svelte';
   import { readJoin } from '../../lib/team-servers';
   import { app } from '../../lib/state.svelte';
   import Icon from '../Icon.svelte';
@@ -60,6 +69,23 @@
     }
   }
 
+  // The file of the fingerprints was lost (ESC-909): this server proved again, then recognized as any other.
+  let pasted = $state('');
+  async function prove(host: string) {
+    if (busy) return;
+    busy = true;
+    try {
+      await proveAgain(`https://${host}`, pasted.trim() || undefined);
+      pasted = '';
+    } catch (e) {
+      app.toast(String(e), 'error');
+      return;
+    } finally {
+      busy = false;
+    }
+    await submit();
+  }
+
   async function edit() {
     result = null;
     await tick();
@@ -101,6 +127,7 @@
   function detailOf(p: AddProblem): string {
     if (p.kind === 'policy') return p.message;
     if (p.kind === 'proxy') return p.reason;
+    if (p.kind === 'redirect' && p.to) return t('servers.add.problem.redirect.to', { to: p.to });
     return '';
   }
 
@@ -220,6 +247,25 @@
         {#if reached(failed.tried)}{t('servers.add.nothingSent')}{/if}
       </p>
       {#if detailOf(failed.problem)}<p class="said">{detailOf(failed.problem)}</p>{/if}
+      {#if failed.problem.kind === 'pinsLost'}
+        {@const p = failed.problem}
+        <form class="again" onsubmit={(e) => (e.preventDefault(), void prove(p.host))} data-testid="add-server-prove">
+          <p class="said">{t(p.own ? 'servers.add.problem.pinsLost.own' : 'servers.add.problem.pinsLost.public')}</p>
+          {#if p.own}
+            <input
+              class="field mono"
+              bind:value={pasted}
+              autocomplete="off"
+              spellcheck="false"
+              aria-label={t('servers.add.problem.pinsLost.paste')}
+              placeholder={t('servers.add.problem.pinsLost.paste')}
+            />
+          {/if}
+          <button class="btn sm" disabled={busy || (p.own && !pasted.trim())}>
+            {t(p.own ? 'servers.add.problem.pinsLost.prove' : 'servers.add.problem.pinsLost.confirm')}
+          </button>
+        </form>
+      {/if}
       <div class="acts">
         <button class="btn sm" onclick={() => void edit()}>{t('servers.add.editAddress')}</button>
         {#if retriable(failed.problem)}
@@ -333,6 +379,20 @@
     color: var(--muted);
     font-size: 12px;
     font-weight: 600;
+  }
+  .errbox .again {
+    grid-column: 2;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+  }
+  .errbox .again .said {
+    flex-basis: 100%;
+  }
+  .errbox .again .field {
+    flex: 1;
+    min-width: 220px;
   }
   .kinds {
     display: grid;

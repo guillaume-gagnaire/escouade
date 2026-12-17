@@ -37,6 +37,7 @@ function view(list: ServerInfo[], tokensInFile = false, teamList: TeamView[] = [
     server_forget: () => true,
     team_list: () => teamList,
     team_forget_server: () => null,
+    team_server_reprove: () => null,
   });
 }
 
@@ -127,6 +128,39 @@ describe('Réglages › Serveurs', () => {
     expect(screen.getByTestId('servers-keys')).toHaveTextContent(/dans le trousseau de ce poste/);
     expect(screen.queryAllByTestId('server-row')).toHaveLength(0);
     expect(screen.queryByTestId('team-servers-group')).toBeNull();
+    // A new computer's way into the account of another one (ESC-909).
+    expect(screen.getByText('Rejoindre mon compte par un code')).toBeVisible();
+  });
+
+  it('keeps the six words of the account joined while the page gains its first server', async () => {
+    const list: TeamView[] = [];
+    let answer: (v: unknown) => void = () => {};
+    fakeBackend({
+      servers_view: () => ({ servers: [], active: null, tokensInFile: false, thisDevice: 'D' }),
+      team_list: () => list,
+      team_account_join: () => new Promise((r) => (answer = r)),
+    });
+    render(ServersPage);
+    await userEvent.click(await screen.findByText('Rejoindre mon compte par un code'));
+    const form = screen.getByTestId('team-account-join');
+    await userEvent.type(within(form).getByLabelText('Adresse du serveur'), 'https://team.acme.fr');
+    await userEvent.type(within(form).getByLabelText('Code'), 'K7Q4M-2XZ8P');
+    // Unfolded by hand, it stays so while one types.
+    expect(screen.getByTestId('team-account-join-open')).toHaveAttribute('open');
+    await userEvent.click(within(form).getByRole('button', { name: 'Rejoindre' }));
+    // The team is read before the gesture answers: the page is no longer the empty one.
+    list.push(team({ name: 'ACME', joined: false }));
+    await teams.load();
+    expect(await screen.findByTestId('team-servers-group')).toBeVisible();
+    const words = ['bleak', 'provide', 'dream', 'frost', 'safe', 'hub'];
+    answer({ server: 'team.acme.fr', words, teams: list, pins: 0 });
+    const joined = await screen.findByTestId('team-account-joined');
+    expect(
+      within(joined)
+        .getAllByRole('listitem')
+        .map((w) => w.textContent),
+    ).toEqual(words);
+    expect(joined).toBeVisible();
   });
 
   it('opens « Ajouter un serveur » on its one field from the empty state, and goes back to the list', async () => {
@@ -325,6 +359,17 @@ describe('Réglages › Serveurs', () => {
     const server = await screen.findByTestId('team-server');
     expect(server).toHaveTextContent('Injoignable');
     expect(server).toHaveTextContent('Le serveur d’équipe ne répond pas : délai dépassé');
+  });
+
+  it('proves a server again once the file of the fingerprints was lost, and says a refused device still to take out (ESC-909)', async () => {
+    const backend = view([], false, [team({ name: 'Acme', pinsLost: true, accountOwed: true })]);
+    render(ServersPage);
+    const server = await screen.findByTestId('team-server');
+    expect(within(server).getByTestId('account-owed')).toHaveTextContent('Un appareil refusé reste à sortir de ton compte');
+    const form = within(server).getByTestId('pins-lost');
+    await userEvent.type(within(form).getByRole('textbox', { name: 'Empreinte du serveur' }), 'AB3D-EF5G');
+    await userEvent.click(within(form).getByRole('button'));
+    await vi.waitFor(() => expect(backend.called('team_server_reprove')[0]?.args).toEqual({ server: 'team.acme.fr', pasted: 'AB3D-EF5G' }));
   });
 
   it('says of an execution server that it is the machine of a team, read from its own core', async () => {

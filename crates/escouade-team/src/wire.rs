@@ -247,6 +247,9 @@ pub struct AccountDeviceInfo {
     pub revoked: bool,
     #[serde(default)]
     pub seen: Option<i64>,
+    /// Added, its words not compared yet (ESC-909): it has no right.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub pending: bool,
 }
 
 /// A team of the device, and its role there on the server.
@@ -375,6 +378,10 @@ pub struct PairOpen {
 pub struct PairOpened {
     pub slot: String,
     pub expires_in: u64,
+    /// A slot of an account (ESC-909): the device that enters by it has no right until it is admitted. A server of
+    /// before says nothing: no device is added there.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub pending: bool,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -417,6 +424,16 @@ pub struct AccountPairAnswer {
     #[serde(with = "serde_bytes")]
     pub token_hash: Vec<u8>,
     pub teams: Vec<serde_bytes::ByteBuf>,
+    /// This client admits the device it adds (ESC-909).
+    #[serde(default)]
+    pub admits: bool,
+}
+
+/// ESC-909: a device added, given up: its id when it had entered.
+#[derive(Debug, Serialize, Deserialize)]
+pub struct AccountEntryEnded {
+    #[serde(default, with = "opt_bytes", skip_serializing_if = "Option::is_none")]
+    pub device: Option<Vec<u8>>,
 }
 
 /// MT-8: the new device enters the account, with the token of the sealed answer and its key for the server.

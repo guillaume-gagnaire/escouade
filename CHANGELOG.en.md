@@ -40,6 +40,11 @@ To write an entry: one or two short sentences, for a human reader. What they can
 - Team: recovering a team first shows the date of the state found, its members and their devices. Those you remove leave before anything new is written, and those this computer knew had left are already ticked; canceling writes nothing.
 - Team: when a server goes back to an older state, the alert asks whether it was restored and leads to the recovery, without removing the team from the computer.
 - Security: a team server keeps its memory and its speed when a team has written a lot. Reading a long journal no longer slows down the server’s other teams.
+- Teams: “Add a device to my account” gives no right before the six words are compared. A device refused, given up or out of time leaves the account at once; if the server does not answer, Escouade says so and tries again, even after a restart. The team server and the app must both be updated to add a device.
+- Teams: “Join my account with a code” is also there on a computer that has no server yet.
+- Servers: Escouade no longer follows a server’s redirects. “Add a server” says where the address sends, so that you give the server’s own.
+- Servers: if the file of fingerprints cannot be read, Escouade no longer connects to servers without a proof and offers to prove them again, in Settings › Servers or “Add a server”.
+- Security: “Install a server” draws a claim key for each installation, and the answers of a server not known yet are bounded. Recovering a team and making its recovery key again are done on the desktop only.
 
 ## [2.3.0-beta.24] — 2026-12-13
 

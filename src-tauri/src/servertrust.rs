@@ -46,7 +46,9 @@ fn reach_said(e: ReachError) -> String {
     }
 }
 
-/// The builder of the core's HTTP clients for `settings`: its proxy, a time limit.
+/// The builder of the HTTP clients to the servers of Escouade for `settings`: the app's proxy, a time limit. Every
+/// client made of it goes through [`Way`], which follows no redirect (ESC-909); the app's other clients, which are none
+/// of these servers', keep following theirs.
 pub(crate) fn builder_of(settings: &Settings) -> impl Fn() -> reqwest::ClientBuilder + Send + Sync {
     let settings = settings.clone();
     move || {
@@ -129,6 +131,49 @@ fn prove_said(e: ProveError) -> String {
             "Ce serveur a un certificat public, ou est déjà épinglé : il n’y a rien à prouver.",
             "This server has a public certificate, or is pinned already: there is nothing to prove."
         ),
+    }
+}
+
+/// Whether the file of the pins was lost and `url`'s server is to be proved again (ESC-909).
+pub fn doubts(data: &Path, url: &str) -> bool {
+    url.to_ascii_lowercase().starts_with("https://")
+        && escouade_cert::verify::origin_of(url).is_some_and(|o| pins(data).doubts(&o))
+}
+
+/// `url`'s server proved again once the pins were lost: its own certificate by what is `pasted` of its log, a public
+/// one by the person's gesture alone (validated as any site's, at this very moment).
+pub async fn prove_again(
+    settings: &Settings,
+    data: &Path,
+    url: &str,
+    pasted: Option<&str>,
+) -> Result<(), String> {
+    let pasted = pasted.map(str::trim).filter(|p| !p.is_empty());
+    match seen_new(settings, url).await.map_err(reach_said)? {
+        Reached::NeedsProof { refusal, .. } => {
+            let Some(pasted) = pasted else {
+                return Err(said(&refusal));
+            };
+            prove(settings, data, url, &proof_of(pasted))
+                .await
+                .map(drop)
+        }
+        Reached::Ready(_) => {
+            let origin =
+                escouade_cert::verify::origin_of(url).ok_or_else(|| said(&Refusal::Http))?;
+            pins(data)
+                .confirm_public(&origin)
+                .map_err(|e| e.to_string())
+        }
+    }
+}
+
+/// What is pasted of a server's log: its line of the claim code, or its fingerprint.
+fn proof_of(pasted: &str) -> Proof<'_> {
+    if pasted.contains('·') {
+        Proof::LogLine(pasted)
+    } else {
+        Proof::Pasted(pasted)
     }
 }
 
@@ -368,13 +413,9 @@ pub async fn prove_apart(
         public: crate::tls::verifier(&net),
         builder: &builder,
     };
-    let pasted = pasted.trim();
-    let proof = if pasted.contains('·') {
-        Proof::LogLine(pasted)
-    } else {
-        Proof::Pasted(pasted)
-    };
-    client::prove(&way, url, &proof).await.map_err(prove_said)?;
+    client::prove(&way, url, &proof_of(pasted.trim()))
+        .await
+        .map_err(prove_said)?;
     escouade_cert::verify::origin_of(url)
         .and_then(|o| store.get(&o))
         .ok_or_else(|| said(&Refusal::Http))

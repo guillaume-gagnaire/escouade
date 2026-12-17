@@ -341,6 +341,20 @@ export default defineZone('servers', {
         title: 'The certificate of {host} changed without being signed by the old one.',
         next: 'It may not be your server. If it was installed again, remove it and add it again.',
       },
+      redirect: {
+        title: '{host} sends to another address.',
+        next: 'Escouade follows no redirect of a server. Give the address of the server itself.',
+        to: 'It sends to {to}',
+      },
+      pinsLost: {
+        title: 'Prove {host} again.',
+        next: 'The file of the servers’ fingerprints cannot be read on this computer: nothing says which certificate to expect any more.',
+        own: 'Copy the fingerprint from the server’s log.',
+        paste: 'Server fingerprint',
+        prove: 'Prove',
+        public: 'Its certificate is public and valid. Continue if this server never had its own certificate.',
+        confirm: 'Continue with this certificate',
+      },
       notEscouade: {
         title: '{host} answers, but it is not an Escouade server.',
         next: 'Check the address with whoever installed the server.',
@@ -367,7 +381,10 @@ export default defineZone('servers', {
     same: 'The words are the same',
     differ: 'The words differ',
     admitted: { one: 'The new device is in your team.', other: 'The new device is in your {count} teams.' },
-    refused: 'Refused: the new device enters nowhere.',
+    refused: 'Refused: the device is out of your account, it enters nowhere.',
+    expired: 'Time is up: nothing was added. Start again with a new code.',
+    owed: 'The server does not answer: the refused device is not out of your account yet. Escouade tries again until it is, even after a restart.',
+    pendingDevice: 'waiting for the six words, with no right',
     wrongCode: 'Wrong code: it used its one try. Start again with a new code.',
     thisDevice: 'this device',
     remove: 'Remove',
@@ -414,6 +431,9 @@ export default defineZone('servers', {
     removeTitle: 'Remove {server} from this computer?',
     removeText: 'Its teams and your account’s key leave this computer. You stay in these teams: your other devices keep them.',
     removed: '{server} removed from this computer',
+    owed: 'A refused device is still to be taken out of your account: it will be as soon as the server answers.',
+    pinsLost: 'The file of the fingerprints cannot be read: prove this server again',
+    pinsLostText: 'Paste the fingerprint written in its log. If it has a public certificate, leave the field empty.',
   },
   /** “Join with a code” (MT-7, docs/TEAM-MULTI.md § 6.4, design/team-multi `rejoindre`). */
   join: {

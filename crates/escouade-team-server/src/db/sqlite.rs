@@ -33,7 +33,9 @@ CREATE TABLE IF NOT EXISTS devices (
     public_key BLOB NOT NULL UNIQUE,
     created_at INTEGER NOT NULL,
     revoked_at INTEGER,
-    seen_at INTEGER
+    seen_at INTEGER,
+    pending_until INTEGER,
+    grant_hash BLOB
 );
 CREATE INDEX IF NOT EXISTS devices_account ON devices(account_id);
 CREATE TABLE IF NOT EXISTS memberships (
@@ -458,7 +460,8 @@ fn to_device(r: DeviceRow) -> Result<Device> {
 const DEVICE_COLUMNS: &str = "id, team_id, public_key, role, created_at, revoked_at, seen_at, \
      (SELECT account_id FROM devices d WHERE d.id = members.id)";
 
-const ACCOUNT_DEVICE_COLUMNS: &str = "id, account_id, public_key, created_at, revoked_at, seen_at";
+const ACCOUNT_DEVICE_COLUMNS: &str =
+    "id, account_id, public_key, created_at, revoked_at, seen_at, pending_until";
 
 fn account_device_row(r: &rusqlite::Row) -> rusqlite::Result<AccountDeviceRow> {
     Ok((
@@ -468,11 +471,20 @@ fn account_device_row(r: &rusqlite::Row) -> rusqlite::Result<AccountDeviceRow> {
         r.get(3)?,
         r.get(4)?,
         r.get(5)?,
+        r.get(6)?,
     ))
 }
 
-/// A row of `devices`: id, account, key, created, revoked, seen.
-type AccountDeviceRow = (Vec<u8>, Vec<u8>, Vec<u8>, i64, Option<i64>, Option<i64>);
+/// A row of `devices`: id, account, key, created, revoked, seen, waiting until.
+type AccountDeviceRow = (
+    Vec<u8>,
+    Vec<u8>,
+    Vec<u8>,
+    i64,
+    Option<i64>,
+    Option<i64>,
+    Option<i64>,
+);
 
 fn to_account_device(r: AccountDeviceRow) -> Result<AccountDevice> {
     Ok(AccountDevice {
@@ -485,6 +497,7 @@ fn to_account_device(r: AccountDeviceRow) -> Result<AccountDevice> {
         created_at: r.3,
         revoked_at: r.4,
         seen_at: r.5,
+        pending_until: r.6,
     })
 }
 
@@ -530,6 +543,7 @@ fn new_account(c: &Connection, public_key: &[u8; 32], now: i64) -> Result<Accoun
         created_at: now,
         revoked_at: None,
         seen_at: None,
+        pending_until: None,
     })
 }
 
@@ -1210,7 +1224,8 @@ impl Store for Sqlite {
         &self,
         account: Id,
         public_key: [u8; 32],
-        teams: Vec<Membership>,
+        teams: Vec<Id>,
+        waiting: Waiting,
         now: i64,
         quotas: Quotas,
     ) -> Result<AccountDevice> {
@@ -1229,13 +1244,21 @@ impl Store for Sqlite {
             }
             let id: Id = random();
             tx.execute(
-                "INSERT INTO devices (id, account_id, public_key, created_at) VALUES (?1, ?2, ?3, ?4)",
-                params![id.as_slice(), account.as_slice(), public_key.as_slice(), now],
+                "INSERT INTO devices (id, account_id, public_key, created_at, pending_until, grant_hash)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                params![
+                    id.as_slice(),
+                    account.as_slice(),
+                    public_key.as_slice(),
+                    now,
+                    waiting.until,
+                    waiting.grant.as_slice()
+                ],
             )?;
-            for m in &teams {
+            for team in &teams {
                 let count: i64 = tx.query_row(
                     "SELECT COUNT(*) FROM members WHERE team_id = ?1 AND revoked_at IS NULL",
-                    [m.team.as_slice()],
+                    [team.as_slice()],
                     |r| r.get(0),
                 )?;
                 if count >= quotas.devices as i64 {
@@ -1243,7 +1266,7 @@ impl Store for Sqlite {
                 }
                 tx.execute(
                     "INSERT INTO memberships (team_id, device_id, role, created_at) VALUES (?1, ?2, ?3, ?4)",
-                    params![m.team.as_slice(), id.as_slice(), m.role.as_str(), now],
+                    params![team.as_slice(), id.as_slice(), Role::Member.as_str(), now],
                 )?;
             }
             tx.commit()?;
@@ -1254,7 +1277,86 @@ impl Store for Sqlite {
                 created_at: now,
                 revoked_at: None,
                 seen_at: None,
+                pending_until: Some(waiting.until),
             })
+        })
+        .await
+    }
+
+    async fn device_of_grant(&self, account: Id, grant: [u8; 32]) -> Result<Option<AccountDevice>> {
+        self.run(move |c| {
+            c.query_row(
+                &format!(
+                    "SELECT {ACCOUNT_DEVICE_COLUMNS} FROM devices WHERE account_id = ?1 AND grant_hash = ?2"
+                ),
+                params![account.as_slice(), grant.as_slice()],
+                account_device_row,
+            )
+            .optional()?
+            .map(to_account_device)
+            .transpose()
+        })
+        .await
+    }
+
+    async fn admit_account_device(
+        &self,
+        account: Id,
+        by: Id,
+        grant: [u8; 32],
+        now: i64,
+    ) -> Result<Option<Vec<Membership>>> {
+        self.run(move |c| {
+            let tx = c.transaction_with_behavior(TransactionBehavior::Immediate)?;
+            let device: Option<Vec<u8>> = tx
+                .query_row(
+                    "SELECT id FROM devices WHERE account_id = ?1 AND grant_hash = ?2
+                     AND revoked_at IS NULL AND pending_until > ?3",
+                    params![account.as_slice(), grant.as_slice(), now],
+                    |r| r.get(0),
+                )
+                .optional()?;
+            let Some(device) = device else {
+                return Ok(None);
+            };
+            tx.execute(&with_the_roles_of("?1", "?2"), params![device, by.as_slice()])?;
+            tx.execute(
+                "UPDATE devices SET pending_until = NULL WHERE id = ?1",
+                params![device],
+            )?;
+            let mut teams = Vec::new();
+            {
+                let mut stmt = tx.prepare_cached(
+                    "SELECT team_id, role FROM members WHERE id = ?1 AND revoked_at IS NULL ORDER BY team_id",
+                )?;
+                let rows = stmt.query_map(params![device], |r| {
+                    Ok((r.get::<_, Vec<u8>>(0)?, r.get::<_, String>(1)?))
+                })?;
+                for r in rows {
+                    let (team, role) = r?;
+                    teams.push(Membership {
+                        team: id_of(team)?,
+                        role: Role::parse(&role),
+                    });
+                }
+            }
+            tx.commit()?;
+            Ok(Some(teams))
+        })
+        .await
+    }
+
+    async fn waiting_over(&self, now: i64) -> Result<Vec<AccountDevice>> {
+        self.run(move |c| {
+            let mut stmt = c.prepare_cached(&format!(
+                "SELECT {ACCOUNT_DEVICE_COLUMNS} FROM devices WHERE pending_until <= ?1 AND revoked_at IS NULL"
+            ))?;
+            let rows = stmt.query_map([now], account_device_row)?;
+            let mut out = Vec::new();
+            for r in rows {
+                out.push(to_account_device(r?)?);
+            }
+            Ok(out)
         })
         .await
     }
@@ -3271,7 +3373,8 @@ pub(crate) fn check_copy(path: &Path) -> Result<()> {
 }
 
 /// The columns added to a base of protocol 2 made before: a team suspended by the operator, and its own quota (MT-2);
-/// since when an account is empty, and the bytes of a code counted in the quota (MT-9); who made a token. The one list: a server's base
+/// since when an account is empty, and the bytes of a code counted in the quota (MT-9); who made a token; a device that
+/// waits for its admission, and the token it entered with (ESC-909). The one list: a server's base
 /// (`migrate`) and the copy of a PostgreSQL one (`new_copy`) get the same columns, those a backup carries (`COPIED`).
 const ADDED: &[(&str, &str, &str)] = &[
     ("teams", "suspended_at", "INTEGER"),
@@ -3279,6 +3382,8 @@ const ADDED: &[(&str, &str, &str)] = &[
     ("accounts", "idle_since", "INTEGER"),
     ("team_codes", "bytes", "INTEGER NOT NULL DEFAULT 0"),
     ("tokens", "created_by", "BLOB"),
+    ("devices", "pending_until", "INTEGER"),
+    ("devices", "grant_hash", "BLOB"),
 ];
 
 fn add_columns(c: &Connection) -> Result<()> {

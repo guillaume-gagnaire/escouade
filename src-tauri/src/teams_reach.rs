@@ -61,7 +61,8 @@ pub(super) struct Following {
 
 #[derive(Clone)]
 struct Held {
-    transport: Arc<HttpTransport>,
+    /// None while the file of the pins is lost and this server is not proved again (ESC-909): nothing goes to it.
+    transport: Option<Arc<HttpTransport>>,
     /// The key it is pinned to.
     key: Option<[u8; 32]>,
 }
@@ -70,8 +71,12 @@ impl Following {
     pub(super) fn new(base: &str, data: PathBuf, settings: SettingsOf) -> Result<Self, String> {
         let key = servertrust::pinned_key(&data, base);
         let now = settings();
-        let ready = servertrust::client_for(&now, &data, base)?;
-        let transport = Arc::new(over(&now, base, ready)?);
+        let transport = if servertrust::doubts(&data, base) {
+            None
+        } else {
+            let ready = servertrust::client_for(&now, &data, base)?;
+            Some(Arc::new(over(&now, base, ready)?))
+        };
         Ok(Self {
             base: base.to_string(),
             data,
@@ -81,8 +86,23 @@ impl Following {
         })
     }
 
-    fn held(&self) -> Held {
-        self.held.lock().clone()
+    /// The transport as it is, and the key it is pinned to; made now when the server has just been proved again.
+    fn held(&self) -> Result<(Arc<HttpTransport>, Option<[u8; 32]>), ClientError> {
+        let mut held = self.held.lock();
+        if let Some(t) = &held.transport {
+            return Ok((t.clone(), held.key));
+        }
+        let key = servertrust::pinned_key(&self.data, &self.base);
+        let settings = (self.settings)();
+        let t = servertrust::client_for(&settings, &self.data, &self.base)
+            .and_then(|ready| over(&settings, &self.base, ready))
+            .map(Arc::new)
+            .map_err(ClientError::Net)?;
+        *held = Held {
+            transport: Some(t.clone()),
+            key,
+        };
+        Ok((t, key))
     }
 
     /// The transport over the pin as it is now, when it moved since `used`.
@@ -98,7 +118,7 @@ impl Following {
                 .and_then(|ready| over(&settings, &self.base, ready));
             match made {
                 Ok(t) => {
-                    let transport = Arc::new(t);
+                    let transport = Some(Arc::new(t));
                     *held = Held { transport, key };
                 }
                 Err(e) => {
@@ -107,7 +127,7 @@ impl Following {
                 }
             }
         }
-        Some(held.transport.clone())
+        held.transport.clone()
     }
 
     /// After a failure over the pin `used`: the transport to try again by, if the server's certificate moved.
@@ -135,9 +155,9 @@ impl Following {
 #[async_trait]
 impl Transport for Following {
     async fn call(&self, call: Call) -> Result<Reply, ClientError> {
-        let held = self.held();
-        match held.transport.call(call.clone()).await {
-            Err(ClientError::Net(e)) => match self.follow(held.key).await {
+        let (transport, key) = self.held()?;
+        match transport.call(call.clone()).await {
+            Err(ClientError::Net(e)) => match self.follow(key).await {
                 Some(t) => t.call(call).await,
                 None => Err(ClientError::Net(e)),
             },
@@ -146,9 +166,9 @@ impl Transport for Following {
     }
 
     async fn live(&self, path: &str, token: &str) -> Result<Box<dyn LiveSocket>, ClientError> {
-        let held = self.held();
-        match held.transport.live(path, token).await {
-            Err(ClientError::Net(e)) => match self.follow(held.key).await {
+        let (transport, key) = self.held()?;
+        match transport.live(path, token).await {
+            Err(ClientError::Net(e)) => match self.follow(key).await {
                 Some(t) => t.live(path, token).await,
                 None => Err(ClientError::Net(e)),
             },
@@ -157,7 +177,8 @@ impl Transport for Following {
     }
 
     fn protocol(&self) -> u32 {
-        self.held().transport.protocol()
+        self.held()
+            .map_or(escouade_team::wire::PROTOCOL, |(t, _)| t.protocol())
     }
 }
 
@@ -202,6 +223,11 @@ impl Teams {
         let Ok(known) = self.known(id) else {
             return Passage::Same;
         };
+        if servertrust::doubts(&self.data(), &known.base) {
+            return Passage::Refused(servertrust::said(&Refusal::PinsUnreadable {
+                host: known.host,
+            }));
+        }
         let Some((origin, pin)) = self.pin_of(&known.base) else {
             return Passage::Same;
         };
@@ -293,19 +319,24 @@ impl Teams {
 
     /// The new certificate of a server installed again, proved by what its log says (the fingerprint, or the claim line):
     /// pinned in place of the old one. The old pin stays when the proof does not hold. Its teams are then read, and an
-    /// administrator's device says the certificate to each.
+    /// administrator's device says the certificate to each. The same gesture proves a server again once the file of the
+    /// pins was lost (ESC-909), nothing pasted for a public certificate.
     pub async fn reprove(&self, server: &str, pasted: &str) -> Result<(), String> {
         let (base, host) = self.base_for(server)?;
         let settings = (self.settings)();
-        let pin = servertrust::prove_apart(&settings, &base, pasted).await?;
-        let origin = escouade_cert::verify::origin_of(&base)
-            .ok_or_else(|| servertrust::said(&Refusal::Http))?;
-        if pin.kind != escouade_cert::Kind::Team {
-            return Err(servertrust::kind_changed(servertrust::ServerKind::Run));
+        if servertrust::doubts(&self.data(), &base) {
+            servertrust::prove_again(&settings, &self.data(), &base, Some(pasted)).await?;
+        } else {
+            let pin = servertrust::prove_apart(&settings, &base, pasted).await?;
+            let origin = escouade_cert::verify::origin_of(&base)
+                .ok_or_else(|| servertrust::said(&Refusal::Http))?;
+            if pin.kind != escouade_cert::Kind::Team {
+                return Err(servertrust::kind_changed(servertrust::ServerKind::Run));
+            }
+            servertrust::pins(&self.data())
+                .set(&origin, Some(pin))
+                .map_err(|e| e.to_string())?;
         }
-        servertrust::pins(&self.data())
-            .set(&origin, Some(pin))
-            .map_err(|e| e.to_string())?;
         self.changed_certs.lock().remove(&host);
         let ids: Vec<String> = self
             .known

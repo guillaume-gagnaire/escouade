@@ -6,7 +6,7 @@
  */
 
 /** The protocol this client speaks. */
-export const PROTOCOL = 2;
+export const PROTOCOL = 3;
 
 /** The oldest protocol of a server this client still speaks to. */
 export const MIN_SERVER_PROTOCOL = 1;

@@ -107,6 +107,9 @@ pub enum Error {
     CodeTried,
     #[error("no such code: its time is over, or it served")]
     CodeGone,
+    /// A device added to the account was not admitted in time, or was given up (ESC-909): the server let it go.
+    #[error("the new device waited too long: start again with a new code")]
+    DeviceTooLate,
     // === The entry by the team code (MT-6) ===
     /// The code was replaced, taken away or expired between the card read and the request.
     #[error("this code finds no team on this server")]

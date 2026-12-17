@@ -97,12 +97,67 @@ fn net(e: reqwest::Error) -> ReachError {
     ReachError::Net(text)
 }
 
+impl Way<'_> {
+    /// The builder of a client to a server of Escouade: **it follows no redirect** (ESC-909). A server never sends
+    /// elsewhere; an address that does is said to the person ([`redirected`]), and nothing goes where it points.
+    pub fn client_builder(&self) -> reqwest::ClientBuilder {
+        (self.builder)().redirect(reqwest::redirect::Policy::none())
+    }
+}
+
+/// The longest address shown from a redirect.
+const SHOWN: usize = 120;
+
+/// Where an answer that redirects points, as the person is shown it: its origin and its path, never its query; empty
+/// when it names none. None for an answer that does not redirect.
+pub fn redirected(reply: &reqwest::Response) -> Option<String> {
+    if !matches!(reply.status().as_u16(), 300..=303 | 305..=308) {
+        return None;
+    }
+    let to = reply
+        .headers()
+        .get("location")
+        .and_then(|l| l.to_str().ok())
+        .and_then(|l| reply.url().join(l).ok());
+    let Some(to) = to else {
+        return Some(String::new());
+    };
+    let Some(host) = to.host_str() else {
+        return Some(format!("{}:", to.scheme()).chars().take(SHOWN).collect());
+    };
+    let port = to.port().map(|p| format!(":{p}")).unwrap_or_default();
+    let shown = format!("{}://{host}{port}{}", to.scheme(), to.path());
+    Some(shown.chars().take(SHOWN).collect())
+}
+
+/// The body of an answer, `max` bytes at most, and whether there was more: what is past is never read (ESC-909), so a
+/// server never makes the app take more than it asked.
+pub async fn read_at_most(
+    mut reply: reqwest::Response,
+    max: usize,
+) -> Result<(Vec<u8>, bool), reqwest::Error> {
+    let mut body = Vec::new();
+    while let Some(piece) = reply.chunk().await? {
+        let room = max - body.len();
+        if piece.len() > room {
+            body.extend_from_slice(&piece[..room]);
+            return Ok((body, true));
+        }
+        body.extend_from_slice(&piece);
+    }
+    Ok((body, false))
+}
+
+/// The largest answer of a server before it is known: `/.well-known/escouade`, with its chain of rotations.
+pub const MAX_ANSWER: usize = 64 << 10;
+
 /// The probe: `GET /.well-known/escouade`, with a client that accepts a server's own certificate to see it, and sends
 /// nothing but this request (no token, no code, no cookie). What it saw, and the answer when there is one.
 async fn probe(way: &Way<'_>, origin: &str) -> Result<(Seen, Option<WellKnown>), ReachError> {
     let seen = Arc::new(Mutex::new(None));
     let config = client_config(way.public.clone(), Accept::Probe, seen.clone());
-    let client = (way.builder)()
+    let client = way
+        .client_builder()
         .use_preconfigured_tls(config)
         .build()
         .map_err(net)?;
@@ -115,8 +170,16 @@ async fn probe(way: &Way<'_>, origin: &str) -> Result<(Seen, Option<WellKnown>),
     match (answer, seen_now) {
         (_, Some(Seen::Refused)) => Err(ReachError::Refused(Refusal::BadCertificate { host })),
         (Ok(reply), Some(seen)) => {
+            if let Some(to) = redirected(&reply) {
+                return Err(ReachError::Refused(Refusal::Redirects { host, to }));
+            }
             let ok = reply.status().is_success();
-            let bytes = reply.bytes().await.map_err(net)?;
+            let (bytes, more) = read_at_most(reply, MAX_ANSWER).await.map_err(net)?;
+            if more {
+                return Err(ReachError::Net(format!(
+                    "the server's answer is larger than {MAX_ANSWER} bytes"
+                )));
+            }
             Ok((seen, ok.then(|| WellKnown::read(&bytes)).flatten()))
         }
         (Err(e), _) => Err(net(e)),
@@ -124,12 +187,13 @@ async fn probe(way: &Way<'_>, origin: &str) -> Result<(Seen, Option<WellKnown>),
     }
 }
 
-/// The client that carries secrets to `url`: pinned when the server is, public validation alone else. No probe.
+/// The client that carries secrets to `url`: pinned when the server is, public validation alone else (refused while the
+/// pins are lost, [`PinStore::doubts`]). No probe.
 pub fn secure(way: &Way<'_>, url: &str) -> Result<Ready, ReachError> {
     check_url(url).map_err(ReachError::Refused)?;
     let (tls, _) = http_origin(url).ok_or(ReachError::Refused(Refusal::Http))?;
     if !tls {
-        let client = (way.builder)().build().map_err(net)?;
+        let client = way.client_builder().build().map_err(net)?;
         return Ok(Ready {
             client,
             tls: None,
@@ -138,12 +202,18 @@ pub fn secure(way: &Way<'_>, url: &str) -> Result<Ready, ReachError> {
         });
     }
     let origin = origin_of(url).ok_or(ReachError::Refused(Refusal::Http))?;
+    if way.pins.doubts(&origin) {
+        return Err(ReachError::Refused(Refusal::PinsUnreadable {
+            host: refusal::host_of(url).unwrap_or_default(),
+        }));
+    }
     let config = Arc::new(client_config(
         way.public.clone(),
         way.pins.accept_for(&origin),
         Arc::new(Mutex::new(None)),
     ));
-    let client = (way.builder)()
+    let client = way
+        .client_builder()
         .use_preconfigured_tls((*config).clone())
         .build()
         .map_err(net)?;

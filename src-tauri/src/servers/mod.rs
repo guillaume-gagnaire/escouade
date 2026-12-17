@@ -708,15 +708,29 @@ impl Servers {
     }
 
     /// The secrets of a claim of a team server (MT-2, `docs/TEAM-MULTI.md` §5: this computer's one owner key, for both
-    /// kinds of servers): its owner key's seed, and the claim key that waits for a claim. Never shown.
-    pub fn claim_secrets(&self) -> Result<([u8; 32], Option<[u8; 32]>)> {
+    /// kinds of servers): its owner key's seed, and the claim key that waits for the claim of `url`. Never shown.
+    pub fn claim_secrets(&self, url: &str) -> Result<([u8; 32], Option<[u8; 32]>)> {
         let store = self.claim_store();
-        Ok((claim::owner_seed(&*store)?, claim::claim_key(&*store)))
+        Ok((claim::owner_seed(&*store)?, self.claim_key_of(url)))
     }
 
-    /// The claim key proved a certificate: forgotten (one use).
-    pub fn claim_key_used(&self) {
-        claim::forget_claim_key(&*self.claim_store());
+    /// The claim key `url`'s server may hold: the one of the installation that made it, else the one of the lines copied
+    /// by hand (ESC-909: never one for the other).
+    fn claim_key_of(&self, url: &str) -> Option<[u8; 32]> {
+        let store = self.claim_store();
+        match self.installed_at(url) {
+            Some(service) => claim::install_key(&*store, &service),
+            None => claim::claim_key(&*store),
+        }
+    }
+
+    /// The claim key proved the certificate of `url`: forgotten (one use).
+    pub fn claim_key_used(&self, url: &str) {
+        let store = self.claim_store();
+        match self.installed_at(url) {
+            Some(_) => claim::forget_install_key(&*store),
+            None => claim::forget_claim_key(&*store),
+        }
     }
 
     /// This computer's owner key, as `ESCOUADE_OWNER` holds it: what « Ce serveur t'attend » compares.
@@ -750,7 +764,7 @@ impl Servers {
             None => match claim::owner_seed(&*store) {
                 Ok(seed) => claim::ClaimWay::Owner {
                     seed,
-                    claim_key: claim::claim_key(&*store),
+                    claim_key: self.claim_key_of(&ask.url),
                     pasted: ask.pasted.clone().filter(|p| !p.trim().is_empty()),
                 },
                 Err(e) => {
@@ -786,7 +800,7 @@ impl Servers {
                 }
             };
         if claimed.used_claim_key {
-            claim::forget_claim_key(&*store);
+            self.claim_key_used(&ask.url);
         }
         let id = self.known_by_address(&ask.url, &ask.name, &host, claimed);
         log::info!("servers: this computer claimed the server {host}");

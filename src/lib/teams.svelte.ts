@@ -162,6 +162,10 @@ export interface TeamView {
   blocking?: BlockingEntryView | null;
   /** The server presents another certificate, that nothing proves yet (MT-10): its fingerprint may be pasted. */
   certificateChanged?: boolean;
+  /** The file of the fingerprints was lost (ESC-909): the server is proved again before anything goes to it. */
+  pinsLost?: boolean;
+  /** A device refused or given up is still in the account there: the server did not answer yet (ESC-909). */
+  accountOwed?: boolean;
   /** « Quitter » or « Effacer l'équipe » (MT-4): nothing of it is read any more, its copies stay until it is removed here. */
   ended?: 'left' | 'erased' | null;
 }
@@ -169,6 +173,8 @@ export interface TeamView {
 /** This device's account on a team server (`GET /v2/me`, MT-3). */
 export interface ServerAccountView {
   server: string;
+  /** The devices that wait for their six words to be compared: no right until then (ESC-909). */
+  pending?: string[];
   account: string;
   devices: string[];
   /** This device's own id, hex: never offered to « Retirer » (MT-8). */
@@ -246,7 +252,9 @@ export interface AccountPairView {
   code: string;
   server: string;
   expiresAt: number;
-  state: 'waiting' | 'sent' | 'words' | 'admitted' | 'refused' | 'wrongCode';
+  state: 'waiting' | 'sent' | 'words' | 'admitted' | 'refused' | 'expired' | 'wrongCode';
+  /** Refused or expired while the server did not answer: the device is taken out of the account as soon as it does. */
+  owed?: boolean;
   words: string[];
   /** How many teams of the account the new device enters. */
   teams: number;

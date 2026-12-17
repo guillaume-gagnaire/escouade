@@ -11,7 +11,9 @@ additive ESC-865 : la demande d'entrée par le code (POST /v2/accounts, /v2/team
 additive ESC-869 : récupération demandée, entrée bloquante signalée, clé d'audit, mise à jour, sauvegarde, certificat qu'un administrateur a signé, taille d'un fichier dans la politique, compte d'un appareil
 additive ESC-905 : rien sur le fil ; les pages, les instantanés et le direct comptés dans le budget de mémoire (une place prise répond 429 rate_limited, une entrée trop grande pour une trame donne lagged)
 additive ESC-906 : les jetons d'inscription d'une équipe listés et annulés par ses administrateurs (GET /v2/teams/{team}/devices/enrollments, DELETE /v2/teams/{team}/devices/enrollments/{enrollment})
+additive ESC-909 : l'appareil ajouté au compte attend son admission (POST /v2/accounts/devices/entries/{grant}/admit et …/revoke, pending dans /v2/me et dans l'ouverture d'un code, admits dans la réponse scellée)
 code address -
+code app_too_old -
 code bad_body -
 code bad_cbor -
 code bad_device -
@@ -63,6 +65,7 @@ code not_operator -
 code not_owner -
 code pair_gone -
 code pair_tried -
+code pending -
 code protocol_too_new -
 code quota -
 code rate_limited -
@@ -103,7 +106,7 @@ route DELETE /v2/teams/{team}/requests/{request} dba33d46a98ae0be
 route GET /v2/accounts/devices/pair/{slot}/try 5ac0bd1f306340dc
 route GET /v2/codes/{lookup} b86b37a1e0fe466a
 route GET /v2/live 770eb748654c1c71
-route GET /v2/me 99f7ff7d420f75c4
+route GET /v2/me 289a959c0f0d4044
 route GET /v2/pair/{slot} e261e185c51e6976
 route GET /v2/passages/{team} 6283b1dcbe96bb95
 route GET /v2/server/asked 10dfb05802bea9df
@@ -136,8 +139,10 @@ route GET /v2/teams/{team}/snapshots/unreadable 26bf66570c5d0345
 route GET /v2/teams/{team}/stream 6f281bd7b1fd7af8
 route POST /v2/accounts f0f6c353e706d115
 route POST /v2/accounts/devices d531412ddd671ab7
-route POST /v2/accounts/devices/pair 75f586da8d92ce48
-route POST /v2/accounts/devices/pair/{slot}/answer a780f90122effb25
+route POST /v2/accounts/devices/entries/{grant}/admit da64e626b4f70ed3
+route POST /v2/accounts/devices/entries/{grant}/revoke bc22ba36784e6646
+route POST /v2/accounts/devices/pair d768d997f12d8809
+route POST /v2/accounts/devices/pair/{slot}/answer 5d8b807036fa8bd2
 route POST /v2/accounts/devices/{device}/revoke 16ad1520f5fb89fe
 route POST /v2/auth/challenge 833846b37b88b8bc
 route POST /v2/auth/session 6560bba987e0966d
@@ -168,7 +173,7 @@ route POST /v2/teams/{team}/devices/{device}/role 485191d001619c0f
 route POST /v2/teams/{team}/leases/{name} 4a744338495f425d
 route POST /v2/teams/{team}/leases/{name}/release 50fb34f6184ac60e
 route POST /v2/teams/{team}/leases/{name}/renew 50fb34f6184ac60e
-route POST /v2/teams/{team}/pair a135efefef2b742c
+route POST /v2/teams/{team}/pair 3572ff42921cdc19
 route POST /v2/teams/{team}/pair/{slot}/answer a1afb0fda77c1f21
 route POST /v2/teams/{team}/projects/{project}/claims/{ticket} 496545b58fb1c8f6
 route POST /v2/teams/{team}/projects/{project}/claims/{ticket}/hand c564ed2632e42b9c
@@ -193,10 +198,11 @@ route PUT /v2/teams/{team}/projects/{project}/snapshot eae808223e09adec
 type AccessWire 03d6876604110018
 type AccountAsk 8a156dae2aba18f9
 type AccountDeviceAdded a8af79fc158f83e8
-type AccountDeviceInfo 65894161bcebd7f1
+type AccountDeviceInfo a3fa83b56b9f5816
 type AccountDeviceRequest 93ac294dff5501ae
+type AccountEntryEnded 0a882c01045f8f50
 type AccountMade 5818e14170a5e902
-type AccountPairAnswer 645b772538d2f03a
+type AccountPairAnswer a838437fdce89c47
 type AppendRequest 2865ce6e723e308d
 type Appended b9a7f799ac1692b1
 type CertificateRotated dec508b3df2c46be
@@ -240,12 +246,12 @@ type Lease 3927463d95c9b12e
 type LeaseAnswer c5b72a16e85f0d0e
 type LeaseFenceWire 9ff4cd896edf68d1
 type LeaveBody 7d0107b3611eb099
-type Me af18a9d97907abd5
+type Me 1b280e6eee17b59a
 type OwnRequestInfo 70af0503c6a69c2b
 type PairAnswer 8a6d09fb36d77474
 type PairMessage b5708496cd256659
 type PairOpen 7de75a708cf23995
-type PairOpened 1966c6e609716c89
+type PairOpened 95931f13acb65b53
 type PairTake a51afb258424d67b
 type PairTried 8df20eaaa5c8953d
 type PairTry 62ea59fe9908c7bb

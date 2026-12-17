@@ -70,6 +70,9 @@ pub enum ClaimError {
     /// server is taken by a key this device lost.
     #[error("the keychain: {0}")]
     Keychain(String),
+    /// The server is refused before anything is said to it: its certificate, an address that sends elsewhere…
+    #[error("{0}")]
+    Refusal(escouade_cert::Refusal),
     #[error("{0}")]
     Net(String),
 }
@@ -92,9 +95,7 @@ pub async fn claim(
     let address = url.trim().trim_end_matches('/').to_string();
     let origin = escouade_cert::verify::origin_of(&address)
         .ok_or_else(|| ClaimError::Reach("an unreadable address".into()))?;
-    let reached = reach(way, &address)
-        .await
-        .map_err(|e| ClaimError::Reach(e.to_string()))?;
+    let reached = reach(way, &address).await.map_err(reach_error)?;
     // The client of the claim, the fingerprint it signs, the code it sends, the MAC to check on the challenge.
     let mut used_claim_key = false;
     let mut mac_check: Option<MacCheck<'_>> = None;
@@ -147,7 +148,8 @@ pub async fn claim(
                 Accept::Probe,
                 seen.clone(),
             );
-            let probe = (way.builder)()
+            let probe = way
+                .client_builder()
                 .use_preconfigured_tls(config)
                 .build()
                 .map_err(net)?;
@@ -203,7 +205,7 @@ pub async fn claim(
                     )
                     .map_err(ClaimError::Proof)?;
                 // Pinned: the claim goes on the pinned connection.
-                ready = secure(way, &address).map_err(|e| ClaimError::Reach(e.to_string()))?;
+                ready = secure(way, &address).map_err(reach_error)?;
             }
             let message = c::message(
                 "team",
@@ -238,10 +240,17 @@ pub async fn claim(
     })
 }
 
+fn reach_error(e: escouade_cert::client::ReachError) -> ClaimError {
+    match e {
+        escouade_cert::client::ReachError::Refused(r) => ClaimError::Refusal(r),
+        escouade_cert::client::ReachError::Net(e) => ClaimError::Reach(e),
+    }
+}
+
 fn prove_error(e: escouade_cert::client::ProveError) -> ClaimError {
     match e {
         escouade_cert::client::ProveError::Proof(p) => ClaimError::Proof(p),
-        escouade_cert::client::ProveError::Reach(r) => ClaimError::Reach(r.to_string()),
+        escouade_cert::client::ProveError::Reach(r) => reach_error(r),
         escouade_cert::client::ProveError::NotOwn => ClaimError::Proof(ProofError::Mismatch),
     }
 }
@@ -262,8 +271,20 @@ async fn post<B: serde::Serialize, R: serde::de::DeserializeOwned>(
         .send()
         .await
         .map_err(net)?;
+    if let Some(to) = escouade_cert::client::redirected(&r) {
+        let host = escouade_cert::refusal::host_of(address).unwrap_or_default();
+        return Err(ClaimError::Refusal(escouade_cert::Refusal::Redirects {
+            host,
+            to,
+        }));
+    }
     let status = r.status();
-    let bytes = r.bytes().await.map_err(net)?;
+    let (bytes, more) = escouade_cert::client::read_at_most(r, escouade_cert::client::MAX_ANSWER)
+        .await
+        .map_err(net)?;
+    if more {
+        return Err(net("the server's answer is too large"));
+    }
     if status.is_success() {
         wire::decode(&bytes).map_err(net)
     } else {

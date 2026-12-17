@@ -50,6 +50,10 @@ enum Fake {
     Hello,
     /// A web server, not Escouade.
     Other,
+    /// One that sends elsewhere.
+    Redirects(SocketAddr),
+    /// One whose answer does not end.
+    Endless,
 }
 
 fn answer(status: &str, content_type: &str, extra: &str, body: &[u8]) -> Vec<u8> {
@@ -165,6 +169,25 @@ async fn fake(fake: Fake) -> (SocketAddr, Seen) {
                         "",
                         br#"<!doctype html><html><head><meta name="escouade-served" content="escouade-server" /></head></html>"#,
                     ),
+                    (Fake::Redirects(to), _) => answer(
+                        "302 Found",
+                        "text/html",
+                        &format!("location: http://{to}/accueil?q=1\r\n"),
+                        b"",
+                    ),
+                    (Fake::Endless, _) => {
+                        let _ = stream
+                            .write_all(b"HTTP/1.1 200 OK\r\ncontent-type: text/html\r\nconnection: close\r\n\r\n")
+                            .await;
+                        let piece = vec![b'x'; 64 << 10];
+                        for _ in 0..1024 {
+                            if stream.write_all(&piece).await.is_err() {
+                                break;
+                            }
+                            seen.frames.lock().unwrap().push(String::new());
+                        }
+                        return;
+                    }
                     (Fake::Other, "/") => answer("200 OK", "text/html", "", b"<html>intranet</html>"),
                     _ => not_found(),
                 };
@@ -485,6 +508,62 @@ async fn each_failure_says_what_happened() {
             host: "nothing-here.invalid".into()
         }
     );
+}
+
+/// An address that sends elsewhere is said, with where, and nothing is asked there (ESC-909). The app's other clients (the
+/// updates, the voice models, the store…) keep following theirs: a download goes through one.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_redirect_is_said_and_not_followed_the_apps_other_clients_follow_theirs() {
+    let dir = tempfile::tempdir().unwrap();
+    let (elsewhere, asked) = fake(Fake::WellKnownTeam).await;
+    let (addr, _) = fake(Fake::Redirects(elsewhere)).await;
+    let Recognition::Problem { problem, .. } =
+        recognized(dir.path(), &format!("http://{addr}")).await
+    else {
+        panic!("followed")
+    };
+    assert_eq!(
+        problem,
+        AddProblem::Redirect {
+            host: addr.to_string(),
+            to: format!("http://{elsewhere}/accueil"),
+        }
+    );
+    assert!(asked.heads().is_empty(), "{:?}", asked.heads());
+
+    let app = crate::tls::app_builder(&Settings::default())
+        .unwrap()
+        .build()
+        .unwrap();
+    let reply = app.get(format!("http://{addr}/file")).send().await.unwrap();
+    assert_eq!(reply.url().port(), Some(elsewhere.port()));
+    assert_eq!(asked.heads().len(), 1);
+}
+
+/// A server whose answer does not end: the recognition reads the head of it and stops (ESC-909).
+#[tokio::test(flavor = "multi_thread")]
+async fn an_answer_without_an_end_is_read_at_its_head_only() {
+    let dir = tempfile::tempdir().unwrap();
+    let (addr, seen) = fake(Fake::Endless).await;
+    let found = tokio::time::timeout(
+        std::time::Duration::from_secs(20),
+        recognized(dir.path(), &format!("http://{addr}")),
+    )
+    .await
+    .expect("it ends");
+    assert!(
+        matches!(
+            &found,
+            Recognition::Problem {
+                problem: AddProblem::NotEscouade { .. },
+                ..
+            }
+        ),
+        "{found:?}"
+    );
+    // What the system's buffers took, not the 64 MiB of each answer.
+    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    assert!(seen.frames().len() < 1024, "{}", seen.frames().len());
 }
 
 #[tokio::test(flavor = "multi_thread")]

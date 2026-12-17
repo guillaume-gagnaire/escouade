@@ -14,6 +14,10 @@
 //!   codes of all its requests ([`AccountCode`]); the screen of the device in the account shows the same six words once
 //!   it read every request. One comparison admits it in every team (a commit « ses propres appareils » in each, which
 //!   the roster's rules let a member make); different words refuse them all (SR2-08).
+//! - **No right before the words** (ESC-909): the device that entered waits on the server, which serves it nothing but
+//!   its request to enter; [`admit`], once every team's commit is made, lifts that. Words that differ, a code given up,
+//!   a time over: [`give_up`] takes the device out of the account, by the hash of the token alone, which the app keeps
+//!   until it is done. A server that does not make a device wait gets none.
 //! - **Retirer un appareil**: the server first (the device is revoked, every membership ends, its sessions close, each
 //!   team hears it), then a commit in each team takes it out of the group, and the epoch's keys turn.
 //!
@@ -39,6 +43,10 @@ use crate::Error;
 /// The identities of the account's PAKE: never those of a team's pairing (`pairing.rs`).
 const SIDE_A: &[u8] = b"escouade/account-pair/v1/device-in-the-account";
 const SIDE_B: &[u8] = b"escouade/account-pair/v1/new-device";
+
+/// How long after its code is shown a device may still be admitted: past it, the pairing is given up. Less than what the
+/// server lets a device wait (30 minutes from its entry).
+pub const ADMISSION_SECS: u64 = 20 * 60;
 
 /// What the gift says of its form.
 const GIFT_VERSION: u32 = 1;
@@ -134,6 +142,10 @@ pub struct AccountPairing {
     pub expires_at: u64,
     spake: Option<Spake2<Ed25519Group>>,
     pub state: AccountPairState,
+    /// The token the new device will enter with, drawn with the code: its hash is known before anything is sent.
+    token: Zeroizing<String>,
+    /// Its SHA-256: what [`admit`] and [`give_up`] name the new device by.
+    pub grant: [u8; 32],
     /// The invitations made for the new device: (team, invitation).
     pub invitations: Vec<([u8; 16], [u8; 16])>,
 }
@@ -163,11 +175,18 @@ impl AccountPairing {
         );
         let opened = session.account_pair_open(&message).await?;
         code.slot = opened.slot;
+        if !opened.pending {
+            let _ = session.account_pair_close(&code.slot).await;
+            return Err(Error::Client(ClientError::NotServed));
+        }
+        let token = Zeroizing::new(hex::encode(crate::team::random::<16>()));
         Ok(AccountPairing {
             code,
             expires_at: now.saturating_add(opened.expires_in),
             spake: Some(spake),
             state: AccountPairState::Waiting,
+            grant: Sha256::digest(token.as_bytes()).into(),
+            token,
             invitations: Vec::new(),
         })
     }
@@ -222,19 +241,17 @@ impl AccountPairing {
                     .unwrap_or_default(),
             });
         }
-        let token = hex::encode(crate::team::random::<16>());
         let gift = Gift {
             version: GIFT_VERSION,
-            token: token.clone(),
+            token: self.token.to_string(),
             teams: gift_teams,
             pins: pins.to_vec(),
         };
         let plain =
             Zeroizing::new(serde_json::to_vec(&gift).map_err(|e| Error::Encoding(e.to_string()))?);
         let sealed = seal(&key, &self.code.slot, &plain);
-        let hash: [u8; 32] = Sha256::digest(token.as_bytes()).into();
         session
-            .account_pair_answer(&self.code.slot, sealed, hash, &ids)
+            .account_pair_answer(&self.code.slot, sealed, self.grant, &ids)
             .await
             .map_err(gone)?;
         self.state = AccountPairState::Sent;
@@ -293,8 +310,12 @@ pub fn admission(
 }
 
 /// The person confirmed the six words were those of the new device's screen: admitted in every team (a commit in
-/// each). Other words: [`crate::crypto::InvitationError::CodeMismatch`], nothing admitted (then [`refuse`]).
+/// each), then on the server, where it had no right until here. Other words:
+/// [`crate::crypto::InvitationError::CodeMismatch`], nothing admitted (then [`refuse`] and [`give_up`]). Cut short, it
+/// is done again: a team that took the device already is passed over.
 pub async fn admit(
+    session: &ServerSession,
+    grant: &[u8; 32],
     admission: &AccountAdmission,
     words: &str,
     teams: &mut [&mut Team],
@@ -311,25 +332,62 @@ pub async fn admit(
             .iter_mut()
             .find(|t| t.id() == *team_id)
             .ok_or_else(|| Error::Refused("a team of the account is no longer here".into()))?;
+        if team.has_device(a.joiner.device)? {
+            continue;
+        }
         let own = a.code.words().join(" ");
         team.admit_invitation(a.invitation, &own, now).await?;
+    }
+    if !session.account_entry_admit(grant).await? {
+        return Err(Error::DeviceTooLate);
+    }
+    Ok(())
+}
+
+/// Gives up a device being added (ESC-909): the words differed, the window was closed, the time is over. Its
+/// `invitations` are dropped here first, whatever the server; then the server takes the device out of the account, or
+/// out of reach when it had not entered; then a commit takes it out of a group an admission cut short had put it in. An
+/// error: it is still to do, and done again without harm.
+pub async fn give_up(
+    session: &ServerSession,
+    grant: &[u8; 32],
+    invitations: &[([u8; 16], [u8; 16])],
+    teams: &mut [&mut Team],
+) -> Result<(), Error> {
+    for (team_id, invitation) in invitations {
+        if let Some(team) = teams.iter_mut().find(|t| t.id() == *team_id) {
+            team.drop_invitation(*invitation)?;
+        }
+    }
+    // The id the server knows it by, never the one its request claims.
+    let Some(device) = session.account_entry_revoke(grant).await? else {
+        return Ok(());
+    };
+    for team in teams.iter_mut() {
+        if team.has_device(DeviceId(device))? {
+            team.remove_account_device(DeviceId(device)).await?;
+        }
     }
     Ok(())
 }
 
 /// The six words differed: every invitation of the pairing is cancelled, its requests dropped, the administrators
-/// told (`Team::refuse`, SR2-08).
+/// told (`Team::refuse`, SR2-08). The device itself is then taken out of the account by [`give_up`].
 pub async fn refuse(
     invitations: &[([u8; 16], [u8; 16])],
     teams: &mut [&mut Team],
     now: u64,
 ) -> Result<(), Error> {
+    let mut failed = None;
     for (team_id, invitation) in invitations {
         if let Some(team) = teams.iter_mut().find(|t| t.id() == *team_id) {
-            team.refuse(*invitation, now).await?;
+            // Each is refused here whatever the network: an alert not sent waits in its team's outbox.
+            if let Err(e) = team.refuse(*invitation, now).await {
+                failed = Some(e);
+            }
         }
     }
-    Ok(())
+    failed.map_or(Ok(()), Err)
 }
 
 /// The new device: plays its one try with `code` on the server of `transport`, then waits up to `wait` for the

@@ -37,7 +37,7 @@ use crate::util::{random, Id};
 /// The bytes of a try's token: 128 bits.
 pub const TOKEN_BYTES: usize = 16;
 
-fn digest(token: &str) -> [u8; 32] {
+pub(crate) fn digest(token: &str) -> [u8; 32] {
     Sha256::digest(token.as_bytes()).into()
 }
 
@@ -112,6 +112,9 @@ pub struct Pairs {
     slots: Mutex<HashMap<String, Slot>>,
     /// By the SHA-256 of their token.
     grants: Mutex<HashMap<[u8; 32], Grant>>,
+    /// The grants given up (ESC-909), by the same hash and their account: never left, nor taken, again. Kept longer than
+    /// a slot lives.
+    given_up: Mutex<HashMap<([u8; 32], Id), Instant>>,
 }
 
 fn slot_name() -> String {
@@ -272,6 +275,9 @@ impl Pairs {
             return Err(PairError::Gone);
         }
         let until = s.until;
+        if self.is_given_up(&answer.token_hash, &account) {
+            return Err(PairError::Gone);
+        }
         let mut grants = self.grants.lock().unwrap_or_else(|e| e.into_inner());
         let now = Instant::now();
         grants.retain(|_, g| g.until > now);
@@ -298,6 +304,32 @@ impl Pairs {
         (grant.until > Instant::now()).then_some(grant)
     }
 
+    /// Gives up a grant of `account`: its token enters nothing any more, taken or not yet, even by a request under way
+    /// ([`Pairs::is_given_up`], read again once the device is made).
+    pub fn give_up(&self, hash: [u8; 32], account: &Id) {
+        let now = Instant::now();
+        {
+            let mut up = self.given_up.lock().unwrap_or_else(|e| e.into_inner());
+            up.retain(|_, until| *until > now);
+            // Twice a slot's time: a grant may be left at the end of it.
+            if up.len() < MAX_SLOTS {
+                up.insert((hash, *account), now + 2 * TTL);
+            }
+        }
+        let mut grants = self.grants.lock().unwrap_or_else(|e| e.into_inner());
+        if grants.get(&hash).is_some_and(|g| g.account == *account) {
+            grants.remove(&hash);
+        }
+    }
+
+    pub fn is_given_up(&self, hash: &[u8; 32], account: &Id) -> bool {
+        self.given_up
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(&(*hash, *account))
+            .is_some_and(|until| *until > Instant::now())
+    }
+
     /// Forgets the slots and the grants whose time is over.
     pub fn sweep(&self) {
         let now = Instant::now();
@@ -306,6 +338,10 @@ impl Pairs {
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .retain(|_, g| g.until > now);
+        self.given_up
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .retain(|_, until| *until > now);
     }
 }
 
@@ -416,6 +452,40 @@ mod tests {
         );
         assert!(pairs.take_grant(&token).is_none(), "once");
         assert_eq!(pairs.take_answer(&slot, &tried).unwrap().unwrap(), b"s");
+    }
+
+    /// ESC-909: a grant given up is neither taken, nor left again.
+    #[test]
+    fn a_grant_given_up_enters_nothing() {
+        let pairs = Pairs::default();
+        let (account, a) = ([1; 16], [2; 16]);
+        let slot = pairs.open(account, a, b"m1".to_vec()).unwrap();
+        pairs
+            .try_once(&slot, b"m2".to_vec(), b"c".to_vec())
+            .unwrap();
+        let answer = |token: &str| AccountAnswer {
+            sealed: b"s".to_vec(),
+            token_hash: digest(token),
+            teams: Vec::new(),
+        };
+        pairs
+            .answer_account(&slot, &a, account, answer("one"))
+            .unwrap();
+        pairs.give_up(digest("one"), &[9; 16]);
+        assert!(
+            !pairs.is_given_up(&digest("one"), &account),
+            "another account's word is nothing here"
+        );
+        pairs.give_up(digest("one"), &account);
+        assert!(pairs.take_grant("one").is_none());
+        assert_eq!(
+            pairs.answer_account(&slot, &a, account, answer("one")),
+            Err(PairError::Gone)
+        );
+        pairs
+            .answer_account(&slot, &a, account, answer("two"))
+            .unwrap();
+        assert!(pairs.take_grant("two").is_some());
     }
 
     #[test]

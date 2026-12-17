@@ -391,6 +391,15 @@ impl Server {
                 "/v2/accounts/devices/{device}/revoke",
                 post(api::account_device_revoke),
             )
+            // A device added that waits (ESC-909), by the hash of the token it entered with: admitted, or given up.
+            .route(
+                "/v2/accounts/devices/entries/{grant}/admit",
+                post(api::account_entry_admit),
+            )
+            .route(
+                "/v2/accounts/devices/entries/{grant}/revoke",
+                post(api::account_entry_revoke),
+            )
             // An account, for the holder of a code in force (MT-6, M2-A): without a session, at the rate of the pairing.
             .route(
                 "/v2/accounts",
@@ -672,7 +681,7 @@ impl Server {
     }
 
     /// Forgets the expired challenges and sessions, the full buckets, the teams nobody listens to, the pairing codes, the
-    /// used tokens and the requests to enter whose time is over, every 30 s; the empty accounts, every hour.
+    /// used tokens, the devices left waiting and the requests to enter whose time is over, every 30 s; the empty accounts, every hour.
     pub fn spawn_sweeper(&self) -> tokio::task::JoinHandle<()> {
         let app = self.app.clone();
         tokio::spawn(async move {
@@ -700,6 +709,9 @@ impl Server {
                     tracing::warn!("recoveries: {e}");
                 }
                 app.transfers.sweep();
+                if let Err(e) = api::sweep_waiting(&app).await {
+                    tracing::warn!("devices that wait: {e}");
+                }
                 if let Err(e) = app.store.sweep_requests(util::now()).await {
                     tracing::warn!("requests: {e}");
                 }

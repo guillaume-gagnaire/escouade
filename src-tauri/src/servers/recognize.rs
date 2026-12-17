@@ -130,6 +130,11 @@ pub enum AddProblem {
     Certificate { host: String },
     /// A pinned certificate changed without being signed by the old one.
     CertificateChanged { host: String },
+    /// The address sends elsewhere, which is not followed (ESC-909): `to`, its origin and path, empty when it names none.
+    Redirect { host: String, to: String },
+    /// The file of the fingerprints was lost (ESC-909): this server is proved again first, by the fingerprint of its own
+    /// certificate (`own`), or by the person's word that it has a public one.
+    PinsLost { host: String, own: bool },
     /// It answers, but it is not Escouade.
     NotEscouade { host: String },
     /// A team server of a protocol this Escouade no longer speaks (protocol 1 once MT is there): to install again.
@@ -385,7 +390,17 @@ pub async fn recognize(
                 Refusal::ChangedUnsigned { .. } => {
                     AddProblem::CertificateChanged { host: host.clone() }
                 }
-                _ => AddProblem::Certificate { host: host.clone() },
+                Refusal::Redirects { to, .. } => AddProblem::Redirect {
+                    host: host.clone(),
+                    to,
+                },
+                Refusal::PinsUnreadable { .. } => AddProblem::PinsLost {
+                    host: host.clone(),
+                    own: false,
+                },
+                Refusal::BadCertificate { .. } | Refusal::NeedsProof { .. } => {
+                    AddProblem::Certificate { host: host.clone() }
+                }
             };
             return problem(p, steps);
         }
@@ -416,6 +431,10 @@ async fn recognized(
             ..
         } => {
             steps.push(tried(Step::Certificate, true, Some("own".into())));
+            // One this computer knew, whose pin was lost: proved again, not taken as a new one.
+            if servertrust::doubts(data, &url) && servertrust::kind_retained(data, &url).is_some() {
+                return problem(AddProblem::PinsLost { host, own: true }, steps);
+            }
             // Its own certificate is Escouade's mark, which proves nothing: its kind is read from its answer, and
             // nothing more is asked of it before a proof (§ 4.5).
             let Some((kind, w)) =
@@ -491,6 +510,12 @@ async fn recognize_ready(
         )
         .await
         {
+            Ok(Reply {
+                redirect: Some(to), ..
+            }) => {
+                steps.push(tried(Step::WellKnown, false, None));
+                return problem(AddProblem::Redirect { host, to }, steps);
+            }
             Ok(reply) => {
                 status = Some(reply.status.to_string());
                 (reply.status == 200)
@@ -585,14 +610,19 @@ async fn recognize_ready(
 /// What a `GET` of the recognition got.
 struct Reply {
     status: u16,
+    /// Where it sends, when it does (ESC-909).
+    redirect: Option<String>,
     content_type: String,
     /// `escouade-protocol`, a team server's (since ESC-856).
     protocol: Option<String>,
     body: String,
 }
 
-/// `GET url` by the client of the recognition: its status, its content type, its protocol header and its body (16 KiB
-/// at most), or None when nothing answered. Nothing but the request is sent.
+/// The most the recognition reads of an answer: the rest is left unread (ESC-909).
+const READ: usize = 16 << 10;
+
+/// `GET url` by the client of the recognition: its status, its content type, its protocol header and its body (the head
+/// of it, [`READ`] at most), or None when nothing answered. Nothing but the request is sent.
 async fn get(client: &reqwest::Client, url: &str) -> Option<Reply> {
     fetch(client, url).await.ok()
 }
@@ -614,6 +644,7 @@ async fn fetch(client: &reqwest::Client, url: &str) -> Result<Reply, String> {
         Ok(Ok(reply)) => reply,
     };
     let status = reply.status().as_u16();
+    let redirect = escouade_cert::client::redirected(&reply);
     let header = |name: &str| {
         reply
             .headers()
@@ -623,13 +654,14 @@ async fn fetch(client: &reqwest::Client, url: &str) -> Result<Reply, String> {
     };
     let content_type = header(reqwest::header::CONTENT_TYPE.as_str()).unwrap_or_default();
     let protocol = header(escouade_team::wire::PROTOCOL_HEADER);
-    let bytes = tokio::time::timeout(WAIT, reply.bytes())
+    let (bytes, _) = tokio::time::timeout(WAIT, escouade_cert::client::read_at_most(reply, READ))
         .await
         .map_err(|_| "timed out".to_string())?
         .map_err(|e| e.to_string())?;
-    let body = String::from_utf8_lossy(&bytes[..bytes.len().min(16 << 10)]).into_owned();
+    let body = String::from_utf8_lossy(&bytes).into_owned();
     Ok(Reply {
         status,
+        redirect,
         content_type,
         protocol,
         body,

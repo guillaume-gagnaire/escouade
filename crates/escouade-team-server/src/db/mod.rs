@@ -74,6 +74,24 @@ pub struct AccountDevice {
     pub revoked_at: Option<i64>,
     /// The day it last opened a session (TU-2), midnight UTC.
     pub seen_at: Option<i64>,
+    /// Added to its account, its words not compared yet (ESC-909): until then, the server gives it nothing but its
+    /// request to enter ([`crate::auth::Signed`]); past this hour, it is refused and swept. None: admitted.
+    pub pending_until: Option<i64>,
+}
+
+impl AccountDevice {
+    /// Whether it may open a session at `now`: not revoked, and not left waiting past its time.
+    pub fn may_sign_in(&self, now: i64) -> bool {
+        self.revoked_at.is_none() && self.pending_until.is_none_or(|until| until > now)
+    }
+}
+
+/// How a device added to an account waits for its admission (ESC-909).
+#[derive(Clone, Copy, Debug)]
+pub struct Waiting {
+    pub until: i64,
+    /// The SHA-256 of the token it entered with: what the device that added it knows it by.
+    pub grant: [u8; 32],
 }
 
 /// A team a device is a member of, with its role there on the server (in step with the team's MLS roster).
@@ -843,6 +861,8 @@ pub(crate) const COPIED: &[(&str, &[(&str, Col)])] = &[
             ("created_at", Col::Int),
             ("revoked_at", Col::Int),
             ("seen_at", Col::Int),
+            ("pending_until", Col::Int),
+            ("grant_hash", Col::Blob),
         ],
     ),
     (
@@ -1407,15 +1427,31 @@ pub trait Store: Send + Sync {
     /// (`LastAdmin`, SR2-13). The device stays, for its other teams.
     async fn revoke(&self, team: Id, device: Id, now: i64) -> Result<bool>;
     /// MT-8: a new device of `account` (`KeyTaken` when the key has a device already), and its memberships of `teams`,
-    /// each with its role, in one go: a team at its quota of devices refuses it all (`TooMany`).
+    /// in one go: a team at its quota of devices refuses it all (`TooMany`). It waits for its admission
+    /// ([`Store::admit_account_device`]), a member of each team meanwhile, whatever the role it will have.
     async fn add_account_device(
         &self,
         account: Id,
         public_key: [u8; 32],
-        teams: Vec<Membership>,
+        teams: Vec<Id>,
+        waiting: Waiting,
         now: i64,
         quotas: Quotas,
     ) -> Result<AccountDevice>;
+    /// The device of `account` that entered with the token of this hash, revoked or not.
+    async fn device_of_grant(&self, account: Id, grant: [u8; 32]) -> Result<Option<AccountDevice>>;
+    /// The words of a device that waits were the same (ESC-909): it is a full device of `account`, and has in each of
+    /// its teams the role `by` has there now. Answers its teams with their role; None when no such device waits (its
+    /// time is over, it was revoked, or it was admitted already: [`Store::device_of_grant`] tells them apart).
+    async fn admit_account_device(
+        &self,
+        account: Id,
+        by: Id,
+        grant: [u8; 32],
+        now: i64,
+    ) -> Result<Option<Vec<Membership>>>;
+    /// The devices left waiting past their time, not revoked yet.
+    async fn waiting_over(&self, now: i64) -> Result<Vec<AccountDevice>>;
     /// MT-8: a device taken out of its account: every membership ends, and the device is revoked (no session any
     /// more). Refused as a whole when it is the last administrator of a team (`LastAdmin`). Answers the teams it
     /// left; None when the device is not one of the account, or revoked already.
@@ -1780,6 +1816,17 @@ pub(crate) fn room(waiting: i64, oldest: Option<i64>, max: u32, now: i64) -> Opt
 /// the parameter of the hour seven days ago. The same words on both bases.
 pub(crate) const REQUESTS_OVER: &str = "((state = 0 AND at <= {cut}) OR ended_at <= {cut}
     OR (state = 0 AND NOT EXISTS (SELECT 1 FROM devices d WHERE d.id = join_requests.device_id AND d.revoked_at IS NULL)))";
+
+/// Gives a device admitted into its account (`device`, a parameter) the role `by` has in each team it entered.
+/// One where `by` is no longer, or where it is a machine, keeps it a member.
+pub(crate) fn with_the_roles_of(device: &str, by: &str) -> String {
+    format!(
+    "UPDATE memberships SET role = (SELECT b.role FROM memberships b
+        WHERE b.team_id = memberships.team_id AND b.device_id = {by})
+    WHERE device_id = {device} AND revoked_at IS NULL AND EXISTS (SELECT 1 FROM memberships b
+        WHERE b.team_id = memberships.team_id AND b.device_id = {by} AND b.revoked_at IS NULL AND b.role <> 'service')"
+    )
+}
 
 /// An account (`a`) nothing holds on the server: in no team, no request, no role on the server, blocked by no team.
 pub(crate) const ACCOUNT_EMPTY: &str =

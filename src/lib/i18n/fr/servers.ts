@@ -351,6 +351,20 @@ export default {
         title: 'Le certificat de {host} a changé sans être signé par l’ancien.',
         next: 'Ce n’est peut-être pas ton serveur. S’il a été réinstallé, retire-le et ajoute-le de nouveau.',
       },
+      redirect: {
+        title: '{host} renvoie vers une autre adresse.',
+        next: 'Escouade ne suit pas les redirections d’un serveur. Donne l’adresse du serveur lui-même.',
+        to: 'Il renvoie vers {to}',
+      },
+      pinsLost: {
+        title: 'Prouve de nouveau {host}.',
+        next: 'Le fichier des empreintes des serveurs est illisible sur ce poste : plus rien ne dit quel certificat attendre.',
+        own: 'Copie l’empreinte depuis le journal du serveur.',
+        paste: 'Empreinte du serveur',
+        prove: 'Prouver',
+        public: 'Son certificat est public et valable. Continue si ce serveur n’a jamais eu son propre certificat.',
+        confirm: 'Continuer avec ce certificat',
+      },
       notEscouade: {
         title: '{host} répond, mais ce n’est pas un serveur Escouade.',
         next: 'Vérifie l’adresse avec qui a installé le serveur.',
@@ -377,7 +391,10 @@ export default {
     same: 'Les mots sont les mêmes',
     differ: 'Les mots diffèrent',
     admitted: { one: 'Le nouvel appareil est dans ton équipe.', other: 'Le nouvel appareil est dans tes {count} équipes.' },
-    refused: 'Refusé : le nouvel appareil n’entre nulle part.',
+    refused: 'Refusé : l’appareil est sorti de ton compte, il n’entre nulle part.',
+    expired: 'Temps écoulé : rien n’est ajouté. Recommence avec un nouveau code.',
+    owed: 'Le serveur ne répond pas : l’appareil refusé n’est pas encore sorti de ton compte. Escouade réessaie jusqu’à ce que ce soit fait, même après un redémarrage.',
+    pendingDevice: 'en attente des six mots, sans aucun droit',
     wrongCode: 'Mauvais code : il a servi son seul essai. Recommence avec un nouveau code.',
     thisDevice: 'cet appareil',
     remove: 'Retirer',
@@ -424,6 +441,9 @@ export default {
     removeTitle: 'Retirer {server} de ce poste ?',
     removeText: 'Ses équipes et la clé de ton compte quittent ce poste. Tu restes dans ces équipes : tes autres appareils les gardent.',
     removed: '{server} retiré de ce poste',
+    owed: 'Un appareil refusé reste à sortir de ton compte : ce sera fait dès que le serveur répond.',
+    pinsLost: 'Le fichier des empreintes est illisible : prouve de nouveau ce serveur',
+    pinsLostText: 'Colle l’empreinte écrite dans son journal. S’il a un certificat public, laisse le champ vide.',
   },
   /** « Rejoindre avec un code » (MT-7, docs/TEAM-MULTI.md § 6.4, design/team-multi `rejoindre`). */
   join: {

@@ -86,6 +86,9 @@ pub enum ClientError {
     },
     #[error("the server's answer is not understood: {0}")]
     Decode(String),
+    /// The address sends elsewhere (ESC-909): nothing goes there. Its origin and path, empty when it names none.
+    #[error("the server's address sends to another one, not followed: {0}")]
+    Redirected(String),
 }
 
 impl ClientError {
@@ -215,8 +218,8 @@ pub struct HttpTransport {
 }
 
 impl HttpTransport {
-    /// `base`, the server's address (`https://team.example.org`); `http`, the core's client
-    /// (`tls::app_builder(settings)`); `tls`, the core's TLS configuration (`tls::config(&net)`); `proxy`, the proxy
+    /// `base`, the server's address (`https://team.example.org`); `http`, a client to a server of Escouade, which follows
+    /// no redirect ([`escouade_cert::client::secure`]); `tls`, the core's TLS configuration (`tls::config(&net)`); `proxy`, the proxy
     /// the server's host goes through (`tls::proxy_for(&net, host)`), for the live connection.
     pub fn new(
         base: &str,
@@ -301,6 +304,9 @@ impl Transport for HttpTransport {
                 .send()
                 .await
                 .map_err(|e| ClientError::Net(e.to_string()))?;
+            if let Some(to) = escouade_cert::client::redirected(&reply) {
+                return Err(ClientError::Redirected(to));
+            }
             let status = reply.status().as_u16();
             let header = |name| {
                 reply
@@ -1078,6 +1084,7 @@ impl ServerSession {
                         .iter()
                         .map(|t| serde_bytes::ByteBuf::from(t.to_vec()))
                         .collect(),
+                    admits: true,
                 },
             ))
             .await?;
@@ -1101,6 +1108,48 @@ impl ServerSession {
             204 | 404 => Ok(()),
             _ => Err(refusal(&reply)),
         }
+    }
+
+    /// The words of the device that entered with the token of this hash were the same (ESC-909): admitted on the server.
+    /// False when none waits by it (its time is over, or it was given up).
+    pub async fn account_entry_admit(&self, grant: &[u8; 32]) -> Result<bool, ClientError> {
+        let reply = self.entry(grant, "admit").await?;
+        match reply.status {
+            204 => Ok(true),
+            404 => match refusal(&reply) {
+                ClientError::Refused { .. } => Ok(false),
+                e => Err(e),
+            },
+            _ => Err(refusal(&reply)),
+        }
+    }
+
+    /// Gives up the device of this token (ESC-909): it enters nothing any more, and is taken out of the account when it
+    /// had entered; its id then.
+    pub async fn account_entry_revoke(
+        &self,
+        grant: &[u8; 32],
+    ) -> Result<Option<[u8; 16]>, ClientError> {
+        let ended: wire::AccountEntryEnded = ok_cbor(self.entry(grant, "revoke").await?)?;
+        ended
+            .device
+            .map(|d| {
+                d.as_slice()
+                    .try_into()
+                    .map_err(|_| ClientError::Decode("an id of 16 bytes".into()))
+            })
+            .transpose()
+    }
+
+    async fn entry(&self, grant: &[u8; 32], what: &str) -> Result<Reply, ClientError> {
+        self.authed(Call {
+            method: Method::Post,
+            path: format!("/v2/accounts/devices/entries/{}/{what}", hex::encode(grant)),
+            content_type: None,
+            body: Vec::new(),
+            token: None,
+        })
+        .await
     }
 
     /// Takes another device of the account out of it: out of each of its teams, revoked, its sessions closed. False

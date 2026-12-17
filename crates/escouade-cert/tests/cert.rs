@@ -766,6 +766,78 @@ async fn a_signed_rotation_is_followed_and_an_unsigned_change_refused() {
     no_secret_in(&server.requests());
 }
 
+/// A TLS server of `config` that gives `answer` to each request, and counts them.
+async fn answering(config: Arc<rustls::ServerConfig>, answer: String) -> (String, Arc<Mutex<u32>>) {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("https://{}", listener.local_addr().unwrap());
+    let count = Arc::new(Mutex::new(0));
+    let (n, acceptor) = (count.clone(), tokio_rustls::TlsAcceptor::from(config));
+    tokio::spawn(async move {
+        while let Ok((tcp, _)) = listener.accept().await {
+            let (acceptor, n, answer) = (acceptor.clone(), n.clone(), answer.clone());
+            tokio::spawn(async move {
+                let Ok(mut tls) = acceptor.accept(tcp).await else {
+                    return;
+                };
+                let mut chunk = [0u8; 4096];
+                if tls.read(&mut chunk).await.unwrap_or(0) > 0 {
+                    *n.lock().unwrap() += 1;
+                    let _ = tls.write_all(answer.as_bytes()).await;
+                    let _ = tls.shutdown().await;
+                }
+            });
+        }
+    });
+    (url, count)
+}
+
+/// An address that sends elsewhere is refused, with where it sends, its query left out; nothing is asked there, whether
+/// the server is known or not. An answer too long is refused too (ESC-909).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_redirect_is_said_never_followed_and_an_answer_too_long_is_refused() {
+    let data = tempfile::tempdir().unwrap();
+    let (cert, _) = OwnCert::load_or_create(data.path(), Kind::Team, &names()).unwrap();
+    let ok = "HTTP/1.1 200 OK\r\ncontent-length: 2\r\n\r\nok".to_string();
+    let (elsewhere, asked) = answering(cert.server_config(), ok).await;
+    let sends = format!(
+        "HTTP/1.1 302 Found\r\nlocation: {elsewhere}/accueil?jeton=x\r\ncontent-length: 0\r\n\r\n"
+    );
+    let (url, first) = answering(cert.server_config(), sends).await;
+    let pins = PinStore::in_memory();
+    let way = way(&pins, some_roots());
+    let refused = |r: Result<Reached, ReachError>| match r {
+        Err(ReachError::Refused(Refusal::Redirects { to, .. })) => to,
+        _ => panic!("not refused as a redirect"),
+    };
+    assert_eq!(
+        refused(reach(&way, &url).await),
+        format!("{elsewhere}/accueil")
+    );
+    pins.set(
+        &origin_of(&url).unwrap(),
+        Some(pin_of(&own_of(&cert.cert_der()).unwrap())),
+    )
+    .unwrap();
+    assert_eq!(
+        refused(reach(&way, &url).await),
+        format!("{elsewhere}/accueil")
+    );
+    // The client that carries the secrets neither.
+    let client = secure(&way, &url).unwrap().client;
+    let reply = client.post(format!("{url}/v2/x")).send().await.unwrap();
+    assert_eq!(reply.status(), 302);
+    assert!(*first.lock().unwrap() >= 3);
+    assert_eq!(*asked.lock().unwrap(), 0, "nothing asked where it sends");
+
+    let long = "x".repeat(escouade_cert::client::MAX_ANSWER + 1);
+    let long = format!(
+        "HTTP/1.1 200 OK\r\ncontent-length: {}\r\n\r\n{long}",
+        long.len()
+    );
+    let (url, _) = answering(cert.server_config(), long).await;
+    assert!(matches!(reach(&way, &url).await, Err(ReachError::Net(e)) if e.contains("larger")));
+}
+
 #[tokio::test]
 async fn http_is_refused_but_to_localhost() {
     let pins = PinStore::in_memory();

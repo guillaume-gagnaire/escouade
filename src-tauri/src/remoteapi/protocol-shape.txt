@@ -2,35 +2,7 @@
 # par remoteapi_protocol_tests : une ligne par commande servie, message et événement, avec l'empreinte de ce
 # qu'il porte. Jamais écrite à la main : ESCOUADE_PROTOCOL_SHAPE=bump (le numéro monté) ou
 # ESCOUADE_PROTOCOL_SHAPE="additive:<la note>" (un changement qui ajoute seulement).
-protocol 2
-additive ESC-850 : rien de changé sur le fil ; l'empreinte ne suit plus les types privés d'une autre crate
-additive bêta 17 : foundAgain, facultatif, sur une copie reprise (restored) : un fichier mis de côté comme illisible, relu et remis en place au démarrage
-additive ESC-853 : rien de changé sur le fil ; l'empreinte ne suit plus que les types sérialisés (des homonymes du cœur la menaient à Core et AgentRt)
-additive ESC-855 : beforeProtocols, facultatif, sur le problème de version d'un serveur (un serveur d'avant les protocoles, à mettre à jour)
-additive ESC-858 : team_home et team_home_preview (« Ramener en local »), commandes neuves
-additive ESC-872 : rotateCertificate et certificateRotated (EX-0, le certificat propre du serveur renouvelé)
-additive ESC-873 : servers_recognize, « Ajouter un serveur » du poste
-additive ESC-880 : plugin_profile_secret_move (la 2.2.28, ESC-879), et profile, facultatif, sur un secret du fichier (celui d'un profil)
-additive ESC-881 : rien de changé sur le fil ; l'empreinte suit un type par son chemin (le chemin écrit, son module, son use), le nom seul en repli : les homonymes sérialisés d'autres modules n'y entrent plus (le Step de servers::recognize changeait 97 commandes qui portent un workflow), et le type d'une autre crate n'est plus caché par un homonyme de la crate qui le cite
-additive ESC-874 : claim et claimChallenge (EX-2, la prise d'un serveur neuf sans console), la raison claim ; fingerprint facultatif sur le code d'appairage et le QR du téléphone, owner facultatif sur /.well-known/escouade, claimed facultatif sur la vue des serveurs du poste
-additive ESC-875 : desk facultatif sur pair et claim, address, update et rotate facultatifs sur prove (EX-3) ; servers_pair et server_rotate_certificate du poste ; https sur la vue des serveurs, claimed retiré
-additive ESC-877 : private_network_status porte loopback et extraHosts (les lignes de gate-hosts) ; plugin_run, plugin_start et plugin_seed_offers suivis jusqu'aux types d'escouade-plugins réexportés, leur forme inchangée
-additive ESC-862 : team_forget_server et team_server_account (le compte d'un serveur et ses équipes), commandes neuves ; legacy sur la vue d'une équipe, protocol sur une équipe connue
-additive ESC-876 : les commandes desk de SSH retirées (server_attempt, server_cancel, server_code_over_ssh, server_pair, server_relays, servers_ssh_hosts), servers_view sans ssh ni remotePort
-additive ESC-861 : servers_claim_team, la prise d'un serveur d'équipe
-additive ESC-864 : team_code et team_code_change, du poste seulement
-additive ESC-866 : team_create, le jeton devient facultatif (MT-7, le serveur décide si le compte peut créer)
-additive ESC-867 : les appareils du compte (team_account_*), et me dans team_server_account
-additive durcissements : les champs facultatifs here d’un ticket partagé, poured et pouredFrom d’un ticket d’équipe
-additive un ticket partagé par fichier s’accepte
-additive run_held_setup, et stranger dans le worktree d’un agent
-additive codexCommands d’un projet
-additive ESC-878 : servers_install, servers_install_state, servers_install_close et servers_coolify_forget, du poste seulement
-additive ESC-863 : team_leave et team_delete, du poste seulement ; ended, facultatif, sur la vue d'une équipe et une équipe connue
-additive ESC-865 : l'entrée par le code (MT-6) : team_code_card, team_ask_by_code et team_ask_cancel servies, team_request_admit, team_request_refuse et team_requests_refuse_old du poste seulement ; asking et requests sur la vue d'une équipe, asker sur un refus, teamRequest sur une ligne de « À toi »
-additive ESC-869 : gérer un serveur d'équipe, récupération et entrée bloquante demandées, clé d'audit du serveur inscrite
-additive l'agent porte pendingAccount, keptAccount et keptAt (changement de compte à la main) (PR 72)
-additive ESC-908 : team_recover_look et team_recover_look_asked, le choix facultatif des récupérations
+protocol 3
 command account_add_machine computer served e79224ec433547ee
 command account_create computer served b7dd6b68b1d1d571
 command account_key computer served beadf2a621e906e8
@@ -510,6 +482,7 @@ command servers_install computer desk
 command servers_install_close computer desk
 command servers_install_state computer desk
 command servers_pair computer desk
+command servers_prove_again computer desk
 command servers_recognize computer desk
 command servers_view computer desk
 command set_agent_account computer served 30826ec4abc80b89
@@ -561,17 +534,17 @@ command suggest_worktree_steps computer served 08210841b4adacf1
 command suggest_worktree_steps_at computer served 9a9540a93f664901
 command target_cis computer served fd44c7ac189cb200
 command task_output phone served a8a71daf77769e80
-command team_account_join computer served f54576802359dc4c
+command team_account_join computer desk
 command team_account_pair_admit computer desk
-command team_account_pair_cancel computer served 4a44325f6bd7bcc9
-command team_account_pair_refuse computer served f6ce113eef048eb1
-command team_account_pair_start computer served f6ce113eef048eb1
-command team_account_pair_step computer served f6ce113eef048eb1
+command team_account_pair_cancel computer desk
+command team_account_pair_refuse computer desk
+command team_account_pair_start computer desk
+command team_account_pair_step computer desk
 command team_account_remove_device computer desk
 command team_admit computer desk
-command team_ask_by_code computer served b94ce647b45f4765
+command team_ask_by_code computer served 03fec50d1b4f14fe
 command team_ask_cancel computer served 8095992b19622bef
-command team_ask_drop computer served b651c3c695d0b61d
+command team_ask_drop computer served 3d2879ac72410052
 command team_audit computer served 5f28fbe4b124fc5b
 command team_audit_exports computer served ae4f3f5f1cca3346
 command team_audit_inscribe_server computer served c4f25d64d238f224
@@ -593,9 +566,9 @@ command team_costs computer served 7d4fed2c8005c71a
 command team_costs_ack computer served d2f873151155be37
 command team_costs_send computer served 47458047ddbd9503
 command team_costs_untold computer served 3fc4b5788aed1b5e
-command team_create computer served 817744cbd1c11fa9
+command team_create computer served 447c53c4d349101f
 command team_delete computer desk
-command team_dismiss_snapshot computer served c0a9755753eb2a7e
+command team_dismiss_snapshot computer served ae8fe00ac4856382
 command team_docs_choose computer served 541e00c15a87fb38
 command team_docs_status computer served b3095e80103ce0b2
 command team_escrow_new computer served 0ac172e399291549
@@ -604,10 +577,10 @@ command team_forget_server computer served 4a44325f6bd7bcc9
 command team_home computer served d5dd5c89e845875e
 command team_home_preview computer served a836d82fd7cfd828
 command team_invite computer served b4913ec069928922
-command team_join computer served 5b95f754ef619897
+command team_join computer served 14db3deb6f8dc139
 command team_join_preview computer served 8f8477fcf163c2ca
 command team_leave computer desk
-command team_list computer served d7cc6be3961e1790
+command team_list computer served 031a39b4fb687fc0
 command team_machine_remove computer desk
 command team_members computer served f399836b168c3a65
 command team_memory_decide computer served 57d4a5d293bd1c15
@@ -617,7 +590,7 @@ command team_memory_of_ticket computer served c2de74efc20f941e
 command team_memory_quarantine computer served e8b32611692919b0
 command team_memory_set_review computer served 1a35ff73ac73b68d
 command team_memory_view computer served 4227fd6509dc0872
-command team_new_recovery computer served 25af30798d2288c0
+command team_new_recovery computer desk
 command team_overseer_retry phone served 2277698f1de6b21b
 command team_overseer_say phone served 0a5507a6b8ac0602
 command team_overseer_switch computer served c66c053a893a75ab
@@ -626,7 +599,7 @@ command team_overseer_undo phone served 95e4ced657254e53
 command team_overseer_withdraw phone served 274480655d5b75b8
 command team_own_device computer served 3246c2b1bb19f3bd
 command team_pair_cancel computer served f85be00720b0c22b
-command team_pair_join computer served a63237759c38c108
+command team_pair_join computer served 00b028a241b75d55
 command team_pair_start computer served f0d775320cc1043d
 command team_pair_step computer served 38f88bc55ad4955a
 command team_plugin_dismiss computer served 016fe64b17d8b3db
@@ -648,19 +621,19 @@ command team_project_put computer served 8b6066ffccb26b80
 command team_project_remove computer served cd608ef67c09d534
 command team_projects computer served 371e30106d55040e
 command team_projects_retry computer served 371e30106d55040e
-command team_recover computer served 98afa6b53340edf1
-command team_recover_asked computer served 89aa3eb32ea61151
-command team_recover_look computer served 8a8fae5c2e1dfd2b
-command team_recover_look_asked computer served db9b3d18e9973f9f
-command team_recoveries computer served 490061ffdbab8d35
-command team_recovery_ask computer served d47c4855188dd08f
-command team_recovery_forget computer served a3489aae720aca87
-command team_refuse computer served 4f335ac6e8460a49
-command team_remove_snapshot computer served c0a9755753eb2a7e
+command team_recover computer desk
+command team_recover_asked computer desk
+command team_recover_look computer desk
+command team_recover_look_asked computer desk
+command team_recoveries computer desk
+command team_recovery_ask computer desk
+command team_recovery_forget computer desk
+command team_refuse computer served 9c0aaeff17dea4f4
+command team_remove_snapshot computer served ae8fe00ac4856382
 command team_request_admit computer desk
 command team_request_refuse computer desk
 command team_requests_refuse_old computer desk
-command team_server_account computer served 07fd378e9c41e5b9
+command team_server_account computer served cd77762bca3c7485
 command team_server_backup computer desk
 command team_server_manage computer desk
 command team_server_policy computer desk
@@ -688,7 +661,7 @@ command team_share_follow_ups computer served 67a86728556be0c4
 command team_share_preview computer served b5b4ad4168f5404c
 command team_share_propose computer served 3b70d3fe6fe4c317
 command team_share_resume computer served f8bc5264f7d7558d
-command team_sync computer served 1fa563e265a1b8c3
+command team_sync computer served acc9ef64ebf3c19a
 command team_sync_status computer served 80449a1ed32da036
 command telemetry_set computer served 44319581b4b6a1ba
 command term_kill computer served c44ee7375d661852

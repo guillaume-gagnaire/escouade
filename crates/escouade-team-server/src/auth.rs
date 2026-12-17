@@ -328,7 +328,7 @@ impl FromRequestParts<Shared> for Signed {
             .device(session.device)
             .await
             .map_err(|_| Problem::internal())?
-            .filter(|d| d.revoked_at.is_none())
+            .filter(|d| d.may_sign_in(crate::util::now()))
             .ok_or_else(refuse)?;
         if let Some(who) = parts.extensions.get::<std::sync::Arc<crate::Who>>() {
             *who.0.lock().unwrap_or_else(|e| e.into_inner()) = Some((None, device.id));
@@ -338,12 +338,32 @@ impl FromRequestParts<Shared> for Signed {
             Metrics::inc(&app.metrics.rate_limited);
             return Err(rate::refused(wait));
         }
+        if device.pending_until.is_some() && !waiting_may(parts) {
+            Metrics::inc(&app.metrics.refused_access);
+            return Err(Problem::new(
+                axum::http::StatusCode::FORBIDDEN,
+                "pending",
+                "this device waits for its words to be compared on the one that adds it: it has no right until then",
+            ));
+        }
         Ok(Signed {
             ip: crate::client_ip(app, parts),
             device,
             expires: session.expires,
         })
     }
+}
+
+/// What a device that waits for its admission into its account may do (ESC-909): read its own line of the account, and
+/// leave its request to enter in its team's stream ([`Authed::waiting`]: nothing else there). **Every other route
+/// refuses it**, one added later too: the list is of what is open.
+const WAITING_MAY: &[(&str, &str)] = &[("GET", "/v2/me"), ("POST", "/v2/teams/{team}/stream")];
+
+fn waiting_may(parts: &Parts) -> bool {
+    parts
+        .extensions
+        .get::<axum::extract::MatchedPath>()
+        .is_some_and(|route| WAITING_MAY.contains(&(parts.method.as_str(), route.as_str())))
 }
 
 /// A session when one is given (`Authorization`), none otherwise: the enrolment, where a device signed in joins a team
@@ -382,6 +402,8 @@ pub struct Authed {
     pub device: Device,
     /// The account the device belongs to.
     pub account: Id,
+    /// The device waits for its admission into its account (ESC-909): it writes its request to enter, and nothing else.
+    pub waiting: bool,
     pub expires: Instant,
     /// The client's address, whole: for the audit (AU-2), which `--audit-ip` cuts.
     pub ip: Option<std::net::IpAddr>,
@@ -442,6 +464,7 @@ impl FromRequestParts<Shared> for Authed {
         Ok(Authed {
             device,
             account: signed.device.account,
+            waiting: signed.device.pending_until.is_some(),
             expires: signed.expires,
             ip: signed.ip,
             charge,

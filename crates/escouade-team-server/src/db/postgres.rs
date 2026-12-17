@@ -33,7 +33,9 @@ CREATE TABLE IF NOT EXISTS devices (
     public_key BYTEA NOT NULL UNIQUE,
     created_at BIGINT NOT NULL,
     revoked_at BIGINT,
-    seen_at BIGINT
+    seen_at BIGINT,
+    pending_until BIGINT,
+    grant_hash BYTEA
 );
 CREATE INDEX IF NOT EXISTS devices_account ON devices(account_id);
 CREATE TABLE IF NOT EXISTS memberships (
@@ -476,7 +478,8 @@ fn to_device(r: &tokio_postgres::Row) -> Result<Device> {
 const DEVICE_COLUMNS: &str = "id, team_id, public_key, role, created_at, revoked_at, seen_at, \
      (SELECT account_id FROM devices d WHERE d.id = members.id)";
 
-const ACCOUNT_DEVICE_COLUMNS: &str = "id, account_id, public_key, created_at, revoked_at, seen_at";
+const ACCOUNT_DEVICE_COLUMNS: &str =
+    "id, account_id, public_key, created_at, revoked_at, seen_at, pending_until";
 
 fn to_account_device(r: &tokio_postgres::Row) -> Result<AccountDevice> {
     Ok(AccountDevice {
@@ -489,6 +492,7 @@ fn to_account_device(r: &tokio_postgres::Row) -> Result<AccountDevice> {
         created_at: r.get(3),
         revoked_at: r.get(4),
         seen_at: r.get(5),
+        pending_until: r.get(6),
     })
 }
 
@@ -530,6 +534,7 @@ async fn new_account(
         created_at: now,
         revoked_at: None,
         seen_at: None,
+        pending_until: None,
     })
 }
 
@@ -949,7 +954,8 @@ impl Store for Postgres {
             )
             .await?;
         // Added to a base of protocol 2 made before: a team suspended by the operator, and its own quota (MT-2); since
-        // when an account is empty, and the bytes of a code counted in the quota (MT-9); who made a token. One batch, one transaction.
+        // when an account is empty, and the bytes of a code counted in the quota (MT-9); who made a token; a device that
+        // waits for its admission, and the token it entered with (ESC-909). One batch, one transaction.
         client
             .batch_execute(&format!(
                 "ALTER TABLE teams ADD COLUMN IF NOT EXISTS suspended_at BIGINT;
@@ -957,6 +963,8 @@ impl Store for Postgres {
                  ALTER TABLE accounts ADD COLUMN IF NOT EXISTS idle_since BIGINT;
                  ALTER TABLE team_codes ADD COLUMN IF NOT EXISTS bytes BIGINT NOT NULL DEFAULT 0;
                  ALTER TABLE tokens ADD COLUMN IF NOT EXISTS created_by BYTEA;
+                 ALTER TABLE devices ADD COLUMN IF NOT EXISTS pending_until BIGINT;
+                 ALTER TABLE devices ADD COLUMN IF NOT EXISTS grant_hash BYTEA;
                  {COUNT_CODES}"
             ))
             .await?;
@@ -1302,7 +1310,8 @@ impl Store for Postgres {
         &self,
         account: Id,
         public_key: [u8; 32],
-        teams: Vec<Membership>,
+        teams: Vec<Id>,
+        waiting: Waiting,
         now: i64,
         quotas: Quotas,
     ) -> Result<AccountDevice> {
@@ -1320,26 +1329,29 @@ impl Store for Postgres {
         }
         let id: Id = random();
         tx.execute(
-            "INSERT INTO devices (id, account_id, public_key, created_at) VALUES ($1, $2, $3, $4)",
+            "INSERT INTO devices (id, account_id, public_key, created_at, pending_until, grant_hash)
+             VALUES ($1, $2, $3, $4, $5, $6)",
             &[
                 &id.as_slice(),
                 &account.as_slice(),
                 &public_key.as_slice(),
                 &now,
+                &waiting.until,
+                &waiting.grant.as_slice(),
             ],
         )
         .await?;
-        for m in &teams {
+        for team in &teams {
             // The team's row, locked: two enrolments count one after the other.
             tx.query_one(
                 "SELECT 1 FROM teams WHERE id = $1 FOR UPDATE",
-                &[&m.team.as_slice()],
+                &[&team.as_slice()],
             )
             .await?;
             let count: i64 = tx
                 .query_one(
                     "SELECT COUNT(*) FROM members WHERE team_id = $1 AND revoked_at IS NULL",
-                    &[&m.team.as_slice()],
+                    &[&team.as_slice()],
                 )
                 .await?
                 .get(0);
@@ -1348,7 +1360,7 @@ impl Store for Postgres {
             }
             tx.execute(
                 "INSERT INTO memberships (team_id, device_id, role, created_at) VALUES ($1, $2, $3, $4)",
-                &[&m.team.as_slice(), &id.as_slice(), &m.role.as_str(), &now],
+                &[&team.as_slice(), &id.as_slice(), &Role::Member.as_str(), &now],
             )
             .await?;
         }
@@ -1360,7 +1372,86 @@ impl Store for Postgres {
             created_at: now,
             revoked_at: None,
             seen_at: None,
+            pending_until: Some(waiting.until),
         })
+    }
+
+    async fn device_of_grant(&self, account: Id, grant: [u8; 32]) -> Result<Option<AccountDevice>> {
+        let row = self
+            .client
+            .lock()
+            .await
+            .query_opt(
+                &format!(
+                    "SELECT {ACCOUNT_DEVICE_COLUMNS} FROM devices WHERE account_id = $1 AND grant_hash = $2"
+                ),
+                &[&account.as_slice(), &grant.as_slice()],
+            )
+            .await?;
+        row.as_ref().map(to_account_device).transpose()
+    }
+
+    async fn admit_account_device(
+        &self,
+        account: Id,
+        by: Id,
+        grant: [u8; 32],
+        now: i64,
+    ) -> Result<Option<Vec<Membership>>> {
+        let mut client = self.client.lock().await;
+        let tx = client.transaction().await?;
+        let Some(row) = tx
+            .query_opt(
+                "SELECT id FROM devices WHERE account_id = $1 AND grant_hash = $2
+                 AND revoked_at IS NULL AND pending_until > $3 FOR UPDATE",
+                &[&account.as_slice(), &grant.as_slice(), &now],
+            )
+            .await?
+        else {
+            return Ok(None);
+        };
+        let device = id_of(row.get(0))?;
+        tx.execute(
+            &with_the_roles_of("$1", "$2"),
+            &[&device.as_slice(), &by.as_slice()],
+        )
+        .await?;
+        tx.execute(
+            "UPDATE devices SET pending_until = NULL WHERE id = $1",
+            &[&device.as_slice()],
+        )
+        .await?;
+        let rows = tx
+            .query(
+                "SELECT team_id, role FROM members WHERE id = $1 AND revoked_at IS NULL ORDER BY team_id",
+                &[&device.as_slice()],
+            )
+            .await?;
+        let mut teams = Vec::new();
+        for row in rows {
+            let role: String = row.get(1);
+            teams.push(Membership {
+                team: id_of(row.get(0))?,
+                role: Role::parse(&role),
+            });
+        }
+        tx.commit().await?;
+        Ok(Some(teams))
+    }
+
+    async fn waiting_over(&self, now: i64) -> Result<Vec<AccountDevice>> {
+        let rows = self
+            .client
+            .lock()
+            .await
+            .query(
+                &format!(
+                    "SELECT {ACCOUNT_DEVICE_COLUMNS} FROM devices WHERE pending_until <= $1 AND revoked_at IS NULL"
+                ),
+                &[&now],
+            )
+            .await?;
+        rows.iter().map(to_account_device).collect()
     }
 
     async fn revoke_account_device(

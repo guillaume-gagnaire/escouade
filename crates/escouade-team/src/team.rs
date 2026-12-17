@@ -441,6 +441,11 @@ async fn enter_server(setup: &Setup, token: Option<&str>) -> Result<(Enrolled, S
     Ok((enrolled, auth))
 }
 
+/// Whether the server refuses because this device waits for its admission into its account (ESC-909).
+fn waits(e: &ClientError) -> bool {
+    e.code() == Some("pending")
+}
+
 fn entry_digest(e: &Entry) -> [u8; 32] {
     digest(&wire::encode(e))
 }
@@ -1219,12 +1224,26 @@ impl Team {
 
     /// [`Team::sync`] at the hour `now` (seconds), for the beacons.
     pub async fn sync_at(&mut self, now: u64) -> Result<Synced, Error> {
-        self.check_last().await?;
         let mut report = Synced::default();
+        match self.check_last().await {
+            // This device waits for its words to be compared (ESC-909): nothing to read until then, its request alone
+            // to send.
+            Err(Error::Client(e)) if waits(&e) => {
+                self.flush().await?;
+                return Ok(report);
+            }
+            other => other?,
+        }
         // The entries the operator removed, read once a hole shows (SR2-02).
         let mut dropped: Option<Vec<DroppedInfo>> = None;
         loop {
-            let page = self.client.read_team(self.meta.cursor, None).await?;
+            let page = match self.client.read_team(self.meta.cursor, None).await {
+                Err(e) if waits(&e) => {
+                    self.flush().await?;
+                    return Ok(report);
+                }
+                page => page?,
+            };
             for entry in page.entries {
                 let from = self.meta.cursor;
                 if entry.seq > from + 1 {
@@ -2638,6 +2657,30 @@ impl Team {
         self.step(|t| {
             Ok(t.device
                 .invite(Purpose::OwnDevice(me), now, OWN_DEVICE_LIFETIME, &server)?)
+        })
+    }
+
+    /// Whether the device of an admission is in the group: an admission begun, cut short, then done again.
+    pub(crate) fn has_device(&self, device: DeviceId) -> Result<bool, Error> {
+        Ok(self.device.leaves()?.iter().any(|l| l.device == device))
+    }
+
+    /// An invitation of one's own device given up (ESC-909: the window closed, the time over): no one comes in by it any
+    /// more, its requests are dropped. Nothing is told, nothing sent. One that is not here: nothing to do.
+    pub fn drop_invitation(&mut self, invitation: [u8; 16]) -> Result<(), Error> {
+        let known = self
+            .device
+            .saved_state()
+            .invitations
+            .iter()
+            .any(|i| i.id == invitation);
+        if !known {
+            return Ok(());
+        }
+        self.step(|t| {
+            t.device.refuse_invitation(&invitation)?;
+            t.meta.requests.retain(|r| r.invitation != invitation);
+            Ok(())
         })
     }
 

@@ -766,6 +766,191 @@ async fn a_device_added_to_the_account_enters_both_teams_and_is_taken_out_of_bot
     .await;
 }
 
+/// A wire to the server that may go mute: what it carries stops, and a new connection is refused.
+struct Wire {
+    host: String,
+    up: Arc<std::sync::atomic::AtomicBool>,
+    cut: tokio::sync::watch::Sender<u32>,
+}
+
+impl Wire {
+    async fn to(server: &str) -> Wire {
+        use std::sync::atomic::Ordering;
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let host = format!("127.0.0.1:{}", listener.local_addr().unwrap().port());
+        let up = Arc::new(std::sync::atomic::AtomicBool::new(true));
+        let (cut, seen) = tokio::sync::watch::channel(0u32);
+        let (server, on) = (server.to_string(), up.clone());
+        tokio::spawn(async move {
+            while let Ok((mut from, _)) = listener.accept().await {
+                if !on.load(Ordering::SeqCst) {
+                    continue;
+                }
+                let (server, mut seen) = (server.clone(), seen.clone());
+                seen.mark_unchanged();
+                tokio::spawn(async move {
+                    let Ok(mut to) = tokio::net::TcpStream::connect(server).await else {
+                        return;
+                    };
+                    tokio::select! {
+                        _ = tokio::io::copy_bidirectional(&mut from, &mut to) => {}
+                        _ = seen.changed() => {}
+                    }
+                });
+            }
+        });
+        Wire { host, up, cut }
+    }
+
+    fn set(&self, up: bool) {
+        self.up.store(up, std::sync::atomic::Ordering::SeqCst);
+        self.cut.send_modify(|n| *n += 1);
+    }
+}
+
+/// A new device brought to the six words: the laptop's view, and how many devices its account has there.
+async fn at_the_words(
+    laptop: &Teams,
+    phone: &Arc<Teams>,
+    host: &str,
+) -> crate::teams::AccountPairView {
+    let shown = laptop.account_pair_start(host).await.unwrap();
+    let joining = {
+        let (p, host, code) = (phone.clone(), host.to_string(), shown.code.clone());
+        tokio::spawn(async move { p.account_join(&host, &code).await })
+    };
+    let mut view = shown;
+    for _ in 0..300 {
+        view = laptop.account_pair_step(host).await.unwrap();
+        if view.state == "words" {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    assert_eq!(view.state, "words");
+    assert_eq!(joining.await.unwrap().unwrap().words, view.words);
+    view
+}
+
+/// A device not admitted is out of the account (ESC-909), whichever way the pairing ends: the words refused, the window
+/// closed. The server has it no more, and no round of the watch has anything left to do.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_device_refused_or_given_up_is_out_of_the_account() {
+    let (server, host, task, dir) = server_unpaced().await;
+    let store = Arc::new(MemoryStore::default());
+    let laptop = teams(&dir.path().join("a"), store.clone());
+    laptop
+        .create(&host, &server.new_team_token().await.unwrap(), "ACME", None)
+        .await
+        .unwrap();
+    for (n, way) in ["refused", "closed"].iter().enumerate() {
+        let phone = teams(&dir.path().join(format!("phone-{n}")), store.clone());
+        at_the_words(&laptop, &phone, &host).await;
+        let account = laptop.server_account(&host).await.unwrap();
+        assert_eq!(account.devices.len(), 2);
+        assert_eq!(account.pending.len(), 1, "it waits, with no right");
+        // It reads nothing of the account meanwhile but itself.
+        let seen = phone.server_account(&host).await.unwrap();
+        assert_eq!(seen.devices, vec![seen.me.clone()]);
+        if *way == "refused" {
+            let view = laptop.account_pair_refuse(&host).await.unwrap();
+            assert_eq!((view.state.as_str(), view.owed), ("refused", false));
+        } else {
+            laptop.account_pair_cancel(&host).await;
+        }
+        let after = laptop.server_account(&host).await.unwrap();
+        assert_eq!(after.devices, vec![after.me.clone()], "{way}");
+        assert!(phone.server_account(&host).await.is_err(), "{way}");
+        assert!(!dir.path().join("a/account-pairings.json").exists());
+        assert!(laptop
+            .list()
+            .await
+            .iter()
+            .all(|t| !t.account_owed && t.invitations.iter().all(|i| i.refused)));
+    }
+    task.abort();
+}
+
+/// The server mute when the device is refused: the window says what is still to do, the watch does it once the server
+/// answers, after a restart of Escouade too (ESC-909).
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_device_refused_while_the_server_is_mute_is_taken_out_after_a_restart() {
+    let (server, host, task, dir) = server_unpaced().await;
+    let wire = Wire::to(&host).await;
+    let store = Arc::new(MemoryStore::default());
+    let laptop = teams(&dir.path().join("a"), store.clone());
+    let phone = teams(&dir.path().join("b"), store.clone());
+    laptop
+        .create(
+            &wire.host,
+            &server.new_team_token().await.unwrap(),
+            "ACME",
+            None,
+        )
+        .await
+        .unwrap();
+    at_the_words(&laptop, &phone, &wire.host).await;
+    wire.set(false);
+    let view = laptop.account_pair_refuse(&wire.host).await.unwrap();
+    assert_eq!((view.state.as_str(), view.owed), ("refused", true));
+    assert!(laptop.list().await.iter().all(|t| t.account_owed), "said");
+    laptop.settle_account_pairings().await;
+    assert!(laptop.list().await.iter().all(|t| t.account_owed), "kept");
+    laptop.account_pair_cancel(&wire.host).await;
+    drop(laptop);
+
+    // Escouade started again, the server back.
+    let laptop = teams(&dir.path().join("a"), store.clone());
+    assert!(laptop.list().await.iter().all(|t| t.account_owed));
+    wire.set(true);
+    assert_eq!(
+        laptop
+            .server_account(&wire.host)
+            .await
+            .unwrap()
+            .devices
+            .len(),
+        2
+    );
+    laptop.settle_account_pairings().await;
+    let after = laptop.server_account(&wire.host).await.unwrap();
+    assert_eq!(after.devices, vec![after.me.clone()]);
+    assert!(laptop.list().await.iter().all(|t| !t.account_owed));
+    assert!(phone.server_account(&wire.host).await.is_err());
+    task.abort();
+}
+
+/// Escouade stopped while the six words were on screen: nobody will compare them, the device is taken out at the next
+/// launch. Out of time, the same (ESC-909).
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_pairing_out_of_time_or_cut_by_a_stop_takes_the_device_out() {
+    let (server, host, task, dir) = server_unpaced().await;
+    let store = Arc::new(MemoryStore::default());
+    let laptop = teams(&dir.path().join("a"), store.clone());
+    laptop
+        .create(&host, &server.new_team_token().await.unwrap(), "ACME", None)
+        .await
+        .unwrap();
+    let phone = teams(&dir.path().join("b"), store.clone());
+    let words = at_the_words(&laptop, &phone, &host).await.words;
+    // Under way: the watch leaves it alone.
+    laptop.settle_account_pairings().await;
+    assert_eq!(laptop.server_account(&host).await.unwrap().devices.len(), 2);
+    laptop.account_pairing_out_of_time(&host).await;
+    let late = laptop.account_pair_admit(&host, &words).await.unwrap();
+    assert_eq!((late.state.as_str(), late.owed), ("expired", false));
+    assert_eq!(laptop.server_account(&host).await.unwrap().devices.len(), 1);
+
+    let phone = teams(&dir.path().join("c"), store.clone());
+    at_the_words(&laptop, &phone, &host).await;
+    drop(laptop);
+    let laptop = teams(&dir.path().join("a"), store.clone());
+    laptop.settle_account_pairings().await;
+    assert_eq!(laptop.server_account(&host).await.unwrap().devices.len(), 1);
+    assert!(phone.server_account(&host).await.is_err());
+    task.abort();
+}
+
 /// MT-8 over the team server's own certificate (§ 4.5): the phone pins nothing before the code. Its pin comes in the
 /// answer the code seals, checked against the certificate the phone sees before the token leaves: never on first
 /// sight. Typed under another address, which the laptop has no pin for, the phone stops and pins nothing. The pins of
@@ -919,6 +1104,97 @@ async fn the_new_device_gets_the_servers_pins_by_the_code_never_on_first_sight()
         assert!(v.joined, "in {id}, over the pinned certificate");
     }
     task.abort();
+}
+
+/// The file of the fingerprints cannot be read any more (ESC-909): nothing goes to the servers it named, the screens say
+/// it, and the fingerprint of the server's log proves it again. Another one proves nothing.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_unreadable_file_of_fingerprints_refuses_until_the_server_is_proved_again() {
+    use crate::servers::recognize::{recognize, AddProblem, Recognition};
+    use escouade_cert::own::OwnCert;
+    use escouade_cert::{Kind, Proof, TlsMode};
+    let dir = tempfile::tempdir().unwrap();
+    let config = escouade_team_server::config::Config::in_folder(dir.path().join("server"));
+    let server = Arc::new(escouade_team_server::Server::open(config).await.unwrap());
+    let (own, _) = OwnCert::load_or_create(
+        &dir.path().join("server-tls"),
+        Kind::Team,
+        &["127.0.0.1".into()],
+    )
+    .unwrap();
+    let own = Arc::new(own);
+    server.set_tls(Some(TlsMode::Own), Some(own.clone()));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("https://{}", listener.local_addr().unwrap());
+    let (s, tls) = (server.clone(), own.server_config());
+    let task = tokio::spawn(async move {
+        let _ = s.serve(listener, Some(tls), std::future::pending()).await;
+    });
+    let settings = crate::model::Settings::default();
+    let fingerprint = own.fingerprint().display();
+    let store = Arc::new(MemoryStore::default());
+    let before = dir.path().join("before");
+    let acme = {
+        let pc = teams(&before.join("teams"), store.clone());
+        crate::servertrust::prove(&settings, &before, &url, &Proof::Pasted(&fingerprint))
+            .await
+            .unwrap();
+        pc.create(&url, &server.new_team_token().await.unwrap(), "ACME", None)
+            .await
+            .unwrap()
+            .team
+    };
+
+    // The same computer started again, its file damaged.
+    let data = dir.path().join("after");
+    copy_folder(&before, &data);
+    std::fs::write(data.join("server-pins.json"), b"{ \"https://1").unwrap();
+    let pc = teams(&data.join("teams"), store);
+    let view = pc.list().await.remove(0);
+    assert!(view.pins_lost);
+    let said = match pc.sync(&acme.id).await {
+        Ok(v) => v.last_error.unwrap_or_default(),
+        Err(e) => e,
+    };
+    assert!(said.contains("illisible"), "{said}");
+    let allow = |_: &str| Ok(());
+    let Recognition::Problem { problem, .. } = recognize(&settings, &data, &allow, &url).await
+    else {
+        panic!("taken")
+    };
+    assert!(
+        matches!(problem, AddProblem::PinsLost { own: true, .. }),
+        "{problem:?}"
+    );
+    assert!(
+        pc.reprove(&url, "").await.is_err(),
+        "its own certificate needs a proof"
+    );
+    let other = escouade_cert::Fingerprint([3; 32]).display();
+    assert!(pc.reprove(&url, &other).await.is_err());
+    assert!(pc.list().await[0].pins_lost);
+
+    pc.reprove(&url, &fingerprint).await.unwrap();
+    assert!(!pc.list().await[0].pins_lost);
+    let v = pc.sync(&acme.id).await.unwrap();
+    assert!(v.last_error.is_none(), "{:?}", v.last_error);
+    assert!(matches!(
+        recognize(&settings, &data, &allow, &url).await,
+        Recognition::Recognized(_)
+    ));
+    task.abort();
+}
+
+fn copy_folder(from: &std::path::Path, to: &std::path::Path) {
+    std::fs::create_dir_all(to).unwrap();
+    for e in std::fs::read_dir(from).unwrap().flatten() {
+        let dest = to.join(e.file_name());
+        if e.path().is_dir() {
+            copy_folder(&e.path(), &dest);
+        } else {
+            std::fs::copy(e.path(), dest).unwrap();
+        }
+    }
 }
 
 /// The bounds of a server open to the Internet (MT-9): each its words, in both languages, with when to try again.

@@ -561,6 +561,15 @@ impl Servers {
         self.install_state()
     }
 
+    /// The resource of the installation under way, when `url` is the address it was created for.
+    pub(super) fn installed_at(&self, url: &str) -> Option<String> {
+        let origin = escouade_cert::verify::origin_of(url)?;
+        let saved = self.saved.lock();
+        let pending = saved.install.as_ref()?.pending.as_ref()?;
+        (escouade_cert::verify::origin_of(&pending.address)? == origin)
+            .then(|| pending.service.clone())
+    }
+
     /// The ask read: the address, the domain, the token (kept from now on).
     fn plan(&self, ask: InstallAsk) -> Result<Plan, InstallProblem> {
         let origin = match read_input(&ask.coolify) {
@@ -639,7 +648,7 @@ impl Servers {
             }
             Some(Ok(server)) => {
                 // One use: forgotten even when a public certificate needed no proof.
-                self.claim_key_used();
+                claim::forget_install_key(&*self.claim_store());
                 if plan.forget_token {
                     if let Err(e) = self.forget_coolify_token() {
                         log::warn!("servers: the token of Coolify not forgotten: {e:#}");
@@ -710,10 +719,6 @@ impl Servers {
     ) -> Result<(Coolify, Deployed), InstallProblem> {
         let of = |e| of_api(e, plan);
         let api = Coolify::new(settings, &plan.origin, &plan.token).map_err(of)?;
-        let lines: claim::ClaimLines =
-            self.claim_lines().map_err(|e| InstallProblem::Keychain {
-                message: e.to_string(),
-            })?;
         let machines = api.machines().await.map_err(of)?;
         let chosen = match (&plan.machine, machines.as_slice()) {
             (_, []) => return Err(InstallProblem::NoMachine),
@@ -786,9 +791,16 @@ impl Servers {
                         address: address.clone(),
                     });
                 });
+                // The key of another resource is never given to this one, whatever name Coolify answers.
+                claim::forget_install_key(&*self.claim_store());
                 service
             }
         };
+        let lines = claim::install_lines(&*self.claim_store(), &service).map_err(|e| {
+            InstallProblem::Keychain {
+                message: e.to_string(),
+            }
+        })?;
         api.variables(
             &service,
             &[
@@ -905,6 +917,12 @@ impl Servers {
             AddProblem::Certificate { .. } => Look::NotYet(tr!(
                 "son certificat public n’est pas encore là",
                 "its public certificate is not there yet"
+            )),
+            AddProblem::Redirect { host, to } => Look::NotYet(crate::servertrust::said(
+                &escouade_cert::Refusal::Redirects { host, to },
+            )),
+            AddProblem::PinsLost { host, .. } => Look::NotYet(crate::servertrust::said(
+                &escouade_cert::Refusal::PinsUnreadable { host },
             )),
             _ => Look::NotYet(tr!(
                 "ce qui répond n’est pas Escouade",

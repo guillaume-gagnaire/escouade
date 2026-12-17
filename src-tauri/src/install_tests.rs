@@ -14,6 +14,7 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 use crate::integrations::secrets::{MemoryStore, SecretStore};
 use crate::model::Settings;
+use crate::servers::claim::INSTALL_SECRET;
 use crate::servers::install::{
     compose, domain_of, end_of_log, image_tag, InstallAsk, InstallProblem, InstallState, Pace,
     Place, Step, StepState, TOKEN_SECRET,
@@ -426,7 +427,8 @@ async fn a_team_server_is_deployed_followed_and_taken_and_no_secret_is_left_anyw
     // Taken by this computer, its certificate pinned, the claim key used once.
     assert!(!team.server.app().claim.is_open());
     assert!(pinned_fingerprint(&pc.root, &address).is_some());
-    assert!(pc.servers.claim_secrets().unwrap().1.is_none());
+    assert!(pc.servers.claim_secrets(&address).unwrap().1.is_none());
+    assert_eq!(pc.store.get(INSTALL_SECRET).unwrap(), None);
     assert_eq!(
         pc.teams
             .server_account(&address)
@@ -522,6 +524,47 @@ async fn an_execution_server_is_deployed_taken_and_opened() {
     assert_eq!(closed.coolify, fake.url);
 }
 
+/// Each installation draws its own claim key (ESC-909): what one machine holds proves no other server, nor the one whose
+/// lines were copied by hand. The same resource tried again keeps its key.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn each_installation_has_a_claim_key_of_its_own() {
+    let pc = computer("install-own-keys");
+    let by_hand = pc.servers.claim_lines().unwrap();
+    let key = |c: &Value| env_of(c, "ESCOUADE_CLAIM_KEY").to_string();
+    let failing = json!({ "outcome": "exited" });
+    let first = Fake::start(failing.clone());
+    let of_first = InstallAsk {
+        port: Some(free_port()),
+        ..ask(ServerKind::Team, &first.url)
+    };
+    pc.refused(of_first.clone()).await;
+    let one = key(&first.container().await);
+    pc.refused(of_first).await;
+    assert_eq!(first.state().await["services"].as_array().unwrap().len(), 1);
+    assert_eq!(key(&first.container().await), one, "the same resource");
+
+    // Another Coolify, which names its resource as the first one did.
+    let second = Fake::start(failing);
+    let port = free_port();
+    pc.refused(InstallAsk {
+        port: Some(port),
+        ..ask(ServerKind::Team, &second.url)
+    })
+    .await;
+    let two = key(&second.container().await);
+    assert_eq!((one.len(), two.len()), (64, 64));
+    assert_ne!(one, two);
+    assert!(one != by_hand.claim_key && two != by_hand.claim_key);
+    assert_eq!(
+        pc.servers.claim_lines().unwrap().claim_key,
+        by_hand.claim_key
+    );
+    // Each address is claimed by its own key.
+    let of = |url: &str| pc.servers.claim_secrets(url).unwrap().1.map(hex::encode);
+    assert_eq!(of(&format!("https://127.0.0.1:{port}")), Some(two));
+    assert_eq!(of("https://other.example.test"), Some(by_hand.claim_key));
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn with_another_claim_key_the_server_is_not_taken_then_the_same_resource_is_with_the_right_one(
 ) {
@@ -547,7 +590,7 @@ async fn with_another_claim_key_the_server_is_not_taken_then_the_same_resource_i
     let address = format!("https://127.0.0.1:{port}");
     assert!(impostor.server.app().claim.is_open());
     assert!(pinned_fingerprint(&pc.root, &address).is_none());
-    assert!(pc.servers.claim_secrets().unwrap().1.is_some());
+    assert!(pc.servers.claim_secrets(&address).unwrap().1.is_some());
     drop(impostor);
     for _ in 0..100 {
         if std::net::TcpListener::bind(("127.0.0.1", port)).is_ok() {
@@ -656,7 +699,7 @@ async fn with_a_domain_the_public_certificate_is_checked_and_nothing_is_pinned()
     assert!(!team.server.app().claim.is_open());
     assert!(pinned_fingerprint(&pc.root, &format!("https://{domain}")).is_none());
     // The claim key had nothing to prove: forgotten all the same.
-    assert!(pc.servers.claim_secrets().unwrap().1.is_none());
+    assert_eq!(pc.store.get(INSTALL_SECRET).unwrap(), None);
 }
 
 // ---------- the errors ----------
@@ -807,17 +850,22 @@ async fn the_policy_of_this_computer_refuses_before_anything_is_created() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_failed_deployment_gives_the_end_of_its_log_without_its_secrets() {
     let pc = computer("install-failed");
-    let lines = pc.servers.claim_lines().unwrap();
-    let mut log: String = (0..80).map(|i| format!("line {i}\n")).collect();
-    log.push_str(&format!(
-        "ESCOUADE_CLAIM_KEY={}\nkey {} refused, token {TOKEN}\nthe data folder is not writable\n",
-        lines.claim_key, lines.claim_key
-    ));
-    let fake = Fake::start(json!({ "outcome": "restarting:unhealthy", "log": log }));
+    let fake = Fake::start(json!({ "outcome": "restarting:unhealthy" }));
+    let port = free_port();
     let failing = || InstallAsk {
-        port: Some(free_port()),
+        port: Some(port),
         ..ask(ServerKind::Run, &fake.url)
     };
+    // The key of this resource, the same when it is tried again.
+    pc.refused(failing()).await;
+    let claim_key = env_of(&fake.container().await, "ESCOUADE_CLAIM_KEY").to_string();
+    assert_eq!(claim_key.len(), 64);
+    let mut log: String = (0..80).map(|i| format!("line {i}\n")).collect();
+    log.push_str(&format!(
+        "ESCOUADE_CLAIM_KEY={claim_key}\nkey {claim_key} refused, token {TOKEN}\nthe data folder is not writable\n",
+    ));
+    fake.play(json!({ "outcome": "restarting:unhealthy", "log": log }))
+        .await;
     let InstallProblem::Failed {
         status,
         log: Some(log),
@@ -833,7 +881,7 @@ async fn a_failed_deployment_gives_the_end_of_its_log_without_its_secrets() {
         log.lines().count() <= 40 && !log.contains("line 2\n"),
         "{log}"
     );
-    assert!(!log.contains(&lines.claim_key), "{log}");
+    assert!(!log.contains(&claim_key), "{log}");
     assert!(!log.contains(TOKEN), "{log}");
 
     // A token that may not read the log: said, the failure all the same.

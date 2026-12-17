@@ -678,6 +678,23 @@ impl Audit {
         );
     }
 
+    /// A device added to an account and never admitted: taken out by the server, its time over (ESC-909).
+    pub fn wait_over(&self, team: &Id, device: &Id) {
+        self.now(
+            Some(team),
+            Fact::DeviceRevoked {
+                actor: self.actor(None, None),
+                target: DeviceTarget {
+                    device: id(device),
+                    kind: None,
+                    member: None,
+                    name: None,
+                },
+                detail: DeviceRevoked { reason: None },
+            },
+        );
+    }
+
     /// A team made from Escouade (MT-4): the account that made it, never its name, which the server does not know.
     pub fn team_created(&self, device: &Device, account: &Id, ip: Option<IpAddr>) {
         self.now(

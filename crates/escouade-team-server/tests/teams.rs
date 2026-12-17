@@ -110,12 +110,17 @@ async fn second_device(s: &TestServer, d: &Device) -> Device {
         .await
         .unwrap();
     let key = ed25519_dalek::SigningKey::from_bytes(&random::<32>());
+    let grant = random::<32>();
     let added = app
         .store
         .add_account_device(
             d.account.as_slice().try_into().unwrap(),
             key.verifying_key().to_bytes(),
-            teams,
+            teams.iter().map(|m| m.team).collect(),
+            escouade_team_server::db::Waiting {
+                until: escouade_team_server::util::now() + 600,
+                grant,
+            },
             escouade_team_server::util::now(),
             escouade_team_server::db::Quotas {
                 team_bytes: 1 << 30,
@@ -125,6 +130,17 @@ async fn second_device(s: &TestServer, d: &Device) -> Device {
             },
         )
         .await
+        .unwrap();
+    // Its six words compared (ESC-909).
+    app.store
+        .admit_account_device(
+            d.account.as_slice().try_into().unwrap(),
+            d.id.as_slice().try_into().unwrap(),
+            grant,
+            escouade_team_server::util::now(),
+        )
+        .await
+        .unwrap()
         .unwrap();
     other.key = key;
     other.id = added.id.to_vec();

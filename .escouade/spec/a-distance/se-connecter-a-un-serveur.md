@@ -63,6 +63,8 @@ Une machine qui porte les deux sortes a deux adresses : on ajoute chacune à son
 | Cas | Ce qu'on lit, et le geste |
 | --- | --- |
 | Rien de tapé | « Donne l'adresse du serveur. » |
+| L'adresse redirige (ESC-909) | « {hôte} renvoie vers une autre adresse. Escouade ne suit pas les redirections d'un serveur. Donne l'adresse du serveur lui-même. », et où elle renvoie |
+| Le fichier des empreintes est illisible sur ce poste (ESC-909) | « Prouve de nouveau {hôte}. » : l'empreinte du journal à coller, ou, pour un certificat public valable, « Continuer avec ce certificat » |
 | Une forme SSH (`moi@machine`, `ssh://…`) | « Escouade se connecte aux serveurs par leur adresse https. Donne l'adresse web du serveur. » |
 | Une adresse `http://` hors `localhost` (ou un autre schéma) | « Escouade ne se connecte qu'en https. Donne l'adresse en https:// du serveur. » |
 | Un lien `escouade://` qui n'est pas d'équipe | « Ce lien n'est pas un lien d'équipe. » ; le redemander |
