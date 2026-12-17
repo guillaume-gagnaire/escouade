@@ -6,6 +6,7 @@ Pour écrire une entrée : une ou deux phrases courtes, pour un lecteur humain. 
 
 ## [Non publié]
 
+- Serveurs : « Installer un serveur », dans Réglages › Serveurs, déploie un serveur d’équipe ou d’exécution sur ton Coolify, montre chaque étape et le prend pour toi, sans console. Le jeton de Coolify reste dans le trousseau et s’oublie d’un clic.
 - Sécurité : avant un `git add` ou un `git commit` accepté d’office, un hook git nouveau ou modifié (husky, pre-commit, `core.fsmonitor`…) demande une fois, puis passe jusqu’à sa prochaine modification. Un dépôt glissé dans le worktree demande aussi. Merci à @OshOEz (#71).
 - Sécurité : Gemini CLI, Vibe, Grok Build, Cursor et les agents ACP demandent toujours avant d’écrire dans un dossier de réglages d’agent (`.gemini`, `.vibe`, `.claude`, `.husky`…), même en « Édits auto ». Merci à @OshOEz (#71).
 - Sécurité : Copilot CLI et Antigravity CLI demandent eux aussi avant d’écrire dans un dossier de réglages d’agent, même en « Édits auto » et, pour Copilot, après « Pour cette session ».

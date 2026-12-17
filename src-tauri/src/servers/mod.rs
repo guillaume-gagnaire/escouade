@@ -25,7 +25,9 @@
 
 pub mod claim;
 pub mod client;
+pub mod coolify;
 pub mod https;
+pub mod install;
 pub mod received;
 pub mod recognize;
 #[cfg(feature = "desktop")]
@@ -131,6 +133,9 @@ struct Saved {
     /// The servers claimed by their https address with EX-2, read once: they join `servers` (EX-3).
     #[serde(default, skip_serializing)]
     claimed: Vec<ClaimedServer>,
+    /// « Installer un serveur » (EX-4): Coolify's address, the project, the resource not taken yet. No secret.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    install: Option<install::Kept>,
 }
 
 /// An execution server this computer claimed by its address with EX-2 (`docs/TEAM-MULTI.md` § 5): its token kept as a
@@ -483,6 +488,8 @@ pub struct Servers {
     saved: Mutex<Saved>,
     /// The doors kept up, by server.
     live: Mutex<HashMap<String, Live>>,
+    /// The installation that goes, or the last one's outcome (EX-4).
+    install: Mutex<Option<Arc<install::Job>>>,
 }
 fn entry(id: &str) -> String {
     format!("server-token-{id}")
@@ -557,6 +564,7 @@ impl Servers {
             policy,
             saved: Mutex::new(saved),
             live: Mutex::new(HashMap::new()),
+            install: Mutex::new(None),
         });
         if migrated {
             if let Err(e) = servers.save() {

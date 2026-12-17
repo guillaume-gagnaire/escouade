@@ -11,12 +11,26 @@
   // MT-7 (docs/TEAM-MULTI.md § 12.1, design/team-multi `serveurs`): two blocks, « Serveurs d'équipe » (TeamServers: each
   // server, its teams, the requests waiting, « Créer une équipe », « Rejoindre avec un code ») and « Serveurs
   // d'exécution » (the rows above, by their https address; one that is a machine of a team says so). « Ajouter un
-  // serveur » is at the head of the page (SettingsModal); « Rejoindre avec un code » opens in place (`joining`).
+  // serveur » is at the head of the page (SettingsModal); « Rejoindre avec un code » opens in place (`joining`), and so
+  // does « Installer un serveur » (EX-4, `installing`).
   import { connection, type ServerInfo } from '../../lib/connection.svelte';
   import { fDate } from '../../lib/format';
   import { t } from '../../lib/i18n';
-  import { adding, forgetServer, goHome, goToServer, joining, loadServers, openConnect, retryNow, servers } from '../../lib/servers.svelte';
+  import {
+    adding,
+    forgetServer,
+    goHome,
+    goToServer,
+    installing,
+    joining,
+    loadServers,
+    openConnect,
+    openInstall,
+    retryNow,
+    servers,
+  } from '../../lib/servers.svelte';
   import AddServer from './AddServer.svelte';
+  import InstallServer from './InstallServer.svelte';
   import JoinWithCode from './JoinWithCode.svelte';
   import TeamServers from './TeamServers.svelte';
   import { teams, type TeamView } from '../../lib/teams.svelte';
@@ -40,6 +54,8 @@
   let confirm = $state<ServerInfo | null>(null);
 
   const list = $derived(servers.view?.servers ?? []);
+  /** The list itself: neither « Ajouter », « Installer » nor « Rejoindre » in its place. */
+  const listed = $derived(!adding.open && !installing.open && !joining.open);
   /** No server of either kind on this computer: the empty state says what each is. */
   const nothing = $derived(!!servers.view && list.length === 0 && teams.loaded && teams.list.length === 0);
 
@@ -206,6 +222,8 @@
 
 {#if adding.open}
   <AddServer />
+{:else if installing.open}
+  <InstallServer />
 {:else if joining.open}
   <div class="joinpage" data-testid="join-page">
     <JoinWithCode server={joining.server} autofocus />
@@ -217,7 +235,12 @@
       <b>{t('servers.settings.emptyTitle')}</b>
       <p>{t('servers.settings.emptyText')}</p>
     </div>
-    {@render connectButton()}
+    <div class="acts">
+      <button class="btn" onclick={() => openInstall()} data-testid="servers-empty-install">
+        <Icon name="server" size={13} />{t('servers.install.open')}
+      </button>
+      {@render connectButton()}
+    </div>
   </div>
 {:else}
   <Group title={t('servers.settings.teamTitle')} note={t('servers.settings.teamNote')} data-testid="team-servers-group">
@@ -293,7 +316,7 @@
   </Group>
 {/if}
 
-{#if servers.view && !adding.open && !joining.open}
+{#if servers.view && listed}
   <!-- The keys of this computer for these servers: in the keychain, or in a file when there is none. -->
   <p class="foot" data-testid="servers-keys">
     <Icon name="lock" size={12} /><span>
@@ -303,13 +326,13 @@
 {/if}
 
 <!-- A server's backup opened on this computer (ESC-35): here too, for a server that is gone. -->
-{#if !served && !adding.open && !joining.open}
+{#if !served && listed}
   <Group title={t('spaces.backup.openGroup')} data-testid="servers-backups">
     <OpenBackup />
   </Group>
 {/if}
 
-{#if policies.length && !adding.open && !joining.open}
+{#if policies.length && listed}
   <Group title={t('spaces.policies.title')}>
     <ul class="list">
       {#each policies as r (r.key)}
@@ -532,7 +555,7 @@
     .empty {
       grid-template-columns: auto minmax(0, 1fr);
     }
-    .empty > :global(.btn) {
+    .empty > .acts {
       grid-column: 2;
       justify-self: start;
     }

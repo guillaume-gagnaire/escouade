@@ -49,8 +49,21 @@ export const knowsServers = (): boolean => (servers.view?.servers.length ?? 0) >
  */
 export function openConnect(address = ''): void {
   joining.open = false;
+  installing.open = false;
   adding.address = address;
   adding.open = true;
+  app.modal = { kind: 'settings', page: 'servers' };
+}
+
+/** « Installer un serveur » (EX-4, ESC-878) open in Réglages › Serveurs. */
+export const installing = $state<{ open: boolean }>({ open: false });
+
+/** « Installer un serveur »: Réglages › Serveurs on its form, or on the installation that goes. */
+export function openInstall(): void {
+  adding.open = false;
+  adding.address = '';
+  joining.open = false;
+  installing.open = true;
   app.modal = { kind: 'settings', page: 'servers' };
 }
 
@@ -69,6 +82,7 @@ export const joining = $state<{ open: boolean; server: string }>({ open: false, 
  */
 export function openServers(gesture: 'list' | 'add' | 'join' = 'list', server = ''): void {
   if (gesture === 'add') return openConnect();
+  installing.open = false;
   adding.open = false;
   adding.address = '';
   joining.open = gesture === 'join';
@@ -145,6 +159,61 @@ export interface TeamClaimed {
 export function claimTeamServer(ask: { url: string; code?: string; pasted?: string }): Promise<Outcome<TeamClaimed>> {
   return local<Outcome<TeamClaimed>>('servers_claim_team', { ask });
 }
+
+/** The steps of « Installer un serveur » (`servers::install::Step`), in their order. */
+export type InstallStep = 'created' | 'pulled' | 'started' | 'reachable' | 'taken';
+
+/** Why a server is not installed (`servers::install::InstallProblem`): the words of others masked and bounded. */
+export type InstallProblem =
+  | { kind: 'noToken' | 'token' | 'badDomain' | 'noMachine' }
+  | { kind: 'address'; http: boolean }
+  | { kind: 'permission' | 'policy' | 'keychain'; message: string }
+  | { kind: 'domain'; domain: string; resource?: string | null }
+  | { kind: 'unreachable'; host: string; detail: string }
+  | { kind: 'notCoolify'; host: string }
+  | { kind: 'machines'; machines: { uuid: string; name: string; host: string }[] }
+  | { kind: 'coolify'; status: number; message: string }
+  | { kind: 'failed'; status: string; log?: string | null; logRefused: boolean }
+  | { kind: 'unreached'; address: string; detail: string }
+  | { kind: 'elsewhere'; address: string; changed: boolean }
+  | { kind: 'claim'; problem: ServerProblem };
+
+/** What « Installer » asks; without `token`, the one the keychain keeps for this address. */
+export interface InstallAsk {
+  kind: ServerKind;
+  coolify: string;
+  token?: string;
+  project: string;
+  domain: string;
+  port?: number;
+  machine?: string;
+  forgetToken: boolean;
+}
+
+/** « Installer un serveur » as this computer's core holds it: no secret. */
+export interface InstallState {
+  coolify: string;
+  project: string;
+  tokenKept: boolean;
+  install?: {
+    kind: ServerKind;
+    domain: string;
+    port: number | null;
+    steps: { step: InstallStep; state: 'done' | 'current' | 'waiting' | 'failed' }[];
+    running: boolean;
+    address?: string;
+    problem?: InstallProblem;
+    /** Taken: the execution server's id on this computer, or the team server's host. */
+    server?: string;
+  };
+}
+
+export const installState = (): Promise<InstallState> => local<InstallState>('servers_install_state');
+export const installServer = (ask: InstallAsk): Promise<InstallState> => local<InstallState>('servers_install', { ask });
+/** The installation no longer followed, or its outcome closed: what is on Coolify stays there. */
+export const closeInstall = (): Promise<InstallState> => local<InstallState>('servers_install_close');
+/** « Oublier le jeton »: out of the keychain. */
+export const forgetCoolifyToken = (): Promise<InstallState> => local<InstallState>('servers_coolify_forget');
 
 /** « Appairer ce poste » (EX-3): a server already taken, by the code its owner made (`ABCD-EFGH · AB3D-…`, the short
  * fingerprint with it); this computer's device there one of its key. The server's id, or the problem. */

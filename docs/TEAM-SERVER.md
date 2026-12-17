@@ -1029,3 +1029,12 @@ Le socle s'appuie sur la fondation du mode serveur (`docs/REMOTE.md`) pour le tr
 ## 17. Plusieurs équipes par serveur (ESC-857)
 
 L'étude du 2026-12-11 est dans [`TEAM-MULTI.md`](TEAM-MULTI.md). Elle fait porter à un serveur d'équipe autant d'équipes qu'on veut : un compte par personne et par serveur, des rôles du serveur (propriétaire, opérateurs) au-dessus des rôles par équipe, un code d'équipe qui prouve l'équipe sans faire entrer personne, et une demande liée au code par un MAC, qu'un administrateur fait entrer en un clic (les six mots du nouveau venu en option par équipe, « Vérifier chaque arrivée »). Elle passe le protocole d'équipe en version 2 (l'équipe dans le chemin, plus de jeton d'`init`) retire la console de l'installation des deux sortes de serveurs, et SSH pour les joindre ou les installer (https seul, l'API de Coolify seule pour installer). https y est obligatoire : sans domaine, le serveur tient son propre certificat, épinglé sur preuve et renouvelé par une rotation signée (§4.5 de l'étude). Une fois ses choix tranchés et ses tickets (MT-0 à MT-12, EX-0 à EX-6) faits, §2.6, §3.3, §3.8 et §14 de ce document seront mis au protocole 2 (MT-12).
+
+### 17.1 L'installer sur Coolify depuis Escouade (EX-4, ESC-878)
+
+« Installer un serveur » (Réglages › Serveurs) déploie `escouade-team-server` par l'API de Coolify, sans console : le détail technique est dans [`REMOTE.md`](REMOTE.md), « Installer un serveur sur Coolify, EX-4 », commun aux deux sortes.
+
+- **Le Compose** est celui de `crates/escouade-team-server/deploy/coolify.yml` (un test les compare), avec `ESCOUADE_OWNER` (la clé publique de ce poste) et `ESCOUADE_CLAIM_KEY` (un secret d'une seule prise, verrouillé dans Coolify). L'image est `beta` depuis une bêta d'Escouade, sinon celle de sa ligne (`2.3`).
+- **Avec un domaine** : le proxy de Coolify tient le certificat public (`ESCOUADE_TEAM_TRUST_PROXY=1`), rien n'est épinglé. **Sans** : le port 8443 (ou celui choisi) est publié, et le serveur tire son propre certificat pour l'adresse de la machine (`ESCOUADE_TLS_NAMES`).
+- **La prise suit seule** (§ 5 de `TEAM-MULTI.md`) : ce poste devient le propriétaire, puis « Créer une équipe » ou « Rejoindre avec un code ».
+- **Sans Coolify** : les deux lignes à poser soi-même, ou le code de prise du journal.

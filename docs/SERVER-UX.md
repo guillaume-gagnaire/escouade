@@ -50,6 +50,15 @@ Les demandes de l'utilisateur : « lancer Escouade sur un serveur VPS et utilise
 4. **Ensuite** : le sélecteur, « Partout », la reprise, « Mettre à jour le serveur », « Retirer ». En plus : **« Renouveler le certificat »** dans Réglages › Général de l'espace (son empreinte épinglée, une confirmation). En moins, pour l'instant : les ports relayés jusqu'à ce poste (« Lancement », le retour d'une connexion sur `localhost`), qui passaient par SSH et attendent un relais par la porte du cœur.
 5. **Sortir de SSH** (`TEAM-MULTI.md` § 12.5, étape 2) : rajouter son serveur par son adresse https, le prendre ou l'appairer, vérifier qu'il s'ouvre, puis retirer l'ancien espace joint par SSH. Depuis EX-6, l'ancien espace le dit lui-même : « À rajouter », avec « Ajouter un serveur » d'un clic ; « Retirer » l'oublie sur ce poste.
 
+### 2 ter. L'installer sur Coolify (EX-4, ESC-878)
+
+1. **Réglages › Serveurs › « Installer un serveur »** (en tête de la liste, et dans l'état vide), maquette `installer` de `design/team-multi`. Le formulaire : la sorte (équipe ou exécution), l'adresse de Coolify, le jeton de son API, le projet (« Escouade », créé s'il n'existe pas) et le domaine, facultatif. Sans domaine, le port à publier. La machine n'est demandée que si Coolify en a plusieurs.
+2. **« Installer »** : cinq étapes, sans console : ressource créée, image téléchargée, serveur démarré, serveur joignable, serveur pris. La page peut se fermer, l'installation continue dans l'app ; « Ne plus suivre » l'abandonne et laisse sur Coolify ce qui y est.
+3. **« Le serveur est à toi »** : « Ouvrir l'espace » (exécution), « Créer une équipe » et « Rejoindre avec un code » (équipe), « Voir mes serveurs ».
+4. **Le jeton** est gardé au trousseau pour cette adresse seule, jamais montré. « Oublier le jeton » le retire ; la case « Oublier le jeton de Coolify une fois le serveur installé » est cochée d'avance. Un jeton refusé est oublié aussitôt.
+5. **Une erreur** dit ce qui s'est passé et le geste suivant, le formulaire reste rempli et « Réessayer » reprend la ressource déjà créée : jeton refusé, droits manquants, domaine pris (avec la ressource qui l'a), déploiement raté (avec la fin du journal, sans ses secrets), serveur injoignable.
+6. **« Pas de Coolify ? »** : les deux lignes de ce poste à poser soi-même, ou le code de prise du journal. Aucune commande SSH.
+
 ## 3. La connexion et ses états
 
 Depuis EX-6, les états « Injoignable » et « Clé d'hôte inconnue » (ceux de `ssh`) n'existent plus ; s'y ajoute « À rajouter » : un serveur connu par SSH seul, jamais joint, qui dit de le rajouter par son adresse https, avec « Ajouter un serveur » (l'espace entier ; Réglages › Serveurs, « À rajouter »).
@@ -175,7 +184,8 @@ Rien qui ne soit dans `REMOTE.md`, mais à ne pas oublier dans MS-1 :
 - la liste des appareils d'un serveur, leur dernier passage et leur voie (SSH, WireGuard), la révocation et la création d'un code depuis un client appairé (S5) ;
 - un navigateur des dossiers (lister un dossier, ce qui est un dépôt et sa branche, ce qui est déjà un projet, la place libre du disque) ;
 - le nombre d'événements rattrapés à la reprise (« 12 événements rattrapés »), facultatif ;
-- pour un serveur joint par https (EX-3) : `servers_claim` et `servers_pair` (la prise et l'appairage, l'appareil de la clé du poste ; `servers_claim_team` pour la prise d'un serveur d'équipe neuf, ESC-861), `server_link` qui donne l'adresse de la porte du poste et son secret, `server_rotate_certificate` (« Renouveler le certificat ») ; la vue des serveurs porte `https` (l'adresse, l'empreinte épinglée).
+- pour un serveur joint par https (EX-3) : `servers_claim` et `servers_pair` (la prise et l'appairage, l'appareil de la clé du poste ; `servers_claim_team` pour la prise d'un serveur d'équipe neuf, ESC-861), `server_link` qui donne l'adresse de la porte du poste et son secret, `server_rotate_certificate` (« Renouveler le certificat ») ; la vue des serveurs porte `https` (l'adresse, l'empreinte épinglée) ;
+- pour « Installer un serveur » (EX-4) : `servers_install` (la demande ; une installation à la fois), `servers_install_state` (l'adresse de Coolify et le projet retenus, si un jeton est gardé, les étapes ; jamais un secret), `servers_install_close` (ne plus suivre, ou fermer le résultat), `servers_coolify_forget` (« Oublier le jeton »).
 
 ## 10. Les textes, en français et en anglais
 

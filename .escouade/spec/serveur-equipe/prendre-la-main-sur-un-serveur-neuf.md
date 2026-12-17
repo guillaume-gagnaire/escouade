@@ -1,15 +1,15 @@
 ---
 title: "Prendre la main sur un serveur neuf"
 subject: "serveur-equipe"
-sources: ["docs/TEAM-MULTI.md §4.3, §4.4, §4.5, §5, §10.2, §17 (usages 5 à 8)","crates/escouade-cert (le certificat propre, les preuves, la rotation, le vérificateur du client)","crates/escouade-team-server/README.md (https : le certificat propre du serveur)","deploy/README.md (https: the server's own certificate)"]
-tickets: ["ESC-857","ESC-872","ESC-874","ESC-875","ESC-861"]
+sources: ["docs/TEAM-MULTI.md §4.3, §4.4, §4.5, §5, §10.2, §17 (usages 5 à 8)","crates/escouade-cert (le certificat propre, les preuves, la rotation, le vérificateur du client)","crates/escouade-team-server/README.md (https : le certificat propre du serveur)","deploy/README.md (https: the server's own certificate)","src-tauri/src/servers/install.rs, src-tauri/src/servers/coolify.rs, src/components/settings/InstallServer.svelte (« Installer un serveur »)"]
+tickets: ["ESC-857","ESC-872","ESC-874","ESC-875","ESC-861","ESC-878"]
 decisions: []
 compared: null
 ---
 
 # Prendre la main sur un serveur neuf
 
-Devenir propriétaire d'un serveur qu'on vient de lancer, depuis Escouade seul, sans qu'un inconnu le prenne avant soi, et sans console. Vaut pour les deux sortes : le serveur d'équipe (`escouade-team-server`) et le serveur d'exécution (`escouade-server`). Le mécanisme retenu (la clé du propriétaire inscrite d'avance, `ESCOUADE_OWNER`, posée par Escouade quand il déploie, et le code de prise du journal en repli) est décrit dans `docs/TEAM-MULTI.md` §5 et vient avec MT-2 (équipe) et EX-2 (exécution). **Ce qui est construit** : https obligatoire et la confiance dans le certificat du serveur, que la prise lie (EX-0, ESC-872) ; la prise d'un serveur d'exécution (EX-2, ESC-874) et celle d'un serveur d'équipe (MT-2, ESC-861), ci-dessous.
+Devenir propriétaire d'un serveur qu'on vient de lancer, depuis Escouade seul, sans qu'un inconnu le prenne avant soi, et sans console. Vaut pour les deux sortes : le serveur d'équipe (`escouade-team-server`) et le serveur d'exécution (`escouade-server`). Le mécanisme retenu (la clé du propriétaire inscrite d'avance, `ESCOUADE_OWNER`, posée par Escouade quand il déploie, et le code de prise du journal en repli) est décrit dans `docs/TEAM-MULTI.md` §5 et vient avec MT-2 (équipe) et EX-2 (exécution). **Ce qui est construit** : https obligatoire et la confiance dans le certificat du serveur, que la prise lie (EX-0, ESC-872) ; la prise d'un serveur d'exécution (EX-2, ESC-874) et celle d'un serveur d'équipe (MT-2, ESC-861) ; « Installer un serveur » sur Coolify (EX-4, ESC-878), ci-dessous.
 
 ## https obligatoire
 
@@ -47,6 +47,19 @@ Devenir propriétaire d'un serveur qu'on vient de lancer, depuis Escouade seul, 
 
 - Le serveur tire une nouvelle paire, signe par l'ancienne clé `escouade/cert-rotation/v1 ‖ id ‖ ancienne empreinte ‖ nouvelle ‖ date`, efface l'ancienne et sert la nouvelle aussitôt. Demandée, sur le serveur d'équipe, par un propriétaire ou un opérateur du serveur (`POST /v2/server/certificate/rotate`, MT-2 : 403 à tout autre compte, car un administrateur d'une équipe ne tourne pas le certificat de tout le serveur) ou un poste appairé (`rotateCertificate` du serveur d'exécution, ou `prove` avec `rotate` par la clé du poste, jamais un téléphone). Le geste dans l'app : « Renouveler le certificat » de Réglages › Général de l'espace d'exécution (EX-3) ; celui du serveur d'équipe vient avec MT-10.
 - Le client suit la chaîne publiée **sans rien demander** et remplace son épingle. Une chaîne fausse, ou un certificat changé sans elle : refusé, « Le certificat de {hôte} a changé sans être signé par l’ancien. Ce n’est peut-être pas ton serveur. S’il a été réinstallé, retire-le et ajoute-le de nouveau. »
+
+## Installer un serveur sur Coolify (EX-4, ESC-878)
+
+Escouade déploie lui-même un serveur, d'équipe ou d'exécution, sur le Coolify de l'utilisateur, puis le prend. Ni console, ni SSH.
+
+- **L'entrée** : « Installer un serveur », à côté d'« Ajouter un serveur » en tête de Réglages › Serveurs, et dans l'état vide.
+- **Le formulaire** : la sorte ; l'adresse de Coolify, en https ; le jeton de son API (droits `read`, `write`, `deploy` ; `read:sensitive` en plus pour voir le journal d'un échec) ; le projet, « Escouade » par défaut, créé s'il n'existe pas ; le domaine, facultatif ; sans domaine, le port (8443 pour l'équipe, 46480 pour l'exécution). Si Coolify a plusieurs machines, l'écran les liste et demande laquelle.
+- **Ce que fait « Installer »** : créer la ressource avec le Compose d'Escouade, y poser `ESCOUADE_OWNER` (la clé publique de ce poste) et `ESCOUADE_CLAIM_KEY` (32 octets tirés ici, verrouillés dans Coolify), la démarrer, attendre le serveur, le prendre.
+- **Les étapes**, suivies en direct : ressource créée, image téléchargée, serveur démarré, serveur joignable depuis ce poste, serveur pris par ce poste. Une installation à la fois ; elle continue si on ferme les réglages. « Ne plus suivre » l'abandonne : ce qui est sur Coolify y reste, Escouade n'y supprime rien.
+- **Avec un domaine** : certificat public tenu par Coolify, validé, rien d'épinglé. **Sans domaine** : le serveur a son propre certificat, prouvé par `ESCOUADE_CLAIM_KEY` puis épinglé.
+- **Le jeton** va au trousseau, lié à l'adresse de ce Coolify : il n'est jamais envoyé ailleurs, ni montré, ni écrit dans l'état ou le journal. « Oublier le jeton » le retire ; la case « Oublier le jeton de Coolify une fois le serveur installé » est cochée d'avance ; un jeton refusé est oublié.
+- **Les erreurs**, chacune avec le geste suivant : adresse en http, jeton absent ou refusé, droits manquants, domaine illisible ou déjà pris (la ressource qui l'utilise est nommée), Coolify injoignable, aucune machine, serveur refusé par la stratégie du poste, déploiement raté (la fin du journal du serveur, bornée et sans secret), serveur qui tourne mais injoignable, un autre serveur à cette adresse, prise refusée. « Réessayer » reprend la ressource déjà créée.
+- **Sans Coolify** : « Pas de Coolify ? » donne les deux lignes à poser soi-même (la clé de prise masquée, copiée entière), puis renvoie à « Ajouter un serveur » ; pour un serveur lancé sans elles, le code de prise de son journal.
 
 ## La prise d'un serveur d'exécution (EX-2, ESC-874)
 

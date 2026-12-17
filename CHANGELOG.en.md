@@ -6,6 +6,7 @@ To write an entry: one or two short sentences, for a human reader. What they can
 
 ## [Unreleased]
 
+- Servers: “Install a server”, in Settings › Servers, deploys a team server or an execution server on your Coolify, shows each step and claims it for you, without a console. Coolify’s token stays in the keychain and is forgotten in one click.
 - Security: before a `git add` or `git commit` accepted on its own, a new or changed git hook (husky, pre-commit, `core.fsmonitor`…) asks once, then goes until it next changes. A repository slipped into the worktree asks too. Thanks to @OshOEz (#71).
 - Security: Gemini CLI, Vibe, Grok Build, Cursor and ACP agents always ask before writing into an agent’s settings folder (`.gemini`, `.vibe`, `.claude`, `.husky`…), even in “Auto edits”. Thanks to @OshOEz (#71).
 - Security: Copilot CLI and Antigravity CLI also ask before writing into an agent’s settings folder, even in “Auto edits” and, for Copilot, after “For this session”.

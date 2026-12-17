@@ -8453,6 +8453,43 @@ pub async fn servers_claim_team(
     Ok(claim_team(servers.inner(), teams.inner(), ask).await)
 }
 
+/// « Installer un serveur » (EX-4, ESC-878): what the form opens on (Coolify's address and the project used last,
+/// whether a token is kept) and the installation that goes, step by step. Never a secret.
+#[cfg(feature = "desktop")]
+#[tauri::command(async)]
+pub fn servers_install_state(servers: ServersState) -> crate::servers::install::InstallState {
+    servers.install_state()
+}
+
+/// « Installer » (EX-4): the server deployed on the user's Coolify by its API, this computer inscribed in it, then
+/// followed in the background until it is taken. The token typed goes to the keychain; one installation at a time.
+#[cfg(feature = "desktop")]
+#[tauri::command(async)]
+pub fn servers_install(
+    servers: ServersState,
+    teams: TeamsState,
+    ask: crate::servers::install::InstallAsk,
+) -> crate::servers::install::InstallState {
+    servers
+        .inner()
+        .install(teams.inner().clone(), ask, Default::default())
+}
+
+/// The installation no longer followed, or its outcome closed (EX-4). What is on Coolify stays there.
+#[cfg(feature = "desktop")]
+#[tauri::command(async)]
+pub fn servers_install_close(servers: ServersState) -> crate::servers::install::InstallState {
+    servers.install_close()
+}
+
+/// « Oublier le jeton » (EX-4): the token of Coolify's API taken out of the keychain.
+#[cfg(feature = "desktop")]
+#[tauri::command(async)]
+pub fn servers_coolify_forget(servers: ServersState) -> Res<crate::servers::install::InstallState> {
+    servers.forget_coolify_token().map_err(err)?;
+    Ok(servers.install_state())
+}
+
 /// [`servers_claim_team`], without Tauri (its test drives it against a real `escouade-team-server`).
 #[cfg(feature = "desktop")]
 pub(crate) async fn claim_team(

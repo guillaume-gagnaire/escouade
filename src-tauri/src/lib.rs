@@ -417,6 +417,9 @@ mod servers_tests;
 // The claim of a new team server from the core (MT-2, ESC-861), against a real team server.
 #[cfg(all(test, feature = "desktop"))]
 mod teams_claim_tests;
+// « Installer un serveur » against a fake Coolify (EX-4, ESC-878).
+#[cfg(all(test, feature = "desktop"))]
+mod install_tests;
 // https to Escouade's servers, own certificates pinned on a proof (EX-0, ESC-872).
 mod servertrust;
 #[cfg(test)]

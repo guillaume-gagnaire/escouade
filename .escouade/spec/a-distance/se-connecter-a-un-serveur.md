@@ -2,7 +2,7 @@
 title: "Ajouter un serveur"
 subject: "a-distance"
 sources: ["docs/TEAM-MULTI.md (§ 4 « Ajouter un serveur », § 12.5 la transition ; étude ESC-857)","design/team-multi (planche 1-ajouter, captures ajouter, reconnu, execution, erreur)","src-tauri/src/servers/recognize.rs, src-tauri/src/servertrust.rs (la sorte retenue), src/components/settings/AddServer.svelte","src-tauri/src/recognize_tests.rs, src/components/settings/AddServer.test.ts, tests/e2e/add-server.spec.ts","docs/SERVER-UX.md (§ 2 le parcours, § 3 la connexion et ses états, § 4 dire sur quelle machine on est, § 7 S1, S4, S10, S11, S15, § 9, § 10, § 11)","design/server-2-3 (maquettes et captures : x-hote, b-connexion, b-erreur, b-coupure, x-etats, x-version, x-jeton, b-deux)","docs/REMOTE.md, « Le mode serveur », « Le tunnel : SSH d'abord », « Le client, MS-3 (ESC-537) », « La socket Unix, BC-5 (ESC-706) »","docs/BROWSER-CLIENT-STUDY.md, § 4 (ESC-655, choix B3)","src-tauri/src/servers (mod.rs, sshconfig.rs, tunnel.rs, client.rs, https.rs : la porte du poste, EX-3)","src-tauri/src/https_tests.rs, tests/e2e/add-server-https.spec.ts (EX-3)","src-tauri/src/remoteapi (proto.rs, server.rs, devices.rs, pairing.rs)","src/lib/transport.ts, src/lib/servers.svelte.ts, src/components/servers","tests/fixtures/fake-ssh.mjs, tests/e2e/server-connect.spec.ts, src-tauri/src/servers_tests.rs","crates/escouade-model/src/job.rs (le job des tunnels, ESC-541)"]
-tickets: ["ESC-876","ESC-873","ESC-875","ESC-537","ESC-539","ESC-541","ESC-654","ESC-706","ESC-732"]
+tickets: ["ESC-878","ESC-876","ESC-873","ESC-875","ESC-537","ESC-539","ESC-541","ESC-654","ESC-706","ESC-732"]
 decisions: [212,218,220,289,355,379,392]
 compared: null
 ---
@@ -16,6 +16,8 @@ Une fenêtre est sur une machine à la fois : **Ce poste** (son cœur est dans l
 ## L'entrée
 
 « Ajouter un serveur » est en tête de Réglages › Serveurs. Le menu du logo de la barre de titre (tant qu'aucun serveur n'est connu), le pied de l'aiguillage, et le menu du « + » de la barre des projets (dès qu'un serveur est connu ou qu'un projet a été fermé) y mènent : ils ouvrent Réglages › Serveurs sur ce geste. Son fil « ‹ Serveurs › Ajouter » ramène à la liste.
+
+À côté, « Installer un serveur » en déploie un neuf sur Coolify et le prend, sans passer par ce champ (voir *Prendre la main sur un serveur neuf*, « Installer un serveur sur Coolify »).
 
 ## Le champ
 

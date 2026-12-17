@@ -25,6 +25,7 @@ additive durcissements : les champs facultatifs here d’un ticket partagé, pou
 additive un ticket partagé par fichier s’accepte
 additive run_held_setup, et stranger dans le worktree d’un agent
 additive codexCommands d’un projet
+additive ESC-878 : servers_install, servers_install_state, servers_install_close et servers_coolify_forget, du poste seulement
 command account_add_machine computer served e79224ec433547ee
 command account_create computer served b7dd6b68b1d1d571
 command account_key computer served beadf2a621e906e8
@@ -499,6 +500,10 @@ command server_update_state computer served dc82988516536b9a
 command servers_claim computer desk
 command servers_claim_lines computer desk
 command servers_claim_team computer desk
+command servers_coolify_forget computer desk
+command servers_install computer desk
+command servers_install_close computer desk
+command servers_install_state computer desk
 command servers_pair computer desk
 command servers_recognize computer desk
 command servers_view computer desk
