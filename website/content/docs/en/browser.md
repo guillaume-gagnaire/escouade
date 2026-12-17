@@ -100,4 +100,4 @@ An agent’s page (`show_page`, see [agents’ pages](agent-pages)) opens no win
 
 ## At a distance
 
-A page only shows on the screen of the machine it runs on: browsers belong to the window. A window connected to a [server](connect-server) has its own, on your machine (a server test’s address is relayed there). The phone and the remote API don’t see them.
+A page only shows on the screen of the machine it runs on: browsers belong to the window. A window connected to a [server](connect-server) has its own, on your machine (the address of a test started on the server is not relayed there yet). The phone and the remote API don’t see them.

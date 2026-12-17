@@ -22,9 +22,9 @@
 # The service listens on a Unix socket by default (ESC-706): $XDG_RUNTIME_DIR/escouade/server.sock for a service of the
 # user, /run/escouade-server/server.sock for one of the system, each in a folder 0700 that is its user's alone: the
 # other accounts of the machine cannot reach the API, nor take its place while it restarts. Escouade on your computer
-# reads the socket by SSH and opens its tunnel to it. --port N keeps it on a port of 127.0.0.1 instead (a proxy in
-# front of it, or an SSH server that refuses forwards to a socket: AllowStreamLocalForwarding no). Run again on an
-# installation, it keeps how the service listens unless --socket or --port is given.
+# reaches a server in https alone: put a TLS proxy of this machine (Caddy, nginx) in front of a port of 127.0.0.1, with
+# --port N (a proxy of another account cannot reach the socket), and its domain in ESCOUADE_SERVER_ALLOW_HOSTS (the guide
+# says how). Run again on an installation, it keeps how the service listens unless --socket or --port is given.
 #
 # The server then updates itself (ESC-702): it looks for a version of its channel shortly after it starts and every 15
 # minutes, checks its signature as below, puts it in place and restarts at rest only, under systemd. A beta installed
@@ -202,13 +202,14 @@ fi
 if [ "$listen" = socket ]; then
   exec_args="run --socket $socket_arg"
   listening="the Unix socket $socket_path"
-  hand_tunnel="ssh -N -L $DEFAULT_PORT:$socket_path <this server>"
+  proxy_hint=" The socket
+     is this service's account's alone: for a proxy of another account, run install.sh again with --port $DEFAULT_PORT."
   page_tunnel="ssh -N -L $PAGE_PORT:$socket_path <this server>"
 else
   # The usual port is written as before (`run`): an installation of before ESC-706 keeps its very unit.
   if [ "$port" = "$DEFAULT_PORT" ]; then exec_args=run; else exec_args="run --port $port"; fi
   listening="the port $port of 127.0.0.1"
-  hand_tunnel="ssh -N -L $port:127.0.0.1:$port <this server>"
+  proxy_hint=
   page_tunnel="ssh -N -L $PAGE_PORT:127.0.0.1:$port <this server>"
 fi
 
@@ -595,19 +596,19 @@ fi
 cat <<EOF
 
 Next:
-  1. A pairing code for your computer:   $pair_cmd
-     (a server listening on https by its own certificate is taken without it: « Ajouter un serveur » (Add a server),
-     its address, then the line of --owner, or the claim code of its log: journalctl $([ "$system" = 1 ] || printf -- "--user ")-u $SERVICE)
-  2. On your computer, in Escouade, « Se connecter à un serveur » (Connect to a server), this server's SSH host, then
-     the code: Escouade opens its SSH tunnel to the API itself ($listening). A tunnel by hand:
-       $hand_tunnel
+  1. An https address: Escouade reaches a server in https alone. The API is on $listening, in http
+     to this machine only: put a TLS proxy in front of it (Caddy, nginx), or have the server serve https by its own
+     certificate. The steps: https://escouade.dev/docs/server/$proxy_hint
+  2. In Escouade on your computer, Settings › Servers, « Ajouter un serveur » (Add a server), that address, then « Prendre
+     le serveur » (Claim the server): with the line given to --owner, or the claim code of the log
+     (journalctl $([ "$system" = 1 ] || printf -- "--user ")-u $SERVICE). A code for another device:   $pair_cmd
   3. Updates: automatic (the signature checked, the restart at rest); escouade-server config turns them off or
      changes the channel, escouade-server update runs one now.
 EOF
 if [ "$browser" = 1 ]; then
   cat <<EOF
   4. The browser's client is on: open http://127.0.0.1:$PAGE_PORT/ in a browser of your computer, through its own
-     tunnel by hand ($page_tunnel), and pair it with a code of step 1. Behind a TLS proxy, its name alone, in
+     tunnel by hand ($page_tunnel), and pair it with a code of step 2. Behind a TLS proxy, its name alone, in
      https:// (ESCOUADE_SERVER_ALLOW_HOSTS). sh install.sh --no-browser turns it off.
      Keep that local port ($PAGE_PORT, or another uncommon one) to Escouade alone: the browser's key belongs to that
      address, and another program served on it, before or after (another tunnel, a development server), acts as that

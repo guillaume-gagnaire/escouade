@@ -1,6 +1,6 @@
 # Join a team
 
-Join a team through the link you were sent, share a project or propose it, invite, find the team in its window, add your devices and answer the settings it asks you to accept.
+Join a team with its code, let your teammates in, share a project or propose it, find the team in its window, add your devices and answer the settings it asks you to accept.
 
 > [!NOTE]
 > The team server is a preview of 2.3. Today, a team shares its members, its project list, its settings and the Kanban of its projects. The shared memory goes there too, by a gesture; the spec stays in the repository, with the code.
@@ -9,20 +9,35 @@ Join a team through the link you were sent, share a project or propose it, invit
 
 A team shares, on a server it hosts, what Escouade keeps on your machine today. Everything there is end-to-end encrypted on your machine: the server reads nothing. Your harness accounts, your secrets, your agents’ conversations and your code never go there (see [Where does my data go?](team/data)).
 
-Each member has a role: **Administrator** (they invite, keep the project list and sign the team’s settings) or **Member**.
+Each member has a role: **Administrator** (they let the others in, keep the project list and sign the team’s settings) or **Member**.
 
-## Join by a link
+A server holds several teams, and you can be in several of them with the same **account**: an id, with no name or password, made when you first join. Your teams are in Settings › Servers, under their server.
 
-An administrator sends you a link like `escouade://team/join/team.example.org/…#s=…&t=…`. It serves only once, and expires (72 h by default). What follows the `#` is a secret: the link opens in Escouade, never on a web page, and the secret does not go through the server.
+## Join with a code
 
-1. Click the link: Escouade opens on “Join a team”, the link filled in, and does nothing more. If your messaging app does not make it clickable, copy it and paste it in “Join by a link”.
+An administrator gives you the server’s address and the **team code**, sixteen characters: “Join Acme in Escouade: team.example.org, code K7Q4-M2XZ-8PRT-W9HB”, or the `escouade://team/code/…` link that holds both.
+
+1. Click the link, or open Settings › Servers › “Add a server”, type the address, then the code under “Join with a code”.
+2. Escouade shows the team, its server and its administrators. The code opened the team’s card: it is the right team.
+3. Give your name and, if you like, a word for the administrators, then “Ask to join”. They alone read them, not the server.
+4. An administrator lets you in. You can close the page: the request waits 7 days at most, under its server, and “Cancel the request” withdraws it.
+
+If the team verifies each arrival, the page shows you six words: send them to an administrator through a channel where they recognize you, out loud or on your team’s chat. They are not secret.
+
+If no team of the server matches the code, it was replaced, it expired, or the address is wrong. Ask for a new one.
+
+## Join by an invitation link
+
+An administrator can also invite you, and you alone, with a link like `escouade://team/join/team.example.org/…#s=…&t=…`. It serves only once, and expires (72 h by default). What follows the `#` is a secret: the link opens in Escouade, never on a web page, and the secret does not go through the server.
+
+1. Click the link: Escouade opens on “Join a team”, the link filled in, and does nothing more. If your messaging app does not make it clickable, copy it and paste it in Settings › Servers › “Add a server”.
 2. Escouade shows the server and the six words of the team’s fingerprint. **Check them with the person inviting you**: they are their team’s. If they differ, don’t join.
 3. Give the team a name on this device, then “Join”.
-4. The request goes out. An administrator online lets you in: nothing to do, the window says so (“You are in the team …”).
+4. The request goes out, and your window shows six words. Say them to the person inviting you: they compare them with theirs, then let you in.
 
 A link of the old form (`https://…/join/…`, from before 2.3) is refused: ask the person inviting you for a new link.
 
-If the app says the invitation was already used, someone used it before you: the link may have leaked, and its administrator is told; ask them for a new link. If the server doesn’t know the invitation, it expired or no administrator has let it through yet: try again in a moment, or ask for a new link.
+If the app says the invitation was already used, someone used it before you: the link may have leaked, and its administrator is told; ask them for a new link. If the server doesn’t know the invitation, it expired: ask for a new link.
 
 ## Share a project
 
@@ -72,23 +87,39 @@ Accepted, the member’s device shares it alone, as soon as it is online: the bu
 
 Each team of this device has its **tile** in the projects rail, at its initial. It opens the team’s window without leaving your project; its badge counts the requests to join that wait. At the top, the team’s name and its fingerprint in six words. Four tabs:
 
-- **Members**: what the team says of itself (its escrow key, this device’s keys in a file, the recovery key to confirm, entries removed by the server’s operator). Then “To handle” (the requests to join), “Invitation links” (open, used, expired), “In the team”: each person, their role and their devices, with the day each was last seen. An administrator invites there (“Invite…”), lets people in and changes a role; the last administrator keeps theirs. At the bottom, “This device”: “Add a device…”, “Refresh”, “Remove from this device”.
+- **Members**: what the team says of itself (its escrow key, this device’s keys in a file, the recovery key to confirm, entries removed by the server’s operator). Then “To handle” (the requests to join), “Team code”, “Invitation links” (open, used, expired), “In the team”: each person, their role and their devices, with the day each was last seen. An administrator invites there (“Invite…”), lets people in and changes a role; the last administrator keeps theirs. At the bottom, “This device”: “Add a device…”, “Refresh”, “Remove from this device”; then [“Leave” and “Erase the team”](#leave-or-erase-a-team).
 - **Projects**: the team’s projects, to open or to clone, and the team’s Overseer (see [Team projects](#team-projects)).
 - **Settings**: the team’s settings in words (see [The team’s settings](#the-team-s-settings)); “On this device”, the team’s plugins, your costs and the circuit breaker.
 - **Administration**, for administrators alone: the month’s costs, the log, the circuit breaker and “New recovery key…”.
 
-“All teams”, at the top of the window, lists the teams of this device and offers “Create a team”, “Join by a link”, “Add this device by a code” and “Recover a team”. Without a team, this list opens:
+“All teams”, at the top of the window, opens Settings › Servers: each team server, with your teams and your waiting requests. That is where you create a team, join one, and recover one (the server’s “…” menu).
 
-- from “Join or create a team…” of the welcome screen, while you have no project;
-- from “Teams…” of the projects rail’s “+” button, when it shows a menu (it does when you have closed projects or a server);
-- from Help › “Discover”;
-- from an invitation link opened in your browser.
+## Give the team code
+
+The ordinary way: one code for the whole team. Members › “Team code”, for administrators:
+
+- **“Create a code”**, then “Copy the invitation” (the sentence with the address and the code) or “Copy the link”.
+- **“Joins as”**: the role of whoever joins with this code, Member by default. **“Expires”**: never, 24 h, 7 days or 30 days.
+- **“New code”** replaces the old one, which no longer finds the team; **“Disable”** removes it. Do it as soon as a code has gone around.
+
+The code lets nobody in, and the server doesn’t know it. Whoever has it sees the team’s name and its administrators’ names, nothing else.
+
+### Let someone in
+
+Each request comes to [“Your turn”](inbox) and to Members › “To handle”, with the person’s name and their word. “Let Malik in” is enough. Escouade has already checked that the request comes from someone who has the code, and that the server did not touch it.
+
+> [!WARNING]
+> The code doesn’t prove who the person is: it may have gone around. If you don’t recognize them, “Refuse”, or “Refuse and block this account”.
+
+- **“Verify each arrival”**, in Settings of the team’s window, is off by default. Turned on, the person sends you six words, which you find among three sequences before letting them in; a wrong sequence refuses the request.
+- The projects open to the whole team are open to them; a project kept to a few members stays closed until you add them to it.
+- Letting someone in is done on the computer only. From the phone, you can refuse.
 
 ## Invite
 
 ![“Invite to Acme”: the link created, “Copy the link”, and the team’s six words in large type, to say aloud](/images/en/team-invite.jpg)
 
-An administrator invites from the bubble of a shared project (“Invite to Acme”) or from Members (“Invite…”):
+An invitation link is for one given person: it sets their role and projects beforehand, and serves once. An administrator creates it from the bubble of a shared project (“Invite to Acme”) or from Members (“Invite…”):
 
 1. **The role**: Member or Administrator.
 2. **The projects**: “All”, or “Choose…”. Those open to the whole team are always in; a project kept to a few members opens to the invitee when they join.
@@ -99,18 +130,30 @@ The request comes back in Members, under “To handle”, and in “Your turn”
 
 ## Add one of your devices
 
-On a device already in the team, open the team’s window, Members, then “Add a device…”.
+A single code lets your new device into **all your teams** of a server.
 
-- **QR code**: have the other device scan it, or paste its link in “Join by a link” on the other device. It is valid for an hour.
-- **Short code**, without a camera: the device in the team shows a 10-character code (`K7Q4M-2XZ8P`). On the new device, “Add this device by a code”, with the server’s address and this code. A code has one try and 10 minutes: a wrong code makes it unusable, show a new one.
+1. On a device already in your account: Settings › Servers, the team server’s “…” menu, “Add a device to my account”. It shows a 10-character code (`K7Q4M-2XZ8P`), for one try and 10 minutes.
+2. On the new device, in Settings › Servers, “Join my account with a code”: the server’s address and this code.
+3. Both screens show six words. If they are the same, confirm it on the old device.
 
-If you are not an administrator, your new device waits for an administrator of the server to let it through: as soon as one is online.
+The new device also gets the fingerprints of your servers: it has no certificate to check.
 
-A lost device costs you nothing: the content belongs to the team, and an administrator invites you again.
+For a single team, “Add a device…” in Members gives a QR code or a short code. If you are not an administrator, that new device waits for an administrator to be online.
+
+**A lost or stolen device?** Settings › Servers › “Account devices” › “Remove”: it leaves all your teams, and the server refuses it. You lost nothing: the content belongs to the team. If it was your only device, ask to join again with the code.
+
+## Leave or erase a team
+
+At the bottom of Members:
+
+- **“Leave Acme”** takes all your devices out of the team. Your other teams don’t change. The last administrator must first name another one.
+- **“Erase the team…”**, for an administrator: type its name. The server erases everything it keeps of it, for all its members and for good.
+
+The copies already on your computer stay there until “Remove from this device”.
 
 ## Have a server enter as a machine of the team
 
-An [Escouade server](server) can join the team as a **machine of the team**. It takes the tickets you give it and can run the team’s Overseer. It gets the service role, with no administration rights. Everything happens in Escouade, with no terminal on the server.
+An [execution server](server) can join the team as a **machine of the team**. It takes the tickets you give it and can run the team’s Overseer. It gets the service role, with no administration rights. Everything happens in Escouade, with no terminal on the server.
 
 1. An administrator opens the team’s window, Members tab › “Machines of the team” › “Enroll a machine of the team”. A code shows (one hour, one try).
 2. On a computer paired with the server, in the server’s space: Settings › General › “The team of …”. Type the team server’s address and the code. The team’s name on this server is optional. Click “Enter the team…”, then confirm.
@@ -122,7 +165,7 @@ Only paired computers have these gestures, never a phone. Each asks for a confir
 
 ## The recovery key
 
-Whoever creates the team becomes its owner and gets its **recovery key**: 24 words, shown only once, three of which they type back. If every administrator loses their devices, these words and a token from the server’s host bring the team back (“Recover a team”).
+Whoever creates the team becomes its owner and gets its **recovery key**: 24 words, shown only once, three of which they type back. If every administrator loses their devices, these words and the agreement of the server’s host bring the team back: Settings › Servers › “Recover a team”. The host asks you to compare a code out loud, and has no key to give you.
 
 - Write them down at creation: print them, or keep them in the organization’s password manager. Never in a message.
 - Write them down with the team’s six words, shown under them: the recovery asks for the 24 words and the six words.
@@ -155,7 +198,7 @@ The Projects tab of the team’s window shows its project list, encrypted: the s
 
 When you open a repository whose `.escouade.yml` carries the `team` key, a band at the top of the window says so:
 
-- **You are not in that team**: “This project belongs to the team Acme on team.acme.fr.” “Ask for an invitation” opens the “Join a team” screen, with the server’s address: ask an administrator of the team for a link, then paste it.
+- **You are not in that team**: “This project belongs to the team Acme on team.acme.fr.” “Ask for an invitation” opens the “Join a team” screen, with the server’s address: ask an administrator of the team for its code, or for a link.
 - **You are**: “Attach to the team” attaches the project, as in the Projects tab.
 - “Don’t offer again for this project” hides the band, until the file names another team.
 

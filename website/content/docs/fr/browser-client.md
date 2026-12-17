@@ -1,9 +1,9 @@
 # Le client navigateur
 
-Ouvrir Escouade dans un navigateur, sans rien installer sur ce poste : ton serveur sert lui-même l’interface. Comment l’allumer, ouvrir la page par le tunnel ou derrière un proxy HTTPS, appairer un navigateur, l’oublier, et ce qui se fait autrement que dans l’app.
+Ouvrir Escouade dans un navigateur, sans rien installer sur ce poste : ton serveur sert lui-même l’interface. Comment l’allumer, ouvrir la page derrière un proxy HTTPS ou par un tunnel, appairer un navigateur, l’oublier, et ce qui se fait autrement que dans l’app.
 
 > [!WARNING]
-> Le client navigateur est un aperçu de la 2.3, comme le [mode serveur](server).
+> Le client navigateur est un aperçu de la 2.3, comme [le serveur d’exécution](server).
 
 ## Ce qu’il fait
 
@@ -13,7 +13,7 @@ Ouvrir Escouade dans un navigateur, sans rien installer sur ce poste : ton serve
 - **La page est dans le programme.** Rien n’est lu sur le disque : la page et le serveur ont toujours la même version, et se mettent à jour ensemble.
 - **Le cœur reste sur le serveur.** Fermer l’onglet, éteindre ce poste ou couper le réseau ne touche à aucun agent, comme avec l’app.
 
-Le navigateur passe par le même accès que l’app : le tunnel SSH, ou un proxy HTTPS devant le serveur. L’app du téléphone sans store, à `/m/` de la même adresse, est décrite dans [l’app mobile](mobile-app#l-app-sans-store-pwa).
+Le navigateur ouvre l’adresse https du serveur, derrière [un proxy](#derriere-un-proxy-https), comme l’app. Sans domaine, il passe par [un tunnel SSH ouvert à la main](#ouvrir-la-page-par-le-tunnel) ; l’app, elle, n’en a plus. L’app du téléphone sans store, à `/m/` de la même adresse, est décrite dans [l’app mobile](mobile-app#l-app-sans-store-pwa).
 
 ## L’allumer
 
@@ -34,7 +34,7 @@ Un `escouade-server` construit sans la page (un build de développement) refuse 
 
 ## Ouvrir la page par le tunnel
 
-C’est l’accès conseillé : rien de nouveau n’est ouvert sur le serveur. Sur le poste où tourne le navigateur, ouvre le tunnel, laisse-le ouvert, puis ouvre `http://127.0.0.1:47823/`. `47823` est le port de ton poste que propose `install.sh` : un port peu commun, que rien d’autre n’utilise.
+Pour un serveur sans domaine : rien de nouveau n’est ouvert sur lui. Sur le poste où tourne le navigateur, ouvre le tunnel, laisse-le ouvert, puis ouvre `http://127.0.0.1:47823/`. `47823` est le port de ton poste que propose `install.sh` : un port peu commun, que rien d’autre n’utilise.
 
 ```sh
 ssh -N -L 47823:/run/user/1000/escouade/server.sock <ton serveur>   # sur une socket (le service d’install.sh)
@@ -50,7 +50,7 @@ Le chemin de la socket est celui que dit `install.sh` à la fin, ou `escouade-se
 
 La première fois, la page montre « Appairer ce navigateur » :
 
-1. Sur le serveur, `escouade-server pair` affiche un code, valable une fois et 10 minutes. Depuis un poste déjà appairé, Réglages › Appareils de l’espace › « Créer un code » en donne un aussi, sans terminal.
+1. Depuis un poste déjà appairé, Réglages › Appareils de l’espace › « Créer un code » en donne un, valable une fois et 10 minutes. Sans poste appairé, `escouade-server pair` sur le serveur en affiche un aussi.
 2. Dans la page, tape ce code et un nom pour cet appareil (celui du navigateur est proposé), puis « Appairer ».
 3. L’interface du serveur s’affiche.
 
@@ -76,7 +76,7 @@ Un navigateur perdu ou un poste prêté se révoque depuis le serveur : sans la 
 
 ## Derrière un proxy HTTPS
 
-Pour un appareil sans `ssh` (une tablette, un poste verrouillé), le serveur peut être joint par un domaine, derrière un proxy qui tient le TLS (le Traefik de Coolify, Caddy, nginx). La page de `https://<ton domaine>/` est acceptée quand le nom est déclaré :
+C’est l’accès conseillé, et le seul pour un appareil sans `ssh` (une tablette, un poste verrouillé). Le serveur est joint par un domaine, derrière un proxy qui tient le TLS (le Traefik de Coolify, Caddy, nginx). La page de `https://<ton domaine>/` est acceptée quand le nom est déclaré :
 
 - **`--allow-host <ton domaine>`** (`ESCOUADE_SERVER_ALLOW_HOSTS`) : le serveur accepte ce nom dans `Host`, et la page de `https://<ton domaine>` ;
 - **`--trust-proxy <l’adresse du proxy>`** (`ESCOUADE_SERVER_TRUST_PROXIES`) : chaque client derrière le proxy compte ses essais ratés à part, d’après le `X-Forwarded-For` que le proxy écrit ;
@@ -122,7 +122,7 @@ Pour le service du système, `sudo systemctl edit escouade-server`. Le fichier d
 
 ## Dans l’app, dans le navigateur
 
-Le cœur, les agents et leurs fichiers sont sur le serveur ; toi et ton navigateur, ici. La règle est celle de l’app sur un serveur (voir [Se connecter à un serveur](connect-server)) : rien de ce que le serveur envoie ne s’ouvre ni ne s’exécute ici sans ton geste.
+Le cœur, les agents et leurs fichiers sont sur le serveur ; toi et ton navigateur, ici. La règle est celle de l’app sur un serveur (voir [Ajouter un serveur](connect-server)) : rien de ce que le serveur envoie ne s’ouvre ni ne s’exécute ici sans ton geste.
 
 | Quoi | Dans l’app, sur un serveur | Dans le navigateur |
 |---|---|---|
@@ -132,9 +132,9 @@ Le cœur, les agents et leurs fichiers sont sur le serveur ; toi et ton navigate
 | Un fichier d’un agent | Copié dans `Téléchargements/Escouade`, une image ou un PDF ouvert | Téléchargé par le navigateur, jamais ouvert ; une image dans la visionneuse, un PDF ou un texte dans l’éditeur |
 | Un programme, un script ou une page HTML | Jamais ouvert | « Télécharger » seul, avec la mise en garde |
 | Un lien | Le navigateur du poste | Un nouvel onglet, sans `Referer` (`http`, `https`, `mailto`, `tel` seuls) |
-| Le serveur de test d’un agent | Son port relayé par le tunnel | Pas relayé : la ligne `ssh -L` de son port à copier, puis « Ouvrir localhost:5173 » |
+| Le serveur de test d’un agent | Pas encore relayé | Pas relayé : la ligne `ssh -L` de son port à copier, puis « Ouvrir localhost:5173 » |
 | Les notifications | Celles du système | Celles du navigateur, demandées à ton premier clic ; rien quand l’onglet est regardé ; ce qui attend compté dans le titre de l’onglet |
-| Connecter un compte d’un harness | La page sur le poste, son retour relayé | La page dans un onglet ; un retour par `localhost` (Codex, Gemini) demande la ligne `ssh -L` de son port, sinon le code se colle dans le terminal |
+| Connecter un compte d’un harness | La page sur le poste ; un retour par `localhost` n’est pas encore relayé | La page dans un onglet ; un retour par `localhost` (Codex, Gemini) demande la ligne `ssh -L` de son port, sinon le code se colle dans le terminal |
 | Les plugins et le store | La vue Plugins | La même ; « Depuis un dossier… » prend un dossier du serveur (voir [installer un plugin](plugins/installer#dans-le-navigateur-sur-un-serveur)) |
 | La voix | Celle du poste | Absente, le micro grisé |
 | Les mises à jour | Celles de l’app et du serveur | Celle du serveur seulement : la page se recharge avec lui |
@@ -156,7 +156,8 @@ Réglages › Serveurs › « Ce qui ne se fait pas dans le navigateur » le r
 - **La page ne répond pas du tout** (« Connexion réinitialisée », `ERR_EMPTY_RESPONSE`) : le tunnel est ouvert, mais le serveur ne sert pas la page. Allume-la (`sh install.sh --browser`) ; le journal du serveur dit au démarrage quand elle est servie.
 - **« Impossible de se connecter »** : le tunnel n’est pas ouvert, ou il écoute sur un autre port. Relance la ligne `ssh -N -L`, et ouvre l’adresse du même port.
 - **« Le serveur ne répond pas : vérifie le tunnel, puis réessaie. »** : le tunnel est tombé pendant l’appairage. Relance-le.
-- **Le tunnel vers la socket refuse** (« open failed: administratively prohibited ») : le serveur SSH interdit la redirection vers une socket. Passe le service sur un port (`sh install.sh --port 46480 --browser`) et ouvre le tunnel vers le port ; voir [Dépanner le tunnel](server#depanner-le-tunnel), avec VS Code Remote-SSH qui prend le port et les plages réservées de Windows.
+- **Le tunnel vers la socket refuse** (« open failed: administratively prohibited ») : le serveur SSH interdit la redirection vers une socket. Passe le service sur un port (`sh install.sh --port 46480 --browser`) et ouvre le tunnel vers le port.
+- **Le port local est déjà pris** (« Address already in use », « Permission denied ») : VS Code Remote-SSH transfère de lui-même les ports qu’il voit, et Windows réserve des plages entières (`netsh interface ipv4 show excludedportrange protocol=tcp`). Prends un autre port peu commun.
 - **La page redemande un code** : elle est ouverte à une autre adresse que celle de l’appairage (`localhost` au lieu de `127.0.0.1`, un autre port), ou l’appareil a été révoqué, ce qu’elle dit alors.
 - **Derrière le proxy, la page reste blanche ou la connexion est refusée** : le nom n’est pas dans `ESCOUADE_SERVER_ALLOW_HOSTS`, le proxy change le `Host`, ne passe pas la WebSocket, ou la page est ouverte en `http://`. Le journal du serveur dit chaque refus et sa raison.
 - **« Trop d’essais faux depuis cette adresse »** derrière un proxy pour tout le monde à la fois : le proxy n’est pas déclaré (`--trust-proxy`), et tous ses clients comptent comme un seul.

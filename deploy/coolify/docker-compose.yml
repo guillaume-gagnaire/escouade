@@ -8,7 +8,7 @@
 # a server), the domain Coolify gives the resource (its « Domains » field, https://escouade.example.com). Before the
 # first deployment, set ESCOUADE_OWNER in the resource's Environment Variables: the line « Ajouter un serveur » gives,
 # your computer's public key, nothing secret. Escouade then says « Ce serveur t'attend » (This server waits for you):
-# « Prendre le serveur » (Take the server), then « Ouvrir l'espace » (Open the space). Without ESCOUADE_OWNER, the claim
+# « Prendre le serveur » (Claim the server), then « Ouvrir l'espace » (Open the space). Without ESCOUADE_OWNER, the claim
 # code of its log (the resource › Logs) takes it. Your computer's device there is one of its key: no token crosses the
 # network, it signs a challenge at each connection. The other computers pair by a code made in the space (Settings ›
 # Devices, « Create a code »); the server's state and log are in Escouade (Settings › General of the space); a new image
@@ -26,9 +26,10 @@
 # network (Tailscale, WireGuard); never without TLS. Declare Coolify's proxy (ESCOUADE_SERVER_TRUST_PROXIES below): each
 # client behind it then counts its failed tries apart.
 #
-# Without a domain, the API published on 127.0.0.1 of the host and an SSH tunnel to it: deploy/docker-compose.yml. A
-# server known by its SSH tunnel keeps working until Escouade leaves SSH; add it again by its domain, then remove the
-# old space.
+# Without a domain, on an internal network: no SERVICE_FQDN_ESCOUADE_46480 nor ESCOUADE_SERVER_BEHIND_PROXY, the port
+# published and ESCOUADE_TLS_NAMES, the address you type in Escouade. The server then serves https by its own
+# certificate. Escouade sets this up alone with an API token of Coolify: Settings › Servers › « Installer un serveur »
+# (Install a server), without a domain.
 
 services:
   escouade:

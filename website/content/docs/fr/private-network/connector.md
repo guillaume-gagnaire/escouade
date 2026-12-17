@@ -3,7 +3,7 @@
 Le programme escouade-connector, que l’entreprise fait tourner chez elle : il ouvre une connexion sortante vers ton serveur et ne laisse passer que les hôtes de sa liste. L’installer, l’appairer, écrire sa liste, choisir celle d’un projet, le vérifier, le mettre à jour, le retirer, et ses limites.
 
 > [!WARNING]
-> Le connecteur est un aperçu de la 2.3, comme le [mode serveur](server) : ses fichiers, son image et son script d’installation sont publiés avec la release de la 2.3.
+> Le connecteur est un aperçu de la 2.3, comme [le serveur d’exécution](server) : ses fichiers, son image et son script d’installation sont publiés avec la release de la 2.3.
 
 ## Comment ça marche
 

@@ -2,7 +2,7 @@
 title: "Le client navigateur"
 subject: "a-distance"
 sources: ["docs/BROWSER-CLIENT-STUDY.md (ESC-655), §§ 1 à 11, et ses choix B1 à B4","docs/REMOTE.md, « Le client navigateur (BC-1 à BC-9) », « Le client navigateur, BC-1 (ESC-704) », « Le service systemd, BC-6 (ESC-707) », « Le client navigateur, BC-2 (ESC-711) », « Le client navigateur, BC-3 (ESC-714) », « Le client navigateur, BC-4 (ESC-715) », « Le client navigateur, BC-7 (ESC-717) », « La socket Unix, BC-5 (ESC-706) »","src-tauri/src/remoteapi (page.rs, proof.rs, server.rs : guard, page_origin, the_page_s), crates/escouade-web, src-tauri/src/server (mod.rs : browser_page, le journal ; socket.rs)","vite.web.config.ts, src/web/tauri-refused.ts","src/lib/browser-client.svelte.ts, src/lib/poste/ (identity.ts, browser.ts, received.ts, alerts.ts, tunnel.svelte.ts), src/components/browser/ (BrowserPairing, BrowserForget, BrowserMissing, BrowserTunnel), src/components/modals/SettingsModal.svelte","src/lib/i18n/fr/browser.ts, src/lib/i18n/en/browser.ts","deploy/install.sh (--browser, --no-browser, la fin), deploy/Dockerfile, deploy/docker-compose.yml, deploy/coolify/docker-compose.yml","playwright.browser.config.ts, tests/browser/","website/content/docs/fr/browser-client.md, website/content/docs/en/browser-client.md"]
-tickets: ["ESC-655","ESC-704","ESC-711","ESC-714","ESC-715","ESC-706","ESC-707","ESC-717","ESC-719","ESC-720","ESC-75"]
+tickets: ["ESC-871","ESC-655","ESC-704","ESC-711","ESC-714","ESC-715","ESC-706","ESC-707","ESC-717","ESC-719","ESC-720","ESC-75"]
 decisions: [355,356,357,358,378,379,393,407,420,424]
 compared: "2026-12-05T03:48:11+01:00"
 ---
@@ -75,7 +75,7 @@ Décrit dans *Le store dans l'app*, « Dans le navigateur » (décision 407) : l
 
 ## La documentation (BC-8, ESC-719)
 
-La page « Le client navigateur » du site (fr, en), liée depuis « Mode serveur », « Ajouter un serveur » et « Installer un plugin » : l'allumer, le tunnel vers la socket ou le port, l'appairage et ce que garde le navigateur, « Oublier ce serveur » et la révocation, le proxy HTTPS (un exemple de Caddy et les risques), le tableau « Dans l'app, dans le navigateur », ce qui manque, le dépannage. Une page à part plutôt qu'une section de « Mode serveur » : celle-ci décrit l'installation et l'accès d'un serveur, déjà longue ; le client navigateur est un usage à lui, avec ses gestes (appairer un navigateur, l'oublier) et son tableau.
+La page « Le client navigateur » du site (fr, en), liée depuis « Le serveur d'exécution », « Ajouter un serveur » et « Installer un plugin » : l'allumer, le tunnel vers la socket ou le port, l'appairage et ce que garde le navigateur, « Oublier ce serveur » et la révocation, le proxy HTTPS (un exemple de Caddy et les risques), le tableau « Dans l'app, dans le navigateur », ce qui manque, le dépannage. Une page à part plutôt qu'une section de « Le serveur d'exécution » : celle-ci décrit l'installation et l'accès d'un serveur, déjà longue ; le client navigateur est un usage à lui, avec ses gestes (appairer un navigateur, l'oublier) et son tableau.
 
 ## La revue de sécurité (BC-9, ESC-720)
 

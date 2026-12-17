@@ -10,10 +10,12 @@ Usage statistics, if you accepted them, are a separate matter, unrelated to the 
 
 ## On a team server
 
-The team server is installed by your team, on a machine it chooses (see [Install the team server](team/install)). Everything that goes there is end-to-end encrypted on your machine: the server keeps bytes it can’t read, and sees only metadata (who writes, when, how much), detailed in [the security officer’s guide](team/security#what-the-server-sees).
+The team server is installed by your team, or by someone it trusts, on a machine they choose (see [Install a team server](team/install)). It may carry other teams, closed to yours. Everything that goes there is end-to-end encrypted on your machine: the server keeps bytes it can’t read, and sees only metadata (who writes, when, how much), detailed in [the security officer’s guide](team/security#what-the-server-sees).
 
 | What | On the server, encrypted | Stays on your machine | Today |
 |---|---|---|---|
+| Your account on the server | an id, your devices’ public keys, the teams you are in: in clear, without your name | each device’s private key, in the keychain | there |
+| Your request to join | your name and your note, readable by the team’s administrators alone | the team’s code | there |
 | The team | its members and their roles, each one’s devices, the invitations, the envelopes of the recovery key and of the escrow key | your devices’ keys, in the keychain; the name you give the team | there |
 | The team’s settings | its team `.escouade.yml`, signed, and its history | your consent to sensitive keys and proposed commands, your device’s policies | there |
 | The project list | for each project: its name, color, logo, repositories (their addresses), default branch, who has access | the project’s folder, its worktrees, its settings on this machine | there |
@@ -72,4 +74,4 @@ Your devices’ keys are in the system keychain (the Windows Credential Manager,
 
 ## Leaving a team
 
-In Members, “Remove from this device” erases its state and keys from this machine, after confirmation. What you wrote in the team stays there: it belongs to the team. An administrator then removes your device from the group.
+In Members, “Leave” takes all your devices out of the team; “Remove from this device” then erases its state and keys from this machine. What you wrote in the team stays there: it belongs to the team. Your account on the server is erased after 30 days with no team and no request.

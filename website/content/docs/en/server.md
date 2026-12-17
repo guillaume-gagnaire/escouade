@@ -1,140 +1,88 @@
-# Server mode
+# The execution server
 
-Run Escouade around the clock on a server with no desktop, a VPS or a container, and drive it from your computer: the Docker image, Compose, Coolify, the systemd service, pairing, access, backups, updates and what the server keeps.
+Run your agents around the clock on a server, a VPS or a container, and drive them from your computer: installing it without a console, claiming it from Escouade, its https address, backups, updates and what it keeps.
 
 > [!WARNING]
-> Server mode is a preview of 2.3. The `escouade-server` program, its image and its install script are published with the 2.3 release; the client’s “Connect to a server” screen comes with it.
+> The execution server is a preview of 2.3, published with its betas. To share a Kanban with your team, you need the other kind of server: [the team server](team/install).
 
 ## What the server does
 
 `escouade-server` is Escouade’s core without a window: the projects, the agents and their harnesses, the worktrees, the board and the autopilot, the terminals, the MCP server. It runs on the server, and Escouade on your computer is only a view of it: closing the client, shutting down the computer or losing the network touches no agent.
 
-It serves Escouade’s remote API on a Unix socket that is its user’s alone (the service of `install.sh`), or on `127.0.0.1`, port `46480` (the Docker image, a proxy), and nothing else: it never exposes itself. You reach it through an SSH tunnel (see [Connect from your computer](#connect-from-your-computer)). It exists for Linux x64 and arm64.
+Escouade reaches it by its **https** address, and by it alone: a domain behind a TLS proxy, or the certificate the server draws itself on an internal network (see [Connect from your computer](#connect-from-your-computer)). SSH no longer serves to reach or install a server. It exists for Linux x64 and arm64.
+
+## Install without a console
+
+Three ways, and none needs a terminal once deployed:
+
+- **Coolify**, the shortest: Settings › Servers › “Install a server”. Escouade creates the resource, deploys it and claims the server (see [On Coolify](#on-coolify)).
+- **Docker or Compose**: the image, with a line Escouade gives you (see [With Docker](#with-docker)).
+- **systemd**, without Docker: `install.sh`, with the same line (see [Without Docker](#without-docker-with-systemd)).
+
+A new server has no owner. The first computer that proves it may becomes one: this is **the claim**.
+
+1. In Settings › Servers › “Install a server”, “No Coolify?” gives two lines to paste into the deployment’s environment variables, before you start it:
+   - `ESCOUADE_OWNER`, your computer’s public key. It is not secret: only the computer that holds the private key can claim the server.
+   - `ESCOUADE_CLAIM_KEY`, which proves the server’s own certificate to your computer. It only serves without a domain, and it is a secret until the claim.
+2. Once the server runs, give its address in “Add a server”, then “Claim the server” and “Open the space”.
+
+**Without these lines**, the server’s log carries at each start, as long as nobody claimed it, a line “Claim code: …”. Paste it whole into Escouade: it holds the code and the certificate’s fingerprint, checked before the code leaves. One try a minute, and a 15-minute pause after five wrong codes.
 
 ## With Docker
 
-The image `ghcr.io/guillaume-gagnaire/escouade/escouade-server` (linux/amd64 and linux/arm64) is ready to use. In three commands, on the server:
+The image `ghcr.io/guillaume-gagnaire/escouade/escouade-server` (linux/amd64 and linux/arm64) is ready to use. On the server, with your domain and the `ESCOUADE_OWNER` line Escouade gives you:
 
 ```sh
 docker volume create escouade-data
 docker run -d --name escouade --restart unless-stopped --stop-timeout 60 \
   -e ESCOUADE_SERVER_LISTEN=0.0.0.0 -p 127.0.0.1:46480:46480 \
+  -e ESCOUADE_SERVER_BEHIND_PROXY=1 -e ESCOUADE_SERVER_ALLOW_HOSTS=escouade.example.org \
+  -e ESCOUADE_OWNER=’escouade-owner:ed25519:…’ \
   -v escouade-data:/data --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges \
   ghcr.io/guillaume-gagnaire/escouade/escouade-server:2.3
-docker exec escouade escouade-server pair
 ```
 
-The last one prints the pairing code (see [Pairing](#pairing)).
+The machine’s TLS proxy (Caddy, nginx) carries the domain and passes it to `127.0.0.1:46480`: see [A TLS proxy in front](#a-tls-proxy-in-front). Then, in Escouade, “Add a server”, `https://escouade.example.org`, “Claim the server”. During the beta, take the `:beta` tag instead of `:2.3`, which names the stable versions alone.
 
 - **What it holds.** A slim Debian 13, `escouade-server` and the seed of its plugins, `git`, `openssh-client`, `curl`, `tini` (which reaps the harnesses’ orphaned processes), Node.js and npm (for the harnesses installed with `npm install -g`). It weighs 427 MB uncompressed, about 150 MB to download. No harness and no account: you install the harnesses and sign their accounts in from Escouade (see [The harnesses on the server](#the-harnesses-on-the-server)).
 - **A user without privileges.** It runs as `escouade` (uid 10001), with no root and no sudo, a read-only filesystem (`--read-only`) and no capability at all (`--cap-drop ALL`).
 - **Everything in `/data`.** `HOME` is `/data`: Escouade’s data (`/data/.escouade`), your projects and their worktrees (clone them into `/data/projects`), the harnesses and their sign-ins (`/data/.local`, `/data/.npm-global`, `/data/.claude`…). Nothing is written anywhere else, except `/tmp`, in memory.
-- **Nothing exposed by default.** Without `ESCOUADE_SERVER_LISTEN`, the API listens on the container’s `127.0.0.1` alone: even a published port does not reach it. `ESCOUADE_SERVER_LISTEN=0.0.0.0` opens it to the container’s network, for the port published on the host’s `127.0.0.1` only. The API is then **in clear** there (HTTP and WebSocket without TLS): any other container of that network (on Coolify, the other resources of the same network) reaches it and may try pairing codes. TLS is the proxy’s: put one in front (Coolify’s Traefik, Caddy) or go through an SSH tunnel, never a port published on a public address.
+- **Nothing exposed by default.** Without `ESCOUADE_SERVER_LISTEN`, the API listens on the container’s `127.0.0.1` alone: even a published port does not reach it. `ESCOUADE_SERVER_LISTEN=0.0.0.0` opens it to the container’s network, for the port published on the host’s `127.0.0.1` only. The API is then **in clear** there (HTTP and WebSocket without TLS): any other container of that network (on Coolify, the other resources of the same network) reaches it and may try pairing codes. TLS is that of the proxy in front (Coolify’s Traefik, Caddy): never a port in clear published on a public address. Without `ESCOUADE_SERVER_BEHIND_PROXY` or a declared domain, the server serves https itself, by [its own certificate](#without-a-domain-the-server-s-certificate).
 - **Its health.** Its `HEALTHCHECK` runs `escouade-server health`, which checks that the server runs and writes its status. `docker ps` says “healthy”.
 - **Its stop.** `docker stop` sends SIGTERM: the turns under way are cut cleanly, the state is written, and each agent resumes its session at the next start. Give it time (`--stop-timeout 60`).
-- **At its first start**, on an empty volume, the log (`docker logs escouade`) says what to do: run `docker exec <container> escouade-server pair`. It never prints the code itself.
+- **At its first start**, without `ESCOUADE_OWNER`, the log (`docker logs escouade`) carries the claim code. Once the server is claimed, it carries none.
 
 A volume mounted from a folder of the host (`-v /srv/escouade:/data`) must belong to uid 10001: `sudo chown 10001:10001 /srv/escouade`.
 
-### SSH access to the host
-
-With the image, `escouade-server` is in the container, not on the host, and its port is published on the host’s `127.0.0.1` alone. Your computer reaches it through an SSH tunnel to the host: it needs an SSH account on the host. Rather than your own account or root’s, give it an account that serves the tunnel alone. On the host, as root, your computer’s public key in place of `<public key>`:
-
-```sh
-useradd -m -s /usr/sbin/nologin escouade-tunnel
-install -d -m 700 -o escouade-tunnel -g escouade-tunnel /home/escouade-tunnel/.ssh
-echo 'restrict,port-forwarding,permitopen="127.0.0.1:46480",command="/usr/sbin/nologin" <public key>' > /home/escouade-tunnel/.ssh/authorized_keys
-chown escouade-tunnel: /home/escouade-tunnel/.ssh/authorized_keys && chmod 600 /home/escouade-tunnel/.ssh/authorized_keys
-```
-
-What this key allows, and nothing else:
-
-- **`restrict`** closes everything a key usually opens: the terminal, agent and X11 forwarding, port forwarding, `~/.ssh/rc`.
-- **`port-forwarding`** opens forwarding again, and **`permitopen="127.0.0.1:46480"`** bounds it to the API’s port: a tunnel to another port of the host, or to another machine, is refused (`administratively prohibited`). Stolen, the key reaches the API alone, which still asks for a device token or a pairing code.
-- **`command="/usr/sbin/nologin"`** and the `/usr/sbin/nologin` shell: no command runs on the host with this key. The tunnel (`ssh -N`) runs none and still goes through.
-- **`permitopen` bounds TCP forwards only.** A forward to a Unix socket opens only those this account can open: it belongs to no group. Never put it in the `docker` group, whose socket is worth root.
-
-Escouade copes with it: it first looks for `escouade-server status --json` on the host, finds nothing (the program is in the container, and the account runs no command), and then takes the port `46480`. In “Connect to a server”, the host is `escouade-tunnel@server.example.org`, and the pairing code is asked for in the container (`docker exec escouade escouade-server pair`): “run it from here over SSH” does not find it on the host. The same tunnel by hand:
-
-```sh
-ssh -N -L 46480:127.0.0.1:46480 escouade-tunnel@server.example.org
-```
-
 ## With Docker Compose
 
-The repository gives an example, `deploy/docker-compose.yml`: the port published on the host’s `127.0.0.1` only, a read-only filesystem, no capability, the advised limits.
+The repository gives an example, `deploy/docker-compose.yml`: the port published on the host’s `127.0.0.1` only, for the machine’s TLS proxy, a read-only filesystem, no capability, the advised limits. Before starting it, uncomment and fill `ESCOUADE_SERVER_ALLOW_HOSTS` (your domain) and `ESCOUADE_OWNER` (Escouade’s line).
 
 ```sh
 curl -fsSLO https://raw.githubusercontent.com/guillaume-gagnaire/escouade/main/deploy/docker-compose.yml
 docker compose up -d
-docker compose exec escouade escouade-server pair
 ```
+
+Then, in Escouade: “Add a server”, your domain, “Claim the server”.
 
 ## On Coolify
 
-`deploy/coolify/docker-compose.yml` is the Compose file as Coolify takes it. As it is, nothing goes on the Internet: the API is published on the Coolify machine’s `127.0.0.1`, and your computer reaches it through an SSH tunnel to that machine. You need no SSH access to it to begin with: Coolify’s terminals are enough. From end to end:
+The simplest is to let Escouade do it, through Coolify’s API:
 
-1. [Create the resource](#create-the-resource) with the repository’s Compose file.
-2. [Create the tunnel account](#create-the-tunnel-account) on the host, from the server’s terminal in Coolify.
-3. [Check the tunnel](#check-the-tunnel) from your computer.
-4. [Pair your computer](#pair-your-computer) with a code asked for in the container’s terminal.
-5. [Install the harnesses](#install-the-harnesses) from Escouade, then sign their accounts in.
-6. Know [what survives a restart](#what-survives-a-restart), and [update](#update-on-coolify).
+1. In Coolify, “Keys & Tokens” › “API tokens”: create a token with the `read`, `write` and `deploy` rights (and `read:sensitive` to read the log of a failure here).
+2. In Escouade, Settings › Servers › “Install a server”, then “Execution server”. Give Coolify’s address, the token, and the server’s domain. Without a domain, the server serves https by its own certificate, on a port of the machine.
+3. Escouade creates the resource, deploys it, waits for it to answer and claims the server. “Open the space” takes you there. The token goes through this computer’s keychain, and “Forget Coolify’s token once the server is installed”, checked beforehand, erases it from there at the end.
 
-The examples name the Coolify machine `server.example.org`: put yours.
+### Create the resource yourself
 
-### Create the resource
+Without giving Escouade a token, with the repository’s Compose file, `deploy/coolify/docker-compose.yml`:
 
-1. In Coolify, your project › “+ New” › “Docker Compose Empty”, on the server that will carry Escouade (`localhost` when it is the Coolify machine itself).
-2. Paste `deploy/coolify/docker-compose.yml`. During the beta, replace the image’s tag, `:2.3`, with `:beta` (or the exact version, `:2.3.0-beta.3`): `2.3` names the stable versions of 2.3 alone, and does not exist before 2.3.0. Take the same version as your computer.
-3. Give the `escouade` service no domain: the API stays on the host’s `127.0.0.1:46480`. The domain commented out in the file (`SERVICE_FQDN_ESCOUADE_46480`, `ESCOUADE_SERVER_ALLOW_HOSTS`, the `ports` to remove) puts the API on the Internet: read [its risks](#a-tls-proxy-in-front) first.
-4. “Deploy”. The container turns “Healthy”, and its log (“Logs”) says to run `escouade-server pair`: that will be step 4.
+1. In Coolify, your project › “+ New” › “Docker Compose Empty”, and paste the file. During the beta, replace the image’s tag, `:2.3`, with `:beta`: `2.3` names the stable versions of 2.3 alone. Take the same version as your computer.
+2. Check the domain of the `escouade` service (“Domains”, to the port 46480): Coolify makes one, behind its Traefik, in TLS. No port is published.
+3. In “Environment Variables”, put into `ESCOUADE_OWNER` the line Escouade gives.
+4. “Deploy”. Once the container is “Healthy”: in Escouade, “Add a server”, the domain, “Claim the server”, “Open the space”. Without `ESCOUADE_OWNER`, the claim code is in “Logs”.
 
-### Create the tunnel account
-
-The tunnel goes through an SSH account on the Coolify host. Give it an account that serves it alone, bounded to the API’s port ([what it allows, and why](#ssh-access-to-the-host)).
-
-1. On your computer, a key of its own: `ssh-keygen -t ed25519 -f ~/.ssh/escouade-tunnel -C escouade-tunnel`. Escouade never types a passphrase: if you set one, load the key into your agent (`ssh-add ~/.ssh/escouade-tunnel`).
-2. In Coolify › Servers › `localhost` › Terminal (a root shell on the host), paste these lines, the content of `~/.ssh/escouade-tunnel.pub` in place of `<public key>`:
-
-   ```sh
-   useradd -m -s /usr/sbin/nologin escouade-tunnel
-   install -d -m 700 -o escouade-tunnel -g escouade-tunnel /home/escouade-tunnel/.ssh
-   echo 'restrict,port-forwarding,permitopen="127.0.0.1:46480",command="/usr/sbin/nologin" <public key>' > /home/escouade-tunnel/.ssh/authorized_keys
-   chown escouade-tunnel: /home/escouade-tunnel/.ssh/authorized_keys && chmod 600 /home/escouade-tunnel/.ssh/authorized_keys
-   ```
-
-3. On your computer, a host in `~/.ssh/config`: Escouade then offers it in “Connect to a server”.
-
-   ```
-   Host escouade-coolify
-     HostName server.example.org
-     User escouade-tunnel
-     IdentityFile ~/.ssh/escouade-tunnel
-     IdentitiesOnly yes
-   ```
-
-### Check the tunnel
-
-Before Escouade, open the tunnel by hand, from your computer:
-
-```sh
-ssh -N -L 46480:127.0.0.1:46480 escouade-coolify
-```
-
-The first time, `ssh` asks you to accept the host’s key. Compare its fingerprint with the one the server’s terminal gives (`ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`), then answer `yes`: Escouade never accepts a key in your place, and this connection puts it in `known_hosts`. Then the command says nothing more: the tunnel is open.
-
-In another terminal, run `curl -s --max-time 5 http://127.0.0.1:46480/`. What `curl` answers matters little (the API serves no page): look at the tunnel’s terminal. If it says nothing, the tunnel leads to `escouade-server`. If it writes `open failed: connect failed`, nothing listens on the host’s `46480`; if it writes `administratively prohibited`, the key does not open that port (see [When it does not work](#when-it-does-not-work)). Then close the tunnel (`Ctrl+C`): Escouade opens its own.
-
-### Pair your computer
-
-1. In Coolify › the resource › Terminal, choose the `escouade` container and run `escouade-server pair`. It prints a code, like `8NUC-W6HS`, valid once and for 10 minutes.
-2. In Escouade, on your computer: “Connect to a server”, the host `escouade-coolify` (or `escouade-tunnel@server.example.org`), then “Connect”. Escouade looks for `escouade-server` on the host, does not find it there (it is in the container) and goes through the port `46480`: that is expected.
-3. Paste the code, name the space and this computer, then “Pair”. The window moves to the server’s space.
-
-This is the last gesture in the terminal: the other devices, the server’s state and log are then done in Escouade (see [No terminal after the setup](#no-terminal-after-the-setup)).
-
-Do not use “run it from here over SSH”: it runs `escouade-server pair` on the host, where it is not: an account with the `nologin` shell runs nothing there, and Escouade says “… isn’t answering” (`This account is currently not available.`); with a `bash` shell, “No Escouade on the server”.
+The domain puts the API on the Internet: read [its risks](#a-tls-proxy-in-front), and declare Coolify’s proxy in `ESCOUADE_SERVER_TRUST_PROXIES`.
 
 ### Install the harnesses
 
@@ -156,12 +104,12 @@ The image does not replace itself: when a new one is out, Escouade says so in th
 
 ### When it does not work
 
-- **“… refuses the SSH connection”** (`Permission denied (publickey)`). The key offered is not the one in `authorized_keys`: check `IdentityFile`, or load the key (`ssh-add`). On the host, `.ssh` must be `700` and `authorized_keys` `600`, both owned by `escouade-tunnel`. If sshd’s log (`journalctl -u ssh`) says `account is locked`, `usermod --password '*' escouade-tunnel` unlocks the account without giving it a password.
-- **“Unknown host key”**. Connect once by hand, as in [Check the tunnel](#check-the-tunnel).
-- **“No Escouade on the server”**, and `open failed: connect failed` in what `ssh` says. Nothing listens on the host’s `46480`: the container is stopped or not “Healthy” yet, or the Compose file’s `ports` changed. In the server’s terminal, `ss -ltn | grep 46480` must show `127.0.0.1:46480`.
-- **“… isn’t answering” or “No Escouade on the server” after “run it from here over SSH”**. That is expected: the code is asked for in the container’s terminal.
-- **“… refuses the forward”** (`administratively prohibited`). The port asked for is not the one `permitopen` allows: another port typed in “Escouade’s port on the server”, or a `permitopen` copied wrong. Escouade says it today as an SSH server that forbids all forwarding: check the line in `authorized_keys` first.
-- **“That code has expired”**, **“That code is wrong”**, **“Too many wrong tries”**. Ask for a new code and paste it within 10 minutes: from a computer already paired, Settings › Devices › “Create a code”; for the first computer, `escouade-server pair` in the container’s terminal.
+- **“… does not answer”**. The container is stopped or not “Healthy” yet, or the domain doesn’t lead to the machine: look at its state and its “Logs” in Coolify.
+- **“… answers, but it is not an Escouade server”**. The domain leads to another resource, or not to the port `46480`: check the service’s “Domains” field.
+- **“The certificate of … is not valid”**. Traefik doesn’t have its certificate yet, or the domain doesn’t point to it. Wait a minute, then “Try again”. Escouade never goes past it.
+- **“This server waits for another computer’s key”**. `ESCOUADE_OWNER` holds another computer’s key: claim the server from it, or replace the line with this computer’s and redeploy.
+- **“This server has an owner already”**. It is claimed: pair this computer with a code (see [Pairing](#pairing)).
+- **“That code has expired”**, **“That code is wrong”**, **“Too many wrong tries”**. Ask for a new code and paste it within 10 minutes: from a computer already paired, Settings › Devices › “Create a code”.
 - **“… runs another version of Escouade”**. The computer and the image must have the same: update the side the screen says (for the server, [a new image](#update-on-coolify)).
 
 ## Without Docker, with systemd
@@ -171,35 +119,40 @@ The image does not replace itself: when a new one is out, Escouade says so in th
 ```sh
 curl -fsSLO https://github.com/guillaume-gagnaire/escouade/releases/latest/download/install.sh
 less install.sh
-sh install.sh
+sh install.sh --owner ’escouade-owner:ed25519:…’
 ```
+
+The line of `--owner` is the one Escouade gives (“No Coolify?”). Without it, the claim code is in the service’s log (`journalctl --user -u escouade-server`). The server then needs an https address: [a TLS proxy in front](#a-tls-proxy-in-front), or [its own certificate](#without-a-domain-the-server-s-certificate).
 
 - **What it checks.** It downloads the release’s archive for your machine, checks its SHA-256 and its signature, made by the same key as the app’s updates (with `minisign` if it is there, else `openssl`). An archive whose signature does not hold is refused, and nothing is changed.
 - **A service of your user** by default (`systemctl --user`): the program in `~/.local/share/escouade-server`, a link in `~/.local/bin`, the service in `~/.config/systemd/user`. It turns on `loginctl enable-linger`, so that the service also runs with no session open.
 - **A service of the system** with `sudo sh install.sh --system`: it creates the user `escouade` (home `/var/lib/escouade`) if it does not exist, and the service runs as it. `--user <name>` picks another user.
-- **On a Unix socket**, by default: `$XDG_RUNTIME_DIR/escouade/server.sock` for your user’s service (`%t/escouade/server.sock` in the unit), `/run/escouade-server/server.sock` for the system’s. The socket is `0600`, in a `0700` folder that is the service user’s alone: the other accounts of the machine don’t reach the API, and can’t take its place while it restarts. Escouade on your computer reads where it is over SSH and opens its tunnel to it itself.
-- **On a port**, with `--port 46480` (or another): the API listens on `127.0.0.1` at that port. It is for a proxy in front of the server, or the fallback when the SSH server refuses forwards to a socket (see [Troubleshoot the tunnel](#troubleshoot-the-tunnel)). `--socket` puts it back on the socket.
+- **On a Unix socket**, by default: `$XDG_RUNTIME_DIR/escouade/server.sock` for your user’s service (`%t/escouade/server.sock` in the unit), `/run/escouade-server/server.sock` for the system’s. The socket is `0600`, in a `0700` folder that is the service user’s alone: the other accounts of the machine don’t reach the API, and can’t take its place while it restarts. A TLS proxy of the machine can reach it if it runs as that account; otherwise, give it a port.
+- **On a port**, with `--port 46480` (or another): the API listens on `127.0.0.1` at that port. This is the usual case, for a TLS proxy in front of the server. `--socket` puts it back on the socket.
 - **Run again**, it changes only what differs (another version, another service); at the same version, the server is not restarted. It keeps how the service there listens (the socket or the port), says so, and changes it only with `--socket` or `--port`. `--version X.Y.Z` targets a given version.
 - **The browser client**: `sh install.sh --browser` writes `ESCOUADE_SERVER_BROWSER=1` into the service, which then serves the interface where the API listens (its socket or its port). Run again without it, it keeps it and says so; `--no-browser` turns it off. At the end, it says the address to open in a browser of your computer, on an uncommon local port, `http://127.0.0.1:47823/`, and the tunnel to open by hand for it (`ssh -N -L 47823:<the socket> <your server>`, or the service’s port with `--port`). Keep that port to Escouade alone: see [the browser client](browser-client#opening-the-page-through-the-tunnel).
 - **A local archive**: `sh install.sh --archive escouade-server-2.3.0-linux-x64.tar.gz` installs an archive built from the sources (`scripts/server-package.sh`) or downloaded separately, instead of downloading one. Its SHA-256 (`<archive>.sha256`) and its signature (`<archive>.sig`), next to it, are checked the same way; without them, it is refused. `--insecure-unsigned` skips the signature, says so in big letters, and is for a trial only: nothing then proves where the program comes from, and it runs with the accounts signed in on the server.
 - **What systemd restarts**: a failure (code 1, a crash) and the stop of an update, always. A server that cannot start, never: invalid arguments or configuration (code 2), a data folder or a socket already held by another server (code 3). The service then stops (`RestartPreventExitStatus=2 3`), and `install.sh` says which.
 - **To uninstall**: `sh install.sh --uninstall` removes the service and the program, and keeps the data. `--uninstall --purge` also removes `~/.escouade`; with `--system`, the user `escouade` and its whole home (the harnesses and their sign-ins included).
 
-At the end, it says how to pair your computer. With `--system`, commands run as the service’s user: `sudo -u escouade -H escouade-server pair`. `escouade-server` refuses to run as root or as another account, and gives that command: its program belongs to the service’s account, which its agents may change.
+At the end, it says how to claim the server from Escouade. With `--system`, commands run as the service’s user: `sudo -u escouade -H escouade-server pair`. `escouade-server` refuses to run as root or as another account, and gives that command: its program belongs to the service’s account, which its agents may change.
 
 ## Pairing
 
-1. On the server: `escouade-server pair` (in Docker: `docker exec escouade escouade-server pair`). It prints a code, like `8NUC-W6HS`, good once and for 10 minutes; a wrong code does not void it.
-2. In Escouade, on your computer: “Connect to a server”, the SSH host, then this code and a name for the device.
-3. The computer receives its own token, which it keeps.
+The first computer claims the server; the next ones pair, with a code:
+
+1. From a paired computer, the space’s Settings › Devices › “Create a code”, then “Create” to confirm. The code, like `8NUC-W6HS`, is good once and for 10 minutes; a wrong code does not void it. If the server serves its own certificate, its fingerprint is shown with the code.
+2. On the other computer: “Add a server”, the https address, “Pair this computer”, then the code and a name for the device.
+
+A computer then presents itself by its key, kept in its keychain: no token crosses the network. If no computer is paired any more, `escouade-server pair` on the server gives a code too (in Docker: `docker exec escouade escouade-server pair`).
 
 A browser pairs the same way, in its page, with this code; it keeps a key of its own instead of a token (see [Pairing a browser](browser-client#pairing-a-browser)).
 
-The next devices no longer need the terminal: from a paired computer, the space’s Settings › Devices › “Create a code”, then “Create” to confirm. The same page lists the devices and removes one, once confirmed: its connections close within seconds.
+The same page lists the devices and removes one, once confirmed: its connections close within seconds.
 
 ## No terminal after the setup
 
-Once the first computer is paired, everything is done in Escouade, on the server’s space. Only a paired computer has access: never a phone. Each gesture that changes something asks for a confirmation and goes to the server’s log.
+Once the server is claimed, everything is done in Escouade, on the server’s space. Only a paired computer has access: never a phone. Each gesture that changes something asks for a confirmation and goes to the server’s log.
 
 | In the terminal | In Escouade |
 |---|---|
@@ -217,42 +170,28 @@ Once the first computer is paired, everything is done in Escouade, on the server
 | `escouade-server team pair` | Settings › General › “The team of …” › “Enter the team…” (see [Join a team](team/join#have-a-server-enter-as-a-machine-of-the-team)) |
 | `escouade-server team overseer` | Settings › Overseer › “Team’s Overseer of …” |
 
-Left to the terminal: the setup and the first code; the new image, pulled on the host (Escouade tells you when it is out, with Coolify’s button or the command); the `extra_hosts` lines of `gate-hosts`.
+Left outside Escouade: the deployment itself, except on Coolify; the new image, pulled on the host (Escouade tells you when it is out, with Coolify’s button or the command); the `extra_hosts` lines of `gate-hosts`.
 
-Neither the code nor the token is ever written to the log.
+Neither a pairing code nor a token is ever written to the log. The claim code is there, as long as the server has no owner.
 
 ## Connect from your computer
 
-### The SSH tunnel
-
-This is the advised access. A server is already administered over SSH, with your keys. Escouade opens the tunnel itself, with your computer’s `ssh`: “Connect to a server”, then the SSH host. It first reads over SSH where the server listens (`escouade-server status --json`), never guessing it, then:
-
-- **on a socket** (the service of `install.sh`): `ssh -N -L 127.0.0.1:<free port>:/run/user/1000/escouade/server.sock <your server>`;
-- **on a port** (the Docker image, `install.sh --port`): `ssh -N -L 127.0.0.1:<free port>:127.0.0.1:46480 <your server>`.
-
-Your computer keeps the socket’s path beside the port, and reads it again when the server changed how it listens. The same tunnel by hand, for another client:
-
-```sh
-ssh -N -L 46480:/run/user/1000/escouade/server.sock <your server>   # on a socket
-ssh -N -L 46480:127.0.0.1:46480 <your server>                       # on a port
-```
-
-Nothing new is opened on the server: in Docker, the port is published on the host’s `127.0.0.1` only (`-p 127.0.0.1:46480:46480`), never on its public address.
-
-Its risks: on a port, anyone with an account on the server, or a process of the host, reaches the local port and may try to pair (without a valid code, they are refused), or take the port while the server restarts. On the socket, neither: it is the service user’s alone. The access is as safe as your SSH: keys, no password.
-
-### Troubleshoot the tunnel
-
-- **The SSH server refuses the forward to the socket.** With `AllowStreamLocalForwarding no` in `sshd_config` (or `DisableForwarding yes`), Escouade says it “refuses the forward to the socket” and offers the fallback: on the server, `sh install.sh --port 46480` puts the service on the port, then “Try again” goes through it. If you administer the SSH server, `AllowStreamLocalForwarding local` allows the socket without opening anything else. `AllowTcpForwarding no` refuses the port too: no tunnel is possible then.
-- **VS Code Remote-SSH took the port.** Connected to the same server, VS Code forwards by itself the ports it sees open, `46480` included, and another tunnel can no longer listen on it on your computer. Escouade takes a free port by itself; for a tunnel by hand, pick another one (`-L 46490:…`), or remove the forward in VS Code’s “Ports” tab (`remote.autoForwardPorts` set to `false`).
-- **Windows reserves a range of ports.** Hyper-V, WSL or Docker Desktop reserve whole ranges: a tunnel by hand fails there with “bind: Permission denied” or “Address already in use”, with no program holding them. `netsh interface ipv4 show excludedportrange protocol=tcp` lists them; pick a port outside these ranges. Escouade asks the system for a free port.
-- **“No Escouade on the server”.** Nothing listens where the server says: it is stopped, or the SSH user is not the service’s (the socket is its alone). With `--system`, connect as the service’s user, or run `sudo -u escouade -H escouade-server status`.
+“Add a server”, in Settings › Servers, asks for the address alone (see [Add a server](connect-server)). It is in https, with no exception but `localhost`. Two ways to have one.
 
 ### A TLS proxy in front
 
-The server can also be reached by a domain, behind a proxy that holds TLS (Coolify’s Traefik, Caddy, nginx). The server listens on the container’s network (`ESCOUADE_SERVER_LISTEN=0.0.0.0`) and takes the domain’s name in the `Host` header (`ESCOUADE_SERVER_ALLOW_HOSTS=escouade.example.org`, or `--allow-host`); any other name is still refused. A request that gives `Host` or `Origin` twice, or whose full address names another host than its `Host`, is refused: the proxy and the server always read the same name.
+The server is reached by a domain, behind a proxy that holds TLS (Coolify’s Traefik, Caddy, nginx). This is the usual case. The server knows it by `ESCOUADE_SERVER_BEHIND_PROXY=1` (or `--behind-proxy`). In a container, it listens on the container’s network (`ESCOUADE_SERVER_LISTEN=0.0.0.0`) and takes the domain’s name in the `Host` header (`ESCOUADE_SERVER_ALLOW_HOSTS=escouade.example.org`, or `--allow-host`); any other name is still refused. A request that gives `Host` or `Origin` twice, or whose full address names another host than its `Host`, is refused: the proxy and the server always read the same name.
 
-Its risks: the API is then on the Internet. Anyone who reaches the domain may try to pair (a 40-bit code, good for 10 minutes, once, 120 tries read a minute at most) or to guess a token (256 bits); every try is in the log. A wrong code never cancels yours, and tries from the Internet never block the one you type on the server or through SSH. Declare the proxy (`--trust-proxy <its address>`, or `ESCOUADE_SERVER_TRUST_PROXIES`): each client behind it then counts its failed tries apart, from the `X-Forwarded-For` header the proxy writes; otherwise they all count as one source. A flaw of the server would be exposed to everyone: keep this mode to a domain filtered by IP address on the proxy, or to a private network (Tailscale, WireGuard). Never without TLS: the API encrypts nothing itself. Escouade’s client connects through the SSH tunnel today; a domain’s address (`wss://`) comes with its screen. The browser client, for its part, already opens in `https://` behind this proxy: see [Behind an HTTPS proxy](browser-client#behind-an-https-proxy), with a Caddy example.
+Its risks: the API is then on the Internet. Anyone who reaches the domain may try to pair (a 40-bit code, good for 10 minutes, once, 120 tries read a minute at most) or to guess a token (256 bits); every try is in the log. A wrong code never cancels yours, and tries from the Internet never block the one you type on the server. Declare the proxy (`--trust-proxy <its address>`, or `ESCOUADE_SERVER_TRUST_PROXIES`): each client behind it then counts its failed tries apart, from the `X-Forwarded-For` header the proxy writes; otherwise they all count as one source. A flaw of the server would be exposed to everyone: keep this mode to a domain filtered by IP address on the proxy, or to a private network (Tailscale, WireGuard). Never without TLS: behind a proxy, the API is in clear. The browser client opens in `https://` behind this proxy too: see [Behind an HTTPS proxy](browser-client#behind-an-https-proxy), with a Caddy example.
+
+### Without a domain, the server’s certificate
+
+On an internal network or behind a VPN, the server can serve https itself. When it listens on another address than the loopback, with no proxy declared, it draws **a certificate of its own** at its first start, good for 20 years.
+
+- **Set it up.** `ESCOUADE_SERVER_LISTEN=0.0.0.0`, and in `ESCOUADE_TLS_NAMES` the name or address you will type in Escouade (`escouade.internal`, `10.0.0.12`). In Compose, remove `ESCOUADE_SERVER_BEHIND_PROXY` and publish the port on the machine’s internal address, never on a public one. With systemd, install with `--port 46480`, then add these two variables with `systemctl --user edit escouade-server`.
+- **Why Escouade accepts it.** Nobody signed this certificate. Escouade pins it after a proof: `ESCOUADE_CLAIM_KEY`, the claim line of the log, or the fingerprint shown with a pairing code. Without a proof, it sends nothing.
+- **If it changes.** A certificate changed without the old one’s signature is refused. The space’s Settings › General › “Renew the certificate” draws a new one, which your other computers follow without doing anything.
+- **Your own certificate** (a company authority’s): `--tls-cert` and `--tls-key`, in PEM. Escouade then checks it like any site’s, by the system’s authorities.
 
 ## The harnesses on the server
 
@@ -304,8 +243,8 @@ If your agents must reach a git, a package registry or an API that can only be s
 
 Everything Escouade keeps on a computer, it keeps on the server: the projects, the conversations, the board, the stats (see [Local data](data)). Two differences:
 
-- **The accounts’ sign-ins live on the server.** The harnesses sign in there (Claude Code, Codex…) and keep their tokens there. The server’s security becomes your accounts’: its disk, its SSH access, its backups.
-- **The secrets are in a file.** A server has no keychain: the devices’ tokens, the keys of the integrations, of Cursor, of the online voices and of the plugins are in `~/.escouade/secrets.json`, readable by its owner alone (mode 0600, set back to 0600 at start if it is not).
+- **The accounts’ sign-ins live on the server.** The harnesses sign in there (Claude Code, Codex…) and keep their tokens there. The server’s security becomes your accounts’: its disk, its administration access, its backups.
+- **The secrets are in a file.** A server has no keychain: the phones’ tokens, the keys of the integrations, of Cursor, of the online voices and of the plugins are in `~/.escouade/secrets.json`, readable by its owner alone (mode 0600, set back to 0600 at start if it is not).
 
 ## Back up
 
@@ -314,7 +253,7 @@ From your computer, without stopping the server or opening a terminal: on the se
 - **What it keeps**: Escouade’s data (the state and its copies, the conversations, the paired devices, `secrets.json`, the plugins), the harnesses’ folders and their signed-in accounts (`.claude`, `.codex`, `.copilot`…), the server’s `.ssh` and git settings. With the box ticked, it also keeps the projects and their worktrees, with the work not pushed yet.
 - **What it leaves out**: what is made again. `node_modules`, the folders marked with a `CACHEDIR.TAG` (cargo’s `target`…), Escouade’s caches and temporary folders, the installed harnesses (“Install” puts them back).
 - **Consistent, with the server running**: the server saves its state first. It then reads each file whole, reads it again if it changes during the read, and has SQLite copy its SQLite databases. What an agent in a turn writes meanwhile may be caught halfway, as after a power cut. The screen warns before it starts, and says at the end which files were still changing.
-- **Where it goes**: the archive goes through the space’s connection, in the SSH tunnel, to your computer. Your computer encrypts it and writes it into the file you chose (`.escouade-backup`); nothing of it is written on the server.
+- **Where it goes**: the archive goes through the space’s connection, in https, to your computer. Your computer encrypts it and writes it into the file you chose (`.escouade-backup`); nothing of it is written on the server.
 - **Its encryption**: PBKDF2-HMAC-SHA256 (600,000 rounds) to derive the key from your passphrase, then ChaCha20-Poly1305 by blocks. A file cut short, changed or with its blocks moved does not open. The passphrase does not leave your computer and Escouade keeps it nowhere: without it, the backup does not open.
 - **Who can start it**: a paired computer, never a phone. The server’s journal (`server-admin.jsonl` in its data) says who started it, when, and how many bytes went.
 
@@ -328,13 +267,13 @@ docker start escouade
 
 ### Restore
 
-From your computer, without a terminal, on a **new server**: install it (Docker, Coolify or systemd), pair your computer, then, on its space, **Settings › General › “Restore a backup…”**. Type the passphrase, then “Choose the backup and restore” and pick the `.escouade-backup` file.
+From your computer, without a terminal, on a **new server**: install it (Docker, Coolify or systemd), claim it, then, on its space, **Settings › General › “Restore a backup…”**. Type the passphrase, then “Choose the backup and restore” and pick the `.escouade-backup` file.
 
 - **A new server only**: no project, no agent. A server in use is refused, and the screen says why: its state never mixes with the backup.
 - **Your passphrase stays on your computer**: the backup is decrypted there, then goes up block by block through the space’s connection. A wrong passphrase is said before anything is sent.
 - **The server checks everything before writing**: the names (nothing going up with `..`, no absolute path), the links (none leaves the server’s folder), the kinds of files, and the free space. A refused archive leaves nothing, and the screen says why.
 - **It writes apart, then switches by restarting**: Docker, Coolify or systemd start it again by themselves. Its state of before is kept until it restarts well; if it doesn’t start, the next start puts it back as it was.
-- **After**: your computer reconnects by itself, with its token. The screen says what was put back: the files, the projects, the harnesses’ folders and accounts. The harnesses’ programs come back with “Install”, in Settings › Accounts and harnesses.
+- **After**: your computer reconnects by itself. The screen says what was put back: the files, the projects, the harnesses’ folders and accounts. The harnesses’ programs come back with “Install”, in Settings › Accounts and harnesses.
 - **Who can do it**: a paired computer, never a phone. The server’s journal keeps who did it, when, and each refusal.
 
 **On the host, as a fallback.** Without Escouade at hand, or on a volume you want to fill yourself:
@@ -348,9 +287,9 @@ From your computer, without a terminal, on a **new server**: install it (Docker,
    ```
 
    With systemd, the service stopped, as the service’s user: `tar -xzf <archive> -C ~ --strip-components=1 home`.
-3. **Start the server again.** It finds its state, its devices (your computer reconnects with its token), its secrets, its accounts and its projects. The installed harnesses come back with “Install”, in Settings › Accounts and harnesses.
+3. **Start the server again.** It finds its state, its devices, its secrets, its accounts and its projects. The installed harnesses come back with “Install”, in Settings › Accounts and harnesses.
 
-The archive keeps under `home/` what was in the server user’s home (`/data` in the image). A project kept elsewhere is under `outside/`, with its full path.
+The archive keeps under `home/` what was in the server user’s home (`/data` in the image). A project kept elsewhere is under `outside/`, with its full path. The key of the server’s own certificate is never in a backup: a server made anew draws another, and you add it again on your computers.
 
 ## Update
 
@@ -369,7 +308,7 @@ From your computer, on the server’s space, **Settings › General** shows its 
 - **In Docker**, an update is a new image: `docker compose pull && docker compose up -d` in the Compose file’s folder (or `docker pull`, then the container made again on the same volume). On Coolify: Advanced › Pull Latest Images & Restart. The agents resume their sessions. `escouade-server update` refuses to run in the image, and the server never replaces anything there: it says that a new image exists, in its log and in your Settings, with that gesture.
 - **With systemd, by hand**: `escouade-server update`. It reads the latest version (`--to X.Y.Z` for a given version, `--beta` for the higher of the beta and stable channels, `--check` to only say it), downloads the archive, checks its signature with the key of the app’s updates and that this signature names this very archive, then puts each file in place of the old one, kept as `.old`. It then waits for the server to be at rest (no turn under way, no question waiting, no background task, no terminal used in the last 5 minutes); in a terminal, it offers to restart right away, cutting the turns, and `--now` does so without waiting. systemd starts the server again on the new version. It never goes back to an older version than its own unless it is named: `--to X.Y.Z --downgrade`.
 
-When your computer’s version and the server’s differ, the server refuses the connection and says which to update. When it is the server, the space says both versions and offers **“Update the server”**: once you confirm, your computer asks it with its token (a phone cannot), and the server moves to your version, then restarts at rest; your computer reconnects. In Docker, the screen gives the command to run on the host; on Coolify, its button.
+When your computer’s version and the server’s differ, the server refuses the connection and says which to update. When it is the server, the space says both versions and offers **“Update the server”**: once you confirm, your computer asks it with its key (a phone cannot), and the server moves to your version, then restarts at rest; your computer reconnects. In Docker, the screen gives the command to run on the host; on Coolify, its button.
 
 ## Advised limits
 
@@ -380,11 +319,11 @@ Measured on the image, on an x64 computer: the server at rest, its plugins loade
 | Command | What it does |
 |---|---|
 | `escouade-server` or `escouade-server run` | The server, until SIGTERM |
-| `escouade-server pair` | A pairing code for a new device |
+| `escouade-server pair` | A pairing code for a new device, when no paired computer can create it |
 | `escouade-server devices` | The paired devices |
 | `escouade-server devices revoke <id>` | Revokes a device |
 | `escouade-server health` | Exit code 0 if the server runs and answers, 1 otherwise (the image’s `HEALTHCHECK`) |
-| `escouade-server status` | What the server says of itself and where its API listens, its socket or its port (`--json`: what your computer reads over SSH) |
+| `escouade-server status` | What the server says of itself and where its API listens, its socket or its port (`--json` for a script) |
 | `escouade-server update` | Puts the server at the latest signed version (`--to`, `--beta`, `--now`, `--check`) |
 | `escouade-server config` | The automatic update and its channel (`automatic on` or `off`, `channel stable` or `beta`) |
 | `escouade-server connector pair <name>` | A pairing code for a connector of the private network (see [the connector](private-network/connector)) |
@@ -399,6 +338,11 @@ Each option has its environment variable; the option wins over the variable.
 | `--port <n>` | `ESCOUADE_SERVER_PORT` | `46480` |
 | `--listen <address>` | `ESCOUADE_SERVER_LISTEN` | `127.0.0.1` |
 | `--socket <path>` | `ESCOUADE_SERVER_SOCKET` | none (the service of `install.sh` gives it) |
+| `--owner <line>` | `ESCOUADE_OWNER` | none: the claim code is in the log |
+| none | `ESCOUADE_CLAIM_KEY` | none |
+| `--behind-proxy` | `ESCOUADE_SERVER_BEHIND_PROXY` (`1`) | off |
+| `--tls-cert <file>`, `--tls-key <file>` | `ESCOUADE_SERVER_TLS_CERT`, `ESCOUADE_SERVER_TLS_KEY` | the server’s own certificate |
+| none | `ESCOUADE_TLS_NAMES` (separated by commas) | the machine’s names and addresses |
 | `--allow-host <name>` | `ESCOUADE_SERVER_ALLOW_HOSTS` (names separated by commas) | none |
 | `--trust-proxy <address>` | `ESCOUADE_SERVER_TRUST_PROXIES` (addresses separated by commas) | none |
 | `--browser` | `ESCOUADE_SERVER_BROWSER` (`1`) | off |

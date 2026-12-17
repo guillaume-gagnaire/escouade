@@ -46,7 +46,7 @@ Tirées de `## [Non publié]` du CHANGELOG (ce que la 2.3 contient depuis la 2.2
 
 ### Le serveur d'équipe
 
-- Crée une équipe sur le serveur que ton équipe héberge, avec une clé de secours de 24 mots ; invite par un lien à usage unique, ajoute tes autres appareils par QR code ou par un code court. Tout est chiffré de bout en bout.
+- Crée une ou plusieurs équipes sur le serveur que ton équipe héberge, chacune avec une clé de secours de 24 mots ; fais entrer tes collègues par un code d'équipe ou un lien à usage unique, ajoute tes autres appareils par un code court. Tout est chiffré de bout en bout.
 - Les projets d'une équipe se partagent chiffrés et lisibles hors ligne ; « Projets de l'équipe » les liste, « Cloner » passe par tes propres comptes git, et « Verser à l'équipe » y met, après un aperçu, les tickets et les docs d'avant.
 - Le Kanban d'un projet se partage en direct : un ticket se prend une seule fois, chaque carte dit qui le tient, et deux changements simultanés se montrent ou se fusionnent.
 - La spec, les décisions, les documents et la mémoire d'un projet d'équipe vivent sur le serveur, chiffrés ; un souvenir écrit par un agent attend qu'un humain le garde.
@@ -58,7 +58,7 @@ Tirées de `## [Non publié]` du CHANGELOG (ce que la 2.3 contient depuis la 2.2
 ### Le mode serveur
 
 - `escouade-server` fait tourner Escouade sans fenêtre sur un serveur Linux (x64, arm64), son API sur 127.0.0.1, appairé par un code à usage unique.
-- « Se connecter à un serveur » le pilote d'ici par un tunnel SSH ; plusieurs serveurs, chacun son espace, et la vue « Partout » répond sur chaque machine.
+- « Ajouter un serveur » le pilote d'ici par son adresse https ; plusieurs serveurs, chacun son espace, et la vue « Partout » répond sur chaque machine.
 - Sur un serveur, ce qui doit rester sur ton poste y reste (fichiers téléchargés, serveur de test, notifications, voix, connexion d'un compte) ; les profils et réglages des plugins s'y règlent comme sur le poste.
 - Prêt à déployer : image Docker sans root, Compose d'exemple, recette Coolify, `install.sh` et `escouade-server update`, signature vérifiée.
 
@@ -102,12 +102,12 @@ Tirées de `## [Non publié]` du CHANGELOG (ce que la 2.3 contient depuis la 2.2
 Rien n'est installé ni déployé par le ticket. Dans l'ordre :
 
 1. **Donner le feu vert** : au correctif 2.2.x (branche `fix/esc-586-2-2-lit-la-2-3`, à fusionner et publier d'abord), au reversement de `main` dans `release/2.3`, puis à l'étiquette `v2.3.0-beta.1` (le chef la pose et suit le Release).
-2. **Déployer le serveur d'équipe sur le VPS d'essai** (Coolify) : une ressource « Docker Compose » avec `crates/escouade-team-server/deploy/coolify.yml`, `ESCOUADE_TEAM_TAG=beta`, un domaine ; puis `escouade-team-server init` dans son terminal, et garder le jeton.
+2. **Déployer le serveur d'équipe sur le VPS d'essai** (Coolify) : une ressource « Docker Compose » avec `crates/escouade-team-server/deploy/coolify.yml`, `ESCOUADE_TEAM_TAG=beta`, un domaine ; ou, sans ouvrir Coolify, « Installer un serveur » dans Réglages › Serveurs. Le serveur se prend ensuite depuis Escouade (« Ajouter un serveur » › « Prendre le serveur »), sans terminal.
 3. **Cocher « Recevoir les versions bêta »** (Réglages › Général) sur un poste, et laisser la bêta s'installer ; sur un second poste (ou un second compte) pour l'équipe.
 4. **Observer** :
    - la fenêtre « Escouade 2.3.0-beta.1 (bêta) est prête » puis « Nouveautés » : l'encadré bêta et « Page des versions » ;
    - le Release (pré-release, titre « (beta) », l'encadré en tête) et les deux salons Discord (« (bêta) », le retour à la 2.2) ;
-   - créer l'équipe avec le jeton, inviter le second poste, partager un projet et son Kanban, prendre un ticket des deux côtés ;
+   - créer l'équipe, faire entrer le second poste par le code d'équipe, partager un projet et son Kanban, prendre un ticket des deux côtés ;
    - `/healthz` du serveur, `docker logs` (aucun jeton ni identifiant), un redéploiement de Coolify qui garde le volume ;
    - revenir à la 2.2 sur un poste (décocher, réinstaller la 2.2.x corrigée) : les projets, tickets et réglages sont là.
 5. **Retirer le VPS d'essai** une fois les essais finis (il était prévu de le démonter).

@@ -2,7 +2,7 @@
 title: "Entrer dans une équipe"
 subject: "serveur-equipe"
 sources: ["docs/TEAM-SERVER.md","crates/escouade-team/README.md","crates/escouade-team-server/README.md","crates/escouade-team-crypto/README.md","Revue de sécurité de la 2.3 (ESC-625), SR2-08 : la vérification hors bande à l'admission","Revue de sécurité de la 2.3 (ESC-625), SR2-05 : le relais d'appairage"]
-tickets: ["ESC-61","ESC-461","ESC-632","ESC-633","ESC-634","ESC-639","ESC-606","ESC-863","ESC-864","ESC-865","ESC-866"]
+tickets: ["ESC-871","ESC-61","ESC-461","ESC-632","ESC-633","ESC-634","ESC-639","ESC-606","ESC-863","ESC-864","ESC-865","ESC-866"]
 decisions: [173,286,288,329,332,342]
 compared: null
 ---
@@ -38,7 +38,7 @@ Créer une équipe sur un serveur d'équipe, y inviter, y ajouter ses autres app
 - **La clé de secours**, obligatoire : 24 mots, montrés une fois, en grille numérotée, et sous eux **les six mots de l'équipe** (son empreinte), à noter sur la même feuille de secours : la récupération demande les deux. « J'ai noté les 24 mots et les six mots de l'équipe », puis le propriétaire retape trois des 24 mots tirés au hasard (leur numéro donné). Tant qu'il ne l'a pas fait, Membres le dit et propose « Nouvelle clé de secours » : les mots ne sont gardés qu'en mémoire, une app arrêtée avant les a perdus. « Nouvelle clé de secours » montre de même une feuille neuve.
 - **L'empreinte de l'équipe** : six mots, ceux de sa genèse, les mêmes chez chaque membre. Chaque invitation les porte, et la feuille de secours aussi.
 - **Un second administrateur** est recommandé tant qu'il n'y en a qu'un : l'écran de fin et l'onglet Membres de la fenêtre de l'équipe le disent.
-- L'identifiant de l'équipe est montré à la fin, à noter avec la clé de secours : l'hébergeur en a besoin pour un jeton de récupération.
+- L'identifiant de l'équipe est montré à la fin, à noter avec la clé de secours : « Récupérer une équipe » le demande.
 
 ## La clé de séquestre (en option)
 

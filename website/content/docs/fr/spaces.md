@@ -1,18 +1,18 @@
 # Plusieurs serveurs : les espaces
 
-Un même Escouade peut piloter plusieurs serveurs, un pour le travail et un perso. Chaque machine est un **espace** : ce poste, et chaque serveur auquel tu t’es [connecté](connect-server), avec ses projets, ses agents et ses réglages.
+Un même Escouade peut piloter plusieurs serveurs, un pour le travail et un perso. Chaque machine est un **espace** : ce poste, et chaque serveur d’exécution que tu as [ajouté](connect-server), avec ses projets, ses agents et ses réglages.
 
 Rien ne passe d’un espace à l’autre. Tant que tu n’as qu’un espace, la fenêtre ne change pas.
 
 ## Le poste ou le serveur, en haut de la fenêtre
 
 - **La machine est le premier mot de la barre de titre**, avant le projet : sa plaque (un écran pour ce poste, une lettre pour un serveur), son nom, et le nombre de demandes qui attendent dans les autres espaces. Elle passe en ambre, avec « reconnexion », quand sa connexion est coupée.
-- **Un clic sur la machine, ou `Ctrl+²`** (la touche sous Échap), ouvre l’aiguillage : une ligne par espace, avec son chemin (ce poste, ou l’hôte SSH et le temps d’un aller-retour), ses projets, son raccourci et ses deux premières demandes. `↑` `↓` pour choisir, `Entrée` pour y aller, `Ctrl+Entrée` pour l’ouvrir dans sa propre fenêtre, `Échap` pour fermer.
+- **Un clic sur la machine, ou `Ctrl+²`** (la touche sous Échap), ouvre l’aiguillage : une ligne par espace, avec son chemin (ce poste, ou l’adresse du serveur et le temps d’un aller-retour), ses projets, son raccourci et ses deux premières demandes. `↑` `↓` pour choisir, `Entrée` pour y aller, `Ctrl+Entrée` pour l’ouvrir dans sa propre fenêtre, `Échap` pour fermer.
 - **Le clic droit sur la machine** ouvre le menu de l’espace : « Aller sur… », « Ouvrir dans une fenêtre », « Réessayer » s’il est coupé, les réglages de l’espace, « Retirer… de ce poste ».
 - La barre des projets ne montre que les projets de l’espace ouvert.
-- Avec un seul espace, rien ne s’ajoute : « Se connecter à un serveur » est dans le menu du logo, en haut à gauche.
+- Avec un seul espace, rien ne s’ajoute : « Ajouter un serveur » est dans le menu du logo, en haut à gauche.
 
-Chaque serveur reste connecté, même quand tu es sur un autre espace : son tunnel SSH et sa connexion reprennent seuls après une coupure, sans toucher aux autres.
+Chaque serveur reste connecté, même quand tu es sur un autre espace : sa connexion reprend seule après une coupure, sans toucher aux autres.
 
 ## « Partout » : tout ce qui attend, d’un coup d’œil
 

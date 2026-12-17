@@ -1,6 +1,10 @@
 # An example: the team server behind Caddy, which holds TLS (https://escouade.dev/docs/team/install). From this folder:
 #   export ESCOUADE_TEAM_DOMAIN=team.example.org
-#   docker compose up -d                         # the base is made at the first start (no init since team protocol 2)
+#   export ESCOUADE_OWNER=escouade-owner:ed25519:…   # the line « Ajouter un serveur » (Add a server) of Escouade gives
+#   docker compose up -d                         # the base is made at the first start
+# Then, in Escouade: Settings › Servers › « Ajouter un serveur », https://team.example.org, « Prendre le serveur » (Take
+# the server), « Créer une équipe » (Create a team). Nothing to type in the container. Without ESCOUADE_OWNER, the claim
+# code is in the log: docker compose logs team-server
 # The image is the published one (ghcr.io), at ESCOUADE_TEAM_TAG: `latest` (the last stable version) by default,
 # `beta` (the last beta) or a version (`2.3.0-beta.1`). An update: `docker compose pull && docker compose up -d`.
 # Back up the `team-data` volume (the base and the files): it holds only encrypted bytes, and is useless without the
@@ -19,6 +23,14 @@ services:
       ESCOUADE_TEAM_LISTEN: 0.0.0.0:8443
       # Caddy is the only peer: the client's address is the last hop of X-Forwarded-For.
       ESCOUADE_TEAM_TRUST_PROXY: "1"
+      # The computer that takes this new server: a public key, nothing secret. Changed, then the server restarted, it gives
+      # the server back to an owner who lost every device. Empty, the log says a claim code at each start.
+      ESCOUADE_OWNER: ${ESCOUADE_OWNER:-}
+      # Without Caddy nor a domain (an internal network), the server serves https by its own certificate: remove
+      # ESCOUADE_TEAM_TRUST_PROXY and the caddy service, publish "8443:8443", and say the address your team types, with the
+      # second line Escouade gives (a secret of one use, to remove once the server is taken).
+      # ESCOUADE_TLS_NAMES: 10.0.0.12
+      # ESCOUADE_CLAIM_KEY: <the line of Escouade>
       # Prometheus, on the compose's network only (not published).
       ESCOUADE_TEAM_METRICS_LISTEN: 0.0.0.0:9464
       # PostgreSQL instead of SQLite (the `postgres` service below):

@@ -1,6 +1,6 @@
 # The security officer’s guide
 
-For the security officer who assesses a team server: what it sees and what it doesn’t, whom it protects against and whom not, the keys, what a team can impose and how it is signed, and what remains a matter of trust.
+For the security officer who assesses a team server: what it sees and what it doesn’t, accounts included, who administers it, whom it protects against and whom not, the keys, what a team can impose and how it is signed, and what remains a matter of trust.
 
 > [!WARNING]
 > **The external audit of the cryptography has not been done.** The scheme rests on MLS (RFC 9420) and standard primitives, but the way Escouade puts them together has only been checked by its own tests and fuzzing. An audit by outside auditors is planned before the server is called stable; until then, the team server is a preview.
@@ -9,7 +9,9 @@ For the security officer who assesses a team server: what it sees and what it do
 
 - **The server is blind.** It keeps, numbers and broadcasts bytes encrypted on the devices. It holds no content key and runs nothing: no agent, no command, no plugin.
 - **End-to-end encryption is the only mode.** There is no option where the server reads the content.
-- **It doesn’t see the content, it sees the activity**: who writes, when, how much, on how many projects. The details are below, without playing anything down.
+- **It doesn’t see the content, it sees the activity**: which account writes, when, how much, in which teams and on how many projects. The details are below, without playing anything down.
+- **The teams of one server are closed to one another**, and administering the server gives access to none.
+- **https is mandatory**, and a server’s own certificate is accepted only on a proof.
 - **A team can only restrict.** Nothing that runs is imposed by the team: each command waits for each device to read and accept it.
 - **Harness accounts, secrets, agents’ conversations and code never go to the server.** See [Where does my data go?](team/data).
 
@@ -19,28 +21,58 @@ The server is hosted by the team: it chooses the machine and who administers it.
 
 | Visible to the server | Hidden from the server |
 |---|---|
-| The existence of each team, its number of devices, each one’s public key, its role on the server (administrator or member), revoked or not | The names of the members and of the team: a team’s name stays on each device |
+| **The accounts**: an opaque id, its date, its devices and their public keys, the day each was last seen | Who is behind an account: there is no name, no email address, no password |
+| **Which teams share an account**, and which accounts are in the same team, with their role (administrator, member, machine of the team) | The names of the teams and of the people |
+| **The teams an account created**, their date and their size | Their content |
+| **The requests to join**: when, for which team, from which account, accepted or refused | The person’s name and word, and the team code: the server only has a fingerprint of it, which doesn’t give it back |
+| **The server’s roles**: the owner, the operators, the accounts allowed to create teams | |
 | The number of the team’s epochs, that is, of changes to its members and its keys | Who is a member of what in the team’s roster, which travels in encrypted messages |
 | Each write: its stream (the team or a project), its kind, the device that wrote it, its time, its size | What it says: the operations, the settings, the invitations, the key envelopes |
-| The number of projects, under opaque ids, and their streams | The projects’ names, repositories and branches: the team’s project list is encrypted |
+| The number of projects, under opaque ids, their streams, and the devices that have access to a restricted project | The projects’ names, repositories and branches: the team’s project list is encrypted |
 | Files: an opaque id, the size, the device that wrote it, the time | Their name, their type, their content |
-| The SHA-256 of enrollment tokens, their expiry, a second use | An invitation’s secret, which stays after the link’s `#` |
+| Which device holds which ticket, until when, under an opaque id: this is what guarantees that two agents never take the same one | Which ticket it is, its key, its title |
+| The SHA-256 of invitation tokens, their expiry, a second use | An invitation’s secret, which stays after the link’s `#` |
 | The devices’ IP addresses, held in memory for the rate limit, and the connection times | The team’s `.escouade.yml` and what it imposes |
 
-- **What this reveals**: the team’s activity (who works when, at what pace, on how many projects), the size of objects, changes to its members.
+- **What this reveals**: the team’s activity (which account works when, at what pace, on how many projects), the size of objects, changes to its members.
+- **The price of an account.** A person has a single account for all their teams of a server. So the server knows that the same account is in two teams, without knowing who it is. To keep two teams apart even there, put them on two servers.
 - **The server’s log** keeps only each request’s method, route template, status and duration: no id, no IP address, no token. The log of the reverse proxy in front of it, however, keeps IP addresses.
 - **The metrics** carry no team, project or device id.
-- **Coming**: taking a ticket, once the team Kanban is there, will be in clear on the server (which device holds which opaque id, until when), so that it guarantees two agents never take the same ticket. The server won’t know which ticket it is.
 
 Escouade’s tests look for the ids in the server’s log and metrics, and for the titles, names and addresses in what it keeps, and don’t find them.
+
+## Who administers the server
+
+The server’s roles are separate from those of the teams:
+
+| Role | What it can do | What it can’t |
+|---|---|---|
+| **Owner**: the computer that claimed the server | name the operators, back up, restore, and all an operator can | join a team or read its content |
+| **Operator** | set who creates teams and the quotas, suspend or erase a team, grant a recovery, update the server, renew its certificate | the same, nor name an operator |
+| **Allowed account** | create teams | everything else |
+
+- They see the teams by their id, their date, their numbers of accounts and devices and their size. Never their name.
+- **A new server is claimed only once**, by the computer whose key is inscribed in its configuration (`ESCOUADE_OWNER`) or with the code written in its log (50 bits, one try a minute). See [the lines of the claim](team/install#the-lines-of-the-claim).
+- **Whoever has access to the machine** can always take that role back, by changing that key. They gain no content from it.
+
+## https and the server’s certificate
+
+- Escouade reaches a server over https alone. `http://` is accepted only on the machine itself.
+- A server behind a proxy, or with a certificate you give it, is checked by the device’s authorities, those of your TLS inspection included.
+- Without that, it serves **its own certificate** (ECDSA P-256, 20 years). The devices pin it, but only on a proof: the claim line of its log, a secret set at the deployment, the fingerprint copied over, or the team’s card. Never “on first connection”. A certificate that changes without being signed by the old one is refused.
+- After a reinstallation, an administrator of the team proves the new certificate on their computer; the other devices follow their signed statement. The server can’t make one up.
 
 ## The threat model
 
 | Threat | What it gets |
 |---|---|
 | The server taken over, or its curious system administrator | The encrypted bytes and the metadata above. It can neither read, nor write on behalf of a member, nor slip its own key into the team. It can deny service, delay, or show an old state, which the devices see. |
+| A malicious owner or operator of the server | The same: they can suspend or erase a team, not read it nor join it. |
+| A member of another team of the same server | Nothing: the server answers as if the team did not exist. |
 | A leaked backup of the server | The same encrypted bytes and metadata. |
-| A leaked invitation link | Entry into the team, if it is used before the invitee: the rightful invitee then sees that the invitation was already used, and the administrator is told. The link carries no key. |
+| **A leaked team code** | The team’s name and its administrators’ names, and the right to ask to join. **Not the entry**: an administrator gives it, request by request. The risk is that they let in a stranger who uses a known name (see below). |
+| The server making up a request to join, or changing one | Nothing: each request is tied to the code, which the server doesn’t have. The administrator’s computer checks it and drops it without showing it. |
+| A leaked invitation link | A request, which the person inviting refuses: its six words are not those on the invitee’s screen. The rightful invitee sees that the invitation was already used. The link carries no key. |
 | A member who leaves | Nothing written after they leave. They keep what they already read. |
 | A stolen device | Nothing after its revocation. Before: what the system keychain, the locked session and disk encryption protect. |
 | A member’s compromised machine | Everything this member reads. It is out of scope: their agents run on this machine and already read the code and the docs. |
@@ -54,6 +86,7 @@ Escouade’s tests look for the ids in the server’s log and metrics, and for t
 
 ### What it doesn’t protect against
 
+- **An administrator who lets people in without looking.** The code proves that a request comes from someone who received it, not who that person is. Three safeguards: refuse anyone you don’t recognize, “New code” as soon as the old one has gone around, and “Verify each arrival” for a sensitive team, where the person sends six words through a channel where they are recognized.
 - **A member’s compromised machine**, nor what a member already read before leaving.
 - **Activity analysis**: the server sees who writes, when and how much. Sizes are not rounded.
 - **Denial of service**: the server, or an administrator, can stop the team from working together. Each device then keeps its copy, readable offline.
@@ -63,16 +96,17 @@ Escouade’s tests look for the ids in the server’s log and metrics, and for t
 
 ## The keys
 
-- **Each device has its keys, per team**, created on it and never exported: an Ed25519 key to connect to the server (it signs a challenge: there is no password), an Ed25519 key as a member of the MLS group (it signs its writes), and the key that encrypts its state on the disk. Two signing keys rather than one: the server can’t link a device to its writes.
+- **Each device has its keys**, created on it and never exported: an Ed25519 key per server to connect to it (it signs a challenge: there is no password) and, for each team, an Ed25519 key as a member of the MLS group (it signs its writes), and the key that encrypts its state on the disk. Two signing keys rather than one: the server can’t link a device to its writes.
 - **Where they live**: in the system keychain, the Windows Credential Manager, the macOS keychain. On Linux, where Escouade has no keychain, they go in a file only the owner can read, and Members, in the team’s window, says so. The checkpoint against rollback is then on the same disk: its protection is weaker.
 - **The encryption**: MLS (RFC 9420) through openmls, with the suite `MLS_128_DHKEMX25519_CHACHA20POLY1305_SHA256_Ed25519`. The content keys are derived from the group at each epoch, then per project and per object; the content is encrypted with XChaCha20-Poly1305 and signed with Ed25519. Nothing is invented in cryptography: standard primitives, in Rust (RustCrypto).
 - **The history can be read**: a new device climbs back through past epochs by a chain of links. This is on purpose, since a Kanban and a spec last; the flip side is that a compromised device gives away all the history it can read.
+- **The team code**: 80 bits drawn on an administrator’s computer, from which three keys are derived. One gives the fingerprint by which the server finds the team; another opens its card, signed by an administrator; the third proves that a request comes from the code. The person’s name and word are encrypted for the administrators alone.
 - **The invitation**: the link carries a secret after the `#`, which neither browsers nor HTTP send to the server. The server keeps only the hash of a token derived from that secret, and lets it serve only once; it expires (72 h by default). The invitee checks the six words of the team’s fingerprint with whoever invites them, and an administrator online lets them in. The server can neither swap its own key for the invitee’s, nor show them a fake team.
-- **Another device of the same member** joins by a QR code (a link valid for an hour) or by a 10-character short code, exchanged over SPAKE2: one try, 10 minutes, and nothing the server can try offline.
+- **Another device of the same account** joins by a 10-character short code, exchanged over SPAKE2: one try, 10 minutes, and nothing the server can try offline. Six words are then compared between the two screens, and it joins all the account’s teams.
 
 ### The recovery key and the escrow key
 
-- **The recovery key**, mandatory: 24 words, shown once to the owner when the team is created, who types three back. It counts as an offline administrator. If every administrator loses their devices, the host gives a recovery token and the 24 words bring the team back on a new device; a new recovery key then replaces the old one, which no longer opens anything. Keep it printed, or in the organization’s password manager, with the team’s six words that the rescue sheet also carries: the recovery asks for both. It follows only an envelope signed by an administrator of the team, with a key drawn from the 24 words that only administrator devices hold: neither a member nor the server can bring it into another group. After an administrator leaves or is made a member again, Members says to make a new one.
+- **The recovery key**, mandatory: 24 words, shown once to the owner when the team is created, who types three back. It counts as an offline administrator. If every administrator loses their devices, the host grants the recovery, after comparing a code with the person, and the 24 words bring the team back on a new device; the host’s agreement alone opens nothing; a new recovery key then replaces the old one, which no longer opens anything. Keep it printed, or in the organization’s password manager, with the team’s six words that the rescue sheet also carries: the recovery asks for both. It follows only an envelope signed by an administrator of the team, with a key drawn from the 24 words that only administrator devices hold: neither a member nor the server can bring it into another group. After an administrator leaves or is made a member again, Members says to make a new one.
 - **The escrow key**, optional, at creation: a key pair held by the organization, for which all the content is encrypted too. The organization can then always read it, which some companies require. **Every member sees it**, at the top of Members in the team’s window, with its holder. It reads, it writes nothing.
 - **A member who loses their devices loses nothing**: an administrator invites them again.
 - **A single administrator** is a risk: the app says so as long as there is only one, and suggests naming a second.
@@ -81,7 +115,9 @@ Escouade’s tests look for the ids in the server’s log and metrics, and for t
 
 - Removing a member first has the server cut off their devices (their sessions and live connections close), then opens a new epoch without them: what is written next escapes them. Revoking a stolen device does the same for that device.
 - The old content is not re-encrypted: the departed member already had it, and re-encrypting it would take nothing away from them. The server no longer serves it to them.
-- In the app, the screen of the team’s members and devices, which removes a member, revokes a device or changes the keys on demand, is coming. Today, a device removes itself from a team (“Remove from this device”); it stays in the group until an administrator removes it.
+- **Leaving on one’s own**: “Leave” takes all the account’s devices out of the team. The server cuts them off at once, and the computer of an administrator online then changes the keys.
+- **A stolen device** is removed from another device of the same account (Settings › Servers › “Account devices”): it leaves all its teams at once.
+- In the app, an administrator doesn’t remove another member yet, nor change the keys on demand: it is coming. “Remove from this device” only erases that computer’s copies and keys.
 
 ## What a team can impose
 
@@ -163,13 +199,11 @@ The server and a machine of the team write, if the team turns it on, a signed an
 - **The members** and their machines, with their agents.
 - **The system keychain** of each device.
 - **The holder of the escrow key**, if the team has one, and that of the recovery key.
-- **The server’s host**, for availability and metadata, not for content.
+- **The server’s owner and operators**, and whoever holds its machine, for availability and metadata, not for content.
 - **The code host** (GitHub, GitLab…), which keeps the code: the team server gives no access to it.
 
 ## What is not there yet
 
 - The external audit of the cryptography (coming, before the server is called stable).
-- The live team Kanban, and a ticket taken by a single agent (coming).
-- The screen of members and devices, the team’s place as a separate space, the owner and reader roles (coming).
-- Entry through the company directory (OIDC): today, you only get in by invitation.
-- Per-project rights on the server: it serves a project to every device of the team; only encryption protects a project kept to a few members.
+- Removing a member from the app, the team’s place as a separate space, the reader role (coming).
+- Entry through the company directory (OIDC): today, you get in with the team code or an invitation.

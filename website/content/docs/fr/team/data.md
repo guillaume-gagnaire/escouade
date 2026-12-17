@@ -10,10 +10,12 @@ Les statistiques d’usage, si tu les as acceptées, sont une autre affaire, san
 
 ## Sur un serveur d’équipe
 
-Le serveur d’équipe est installé par ton équipe, sur une machine qu’elle choisit (voir [Installer le serveur d’équipe](team/install)). Tout ce qui y part est chiffré de bout en bout sur ton poste : le serveur garde des octets qu’il ne sait pas lire, et ne voit que des métadonnées (qui écrit, quand, combien), détaillées dans [le guide du RSSI](team/security#ce-que-voit-le-serveur).
+Le serveur d’équipe est installé par ton équipe, ou par quelqu’un en qui elle a confiance, sur une machine qu’ils choisissent (voir [Installer un serveur d’équipe](team/install)). Il peut porter d’autres équipes, fermées à la tienne. Tout ce qui y part est chiffré de bout en bout sur ton poste : le serveur garde des octets qu’il ne sait pas lire, et ne voit que des métadonnées (qui écrit, quand, combien), détaillées dans [le guide du RSSI](team/security#ce-que-voit-le-serveur).
 
 | Quoi | Sur le serveur, chiffré | Reste sur ton poste | Aujourd’hui |
 |---|---|---|---|
+| Ton compte sur le serveur | un identifiant, les clés publiques de tes appareils, les équipes où tu es : en clair, sans ton nom | la clé privée de chaque appareil, au trousseau | là |
+| Ta demande d’entrée | ton nom et ton mot, lisibles des seuls administrateurs de l’équipe | le code de l’équipe | là |
 | L’équipe | ses membres et leurs rôles, les appareils de chacun, les invitations, les enveloppes de la clé de secours et de la clé de séquestre | les clés de tes appareils, au trousseau ; le nom que tu donnes à l’équipe | là |
 | Les réglages de l’équipe | son `.escouade.yml` d’équipe, signé, et son historique | tes accords aux clés sensibles et aux commandes proposées, les stratégies de ton poste | là |
 | La liste des projets | pour chaque projet : son nom, sa couleur, son logo, ses dépôts (leurs adresses), sa branche par défaut, qui y a accès | le dossier du projet, ses worktrees, ses réglages sur ce poste | là |
@@ -72,4 +74,4 @@ Les clés de tes appareils sont dans le trousseau du système (le gestionnaire d
 
 ## Partir d’une équipe
 
-Dans Membres, « Retirer de cet appareil » efface de ce poste son état et ses clés, après confirmation. Ce que tu as écrit dans l’équipe y reste : c’est à l’équipe. Un administrateur retire ensuite ton appareil du groupe.
+Dans Membres, « Quitter » sort tous tes appareils de l’équipe ; « Retirer de cet appareil » efface ensuite de ce poste son état et ses clés. Ce que tu as écrit dans l’équipe y reste : c’est à l’équipe. Ton compte sur le serveur s’efface après 30 jours sans équipe ni demande.

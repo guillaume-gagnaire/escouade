@@ -1,6 +1,6 @@
 # Rejoindre une équipe
 
-Entrer dans une équipe par le lien qu’on t’a envoyé, partager un projet ou le proposer, inviter, retrouver l’équipe dans sa fenêtre, ajouter tes appareils et répondre aux réglages qu’elle te demande d’accepter.
+Entrer dans une équipe avec son code, faire entrer tes collègues, partager un projet ou le proposer, retrouver l’équipe dans sa fenêtre, ajouter tes appareils et répondre aux réglages qu’elle te demande d’accepter.
 
 > [!NOTE]
 > Le serveur d’équipe est un aperçu de la 2.3. Aujourd’hui, une équipe partage ses membres, sa liste de projets, ses réglages et le Kanban de ses projets. La mémoire partagée y va aussi, par un geste ; la spec reste dans le dépôt, avec le code.
@@ -9,20 +9,35 @@ Entrer dans une équipe par le lien qu’on t’a envoyé, partager un projet ou
 
 Une équipe partage, sur un serveur qu’elle héberge, ce qu’Escouade garde aujourd’hui sur ton poste. Tout y est chiffré de bout en bout sur ton poste : le serveur ne lit rien. Tes comptes de harness, tes secrets, les conversations de tes agents et ton code n’y vont jamais (voir [Où vont mes données ?](team/data)).
 
-Chaque membre a un rôle : **Administrateur** (il invite, tient la liste des projets et signe les réglages de l’équipe) ou **Membre**.
+Chaque membre a un rôle : **Administrateur** (il fait entrer les autres, tient la liste des projets et signe les réglages de l’équipe) ou **Membre**.
 
-## Rejoindre par un lien
+Un serveur porte plusieurs équipes, et tu peux être dans plusieurs d’entre elles avec le même **compte** : un identifiant, sans nom ni mot de passe, créé à ta première entrée. Tes équipes sont dans Réglages › Serveurs, sous leur serveur.
 
-Un administrateur t’envoie un lien de la forme `escouade://team/join/team.exemple.fr/…#s=…&t=…`. Il sert une seule fois, et expire (72 h par défaut). Ce qui suit le `#` est un secret : le lien s’ouvre dans Escouade, jamais sur une page web, et le secret ne passe pas par le serveur.
+## Rejoindre avec un code
 
-1. Clique le lien : Escouade s’ouvre sur « Rejoindre une équipe », le lien rempli, sans rien faire de plus. Si ta messagerie ne le rend pas cliquable, copie-le et colle-le dans « Rejoindre par un lien ».
+Un administrateur te donne l’adresse du serveur et le **code de l’équipe**, seize caractères : « Rejoins Acme dans Escouade : team.exemple.fr, code K7Q4-M2XZ-8PRT-W9HB », ou le lien `escouade://team/code/…` qui contient les deux.
+
+1. Clique le lien, ou ouvre Réglages › Serveurs › « Ajouter un serveur », tape l’adresse, puis le code sous « Rejoindre avec un code ».
+2. Escouade montre l’équipe, son serveur et ses administrateurs. Le code a ouvert la carte de l’équipe : c’est bien elle.
+3. Donne ton nom et, si tu veux, un mot pour les administrateurs, puis « Demander à entrer ». Eux seuls les lisent, pas le serveur.
+4. Un administrateur te fait entrer. Tu peux fermer la page : la demande attend 7 jours au plus, sous son serveur, et « Annuler la demande » la retire.
+
+Si l’équipe vérifie chaque arrivée, la page te montre six mots : envoie-les à un administrateur par un canal où il te reconnaît, de vive voix ou sur votre messagerie. Ils ne sont pas secrets.
+
+« Ce code ne correspond à aucune équipe de ce serveur » : il a été remplacé, a expiré, ou l’adresse n’est pas la bonne. Demandes-en un neuf.
+
+## Rejoindre par un lien d’invitation
+
+Un administrateur peut aussi t’inviter, toi seul, par un lien de la forme `escouade://team/join/team.exemple.fr/…#s=…&t=…`. Il sert une seule fois, et expire (72 h par défaut). Ce qui suit le `#` est un secret : le lien s’ouvre dans Escouade, jamais sur une page web, et le secret ne passe pas par le serveur.
+
+1. Clique le lien : Escouade s’ouvre sur « Rejoindre une équipe », le lien rempli, sans rien faire de plus. Si ta messagerie ne le rend pas cliquable, copie-le et colle-le dans Réglages › Serveurs › « Ajouter un serveur ».
 2. Escouade montre le serveur et les six mots de l’empreinte de l’équipe. **Vérifie-les avec la personne qui t’invite** : ce sont ceux de son équipe. S’ils diffèrent, n’entre pas.
 3. Donne à l’équipe un nom sur cet appareil, puis « Rejoindre ».
-4. La demande part. Un administrateur en ligne te fait entrer : rien à faire, la fenêtre le dit (« Tu es dans l’équipe … »).
+4. La demande part, et ta fenêtre montre six mots. Dis-les à la personne qui t’invite : elle les compare aux siens, puis te fait entrer.
 
 Un lien de l’ancienne forme (`https://…/join/…`, d’avant la 2.3) est refusé : demande un nouveau lien à qui t’invite.
 
-Si l’app dit « Cette invitation a déjà servi : demande un nouveau lien à son administrateur, qui est prévenu. », quelqu’un s’en est servi avant toi : le lien a peut-être fuité. Si le serveur ne connaît pas l’invitation, elle a expiré ou un administrateur ne l’a pas encore validée : réessaie dans un moment, ou demande un nouveau lien.
+Si l’app dit « Cette invitation a déjà servi : demande un nouveau lien à son administrateur, qui est prévenu. », quelqu’un s’en est servi avant toi : le lien a peut-être fuité. Si le serveur ne connaît pas l’invitation, elle a expiré : demande un nouveau lien.
 
 ## Partager un projet
 
@@ -72,23 +87,39 @@ Acceptée, le poste du membre fait le partage seul, dès qu’il est en ligne : 
 
 Chaque équipe de cet appareil a sa **tuile** dans la barre des projets, à son initiale. Elle ouvre la fenêtre de l’équipe sans quitter ton projet ; sa pastille compte les demandes d’entrée qui attendent. En tête, le nom de l’équipe et son empreinte en six mots. Quatre onglets :
 
-- **Membres** : ce que l’équipe dit d’elle (sa clé de séquestre, les clés de cet appareil dans un fichier, la clé de secours à confirmer, des entrées retirées par l’opérateur du serveur). Puis « À traiter » (les demandes d’entrée), « Liens d’invitation » (ouverts, utilisés, expirés), « Dans l’équipe » : chaque personne, son rôle et ses appareils, avec le jour de leur dernier passage. Un administrateur y invite (« Inviter… »), fait entrer et change un rôle ; le dernier administrateur garde le sien. En bas, « Cet appareil » : « Ajouter un appareil… », « Actualiser », « Retirer de cet appareil ».
+- **Membres** : ce que l’équipe dit d’elle (sa clé de séquestre, les clés de cet appareil dans un fichier, la clé de secours à confirmer, des entrées retirées par l’opérateur du serveur). Puis « À traiter » (les demandes d’entrée), « Code d’équipe », « Liens d’invitation » (ouverts, utilisés, expirés), « Dans l’équipe » : chaque personne, son rôle et ses appareils, avec le jour de leur dernier passage. Un administrateur y invite (« Inviter… »), fait entrer et change un rôle ; le dernier administrateur garde le sien. En bas, « Cet appareil » : « Ajouter un appareil… », « Actualiser », « Retirer de cet appareil » ; puis [« Quitter » et « Effacer l’équipe »](#quitter-ou-effacer-une-equipe).
 - **Projets** : les projets de l’équipe, à ouvrir ou à cloner, et l’Overseer de l’équipe (voir [Projets de l’équipe](#projets-de-l-equipe)).
 - **Réglages** : les réglages de l’équipe en mots (voir [Les réglages de l’équipe](#les-reglages-de-l-equipe)) ; « Sur ce poste », les plugins de l’équipe, tes coûts et le coupe-circuit.
 - **Administration**, pour les administrateurs seuls : les coûts du mois, le journal, le coupe-circuit et « Nouvelle clé de secours… ».
 
-« Toutes les équipes », en haut de la fenêtre, liste les équipes de cet appareil et propose « Créer une équipe », « Rejoindre par un lien », « Ajouter cet appareil par un code » et « Récupérer une équipe ». Sans équipe, cette liste s’ouvre :
+« Toutes les équipes », en haut de la fenêtre, ouvre Réglages › Serveurs : chaque serveur d’équipe, avec tes équipes et tes demandes en attente. C’est là qu’on crée une équipe, qu’on en rejoint une, et qu’on en récupère une (menu « … » du serveur).
 
-- par « Rejoindre ou créer une équipe… » de l’accueil, tant que tu n’as aucun projet ;
-- par « Équipes… » du bouton « + » de la barre des projets, quand il montre un menu (c’est le cas quand tu as des projets fermés ou un serveur) ;
-- par Aide › « À découvrir » ;
-- par un lien d’invitation ouvert dans ton navigateur.
+## Donner le code d’équipe
+
+Le chemin ordinaire : un seul code pour toute l’équipe. Membres › « Code d’équipe », pour les administrateurs :
+
+- **« Créer un code »**, puis « Copier l’invitation » (la phrase avec l’adresse et le code) ou « Copier le lien ».
+- **« Arrivée comme »** : le rôle de qui entre par ce code, Membre par défaut. **« Expire »** : jamais, 24 h, 7 jours ou 30 jours.
+- **« Nouveau code »** remplace l’ancien, qui ne trouve plus l’équipe ; **« Désactiver »** le retire. Fais-le dès qu’un code a circulé.
+
+Le code ne fait entrer personne, et le serveur ne le connaît pas. Qui l’a voit le nom de l’équipe et ceux de ses administrateurs, rien d’autre.
+
+### Faire entrer quelqu’un
+
+Chaque demande arrive dans [« À toi »](inbox) et dans Membres › « À traiter », avec le nom de la personne et son mot. « Faire entrer Malik » suffit. Escouade a déjà vérifié que la demande vient de quelqu’un qui a le code, et que le serveur n’y a pas touché.
+
+> [!WARNING]
+> Le code ne prouve pas qui est la personne : il a pu circuler. Si tu ne la reconnais pas, « Refuser », ou « Refuser et bloquer ce compte ».
+
+- **« Vérifier chaque arrivée »**, dans Réglages de la fenêtre de l’équipe, est éteint d’office. Allumé, la personne t’envoie six mots, que tu retrouves parmi trois suites avant de la faire entrer ; une mauvaise suite refuse la demande.
+- Les projets ouverts à toute l’équipe lui sont ouverts ; un projet gardé à quelques membres reste fermé jusqu’à ce que tu l’y ajoutes.
+- Faire entrer se fait sur l’ordinateur seulement. Depuis le téléphone, on peut refuser.
 
 ## Inviter
 
 ![« Inviter dans Acme » : le lien créé, « Copier le lien », et les six mots de l’équipe en grand, à dire de vive voix](/images/team-invite.jpg)
 
-Un administrateur invite depuis la bulle d’un projet partagé (« Inviter dans Acme ») ou depuis Membres (« Inviter… ») :
+Un lien d’invitation sert pour une personne précise : il fixe d’avance son rôle et ses projets, et ne vaut qu’une fois. Un administrateur le crée depuis la bulle d’un projet partagé (« Inviter dans Acme ») ou depuis Membres (« Inviter… ») :
 
 1. **Le rôle** : Membre ou Administrateur.
 2. **Les projets** : « Tous », ou « Choisir… ». Ceux ouverts à toute l’équipe en sont toujours ; un projet gardé à quelques membres s’ouvre à l’invité à son entrée.
@@ -99,18 +130,30 @@ La demande revient dans Membres, à « À traiter », et dans « À toi » ;
 
 ## Ajouter un de tes appareils
 
-Sur un appareil déjà dans l’équipe, ouvre la fenêtre de l’équipe, Membres, puis « Ajouter un appareil… ».
+Un seul code fait entrer ton nouvel appareil dans **toutes tes équipes** d’un serveur.
 
-- **QR code** : fais-le scanner par l’autre appareil, ou colle son lien dans « Rejoindre par un lien » sur l’autre appareil. Il est valable une heure.
-- **Code court**, sans caméra : l’appareil dans l’équipe affiche un code de 10 caractères (`K7Q4M-2XZ8P`). Sur le nouvel appareil, « Ajouter cet appareil par un code », avec l’adresse du serveur et ce code. Un code n’a qu’un essai et 10 minutes : un mauvais code le rend inutilisable, affiches-en un nouveau.
+1. Sur un appareil déjà dans ton compte : Réglages › Serveurs, le menu « … » du serveur d’équipe, « Ajouter un appareil à mon compte ». Il affiche un code de 10 caractères (`K7Q4M-2XZ8P`), pour un essai et 10 minutes.
+2. Sur le nouvel appareil, dans Réglages › Serveurs, « Rejoindre mon compte par un code » : l’adresse du serveur et ce code.
+3. Les deux écrans montrent six mots. S’ils sont les mêmes, « Les mots sont les mêmes » sur l’ancien appareil.
 
-Si tu n’es pas administrateur, ton nouvel appareil attend qu’un administrateur du serveur le valide : dès qu’il est en ligne.
+Le nouvel appareil reçoit aussi l’empreinte de tes serveurs : il n’a aucun certificat à vérifier.
 
-Un appareil perdu ne te fait rien perdre : le contenu est à l’équipe, et un administrateur t’invite de nouveau.
+Pour une seule équipe, « Ajouter un appareil… » dans Membres donne un QR code ou un code court. Si tu n’es pas administrateur, ce nouvel appareil attend qu’un administrateur soit en ligne.
+
+**Un appareil perdu ou volé ?** Réglages › Serveurs › « Appareils du compte » › « Retirer » : il sort de toutes tes équipes, et le serveur le refuse. Tu n’as rien perdu : le contenu est à l’équipe. Si c’était ton seul appareil, redemande à entrer avec le code.
+
+## Quitter ou effacer une équipe
+
+En bas de Membres :
+
+- **« Quitter Acme »** sort tous tes appareils de l’équipe. Tes autres équipes ne changent pas. Le dernier administrateur doit d’abord en nommer un autre.
+- **« Effacer l’équipe… »**, pour un administrateur : tape son nom. Le serveur efface tout ce qu’il en garde, pour tous ses membres et sans retour.
+
+Les copies déjà sur ton poste y restent jusqu’à « Retirer de cet appareil ».
 
 ## Faire entrer un serveur comme machine de l’équipe
 
-Un [serveur Escouade](server) peut entrer dans l’équipe comme **machine de l’équipe**. Il prend les tickets qu’on lui confie et peut faire tourner l’Overseer d’équipe. Il a le rôle de service, sans droits d’administration. Tout se fait dans Escouade, sans terminal sur le serveur.
+Un [serveur d’exécution](server) peut entrer dans l’équipe comme **machine de l’équipe**. Il prend les tickets qu’on lui confie et peut faire tourner l’Overseer d’équipe. Il a le rôle de service, sans droits d’administration. Tout se fait dans Escouade, sans terminal sur le serveur.
 
 1. Un administrateur ouvre la fenêtre de l’équipe, onglet Membres › « Machines de l’équipe » › « Inscrire une machine de l’équipe ». Un code s’affiche (une heure, un essai).
 2. Sur un poste appairé au serveur, dans l’espace du serveur : Réglages › Général › « L’équipe de … ». Saisis l’adresse du serveur d’équipe et le code. Le nom de l’équipe sur ce serveur est facultatif. Clique sur « Entrer dans l’équipe… », puis confirme.
@@ -122,7 +165,7 @@ Ces gestes sont réservés aux postes appairés, jamais à un téléphone. Chacu
 
 ## La clé de secours
 
-Celui qui crée l’équipe en devient le propriétaire et reçoit sa **clé de secours** : 24 mots, montrés une seule fois, dont il retape trois. Si tous les administrateurs perdent leurs appareils, ces mots et un jeton que donne l’hébergeur du serveur ramènent l’équipe (« Récupérer une équipe »).
+Celui qui crée l’équipe en devient le propriétaire et reçoit sa **clé de secours** : 24 mots, montrés une seule fois, dont il retape trois. Si tous les administrateurs perdent leurs appareils, ces mots et l’accord de l’hébergeur du serveur ramènent l’équipe : Réglages › Serveurs › « Récupérer une équipe ». Il te demande de comparer un code de vive voix, et n’a aucune clé à te donner.
 
 - Note-les à la création avec les six mots de l’équipe, montrés en dessous : imprime-les, ou garde-les dans le gestionnaire de mots de passe de l’organisation. Jamais dans un message. La récupération demande les 24 mots et les six mots.
 - Tant qu’ils ne sont pas confirmés, Membres le dit. Si l’app a été fermée avant, les mots sont perdus : « Nouvelle clé de secours… », dans Administration, en fait une autre.
@@ -154,7 +197,7 @@ L’onglet Projets de la fenêtre de l’équipe montre sa liste de projets, chi
 
 Quand tu ouvres un dépôt dont le `.escouade.yml` porte la clé `team`, une bande le dit en haut de la fenêtre :
 
-- **Tu n’es pas dans cette équipe** : « Ce projet appartient à l’équipe Acme sur team.acme.fr. » « Demander une invitation » ouvre l’écran « Rejoindre une équipe », avec l’adresse du serveur : demande un lien à un administrateur de l’équipe, puis colle-le.
+- **Tu n’es pas dans cette équipe** : « Ce projet appartient à l’équipe Acme sur team.acme.fr. » « Demander une invitation » ouvre l’écran « Rejoindre une équipe », avec l’adresse du serveur : demande son code, ou un lien, à un administrateur de l’équipe.
 - **Tu en es** : « Rattacher à l’équipe » rattache le projet, comme dans l’onglet Projets.
 - « Ne plus proposer pour ce projet » cache la bande, jusqu’à ce que le fichier nomme une autre équipe.
 

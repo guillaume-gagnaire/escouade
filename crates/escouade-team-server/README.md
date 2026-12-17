@@ -2,7 +2,9 @@
 
 Ticket ESC-456, ligne TS-1 de `docs/TEAM-SERVER.md` §16. Choix tranchés par l'utilisateur le 2026-11-14 (§15.2) : un binaire à part (C1-A), MLS (C9-B, maquetté dans `crates/escouade-team-crypto`), le chiffrement de bout en bout comme seul mode (C10-A). Publié avec chaque version d'Escouade depuis la 2.3 (ESC-586, `.github/workflows/release.yml`) : les archives signées pour Linux x64 et arm64 et l'image `ghcr.io/guillaume-gagnaire/escouade/escouade-team-server` (`latest` pour une version stable seulement, `beta` pour une bêta).
 
-**Protocole d'équipe 2** (ESC-859, MT-1 de `docs/TEAM-MULTI.md`) : plusieurs équipes par serveur. Un appareil appartient à un **compte**, et entre dans une ou plusieurs **équipes** par ses **appartenances** ; chaque route d'équipe porte l'équipe dans son chemin (`/v2/teams/{t}/…`). C'est une rupture : un serveur en protocole 2 refuse les clients d'avant (426, « Mets Escouade à jour ») et une base d'avant au démarrage. Le client d'Escouade y passe avec MT-3.
+**Protocole d'équipe 2** (ESC-859, MT-1 de `docs/TEAM-MULTI.md`) : plusieurs équipes par serveur. Un appareil appartient à un **compte**, et entre dans une ou plusieurs **équipes** par ses **appartenances** ; chaque route d'équipe porte l'équipe dans son chemin (`/v2/teams/{t}/…`). C'est une rupture : un serveur en protocole 2 refuse les clients d'avant (426, « Mets Escouade à jour ») et une base d'avant au démarrage.
+
+**Il s'installe, se prend et se gère depuis Escouade, sans console** : voir « Installer », puis « Gérer le serveur ».
 
 ## En bref
 
@@ -65,7 +67,7 @@ Ce que ça révèle (§3.8) : l'activité (qui écrit quand, sur combien de proj
 
 | Voie | Configuration | Ce que fait le client |
 | --- | --- | --- |
-| La clé inscrite | `--owner`, ou `ESCOUADE_OWNER=escouade-owner:ed25519:<64 hex>` | Il demande un défi (`POST /v2/claim/challenge`, 2 min, une fois, 32 au plus en attente). Il signe le message de `escouade_cert::claim::message` : sorte `team`, adresse (le `Host` reçu), id du serveur, défi, empreinte du certificat, clé de l'appareil. Puis `POST /v2/claim` |
+| La clé inscrite | `--owner`, ou `ESCOUADE_OWNER=escouade-owner:ed25519:…` (la clé publique que donne Escouade) | Il demande un défi (`POST /v2/claim/challenge`, 2 min, une fois, 32 au plus en attente). Il signe le message de `escouade_cert::claim::message` : sorte `team`, adresse (le `Host` reçu), id du serveur, défi, empreinte du certificat, clé de l'appareil. Puis `POST /v2/claim` |
 | Le code du journal | rien | Le journal écrit au démarrage `Code de prise : XXXX-XXXX-XX · <empreinte courte>`. Le client envoie le code par `POST /v2/claim` : un essai par minute, une pause de 15 min après cinq faux |
 
 - **La clé de prise** (`ESCOUADE_CLAIM_KEY`, 32 octets en hexadécimal ou en base64) : le défi et la réponse de prise portent l'empreinte du certificat propre et son MAC sous cette clé (`escouade_cert::proof::claim_mac`). Le client (`escouade_team::claim`) le vérifie avant d'épingler ou de signer. Le serveur oublie cette clé dès qu'il est pris. Une valeur illisible est ignorée, avec un avertissement.
@@ -326,35 +328,80 @@ Le code est dans la crate `escouade-cert` (le certificat, les preuves, la rotati
 
 ## Installer
 
+Deux étapes, et aucune commande à taper dans le serveur :
+
+1. **Le lancer**, par l'une des voies ci-dessous. `serve` crée la base à son premier démarrage.
+2. **Le prendre** depuis Escouade : Réglages › Serveurs › « Ajouter un serveur », son adresse `https://…`, puis « Prendre le serveur ». Le poste qui le prend en est le propriétaire. « Créer une équipe » et « Rejoindre avec un code » suivent.
+
+| Voie | Pour qui | https |
+| --- | --- | --- |
+| « Installer un serveur », dans Escouade | un Coolify et un jeton d'API | le proxy de Coolify avec un domaine ; sinon le certificat propre, sur le port 8443 |
+| `deploy/coolify.yml`, collé dans Coolify | Coolify, sans donner de jeton à Escouade | le proxy de Coolify |
+| `deploy/docker-compose.yml` | Docker et un domaine | Caddy |
+| l'image seule | Docker, sur un réseau interne sans domaine | le certificat propre |
+| `deploy/escouade-team-server.service` | systemd | un proxy de la machine, un certificat donné ou le certificat propre |
+
+### Les variables de la prise
+
+« Ajouter un serveur » donne les deux premières lignes, à poser dans la configuration **avant** le premier démarrage. Elles sont facultatives.
+
+| Variable | Option | Ce que c'est | Sans elle |
+| --- | --- | --- | --- |
+| `ESCOUADE_OWNER` | `--owner` | la clé publique du poste qui prendra le serveur : lui seul le peut. Pas un secret. Changée puis le serveur redémarré, elle rend le serveur à un propriétaire qui a perdu ses appareils | le serveur écrit un code de prise au journal (`Code de prise : …`), à coller dans Escouade |
+| `ESCOUADE_CLAIM_KEY` | aucune | un **secret** d'une seule prise, qui prouve à Escouade le certificat propre du serveur. Oublié une fois le serveur pris : la ligne peut alors partir | Escouade demande l'empreinte écrite au journal, quand le certificat est celui du serveur |
+| `ESCOUADE_TLS_NAMES` | aucune | les noms et les adresses du certificat propre, séparés par des virgules (`team.acme.internal,10.0.0.12`). Sans effet derrière un proxy | le nom de la machine, la boucle locale et ses adresses sortantes |
+
+Une clé de propriétaire illisible empêche le démarrage (code 2) ; une clé de prise illisible est ignorée, avec un avertissement au journal. Les autres options et leurs variables : `escouade-team-server serve --help`.
+
 ### Le binaire
 
 ```sh
 cd src-tauri && cargo build --release -p escouade-team-server   # target/release/escouade-team-server
-escouade-team-server serve --data /var/lib/escouade-team-server --listen 127.0.0.1:8443 --trust-proxy
+escouade-team-server serve --data /var/lib/escouade-team-server --listen 127.0.0.1:8443 --trust-proxy   # derrière un proxy de la machine
+escouade-team-server serve --data /var/lib/escouade-team-server --listen 0.0.0.0:8443                   # https par son propre certificat
 escouade-team-server --help                                       # les commandes ; `<commande> --help` : ses options et leurs variables
 ```
 
-**`serve` crée la base à son premier démarrage**, et tire la clé d'audit du serveur (voir « L'audit vers un SIEM »). **`init` et son jeton de création d'équipe ont disparu** avec le protocole 2 (ESC-859) : la commande répond « init is gone (team protocol 2) » (code 2). Le serveur neuf se prend depuis Escouade, sans console (MT-2, voir « Le propriétaire, les opérateurs, la politique et les quotas ») : poser `ESCOUADE_OWNER` (et `ESCOUADE_CLAIM_KEY`) que donne Escouade, ou lire le code de prise au journal. Les équipes se créent ensuite depuis Escouade, sans jeton (MT-4). Une base d'avant est refusée au démarrage : exporter ses équipes, puis repartir d'un volume vide.
+`serve` tire aussi la clé d'audit du serveur (voir « L'audit vers un SIEM »). Une base d'une version d'avant est refusée au démarrage et laissée telle quelle : ramener ses projets en local depuis Escouade, puis repartir d'un volume vide.
 
 `serve --help`, `recovery-token --help`, `drop-entry --help` et `audit-key --help` affichent l’aide de la commande, sans rien créer ni écouter ; `--version` la version. Une option inconnue, ou d’une autre commande, est refusée avec le code de sortie 2.
 
 PostgreSQL : `--database postgres://user:pass@host/base` (ou `ESCOUADE_TEAM_DATABASE_URL`). S3 : `--s3-endpoint`, `--s3-bucket`, `--s3-region`, `--s3-prefix`, et les clés par `ESCOUADE_TEAM_S3_ACCESS_KEY` et `ESCOUADE_TEAM_S3_SECRET_KEY`, jamais en argument.
 
+### Coolify
+
+**Depuis Escouade** : Réglages › Serveurs › « Installer un serveur ». Escouade crée la ressource par l'API de Coolify, y pose `ESCOUADE_OWNER` et `ESCOUADE_CLAIM_KEY`, la déploie et prend le serveur. Le Compose est celui de `deploy/coolify.yml` (un test les compare).
+
+**À la main** : une ressource « Docker Compose Empty » avec `deploy/coolify.yml`, dont l'en-tête dit les étapes ; `ESCOUADE_OWNER` va dans ses variables d'environnement.
+
 ### Docker et Caddy
 
-`Dockerfile` : depuis les sources (contexte : la racine du dépôt), ou depuis l'archive d'une version (`--build-arg PROGRAM=archive`, ce que fait le Release). `deploy/docker-compose.yml` lance l'image publiée (`ESCOUADE_TEAM_TAG`, `latest` par défaut), avec `deploy/Caddyfile` ; `deploy/coolify.yml` est celui de Coolify :
+`Dockerfile` : depuis les sources (contexte : la racine du dépôt), ou depuis l'archive d'une version (`--build-arg PROGRAM=archive`, ce que fait le Release). `deploy/docker-compose.yml` lance l'image publiée (`ESCOUADE_TEAM_TAG`, `latest` par défaut), avec `deploy/Caddyfile` :
 
 ```sh
 cd crates/escouade-team-server/deploy
 export ESCOUADE_TEAM_DOMAIN=team.example.org ESCOUADE_TEAM_TAG=beta
+export ESCOUADE_OWNER=escouade-owner:ed25519:…   # la ligne que donne Escouade
 docker compose up -d
 ```
 
 Le serveur n'est pas publié hors du réseau du compose : seul Caddy l'atteint, et le WebSocket passe par lui.
 
+**Sans domaine**, sur un réseau interne, l'image seule sert https par son propre certificat :
+
+```sh
+docker run -d --name escouade-team --restart unless-stopped \
+  -p 8443:8443 -v team-data:/data --read-only --tmpfs /tmp --cap-drop ALL \
+  -e ESCOUADE_TEAM_LISTEN=0.0.0.0:8443 -e ESCOUADE_TLS_NAMES=10.0.0.12 \
+  -e ESCOUADE_OWNER=escouade-owner:ed25519:… -e ESCOUADE_CLAIM_KEY=… \
+  ghcr.io/guillaume-gagnaire/escouade/escouade-team-server:beta
+```
+
+Dans Escouade, l'adresse est alors `https://10.0.0.12:8443`.
+
 ### systemd
 
-`deploy/escouade-team-server.service` : son propre utilisateur, distinct du mode serveur qui lance des agents (`docs/REMOTE.md`), et un bac à sable systemd (`ProtectSystem=strict`, aucune capacité, `MemoryDenyWriteExecute`, filtre d'appels système). Les commandes d'installation sont en tête du fichier.
+`deploy/escouade-team-server.service` : son propre utilisateur, distinct du mode serveur qui lance des agents (`docs/REMOTE.md`), et un bac à sable systemd (`ProtectSystem=strict`, aucune capacité, `MemoryDenyWriteExecute`, filtre d'appels système). Les commandes d'installation sont en tête du fichier, et les lignes de la prise (`ESCOUADE_OWNER`, `ESCOUADE_CLAIM_KEY`, `ESCOUADE_TLS_NAMES`) y attendent, commentées.
 
 ### Les sauvegardes
 
@@ -388,12 +435,12 @@ cd src-tauri && cargo nextest run -p escouade-team-server
 - **OE-2** (`tests/leases.rs`, SQLite puis PostgreSQL) : deux machines de l'équipe ; une prend le bail, l'autre apprend qui le tient (deux prises en même temps : une passe) ; le renouvellement sous le jeton ; la première coupée, son bail fini, la seconde le prend sous un jeton plus grand et l'ancienne est refusée sous le sien (renouvellement `lease_lost`, écriture `stale_token`) ; une écriture sous le jeton d'un autre, un jeton inventé, un bail fini, rien d'écrit d'une écriture refusée, au flux de l'équipe comme à celui d'un projet ; rendre, et l'autre prend aussitôt ; un appareil de membre et un administrateur refusés en 403 ; un détenteur révoqué ne tient rien ; ce que le serveur garde d'un bail (un nom, un appareil, des heures, le jeton). La règle elle-même : `db::tests::a_lease_has_one_holder_and_its_token_grows_at_each_take`.
 - **SR2-02** (`tests/drop.rs`, SQLite puis PostgreSQL) : le commit qui bloque retiré, son époque libre pour le commit de l'administrateur, la numérotation gardée, l'empreinte de l'entrée telle que servie, le quota rendu ; un commit que d'autres suivent refusé ; l'entrée d'un projet listée à ses seuls appareils ; rien sans l'équipe ou l'entrée. `tests/cli.rs` : la commande et ses refus (sans équipe, sans flux, deux flux, un flux inconnu, sans numéro, une entrée absente, une équipe absente, un commit suivi d'un autre, sans confirmation), le retrait confirmé ou par `--yes`, l'audit et `--list`, rien de l'entrée ni d'identifiant au journal. Côté appareils : `crates/escouade-team/tests/team.rs` (l'équipe gelée puis dégelée), `sync.rs` (un projet), `catalog.rs` (un flux de l'équipe).
 - **SR2-02, l'annulation** (`tests/voids.rs`, SQLite puis PostgreSQL) : le commit d'un membre refusé sans `own`, pris avec ; l'annulation refusée à un membre, prise d'un administrateur pour le dernier commit seul et une fois ; l'époque réservée aux administrateurs puis reprise par leur commit, le perdant suivant renvoyé au nouveau gagnant ; rien de réécrit (le commit nul servi à l'identique, l'annulation après lui) ; `drop-entry` ne retire ni l'un ni l'autre. Le flux de l'équipe et celui d'un projet. Côté appareils : `crates/escouade-team/tests/nulls.rs`.
-- **AU-2** (`tests/audit.rs`, SQLite puis PostgreSQL) : un parcours entier (une équipe, une invitation servie deux fois, le flux de l'équipe et un de ses flux propres, un projet, son accès, ses tickets pris, renouvelés, rendus, passés et repris, un bail fini, une écriture sous un jeton dépassé, un fichier et un instantané, les rôles, une révocation, les connexions refusées, un client trop vieux, un corps trop grand, le jeton de récupération) : chaque route son événement, les ancres égales aux empreintes des octets servis, aucun contenu, jeton, hachage de jeton, clé ni session dans tout ce qui sort (en clair, en hexadécimal, en base64), `escouade-audit verify` entier sur la sortie ; `--audit-ip` dans ses trois valeurs ; les débits une fois par minute ; la clé tirée une fois et gardée ; éteint par défaut ; syslog sur TLS contre un collecteur local (JSON et CEF) ; le tampon quand syslog est coupé, puis la reprise après l'arrêt du serveur, la chaîne sans trou. `tests/cli.rs` : `serve` tire la clé, `audit-key` l'affiche, la même à chaque fois ; `init` disparu le dit ; une base d'avant refusée au démarrage avec son message.
+- **AU-2** (`tests/audit.rs`, SQLite puis PostgreSQL) : un parcours entier (une équipe, une invitation servie deux fois, le flux de l'équipe et un de ses flux propres, un projet, son accès, ses tickets pris, renouvelés, rendus, passés et repris, un bail fini, une écriture sous un jeton dépassé, un fichier et un instantané, les rôles, une révocation, les connexions refusées, un client trop vieux, un corps trop grand, le jeton de récupération) : chaque route son événement, les ancres égales aux empreintes des octets servis, aucun contenu, jeton, hachage de jeton, clé ni session dans tout ce qui sort (en clair, en hexadécimal, en base64), `escouade-audit verify` entier sur la sortie ; `--audit-ip` dans ses trois valeurs ; les débits une fois par minute ; la clé tirée une fois et gardée ; éteint par défaut ; syslog sur TLS contre un collecteur local (JSON et CEF) ; le tampon quand syslog est coupé, puis la reprise après l'arrêt du serveur, la chaîne sans trou. `tests/cli.rs` : `serve` tire la clé, `audit-key` l'affiche, la même à chaque fois ; une base d'avant refusée au démarrage avec son message.
 - **Créer une équipe en test** (ESC-862) : `Server::new_team_token` et la commande cachée `test-team` (le jeton du premier administrateur d'une équipe neuve) n'existent qu'avec la feature `test-support`, que les tests des crates et les e2e (`cargo build -p escouade-team-server --features test-support`) allument. Le binaire publié et l'image ne l'ont jamais : `tests/cli.rs` vérifie que la Release, le Dockerfile et le build de la CI ne la demandent pas, et, lancé seul (`cargo test -p escouade-team-server --test cli`, la feature éteinte), qu'un binaire sans elle dit `test-team` commande inconnue.
 - `tests/ops.rs` : `serve` puis `recovery-token` par le vrai binaire (la base faite par `serve`), le journal sans id, TLS avec un certificat donné, la base en WAL, les métriques sans id.
 - `tests/tls.rs` (EX-0) : http seulement sur la boucle locale, derrière un proxy ou avec un certificat donné ; le certificat propre sinon, son empreinte prouvée puis épinglée, la rotation refusée à un membre comme à un administrateur d'une équipe (403), demandée par le propriétaire pris par le code du journal sur la connexion épinglée, puis suivie par le client, ses clés (PEM, base64, DER, l'ancienne et la nouvelle) dans aucune réponse, l'ancienne effacée de `tls/`. La crate `escouade-cert` a les siens (`crates/escouade-cert/tests/cert.rs`) : chaque preuve vraie et fausse, rien de secret avant la preuve, la rotation suivie, fausse ou absente, http refusé hors de la boucle locale.
 - **PostgreSQL** : chaque test de `server.rs`, de `bounds.rs` et le scénario ont une variante `postgres::`, qui tourne quand `ESCOUADE_TEST_POSTGRES_URL` est posée (un schéma par test, effacé à la fin). La CI la pose dans le job Linux (`linux-rust`, service `postgres:17`), avec `ESCOUADE_TEST_POSTGRES_REQUIRED=1` : une variante sans base y échoue au lieu de passer sans rien dire.
-- **Les bornes** (`tests/bounds.rs`, TS-18) : les appareils et les projets d'une équipe, le temps d'un défi (un appareil inconnu refusé ; un appareil retiré d'une équipe signe encore, pour ses autres), une page en octets et en entrées, la durée d'un jeton d'inscription et la longueur d'un jeton, les trames du direct, ce que porte le relais d'appairage, tout ce qu'un appareil retiré de l'équipe n'obtient plus (404), la taille et le temps de l'en-tête HTTP, le temps d'un corps, le délai d'une connexion muette, le plafond des connexions par adresse et en tout, un appareil qui demande des défis sans fin sans gêner les autres, le débit du relais d'appairage et son jeton ; chaque ligne comptée dans les projets ou le quota, un appareil listé deux fois refusé (SR2-04), le jeton de récupération servi une fois et expiré après sa durée (SR2-11, le jeton d'`init` disparu), les appareils révoqués hors du plafond (SR2-12), le dernier administrateur jamais révoqué (SR2-13) ; une erreur de la base ou de S3 sans id (SR2-10 : `db/sqlite.rs`, `files/s3.rs`) ; dans les modules, les défis et sessions en attente, par appareil, par compte et en tout (`auth.rs`), le /64 d'une adresse IPv6 (`transport/rate.rs`), les prises d'un projet (`db/sqlite.rs`), les créneaux d'appairage (`pair.rs`).
+- **Les bornes** (`tests/bounds.rs`, TS-18) : les appareils et les projets d'une équipe, le temps d'un défi (un appareil inconnu refusé ; un appareil retiré d'une équipe signe encore, pour ses autres), une page en octets et en entrées, la durée d'un jeton d'inscription et la longueur d'un jeton, les trames du direct, ce que porte le relais d'appairage, tout ce qu'un appareil retiré de l'équipe n'obtient plus (404), la taille et le temps de l'en-tête HTTP, le temps d'un corps, le délai d'une connexion muette, le plafond des connexions par adresse et en tout, un appareil qui demande des défis sans fin sans gêner les autres, le débit du relais d'appairage et son jeton ; chaque ligne comptée dans les projets ou le quota, un appareil listé deux fois refusé (SR2-04), le jeton de récupération servi une fois et expiré après sa durée (SR2-11), les appareils révoqués hors du plafond (SR2-12), le dernier administrateur jamais révoqué (SR2-13) ; une erreur de la base ou de S3 sans id (SR2-10 : `db/sqlite.rs`, `files/s3.rs`) ; dans les modules, les défis et sessions en attente, par appareil, par compte et en tout (`auth.rs`), le /64 d'une adresse IPv6 (`transport/rate.rs`), les prises d'un projet (`db/sqlite.rs`), les créneaux d'appairage (`pair.rs`).
 - **Les bornes d'un serveur ouvert** (MT-9, `tests/bounds.rs`, SQLite puis PostgreSQL) : chaque borne ci-dessus, à sa valeur d'office, tenue avec son `Retry-After`, puis relâchée après sa fenêtre (l'horloge de la limite est avancée) ; l'adresse qu'un client s'écrit lui-même, un bureau dont l'hébergeur a relevé les bornes ; les tailles et le quota, un code d'avant compté une fois ; les deux balayages et ceux qu'ils ne touchent pas ; chaque événement de §9 dans l'audit, et ni code, empreinte de recherche, carte, présentation, KeyPackage, MAC ni `Welcome`. La mémoire bornée : `transport/rate.rs`, `audit.rs`.
 - **S3** : `files_and_quotas` écrit dans S3 quand `ESCOUADE_TEST_S3_ENDPOINT` (et `_BUCKET`, `_REGION`, `_ACCESS_KEY`, `_SECRET_KEY`) est posée. Vérifié sur Garage 1.1.0 ; la signature SigV4 est aussi testée sur l'exemple d'AWS.
 
@@ -405,10 +452,10 @@ cd src-tauri && cargo nextest run -p escouade-team-server
 - **OE-2** (fait, ESC-611) : le bail d'équipe (`/v2/teams/{t}/leases/{nom}`, table `team_leases`), le jeton vérifié sur les écritures qui se disent de l'Overseer d'équipe. Reste : les entrées du fil qui le portent (OE-4) ; le bail n'est pas encore dans l'audit (AU-2 : ni `lease.taken` ni `lease.fenced`), à ajouter avec la suite de l'audit.
 - **TS-2** (fait, ESC-458) : le client, `crates/escouade-team`, parle ce protocole. Il garde les mêmes formes que `api::wire`, testées contre ce serveur. Reste au serveur : laisser un membre couper son propre autre appareil (le serveur ne sait pas quels appareils sont à quel membre ; le commit seul le coupe du groupe).
 - **TS-18** (fait, ESC-519) : un test par borne (`tests/bounds.rs` dit en tête où est chacun) ; le fuzzing de ce qu'un client envoie (`src/fuzzing.rs`, cibles `server-bodies` et `server-requests` de `fuzz/` : les corps CBOR, la poignée de main, `X-Forwarded-For`, et le vrai routeur en mémoire, de personne, d'un appareil révoqué, d'un membre, d'un administrateur) ; l'e2e avec deux clients dans la CI (la part « team server », `docs/TEAM-SERVER.md` §14). Reste, dit par la relecture : le nombre de jetons d'inscription qu'un administrateur fait n'est pas borné (un administrateur est de confiance, et le balayage retire les jetons servis et expirés). La mémoire des seaux est bornée depuis MT-9 (100 000 clés par limite).
-- **MT-1** (fait, ESC-859) : le protocole 2, les comptes, les appareils du compte, les équipes et les appartenances, l'équipe dans chaque route, une session et un direct par appareil, l'isolement prouvé route par route. Restent : la révocation d'un appareil de son compte (fermeture du direct en 4003) ; les guides d'installation du site (MT-12).
-- **MT-2** (fait, ESC-861) : la prise sans console (la clé inscrite, le code du journal, le certificat lié par le MAC de la clé de prise), le propriétaire et les opérateurs, la politique et les quotas, suspendre et effacer une équipe, la rotation par le propriétaire. Le geste dans l'app est fait aussi (« Ajouter un serveur », commande `servers_claim_team`). Restent : l'onglet Serveurs qui liste le serveur pris (MT-7), « Gérer le serveur » (MT-10).
+- **MT-1** (fait, ESC-859) : le protocole 2, les comptes, les appareils du compte, les équipes et les appartenances, l'équipe dans chaque route, une session et un direct par appareil, l'isolement prouvé route par route.
+- **MT-2** (fait, ESC-861) : la prise sans console (la clé inscrite, le code du journal, le certificat lié par le MAC de la clé de prise), le propriétaire et les opérateurs, la politique et les quotas, suspendre et effacer une équipe, la rotation par le propriétaire. Le geste dans l'app est fait aussi (« Ajouter un serveur », commande `servers_claim_team`).
 - **MT-4** (fait, ESC-863) : créer une équipe sans jeton, la quitter, l'effacer.
-- **MT-6** (fait, ESC-865) : l'inscription par un code en vigueur, la demande d'entrée, sa réponse, l'entrée en une transaction, la trame `request` du direct (aux administrateurs quand une demande change, au demandeur quand la sienne a sa réponse). Les plafonds (demandes par compte et par équipe, comptes par heure) et le balai des comptes vides viennent avec MT-9.
+- **MT-6** (fait, ESC-865) : l'inscription par un code en vigueur, la demande d'entrée, sa réponse, l'entrée en une transaction, la trame `request` du direct (aux administrateurs quand une demande change, au demandeur quand la sienne a sa réponse). - **MT-9** (fait, ESC-868) : les plafonds d'un serveur ouvert et le balayage des comptes vides, voir « Ouvert sur Internet ».
 - **MT-10** (fait, ESC-869) : « Gérer le serveur » depuis l'app, voir plus haut. Reste : la mise à jour par l'API de Coolify, quand Escouade en garde le jeton (EX-4).
 - **Les limites de cette version** : un seul processus (les sessions, les défis, les limites de débit et la diffusion sont en mémoire : plusieurs serveurs sur une même base PostgreSQL demanderaient `LISTEN/NOTIFY` et des sessions en base) ; une connexion à la base ; un fichier est tenu en mémoire le temps de l'écrire (25 Mio au plus) ; PostgreSQL sans TLS.
 - **Le module `transport`** (CBOR, versions, bornes, débit, TLS) n'utilise rien du reste de la crate : il deviendra une crate commune avec le mode serveur (ESC-451) quand celui-ci aura son transport.

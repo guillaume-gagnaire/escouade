@@ -1,9 +1,9 @@
 # The browser client
 
-Open Escouade in a browser, with nothing installed on this computer: your server serves the interface itself. How to turn it on, open the page through the tunnel or behind an HTTPS proxy, pair a browser, forget it, and what works differently than in the app.
+Open Escouade in a browser, with nothing installed on this computer: your server serves the interface itself. How to turn it on, open the page behind an HTTPS proxy or through a tunnel, pair a browser, forget it, and what works differently than in the app.
 
 > [!WARNING]
-> The browser client is a preview of 2.3, like the [server mode](server).
+> The browser client is a preview of 2.3, like [the execution server](server).
 
 ## What it does
 
@@ -13,7 +13,7 @@ Open Escouade in a browser, with nothing installed on this computer: your server
 - **The page is inside the program.** Nothing is read from the disk: the page and the server always have the same version, and update together.
 - **The core stays on the server.** Closing the tab, shutting this computer down or cutting the network touches no agent, as with the app.
 
-The browser goes through the same access as the app: the SSH tunnel, or an HTTPS proxy in front of the server. The phone’s app without a store, at `/m/` of the same address, is described in [the mobile app](mobile-app#the-app-without-a-store-pwa).
+The browser opens the server’s https address, behind [a proxy](#behind-an-https-proxy), as the app does. Without a domain, it goes through [an SSH tunnel opened by hand](#opening-the-page-through-the-tunnel); the app has none any more. The phone’s app without a store, at `/m/` of the same address, is described in [the mobile app](mobile-app#the-app-without-a-store-pwa).
 
 ## Turning it on
 
@@ -34,7 +34,7 @@ An `escouade-server` built without the page (a development build) refuses `--bro
 
 ## Opening the page through the tunnel
 
-This is the advised access: nothing new is opened on the server. On the computer where the browser runs, open the tunnel, leave it open, then open `http://127.0.0.1:47823/`. `47823` is the port of your computer that `install.sh` proposes: an uncommon one, that nothing else uses.
+For a server without a domain: nothing new is opened on it. On the computer where the browser runs, open the tunnel, leave it open, then open `http://127.0.0.1:47823/`. `47823` is the port of your computer that `install.sh` proposes: an uncommon one, that nothing else uses.
 
 ```sh
 ssh -N -L 47823:/run/user/1000/escouade/server.sock <your server>   # on a socket (install.sh’s service)
@@ -50,7 +50,7 @@ The socket’s path is the one `install.sh` says at the end, or `escouade-server
 
 The first time, the page shows “Pair this browser”:
 
-1. On the server, `escouade-server pair` prints a code, good once and for 10 minutes. From an already paired computer, the space’s Settings › Devices › “Create a code” gives one too, without a terminal.
+1. From an already paired computer, the space’s Settings › Devices › “Create a code” gives one, good once and for 10 minutes. Without a paired computer, `escouade-server pair` on the server prints one too.
 2. In the page, type this code and a name for this device (the browser’s is suggested), then “Pair”.
 3. The server’s interface shows.
 
@@ -76,7 +76,7 @@ A lost browser or a lent computer is revoked from the server: without the page o
 
 ## Behind an HTTPS proxy
 
-For a device without `ssh` (a tablet, a locked-down computer), the server can be reached by a domain, behind a proxy that holds TLS (Coolify’s Traefik, Caddy, nginx). The page of `https://<your domain>/` is accepted once the name is declared:
+This is the advised access, and the only one for a device without `ssh` (a tablet, a locked-down computer). The server is reached by a domain, behind a proxy that holds TLS (Coolify’s Traefik, Caddy, nginx). The page of `https://<your domain>/` is accepted once the name is declared:
 
 - **`--allow-host <your domain>`** (`ESCOUADE_SERVER_ALLOW_HOSTS`): the server accepts this name in `Host`, and the page of `https://<your domain>`;
 - **`--trust-proxy <the proxy’s address>`** (`ESCOUADE_SERVER_TRUST_PROXIES`): each client behind the proxy counts its failed tries apart, from the `X-Forwarded-For` the proxy writes;
@@ -122,7 +122,7 @@ For the system’s service, `sudo systemctl edit escouade-server`. The file of `
 
 ## In the app, in the browser
 
-The core, the agents and their files are on the server; you and your browser, here. The rule is the app’s on a server (see [Connect to a server](connect-server)): nothing the server sends opens or runs here without your gesture.
+The core, the agents and their files are on the server; you and your browser, here. The rule is the app’s on a server (see [Add a server](connect-server)): nothing the server sends opens or runs here without your gesture.
 
 | What | In the app, on a server | In the browser |
 |---|---|---|
@@ -132,9 +132,9 @@ The core, the agents and their files are on the server; you and your browser, he
 | A file from an agent | Copied into `Downloads/Escouade`, an image or a PDF opened | Downloaded by the browser, never opened; an image in the viewer, a PDF or a text in the editor |
 | A program, a script or an HTML page | Never opened | “Download” alone, with the warning |
 | A link | The computer’s browser | A new tab, without a `Referer` (`http`, `https`, `mailto`, `tel` only) |
-| An agent’s test server | Its port forwarded through the tunnel | Not forwarded: the `ssh -L` line of its port to copy, then “Open localhost:5173” |
+| An agent’s test server | Not forwarded yet | Not forwarded: the `ssh -L` line of its port to copy, then “Open localhost:5173” |
 | Notifications | The system’s | The browser’s, asked at your first click; none while the tab is looked at; what waits counted in the tab’s title |
-| Signing in a harness account | The page on the computer, its return forwarded | The page in a tab; a return through `localhost` (Codex, Gemini) needs the `ssh -L` line of its port, otherwise the code is pasted in the terminal |
+| Signing in a harness account | The page on the computer; a return through `localhost` is not forwarded yet | The page in a tab; a return through `localhost` (Codex, Gemini) needs the `ssh -L` line of its port, otherwise the code is pasted in the terminal |
 | Plugins and the store | The Plugins view | The same; “From a folder…” takes a folder of the server (see [installing a plugin](plugins/installer#in-the-browser-on-a-server)) |
 | Voice | The computer’s | Absent, the microphone grayed out |
 | Updates | The app’s and the server’s | The server’s only: the page reloads with it |
@@ -156,7 +156,8 @@ Settings › Servers › “What the browser doesn’t do” says it again in th
 - **The page does not answer at all** (“Connection reset”, `ERR_EMPTY_RESPONSE`): the tunnel is open, but the server does not serve the page. Turn it on (`sh install.sh --browser`); the server’s log says at startup when it is served.
 - **“Unable to connect”**: the tunnel is not open, or it listens on another port. Start the `ssh -N -L` line again, and open the address of the same port.
 - **“The server does not answer: check the tunnel, then try again.”**: the tunnel dropped during the pairing. Start it again.
-- **The tunnel to the socket refuses** (“open failed: administratively prohibited”): the SSH server forbids forwarding to a socket. Move the service to a port (`sh install.sh --port 46480 --browser`) and open the tunnel to the port; see [Troubleshoot the tunnel](server#troubleshoot-the-tunnel), with VS Code Remote-SSH taking the port and Windows’ reserved ranges.
+- **The tunnel to the socket refuses** (“open failed: administratively prohibited”): the SSH server forbids forwarding to a socket. Move the service to a port (`sh install.sh --port 46480 --browser`) and open the tunnel to the port.
+- **The local port is already taken** (“Address already in use”, “Permission denied”): VS Code Remote-SSH forwards by itself the ports it sees, and Windows reserves whole ranges (`netsh interface ipv4 show excludedportrange protocol=tcp`). Take another uncommon port.
 - **The page asks for a code again**: it is open at another address than the pairing’s (`localhost` instead of `127.0.0.1`, another port), or the device was revoked, which it then says.
 - **Behind the proxy, the page stays blank or the connection is refused**: the name is not in `ESCOUADE_SERVER_ALLOW_HOSTS`, the proxy changes the `Host`, does not pass the WebSocket, or the page is open in `http://`. The server’s log says each refusal and its reason.
 - **“Too many wrong tries from this address”** behind a proxy for everyone at once: the proxy is not declared (`--trust-proxy`), and all its clients count as one.

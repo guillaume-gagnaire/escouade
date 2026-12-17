@@ -1,5 +1,7 @@
 # Escouade à distance : le mode serveur et le téléphone (chantier)
 
+> **Vocabulaire (ESC-857, 2026-12-11).** La machine que ce document appelle « serveur », où tourne `escouade-server`, est un **serveur d'exécution** dans l'interface, à côté des **serveurs d'équipe** ([`TEAM-SERVER.md`](TEAM-SERVER.md)). « Se connecter à un serveur » s'appelle maintenant « Ajouter un serveur ». Depuis EX-6 (2026-12-13), il se joint en https seulement : les passages sur le tunnel SSH et `~/.ssh/config` décrivent l'avant.
+
 Deux demandes, une même fondation :
 
 - **Le téléphone** : suivre et piloter Escouade depuis son téléphone, hors de chez soi. Voir les agents qui attendent, répondre à une autorisation ou une question, envoyer un message, regarder le Kanban, ouvrir le serveur de dev d'un agent pour le tester.

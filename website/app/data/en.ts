@@ -287,7 +287,7 @@ export const en: Catalog = {
       },
       {
         q: 'Where does my data go?',
-        a: 'Nowhere: projects, conversations and statistics stay on your machine, in ~/.escouade/. The network is only used by the harnesses themselves, to read your quotas, for updates and, if you connect them, for Jira, Trello, GitHub, Linear, ClickUp, GitLab or Azure Boards, where an imported ticket gets its status and comments. In server mode, all of it lives on your server, your accounts’ sign-ins included: its security becomes theirs. And if its agents reach a company’s private network, Escouade, the publisher, sees nothing of it: no relay of ours, the tunnel runs from the company’s connector to your server, which sees only names, ports, bytes and durations, never the encrypted content.',
+        a: 'Nowhere: projects, conversations and statistics stay on your machine, in ~/.escouade/. The network is only used by the harnesses themselves, to read your quotas, for updates and, if you connect them, for Jira, Trello, GitHub, Linear, ClickUp, GitLab or Azure Boards, where an imported ticket gets its status and comments. On an execution server, all of it lives on your server, your accounts’ sign-ins included: its security becomes theirs. And if its agents reach a company’s private network, Escouade, the publisher, sees nothing of it: no relay of ours, the tunnel runs from the company’s connector to your server, which sees only names, ports, bytes and durations, never the encrypted content.',
       },
       {
         q: 'What about my Jira, Trello, GitHub, Linear, ClickUp, GitLab or Azure Boards tokens?',
@@ -424,7 +424,7 @@ export const en: Catalog = {
     pages: {
       introduction: 'Introduction',
       installation: 'Installation',
-      server: 'Server mode',
+      server: 'The execution server',
       'browser-client': 'The browser client',
       harness: 'The harnesses',
       'grok-build': 'Grok Build',
@@ -440,7 +440,7 @@ export const en: Catalog = {
       notifications: 'Notifications',
       'claude-code-view': 'The terminal view',
       'remote-control': 'Remote control',
-      'connect-server': 'Connect to a server',
+      'connect-server': 'Add a server',
       spaces: 'Several servers: the spaces',
       'mobile-app': 'The mobile app',
       git: 'Git and commits',
@@ -500,7 +500,7 @@ export const en: Catalog = {
       'plugins/security': 'Plugin security',
       'plugins/examples': 'Example plugins',
       'team/join': 'Join a team',
-      'team/install': 'Install the server',
+      'team/install': 'Install a team server',
       'team/security': 'The security officer’s guide',
       'team/data': 'Where does my data go?',
       'team/audit': 'Connect a SIEM',

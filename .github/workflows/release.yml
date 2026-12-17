@@ -451,7 +451,7 @@ jobs:
           CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'
         run: cargo build --release --locked -p escouade-team-server
 
-      # Its version the tag's, a base and a token by init, /healthz on 127.0.0.1, an old client refused, a clean stop.
+      # Its version the tag's, a base made by serve, /healthz on 127.0.0.1, an old client refused, a clean stop.
       - name: The team server in a bare Debian container
         env:
           TAG: ${{ github.ref_name }}

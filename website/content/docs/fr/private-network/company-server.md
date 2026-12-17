@@ -1,6 +1,6 @@
 # Escouade dans le réseau de ton entreprise
 
-Faire tourner le serveur Escouade sur une machine de l’entreprise, qui joint ce que son réseau permet, et t’y connecter par SSH à travers ton VPN : la machine, le proxy de sortie, le certificat racine, ce que fait le service informatique.
+Faire tourner le serveur Escouade sur une machine de l’entreprise, qui joint ce que son réseau permet, et t’y connecter en https à travers ton VPN : la machine, le proxy de sortie, le certificat racine, ce que fait le service informatique.
 
 ## Quand la prendre
 
@@ -14,29 +14,27 @@ Elle demande à l’entreprise d’héberger des agents qui exécutent des comma
 |---|---|
 | Demander une machine Linux, x64 ou arm64 (une VM) | La fournir, sur un segment de son réseau |
 | Y installer `escouade-server` : le [service systemd](server#sans-docker-avec-systemd) ou [l’image](server#avec-docker) | Ouvrir, depuis ce segment, le GitLab, le registre et l’API de recette |
-| T’y connecter par SSH à travers ton VPN | Ouvrir la sortie vers Internet pour les API des modèles, par son proxy |
+| T’y connecter en https à travers ton VPN | Ouvrir la sortie vers Internet pour les API des modèles, par son proxy |
 | Régler le proxy et le certificat racine dans l’espace du serveur | Donner l’adresse de son proxy et son certificat racine (celui d’une inspection TLS) |
 | Mettre sur le serveur les identifiants des trois cas (clé SSH, jeton du registre, jeton de recette) | Accepter que des agents tournent dans son réseau |
 
 ## Installer le serveur
 
-Comme sur un VPS : voir [le mode serveur](server). Deux choses changent :
+Comme sur un VPS : voir [le serveur d’exécution](server). Deux choses changent :
 
 - **Le téléchargement passe par le proxy de l’entreprise.** `install.sh` et `docker pull` suivent `HTTPS_PROXY` : lance-les avec la variable posée (`HTTPS_PROXY=http://proxy.acme.internal:3128 sh install.sh`), ou règle le proxy de Docker sur la machine. Si le proxy inspecte le TLS, son certificat racine doit être dans le magasin de la machine (sous Debian, un fichier `.crt` dans `/usr/local/share/ca-certificates`, puis `update-ca-certificates`).
 - **La mise à jour automatique** du serveur lit et télécharge ses versions par ce même chemin : le proxy doit laisser passer `github.com` et ses téléchargements.
 
 ## Se connecter à travers le VPN
 
-Ton poste, branché au VPN, joint la machine par SSH comme tout serveur : voir [Se connecter à un serveur](connect-server). Un hôte dans `~/.ssh/config`, avec un bastion s’il le faut :
+Ton poste, branché au VPN, joint le serveur par son adresse https, `https://escouade.acme.internal`. Deux façons de la lui donner :
 
-```
-Host acme-escouade
-  HostName escouade.acme.internal
-  User escouade
-  ProxyJump bastion.acme.internal
-```
+- **Un proxy TLS de l’entreprise** devant lui, avec un certificat de son autorité, déjà reconnue par ton poste (voir [Un proxy TLS devant](server#un-proxy-tls-devant)).
+- **Le certificat que le serveur tire lui-même**, qu’Escouade épingle après une preuve : rien à demander à l’autorité de l’entreprise (voir [Sans domaine](server#sans-domaine-le-certificat-du-serveur)).
 
-Escouade lance le `ssh` de ton poste, avec ta config, ton agent et tes hôtes connus : le `ProxyJump` suit. Le VPN coupé, la connexion tombe, et Escouade la relance seul (voir [quand la connexion tombe](connect-server#quand-la-connexion-tombe)) ; les agents, eux, continuent sur le serveur.
+Le service informatique ouvre ce port https aux postes du VPN, et à eux seuls. Puis « Ajouter un serveur », son adresse, « Prendre le serveur » (voir [Ajouter un serveur](connect-server)). Escouade ne passe plus par SSH, ni par un `ProxyJump` : un serveur caché derrière un bastion a besoin de cette ouverture.
+
+Le VPN coupé, la connexion tombe, et Escouade la relance seul (voir [quand la connexion tombe](connect-server#quand-la-connexion-tombe)) ; les agents, eux, continuent sur le serveur.
 
 Ton téléphone ne joint ce serveur que par le VPN de l’entreprise.
 

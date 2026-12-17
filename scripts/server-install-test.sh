@@ -115,7 +115,7 @@ unit=/etc/systemd/system/escouade-server.service
 grep -q "ExecStart=.* run --socket $sock" "$unit" || { cat "$unit"; fail "the service does not listen on its socket"; }
 grep -q '^RuntimeDirectory=escouade-server' "$unit" && grep -q '^RuntimeDirectoryMode=0700' "$unit" || fail "no RuntimeDirectory 0700"
 grep -q "Listening: the Unix socket $sock" "$work/out" || { cat "$work/out"; fail "install.sh does not say the socket"; }
-grep -q "ssh -N -L 46480:$sock" "$work/out" || { cat "$work/out"; fail "install.sh does not say the tunnel to the socket"; }
+grep -q "in https alone. The API is on the Unix socket $sock" "$work/out" || { cat "$work/out"; fail "install.sh does not say how Escouade reaches it"; }
 [ -S "$sock" ] || fail "no socket at $sock"
 [ "$(stat -c '%a %U' "$sock")" = "600 escouade" ] || fail "the socket is $(stat -c '%a %U' "$sock"), not 600 escouade"
 [ "$(stat -c '%a %U' /run/escouade-server)" = "700 escouade" ] || fail "its folder is $(stat -c '%a %U' /run/escouade-server)"

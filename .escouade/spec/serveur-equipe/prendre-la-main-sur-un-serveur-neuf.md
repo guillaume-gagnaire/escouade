@@ -2,21 +2,21 @@
 title: "Prendre la main sur un serveur neuf"
 subject: "serveur-equipe"
 sources: ["docs/TEAM-MULTI.md §4.3, §4.4, §4.5, §5, §10.2, §17 (usages 5 à 8)","crates/escouade-cert (le certificat propre, les preuves, la rotation, le vérificateur du client)","crates/escouade-team-server/README.md (https : le certificat propre du serveur)","deploy/README.md (https: the server's own certificate)","src-tauri/src/servers/install.rs, src-tauri/src/servers/coolify.rs, src/components/settings/InstallServer.svelte (« Installer un serveur »)"]
-tickets: ["ESC-857","ESC-872","ESC-874","ESC-875","ESC-861","ESC-878","ESC-869"]
+tickets: ["ESC-871","ESC-857","ESC-872","ESC-874","ESC-875","ESC-861","ESC-878","ESC-869"]
 decisions: []
 compared: null
 ---
 
 # Prendre la main sur un serveur neuf
 
-Devenir propriétaire d'un serveur qu'on vient de lancer, depuis Escouade seul, sans qu'un inconnu le prenne avant soi, et sans console. Vaut pour les deux sortes : le serveur d'équipe (`escouade-team-server`) et le serveur d'exécution (`escouade-server`). Le mécanisme retenu (la clé du propriétaire inscrite d'avance, `ESCOUADE_OWNER`, posée par Escouade quand il déploie, et le code de prise du journal en repli) est décrit dans `docs/TEAM-MULTI.md` §5 et vient avec MT-2 (équipe) et EX-2 (exécution). **Ce qui est construit** : https obligatoire et la confiance dans le certificat du serveur, que la prise lie (EX-0, ESC-872) ; la prise d'un serveur d'exécution (EX-2, ESC-874) et celle d'un serveur d'équipe (MT-2, ESC-861) ; « Installer un serveur » sur Coolify (EX-4, ESC-878), ci-dessous.
+Devenir propriétaire d'un serveur qu'on vient de lancer, depuis Escouade seul, sans qu'un inconnu le prenne avant soi, et sans console. Vaut pour les deux sortes : le serveur d'équipe (`escouade-team-server`) et le serveur d'exécution (`escouade-server`). Le mécanisme retenu (la clé du propriétaire inscrite d'avance, `ESCOUADE_OWNER`, posée par Escouade quand il déploie, et le code de prise du journal en repli) est décrit dans `docs/TEAM-MULTI.md` §5. **Tout est construit** : https obligatoire et la confiance dans le certificat du serveur, que la prise lie (EX-0, ESC-872) ; la prise d'un serveur d'exécution (EX-2, ESC-874) et celle d'un serveur d'équipe (MT-2, ESC-861) ; « Installer un serveur » sur Coolify (EX-4, ESC-878), ci-dessous.
 
 ## https obligatoire
 
 - Escouade ne joint un serveur qu'en `https://` (`wss://`). `http://` n'est permis que vers `localhost`, `127.0.0.1` et `::1`. Ailleurs, refusé avant toute requête : « Escouade ne se connecte qu’en https. Donne l’adresse en https:// du serveur. »
 - **Chaque serveur choisit au démarrage**, et le dit au journal :
   - sur la boucle locale (et, pour le serveur d'exécution, sur sa socket Unix) : http, pour cette machine seule ;
-  - **en mode proxy** (`--behind-proxy`, `ESCOUADE_TEAM_BEHIND_PROXY=1` / `ESCOUADE_SERVER_BEHIND_PROXY=1` ; impliqué par `--trust-proxy`, et par `--allow-host` pour le serveur d'exécution) : http pour le proxy qui tient TLS (Caddy, Traefik de Coolify, le tunnel SSH) ; `/.well-known/escouade` dit `"tls": "public"` ;
+  - **en mode proxy** (`--behind-proxy`, `ESCOUADE_TEAM_BEHIND_PROXY=1` / `ESCOUADE_SERVER_BEHIND_PROXY=1` ; impliqué par `--trust-proxy`, et par `--allow-host` pour le serveur d'exécution) : http pour le proxy qui tient TLS (Caddy, Traefik de Coolify) ; `/.well-known/escouade` dit `"tls": "public"` ;
   - avec un certificat donné (`--tls-cert`, `--tls-key`, PEM) : ce certificat ;
   - sinon, **son propre certificat**.
 - Les exemples Docker et Coolify des deux serveurs sont en mode proxy.
@@ -83,7 +83,7 @@ Le premier appareil d'un `escouade-server` neuf n'a plus besoin de console : `es
 - **Ce que le serveur exige** : sans appareil appairé seulement (« déjà pris » sinon). Avec `ESCOUADE_OWNER`, un défi signé par cette clé, qui lie l'adresse (le `Host` de la requête), la sorte `run`, l'id du serveur, le défi et l'empreinte de son certificat : une autre clé, un rejeu ailleurs, un défi ancien sont refusés ; un code n'y vaut rien. Sans `ESCOUADE_OWNER`, le code de prise de 10 lettres (50 bits), tiré à chaque démarrage tant que personne n'a pris le serveur, écrit au journal avec l'empreinte courte : un essai par minute, une pause de 15 minutes après cinq faux. Deux prises à la fois n'en font qu'une.
 - **Rien ne part avant la preuve** : sur un certificat propre, le client compare l'empreinte de la ligne collée au certificat présenté avant d'envoyer le code, et vérifie le MAC de `ESCOUADE_CLAIM_KEY` avant d'épingler et de signer. Une fausse empreinte : « Cette empreinte n’est pas celle du certificat que présente le serveur : rien n’a été envoyé. »
 - **Ses refus**, dans la fenêtre : un autre poste attendu, une signature refusée, une autre adresse que celle que le serveur reçoit, un code faux, « un essai par minute », la pause, la mauvaise voie (un code sur un serveur qui attend une clé), le serveur déjà pris.
-- **Après** : l'appareil du poste est celui de sa clé (EX-3 : la prise porte `desk`, la moitié publique de la clé du poste, et le serveur ne rend aucun jeton) ; le serveur est gardé dans ses serveurs (son adresse, l'empreinte épinglée) et « Ouvrir l'espace » y ouvre la fenêtre en wss, le poste prouvé par un défi signé (voir *Se connecter à un serveur*, « Un serveur d'exécution par son adresse https »). Les appareils suivants s'appairent par un code ; **le code d'appairage** (Réglages › Appareils, `escouade-server pair`) **et le QR du téléphone portent l'empreinte courte** du certificat propre du serveur, que l'app mobile lit, montre (« Certificat AB3D-… ») et garde avec l'espace.
+- **Après** : l'appareil du poste est celui de sa clé (EX-3 : la prise porte `desk`, la moitié publique de la clé du poste, et le serveur ne rend aucun jeton) ; le serveur est gardé dans ses serveurs (son adresse, l'empreinte épinglée) et « Ouvrir l'espace » y ouvre la fenêtre en wss, le poste prouvé par un défi signé (voir *Ajouter un serveur*, « Un serveur d'exécution par son adresse https »). Les appareils suivants s'appairent par un code ; **le code d'appairage** (Réglages › Appareils, `escouade-server pair`) **et le QR du téléphone portent l'empreinte courte** du certificat propre du serveur, que l'app mobile lit, montre (« Certificat AB3D-… ») et garde avec l'espace.
 
 ## La prise d'un serveur d'équipe (MT-2, ESC-861)
 

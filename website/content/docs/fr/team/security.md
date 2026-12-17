@@ -1,6 +1,6 @@
 # Le guide du RSSI
 
-Pour le responsable de la sécurité qui évalue un serveur d’équipe : ce qu’il voit et ce qu’il ne voit pas, contre qui il protège et contre qui non, les clés, ce qu’une équipe peut imposer et comment c’est signé, et ce qui reste de confiance.
+Pour le responsable de la sécurité qui évalue un serveur d’équipe : ce qu’il voit et ce qu’il ne voit pas, comptes compris, qui l’administre, contre qui il protège et contre qui non, les clés, ce qu’une équipe peut imposer et comment c’est signé, et ce qui reste de confiance.
 
 > [!WARNING]
 > **L’audit externe de la cryptographie n’est pas fait.** Le schéma repose sur MLS (RFC 9420) et sur des primitives standard, mais leur assemblage par Escouade n’a été vérifié que par ses propres tests et son fuzzing. Un audit par des auditeurs extérieurs est prévu avant de dire le serveur stable ; d’ici là, le serveur d’équipe est un aperçu.
@@ -9,7 +9,9 @@ Pour le responsable de la sécurité qui évalue un serveur d’équipe : ce qu�
 
 - **Le serveur est aveugle.** Il garde, numérote et diffuse des octets chiffrés sur les postes. Il n’a aucune clé de contenu et ne lance rien : ni agent, ni commande, ni plugin.
 - **Le chiffrement de bout en bout est le seul mode.** Il n’existe pas d’option où le serveur lit le contenu.
-- **Il ne voit pas le contenu, il voit l’activité** : qui écrit, quand, combien, sur combien de projets. C’est détaillé plus bas, sans rien minimiser.
+- **Il ne voit pas le contenu, il voit l’activité** : quel compte écrit, quand, combien, dans quelles équipes et sur combien de projets. C’est détaillé plus bas, sans rien minimiser.
+- **Les équipes d’un même serveur sont fermées les unes aux autres**, et administrer le serveur ne donne accès à aucune.
+- **https est obligatoire**, et le certificat propre d’un serveur n’est accepté que sur preuve.
 - **Une équipe ne peut que restreindre.** Rien de ce qui s’exécute n’est imposé par l’équipe : chaque commande attend la relecture et l’accord de chaque poste.
 - **Les comptes des harness, les secrets, les conversations des agents et le code ne vont jamais sur le serveur.** Voir [Où vont mes données ?](team/data).
 
@@ -19,28 +21,58 @@ Le serveur est hébergé par l’équipe : elle choisit sa machine et qui l’ad
 
 | Visible du serveur | Caché au serveur |
 |---|---|
-| L’existence de chaque équipe, son nombre d’appareils, la clé publique de chacun, son rôle sur le serveur (administrateur ou membre), révoqué ou non | Les noms des membres et de l’équipe : le nom d’une équipe reste sur chaque appareil |
+| **Les comptes** : un identifiant opaque, sa date, ses appareils et leurs clés publiques, le jour de leur dernier passage | Qui est derrière un compte : il n’y a ni nom, ni adresse électronique, ni mot de passe |
+| **Quelles équipes partagent un compte**, et quels comptes sont dans une même équipe, avec leur rôle (administrateur, membre, machine de l’équipe) | Les noms des équipes et des personnes |
+| **Les équipes créées par un compte**, leur date et leur taille | Leur contenu |
+| **Les demandes d’entrée** : quand, pour quelle équipe, de quel compte, acceptée ou refusée | Le nom et le mot de la personne, et le code de l’équipe : le serveur n’en a qu’une empreinte, qui ne le redonne pas |
+| **Les rôles du serveur** : le propriétaire, les opérateurs, les comptes autorisés à créer des équipes | |
 | Le nombre d’époques de l’équipe, c’est-à-dire de changements de ses membres et de ses clés | Qui est membre de quoi dans le registre de l’équipe, qui part dans des messages chiffrés |
 | Chaque écriture : son flux (l’équipe ou un projet), sa sorte, l’appareil qui l’a écrite, son heure, sa taille | Ce qu’elle dit : les opérations, les réglages, les invitations, les enveloppes de clés |
-| Le nombre de projets, sous des identifiants opaques, et leurs flux | Le nom des projets, leurs dépôts et leurs branches : la liste des projets de l’équipe est chiffrée |
+| Le nombre de projets, sous des identifiants opaques, leurs flux, et les appareils qui ont accès à un projet restreint | Le nom des projets, leurs dépôts et leurs branches : la liste des projets de l’équipe est chiffrée |
 | Les fichiers : un identifiant opaque, la taille, l’appareil qui l’a écrit, l’heure | Leur nom, leur type, leur contenu |
-| L’empreinte SHA-256 des jetons d’inscription, leur expiration, un second usage | Le secret d’une invitation, qui reste après le `#` du lien |
+| Quel appareil tient quel ticket, jusqu’à quand, sous un identifiant opaque : c’est ce qui garantit que deux agents ne prennent jamais le même | De quel ticket il s’agit, sa clé, son titre |
+| L’empreinte SHA-256 des jetons d’invitation, leur expiration, un second usage | Le secret d’une invitation, qui reste après le `#` du lien |
 | Les adresses IP des appareils, gardées en mémoire pour la limite de débit, et les heures de connexion | Le `.escouade.yml` de l’équipe et ce qu’il impose |
 
-- **Ce que ça révèle** : l’activité de l’équipe (qui travaille quand, à quel rythme, sur combien de projets), la taille des objets, les changements de ses membres.
+- **Ce que ça révèle** : l’activité de l’équipe (quel compte travaille quand, à quel rythme, sur combien de projets), la taille des objets, les changements de ses membres.
+- **Le prix d’un compte.** Une personne a un seul compte pour toutes ses équipes d’un serveur. Le serveur sait donc que le même compte est dans deux équipes, sans savoir qui c’est. Pour séparer deux équipes jusque-là, mets-les sur deux serveurs.
 - **Le journal du serveur** ne garde que la méthode, le modèle de la route, le statut et la durée de chaque requête : ni identifiant, ni adresse IP, ni jeton. Le journal du proxy inverse devant lui, en revanche, garde les adresses IP.
 - **Les métriques** n’ont aucun identifiant d’équipe, de projet ni d’appareil.
-- **À venir** : la prise d’un ticket, quand le Kanban d’équipe sera là, sera en clair sur le serveur (quel appareil tient quel identifiant opaque, jusqu’à quand), pour qu’il garantisse que deux agents ne prennent jamais le même ticket. Le serveur ne saura pas quel ticket c’est.
 
 Les tests d’Escouade cherchent les identifiants dans le journal et les métriques du serveur, et les titres, les noms et les adresses dans ce qu’il garde, et ne les trouvent pas.
+
+## Qui administre le serveur
+
+Les rôles du serveur sont séparés de ceux des équipes :
+
+| Rôle | Ce qu’il peut | Ce qu’il ne peut pas |
+|---|---|---|
+| **Propriétaire** : le poste qui a pris le serveur | nommer les opérateurs, sauvegarder, restaurer, et tout ce que peut un opérateur | entrer dans une équipe ou en lire le contenu |
+| **Opérateur** | fixer qui crée des équipes et les quotas, suspendre ou effacer une équipe, accorder une récupération, mettre le serveur à jour, renouveler son certificat | la même chose, ni nommer un opérateur |
+| **Compte autorisé** | créer des équipes | tout le reste |
+
+- Ils voient les équipes par leur identifiant, leur date, leurs nombres de comptes et d’appareils et leur taille. Jamais leur nom.
+- **Un serveur neuf ne se prend qu’une fois**, par le poste dont la clé est inscrite dans sa configuration (`ESCOUADE_OWNER`) ou par le code écrit dans son journal (50 bits, un essai par minute). Voir [les lignes de la prise](team/install#les-lignes-de-la-prise).
+- **Qui a la main sur la machine** peut toujours reprendre ce rôle, en changeant cette clé. Il n’y gagne aucun contenu.
+
+## https et le certificat du serveur
+
+- Escouade ne joint un serveur qu’en https. `http://` n’est accepté que sur la machine même.
+- Un serveur derrière un proxy, ou avec un certificat que tu lui donnes, est validé par les autorités du poste, celles de ton inspection TLS comprises.
+- Sans cela, il sert **son propre certificat** (ECDSA P-256, 20 ans). Les appareils l’épinglent, mais seulement sur preuve : la ligne de prise de son journal, un secret posé au déploiement, l’empreinte recopiée, ou la carte de l’équipe. Jamais « à la première connexion ». Un certificat qui change sans être signé par l’ancien est refusé.
+- Après une réinstallation, un administrateur de l’équipe prouve le nouveau certificat sur son poste ; les autres appareils suivent sa déclaration signée. Le serveur ne peut pas en fabriquer une.
 
 ## Le modèle de menace
 
 | Menace | Ce qu’elle obtient |
 |---|---|
 | Le serveur pris, ou son administrateur système curieux | Les octets chiffrés et les métadonnées ci-dessus. Il ne peut ni lire, ni écrire au nom d’un membre, ni glisser sa propre clé dans l’équipe. Il peut refuser le service, retarder, ou montrer un état ancien, ce que les appareils voient. |
+| Le propriétaire ou un opérateur du serveur malveillant | La même chose : il peut suspendre ou effacer une équipe, pas la lire ni y entrer. |
+| Un membre d’une autre équipe du même serveur | Rien : le serveur lui répond comme si l’équipe n’existait pas. |
 | Une sauvegarde du serveur qui fuit | Les mêmes octets chiffrés et métadonnées. |
-| Un lien d’invitation qui fuit | L’entrée dans l’équipe, s’il sert avant l’invité : l’invité légitime voit alors que l’invitation a déjà servi, et l’administrateur en est prévenu. Le lien ne porte aucune clé. |
+| **Un code d’équipe qui fuit** | Le nom de l’équipe et ceux de ses administrateurs, et le droit de demander à entrer. **Pas l’entrée** : un administrateur la donne, demande par demande. Le risque est qu’il fasse entrer un inconnu qui se présente sous un nom connu (voir plus bas). |
+| Le serveur qui fabriquerait une demande d’entrée, ou en changerait une | Rien : chaque demande est liée au code, que le serveur n’a pas. Le poste de l’administrateur la vérifie et l’écarte sans la montrer. |
+| Un lien d’invitation qui fuit | Une demande, que la personne qui invite refuse : ses six mots ne sont pas ceux de l’écran de l’invité. L’invité légitime voit que l’invitation a déjà servi. Le lien ne porte aucune clé. |
 | Un membre qui part | Rien de ce qui s’écrit après son départ. Il garde ce qu’il a déjà lu. |
 | Un appareil volé | Rien après sa révocation. Avant : ce que protègent le trousseau du système, la session verrouillée et le chiffrement du disque. |
 | Le poste d’un membre compromis | Tout ce que ce membre lit. C’est hors du champ : ses agents tournent sur ce poste et lisent déjà le code et les docs. |
@@ -54,6 +86,7 @@ Les tests d’Escouade cherchent les identifiants dans le journal et les métriq
 
 ### Ce contre quoi il ne protège pas
 
+- **Un administrateur qui fait entrer sans regarder.** Le code prouve qu’une demande vient de quelqu’un qui l’a reçu, pas qui est cette personne. Trois parades : refuser qui on ne reconnaît pas, « Nouveau code » dès que l’ancien a circulé, et « Vérifier chaque arrivée » pour une équipe sensible, où la personne envoie six mots par un canal où on la reconnaît.
 - **Le poste compromis d’un membre**, ni ce qu’un membre a déjà lu avant de partir.
 - **L’analyse de l’activité** : le serveur voit qui écrit, quand et combien. Les tailles ne sont pas arrondies.
 - **Le déni de service** : le serveur, ou un administrateur, peut empêcher l’équipe de travailler ensemble. Chaque poste garde alors sa copie, lisible hors ligne.
@@ -63,16 +96,17 @@ Les tests d’Escouade cherchent les identifiants dans le journal et les métriq
 
 ## Les clés
 
-- **Chaque appareil a ses clés, par équipe**, créées sur lui et jamais exportées : une clé Ed25519 pour se connecter au serveur (elle signe un défi : il n’y a aucun mot de passe), une clé Ed25519 de membre du groupe MLS (elle signe ses écritures), et la clé qui chiffre son état sur le disque. Deux clés de signature plutôt qu’une : le serveur ne peut pas relier un appareil à ses écritures.
+- **Chaque appareil a ses clés**, créées sur lui et jamais exportées : une clé Ed25519 par serveur pour s’y connecter (elle signe un défi : il n’y a aucun mot de passe) et, pour chaque équipe, une clé Ed25519 de membre du groupe MLS (elle signe ses écritures), et la clé qui chiffre son état sur le disque. Deux clés de signature plutôt qu’une : le serveur ne peut pas relier un appareil à ses écritures.
 - **Où elles vivent** : dans le trousseau du système, le gestionnaire d’identifiants de Windows, le trousseau de macOS. Sous Linux, où Escouade n’a pas de trousseau, elles vont dans un fichier lisible du seul propriétaire, et Membres, dans la fenêtre de l’équipe, le dit. Le point de contrôle contre le retour en arrière est alors sur le même disque : sa garde est affaiblie.
 - **Le chiffrement** : MLS (RFC 9420) par openmls, en suite `MLS_128_DHKEMX25519_CHACHA20POLY1305_SHA256_Ed25519`. Les clés du contenu sont dérivées du groupe à chaque époque, puis par projet et par objet ; le contenu est chiffré en XChaCha20-Poly1305 et signé en Ed25519. Rien n’est inventé en cryptographie : des primitives standard, en Rust (RustCrypto).
 - **L’historique se lit** : un nouvel appareil remonte les époques passées par une chaîne de liens. C’est voulu, car un Kanban et une spec durent ; l’envers est qu’un appareil compromis livre tout l’historique qu’il peut lire.
+- **Le code d’équipe** : 80 bits tirés sur le poste d’un administrateur, dont sont dérivées trois clés. L’une donne l’empreinte par laquelle le serveur trouve l’équipe ; une autre ouvre sa carte, signée par un administrateur ; la troisième prouve qu’une demande vient du code. Le nom et le mot de la personne sont chiffrés pour les seuls administrateurs.
 - **L’invitation** : le lien porte un secret après le `#`, que ni les navigateurs ni HTTP n’envoient au serveur. Le serveur ne garde que l’empreinte d’un jeton dérivé de ce secret, et ne le laisse servir qu’une fois ; il expire (72 h par défaut). L’invité vérifie les six mots de l’empreinte de l’équipe avec qui l’invite, et un administrateur en ligne le fait entrer. Le serveur ne peut ni substituer sa clé à celle de l’invité, ni lui montrer une fausse équipe.
-- **Un autre appareil du même membre** entre par un QR code (un lien valable une heure) ou par un code court de 10 caractères, échangé par SPAKE2 : un seul essai, 10 minutes, et rien que le serveur puisse essayer hors ligne.
+- **Un autre appareil du même compte** entre par un code court de 10 caractères, échangé par SPAKE2 : un seul essai, 10 minutes, et rien que le serveur puisse essayer hors ligne. Six mots se comparent ensuite entre les deux écrans, puis il entre dans toutes les équipes du compte.
 
 ### La clé de secours et la clé de séquestre
 
-- **La clé de secours**, obligatoire : 24 mots, montrés une fois au propriétaire à la création de l’équipe, qui en retape trois. Elle compte comme un administrateur hors ligne. Si tous les administrateurs perdent leurs appareils, l’hébergeur donne un jeton de récupération et les 24 mots ramènent l’équipe sur un nouvel appareil ; une nouvelle clé de secours remplace alors l’ancienne, qui n’ouvre plus rien. Garde-la imprimée, ou dans le gestionnaire de mots de passe de l’organisation, avec les six mots de l’équipe que la feuille de secours porte aussi : la récupération demande les deux. Elle ne suit qu’une enveloppe signée par un administrateur de l’équipe, d’une clé tirée des 24 mots que seuls les appareils administrateurs tiennent : ni un membre ni le serveur ne peuvent la faire entrer dans un autre groupe. Après le départ ou la rétrogradation d’un administrateur, Membres dit d’en faire une nouvelle.
+- **La clé de secours**, obligatoire : 24 mots, montrés une fois au propriétaire à la création de l’équipe, qui en retape trois. Elle compte comme un administrateur hors ligne. Si tous les administrateurs perdent leurs appareils, l’hébergeur accorde la récupération, après avoir comparé un code avec la personne, et les 24 mots ramènent l’équipe sur un nouvel appareil ; son accord seul n’ouvre rien ; une nouvelle clé de secours remplace alors l’ancienne, qui n’ouvre plus rien. Garde-la imprimée, ou dans le gestionnaire de mots de passe de l’organisation, avec les six mots de l’équipe que la feuille de secours porte aussi : la récupération demande les deux. Elle ne suit qu’une enveloppe signée par un administrateur de l’équipe, d’une clé tirée des 24 mots que seuls les appareils administrateurs tiennent : ni un membre ni le serveur ne peuvent la faire entrer dans un autre groupe. Après le départ ou la rétrogradation d’un administrateur, Membres dit d’en faire une nouvelle.
 - **La clé de séquestre**, en option, à la création : une paire tenue par l’organisation, à qui tout le contenu est aussi chiffré. L’organisation peut alors toujours le lire, ce que certaines entreprises exigent. **Chaque membre le voit**, en tête de Membres, dans la fenêtre de l’équipe : « Cette équipe a une clé de séquestre : l’organisation peut lire son contenu. Détenteur : … ». Elle lit, elle n’écrit rien, et seulement ce qu’un administrateur de l’équipe a scellé et signé.
 - **Un membre qui perd ses appareils ne perd rien** : un administrateur l’invite de nouveau.
 - **Un seul administrateur** est un risque : l’app le dit tant qu’il n’y en a qu’un, et propose d’en nommer un second.
@@ -81,7 +115,9 @@ Les tests d’Escouade cherchent les identifiants dans le journal et les métriq
 
 - Retirer un membre fait d’abord couper ses appareils par le serveur (ses sessions et ses connexions en direct se ferment), puis ouvre une nouvelle époque sans eux : ce qui s’écrit ensuite lui échappe. Révoquer un appareil volé fait de même pour cet appareil.
 - L’ancien contenu n’est pas rechiffré : le membre parti l’a déjà eu, et le rechiffrer ne lui retirerait rien. Le serveur ne le lui sert plus.
-- Dans l’app, l’écran des membres et des appareils de l’équipe, qui retire un membre, révoque un appareil ou change les clés à la demande, est à venir. Aujourd’hui, un appareil se retire lui-même d’une équipe (« Retirer de cet appareil ») ; il reste dans le groupe jusqu’à ce qu’un administrateur le retire.
+- **Partir de soi-même** : « Quitter » sort tous les appareils du compte de l’équipe. Le serveur les coupe aussitôt, et le poste d’un administrateur en ligne change ensuite les clés.
+- **Un appareil volé** se retire depuis un autre appareil du même compte (Réglages › Serveurs › « Appareils du compte ») : il sort de toutes ses équipes d’un coup.
+- Dans l’app, un administrateur ne retire pas encore un autre membre, et ne change pas les clés à la demande : c’est à venir. « Retirer de cet appareil » n’efface que les copies et les clés du poste.
 
 ## Ce qu’une équipe peut imposer
 
@@ -163,13 +199,11 @@ Le serveur et une machine de l’équipe écrivent, si l’équipe l’allume, u
 - **Les membres** et leurs postes, avec leurs agents.
 - **Le trousseau du système** de chaque poste.
 - **Le détenteur de la clé de séquestre**, si l’équipe en a une, et celui de la clé de secours.
-- **L’hébergeur du serveur**, pour la disponibilité et les métadonnées, pas pour le contenu.
+- **Le propriétaire et les opérateurs du serveur**, et qui tient sa machine, pour la disponibilité et les métadonnées, pas pour le contenu.
 - **L’hébergeur de code** (GitHub, GitLab…), qui garde le code : le serveur d’équipe n’y donne aucun accès.
 
 ## Ce qui n’est pas encore là
 
 - L’audit externe de la cryptographie (à venir, avant de dire le serveur stable).
-- Le Kanban d’équipe en direct, et la prise d’un ticket par un seul agent (à venir).
-- L’écran des membres et des appareils, la place de l’équipe comme espace à part, les rôles propriétaire et lecteur (à venir).
-- L’entrée par l’annuaire de l’entreprise (OIDC) : aujourd’hui, on n’entre que par invitation.
-- Les droits par projet sur le serveur : il sert un projet à tout appareil de l’équipe ; seul le chiffrement protège un projet gardé à quelques membres.
+- Le retrait d’un membre depuis l’app, la place de l’équipe comme espace à part, le rôle lecteur (à venir).
+- L’entrée par l’annuaire de l’entreprise (OIDC) : aujourd’hui, on entre par le code d’équipe ou une invitation.

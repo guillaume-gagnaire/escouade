@@ -100,4 +100,4 @@ Une page d’agent (`show_page`, voir [les pages des agents](agent-pages)) n’o
 
 ## À distance
 
-Une page ne se montre qu’à l’écran de la machine où elle tourne : les navigateurs sont ceux de la fenêtre. Une fenêtre connectée à un [serveur](connect-server) a les siens, sur ta machine (l’adresse d’un test du serveur y est relayée). Le téléphone et l’API distante ne les voient pas.
+Une page ne se montre qu’à l’écran de la machine où elle tourne : les navigateurs sont ceux de la fenêtre. Une fenêtre connectée à un [serveur](connect-server) a les siens, sur ta machine (l’adresse d’un test lancé sur le serveur n’y est pas encore relayée). Le téléphone et l’API distante ne les voient pas.

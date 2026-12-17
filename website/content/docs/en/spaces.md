@@ -1,18 +1,18 @@
 # Several servers: the spaces
 
-One Escouade can drive several servers, one for work and one of your own. Each machine is a **space**: this computer, and each server you [connected to](connect-server), with its projects, agents and settings.
+One Escouade can drive several servers, one for work and one of your own. Each machine is a **space**: this computer, and each execution server you [added](connect-server), with its projects, agents and settings.
 
 Nothing crosses from one space to another. As long as you have one space, the window does not change.
 
 ## This computer or a server, at the top of the window
 
 - **The machine is the first word of the title bar**, before the project: its plate (a screen for this computer, a letter for a server), its name, and the number of requests waiting in the other spaces. It turns amber, with “reconnecting”, when its connection is cut.
-- **A click on the machine, or Ctrl and the key under Escape**, opens the switcher: a lane per space, with its way there (this computer, or the SSH host and the round trip time), its projects, its shortcut and its first two requests. `↑` `↓` to choose, `Enter` to go, `Ctrl+Enter` to open it in its own window, `Escape` to close.
+- **A click on the machine, or Ctrl and the key under Escape**, opens the switcher: a lane per space, with its way there (this computer, or the server’s address and the round trip time), its projects, its shortcut and its first two requests. `↑` `↓` to choose, `Enter` to go, `Ctrl+Enter` to open it in its own window, `Escape` to close.
 - **A right click on the machine** opens the space’s menu: “Go to…”, “Open in a window”, “Retry” when it is cut, the space’s settings, “Remove… from this computer”.
 - The projects bar only shows the projects of the open space.
-- With one space, nothing is added: “Connect to a server” is in the logo’s menu, top left.
+- With one space, nothing is added: “Add a server” is in the logo’s menu, top left.
 
-Each server stays connected, even while you are on another space: its SSH tunnel and its connection come back by themselves after a cut, without touching the others.
+Each server stays connected, even while you are on another space: its connection comes back by itself after a cut, without touching the others.
 
 ## “Everywhere”: all that waits, at a glance
 

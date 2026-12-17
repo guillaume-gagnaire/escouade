@@ -3,7 +3,7 @@
 Agents that run on an Escouade server and must reach a git, a package registry or an API that can only be seen inside a company’s network: the four ways, how to choose, and what each party sees.
 
 > [!WARNING]
-> The private network is a preview of 2.3, like [server mode](server). The connector and its files are published with the 2.3 release.
+> The private network is a preview of 2.3, like [the execution server](server). The connector and its files are published with the 2.3 release.
 
 ## The need
 
@@ -28,7 +28,7 @@ What is not part of it: Acme’s network reaching the server (a webhook from an 
 | **V2, the connector** | Installing a program, writing its list, allowing one way out on 443. No inbound port | The connector’s list, at most | Built: [the connector](private-network/connector) |
 | **V3, the computer as a relay** | Nothing, or accepting a use of its VPN it did not plan for | The relay’s list, kept by you | Not built |
 
-- **V0**: `escouade-server` runs on one of Acme’s machines and reaches what its network allows; you connect to it over SSH through your VPN, as to any server. The bound is Acme’s firewall, with its tools and its logs.
+- **V0**: `escouade-server` runs on one of Acme’s machines and reaches what its network allows; you connect to it over https through your VPN. The bound is Acme’s firewall, with its tools and its logs.
 - **V1**: the VPS itself joins Acme’s VPN, through a user-space VPN client that exposes a local proxy.
 - **V2**: a small program, `escouade-connector`, runs on one of Acme’s machines. It opens an **outbound** connection to your server, and lets through only the agents’ connections to a list of hosts the IT department writes itself.
 - **V3**: your laptop, on the VPN, would relay for the server.

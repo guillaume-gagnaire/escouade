@@ -37,7 +37,7 @@ Les options de `escouade-team-server serve`, chacune avec sa variable d’enviro
 | `--audit-cef` | `ESCOUADE_TEAM_AUDIT_CEF=1` | CEF dans le message syslog, au lieu du JSON. |
 | `--audit-ip <mode>` | `ESCOUADE_TEAM_AUDIT_IP` | `full` (d’office), `truncated` (un /24 en IPv4, un /48 en IPv6) ou `off` : ce que le serveur garde des adresses (voir [L’audit et le RGPD](team/audit-gdpr#les-adresses-ip)). |
 
-Le serveur signe ses événements avec sa clé d’audit, tirée à `init`. `escouade-team-server audit-key` l’affiche : un émetteur (`server-` et 16 chiffres hexadécimaux) et une clé (`ed25519:…`). Inscris-la au journal de l’équipe (plus bas), pour qu’un vérificateur sache que c’est bien elle.
+Le serveur signe ses événements avec sa clé d’audit, tirée à son premier démarrage. « Gérer le serveur » › Déploiement la montre, et `escouade-team-server audit-key` aussi : un émetteur (`server-` et 16 chiffres hexadécimaux) et une clé (`ed25519:…`). Inscris-la au journal de l’équipe (plus bas), pour qu’un vérificateur sache que c’est bien elle.
 
 Tant qu’une sortie ne répond pas, les événements attendent sur le disque (`<données>/audit`, 7 jours ou 1 Gio). Au-delà, les plus vieux tombent et un événement `audit.dropped` dit combien, et de quand à quand.
 

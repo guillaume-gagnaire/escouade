@@ -2,14 +2,14 @@
 title: "Le client de l'équipe"
 subject: "serveur-equipe"
 sources: ["docs/TEAM-SERVER.md","crates/escouade-team/README.md","crates/escouade-team-crypto/README.md","crates/escouade-team-server/README.md"]
-tickets: ["ESC-458","ESC-461","ESC-466","ESC-471","ESC-632","ESC-635","ESC-862","ESC-867"]
+tickets: ["ESC-871","ESC-458","ESC-461","ESC-466","ESC-471","ESC-632","ESC-635","ESC-862","ESC-867"]
 decisions: [168,173,178,288,330]
 compared: null
 ---
 
 # Le client de l'équipe
 
-Ce que fait Escouade, sur chaque appareil, pour être dans une équipe d'un serveur d'équipe : la crate `escouade-team`, sur MLS (RFC 9420). Elle est branchée dans l'app : le trousseau de l'app, son réseau (proxy et certificats), le dossier `teams` des données. Créer une équipe, y inviter et y entrer : voir « Entrer dans une équipe ». La synchronisation des projets (le journal d'opérations, la copie locale, la file d'envoi hors ligne) : voir « La synchronisation des projets ». Les espaces et les réglages de l'équipe viendront avec TS-4.
+Ce que fait Escouade, sur chaque appareil, pour être dans une équipe d'un serveur d'équipe : la crate `escouade-team`, sur MLS (RFC 9420). Elle est branchée dans l'app : le trousseau de l'app, son réseau (proxy et certificats), le dossier `teams` des données. Créer une équipe, y inviter et y entrer : voir « Entrer dans une équipe » et « Plusieurs équipes sur un serveur ». La synchronisation des projets (le journal d'opérations, la copie locale, la file d'envoi hors ligne) : voir « La synchronisation des projets ».
 
 ## Le compte et ses équipes
 
@@ -40,7 +40,7 @@ Ce que fait Escouade, sur chaque appareil, pour être dans une équipe d'un serv
 
 ## Le serveur
 
-- L'appareil entre par le jeton à usage unique qui crée l'équipe, par celui d'une invitation (dérivé du secret du lien), ou par celui de récupération. Il s'authentifie ensuite par le défi signé, et sa session se renouvelle seule.
+- L'appareil entre en prenant le serveur, en créant une équipe, par une demande liée au code d'équipe, par le jeton d'une invitation (dérivé du secret du lien), ou par une récupération que l'opérateur a accordée. Il s'authentifie ensuite par le défi signé, et sa session se renouvelle seule.
 - **Une session par serveur** : toutes les équipes d'un même serveur sur ce poste partagent la session de l'appareil, et une seule connexion en direct (`/v2/live`). Chaque trame nomme son équipe, et le client la remet à l'équipe qu'elle nomme seulement. Une trame qui dit que l'appareil a quitté une équipe arrête le direct de cette équipe, pas celui des autres.
 - Il lit le flux d'équipe depuis le dernier numéro lu, écrit ses commits et ses messages, et garde dans une boîte d'envoi, sur le disque, ce que le serveur n'a pas encore pris.
 - La connexion en direct revient seule après une coupure ou un redémarrage du serveur. À chaque retour, l'appareil relit les flux depuis leur dernier numéro. Elle s'arrête quand l'appareil est révoqué. Pour chaque équipe, l'app suit le direct du serveur : une trame du serveur déclenche la lecture de l'équipe et de ses projets suivis ; la relecture toutes les 15 s ne sert que si le direct ne passe pas.

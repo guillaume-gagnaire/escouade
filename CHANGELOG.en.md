@@ -6,6 +6,7 @@ To write an entry: one or two short sentences, for a human reader. What they can
 
 ## [Unreleased]
 
+- Breaking, for whoever hosts a team server installed before 2.3.0-beta.23: the app no longer opens it. Before updating the app, use “Bring back home” on each shared project, then install the server again on an empty volume, claim it from Settings › Servers and share again.
 - Team: a team server open to the Internet bounds the accounts, requests to join and teams a stranger can create, and the app says when to try again. Its host can raise these bounds, for instance for an office behind a single address.
 - Team: with the team code, you see the team, give your name and a word, and ask to enter. An administrator lets you in with one click from “Your turn” or Members; the server reads neither the name nor the word, and cannot forge a request.
 - Team: if “Verify each arrival” is on, the newcomer sends six words that the administrator finds among three suites. You can also refuse, block an account, or refuse at once every request made with the old code; the phone can only refuse.

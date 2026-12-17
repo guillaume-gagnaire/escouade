@@ -3,7 +3,7 @@
 The escouade-connector program, which the company runs on its side: it opens an outbound connection to your server and lets through only the hosts of its list. Install it, pair it, write its list, choose a project’s, check it, update it, remove it, and its limits.
 
 > [!WARNING]
-> The connector is a preview of 2.3, like [server mode](server): its files, its image and its install script are published with the 2.3 release.
+> The connector is a preview of 2.3, like [the execution server](server): its files, its image and its install script are published with the 2.3 release.
 
 ## How it works
 

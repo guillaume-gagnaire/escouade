@@ -37,7 +37,7 @@ The options of `escouade-team-server serve`, each with its environment variable 
 | `--audit-cef` | `ESCOUADE_TEAM_AUDIT_CEF=1` | CEF in the syslog message, instead of the JSON. |
 | `--audit-ip <mode>` | `ESCOUADE_TEAM_AUDIT_IP` | `full` (by default), `truncated` (a /24 in IPv4, a /48 in IPv6) or `off`: what the server keeps of addresses (see [The audit and the GDPR](team/audit-gdpr#ip-addresses)). |
 
-The server signs its events with its audit key, drawn at `init`. `escouade-team-server audit-key` shows it: an emitter (`server-` and 16 hexadecimal digits) and a key (`ed25519:…`). Write it in the team’s journal (below), so a verifier knows it is really that key.
+The server signs its events with its audit key, drawn at its first start. “Manage the server” › Deployment shows it, and so does `escouade-team-server audit-key`: an emitter (`server-` and 16 hexadecimal digits) and a key (`ed25519:…`). Write it in the team’s journal (below), so a verifier knows it is really that key.
 
 While an output does not answer, the events wait on the disk (`<data>/audit`, 7 days or 1 GiB). Beyond that, the oldest are dropped and an `audit.dropped` event says how many, and from when to when.
 

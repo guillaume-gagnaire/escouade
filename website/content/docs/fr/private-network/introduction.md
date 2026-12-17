@@ -3,7 +3,7 @@
 Des agents qui tournent sur un serveur Escouade et doivent joindre un git, un registre de paquets ou une API qu’on ne voit que dans le réseau d’une entreprise : les quatre voies, comment choisir, et ce que voit chacun.
 
 > [!WARNING]
-> Le réseau privé est un aperçu de la 2.3, comme le [mode serveur](server). Le connecteur et ses fichiers sont publiés avec la release de la 2.3.
+> Le réseau privé est un aperçu de la 2.3, comme [le serveur d’exécution](server). Le connecteur et ses fichiers sont publiés avec la release de la 2.3.
 
 ## Le besoin
 
@@ -28,7 +28,7 @@ Ce qui n’en fait pas partie : que le réseau d’Acme joigne le serveur (un we
 | **V2, le connecteur** | Installer un programme chez elle, écrire sa liste, permettre une sortie sur le 443. Aucun port entrant | La liste du connecteur, au plus | Construite : [le connecteur](private-network/connector) |
 | **V3, le poste en relais** | Rien, ou accepter un usage de son VPN qu’elle n’a pas prévu | La liste du relais, tenue par toi | Non construite |
 
-- **V0** : `escouade-server` tourne sur une machine d’Acme et joint ce que son réseau permet ; tu t’y connectes par SSH à travers ton VPN, comme à tout serveur. La borne est le pare-feu d’Acme, avec ses outils et ses journaux.
+- **V0** : `escouade-server` tourne sur une machine d’Acme et joint ce que son réseau permet ; tu t’y connectes en https à travers ton VPN. La borne est le pare-feu d’Acme, avec ses outils et ses journaux.
 - **V1** : le VPS entre lui-même dans le VPN d’Acme, par un client VPN en espace utilisateur qui expose un proxy local.
 - **V2** : un petit programme, `escouade-connector`, tourne sur une machine d’Acme. Il ouvre une connexion **sortante** vers ton serveur, et ne laisse passer que les connexions des agents vers une liste d’hôtes que le service informatique écrit lui-même.
 - **V3** : ton portable, branché au VPN, relaierait pour le serveur.

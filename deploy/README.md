@@ -1,13 +1,14 @@
 # Deploying escouade-server
 
 Escouade's server mode: its core without a window, on a machine with no desktop, driven from Escouade on your computer.
-The user's guide is the site's page, [Server mode](https://escouade.dev/en/docs/server/) (in French at `/docs/server/`).
+The app calls it an **execution server**, next to the team servers (`crates/escouade-team-server`). The user's guide is
+the site's page, [The execution server](https://escouade.dev/en/docs/server/) (in French at `/docs/server/`).
 
 | File | What it is |
 |---|---|
 | `Dockerfile` | The image `ghcr.io/guillaume-gagnaire/escouade/escouade-server` (linux/amd64, linux/arm64), built from the archives of a release |
 | `docker-compose.yml` | An example: the port on `127.0.0.1` of the host alone, read-only, no capability, the advised limits |
-| `coolify/docker-compose.yml` | The same as Coolify takes it; a domain behind its proxy, in TLS, commented out. Its step by step: [On Coolify](https://escouade.dev/en/docs/server/#on-coolify) |
+| `coolify/docker-compose.yml` | The same as Coolify takes it, with a domain behind its proxy, in TLS. Its step by step: [On Coolify](https://escouade.dev/en/docs/server/#on-coolify) |
 | `install.sh` | systemd without Docker: the archive checked (SHA-256, signature), a service of the user or of the system, idempotent, `--browser` / `--no-browser`, `--archive <file>`, `--uninstall [--purge]` |
 
 What none of them does: publish the API without TLS on the Internet. By default the API listens on `127.0.0.1` (of the

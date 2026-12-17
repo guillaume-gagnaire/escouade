@@ -2,7 +2,7 @@
 title: "L'Overseer d'équipe"
 subject: "serveur-equipe"
 sources: ["docs/TEAM-OVERSEER.md (ESC-580, TS-22 : l'étude, les choix O1 à O8, le découpage OE-1 à OE-6 ; §7.1 pour le bail ; §3 à §6 pour OE-3)","Réponse de l'utilisateur du 2026-11-21 (demande a-23) : toutes les recommandations, O1 à O8 en A","docs/OVERSEER.md","docs/TEAM-SERVER.md §4.2, §9, §10, §11, §12, §13, C11, C15","docs/REMOTE.md (« L'Overseer d'équipe sur la machine, OE-3 »)","spec : L'Overseer ; Le Kanban d'équipe ; Les coûts et les quotas de l'équipe ; Passer un agent à un collègue","crates/escouade-team-server/README.md (OE-2 : table team_leases, routes /v1/team/leases/{nom})","crates/escouade-team/README.md (OE-2 : LeaseKeeper ; OE-3 : les propositions sous le bail)"]
-tickets: ["ESC-580","ESC-588","ESC-606","ESC-611","ESC-613","ESC-615","ESC-616","ESC-618","ESC-546"]
+tickets: ["ESC-871","ESC-580","ESC-588","ESC-606","ESC-611","ESC-613","ESC-615","ESC-616","ESC-618","ESC-546"]
 decisions: [269,275,270,271,272,273,342,376,387,392]
 compared: null
 ---
@@ -35,7 +35,7 @@ Un Overseer qui suit les projets d'une équipe, jour et nuit : il lance et suit 
 
 ## Le bail d'équipe (OE-2, fait)
 
-- **Au serveur**, `/v1/team/leases/{nom}` : prendre (`POST`), renouveler (`…/renew`), rendre (`…/release`), lire (`GET` : qui le tient, depuis quand, jusqu'à quand). Le nom est libre (`overseer` aujourd'hui pour l'Overseer d'équipe ; un nom par projet plus tard, O6-B, par les mêmes routes) : 1 à 64 caractères parmi `a-z`, `0-9`, `.`, `_`, `-`.
+- **Au serveur**, `/v2/teams/{équipe}/leases/{nom}` : prendre (`POST`), renouveler (`…/renew`), rendre (`…/release`), lire (`GET` : qui le tient, depuis quand, jusqu'à quand). Le nom est libre (`overseer` aujourd'hui pour l'Overseer d'équipe ; un nom par projet plus tard, O6-B, par les mêmes routes) : 1 à 64 caractères parmi `a-z`, `0-9`, `.`, `_`, `-`.
 - **Réservé aux machines de l'équipe** (rôle de service, OE-1) : l'appareil d'une personne, administrateur compris, est refusé (403) sur chaque route, la lecture comprise.
 - **Un seul détenteur** : la prise se fait en une transaction ; une autre machine reçoit « pris » (`taken`) et le bail en détail (l'appareil qui le tient, depuis quand, jusqu'à quand). **Bail de 10 min**, renouvelé toutes les 3 min par la machine qui le tient ; un détenteur révoqué ne tient plus rien. **Le jeton croît à chaque prise**, même quand la même machine le reprend (un redémarrage retire l'ancien jeton).
 - **Le jeton sur les écritures** : une écriture qui se dit de l'Overseer d'équipe (une proposition, un ticket qu'il crée, une entrée du fil avec OE-4) porte le nom et le jeton du bail, au flux de l'équipe comme à celui d'un projet. Le serveur la refuse (`stale_token`, comme les prises de tickets) quand le jeton n'est plus le courant, n'est pas celui de l'appareil qui écrit, **ou que le bail est fini** : une machine revenue d'une coupure ne parle plus au nom de l'Overseer, et même restée seule, elle renouvelle avant de reparler. Rien n'est écrit d'une écriture refusée.

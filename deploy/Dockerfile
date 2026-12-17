@@ -20,18 +20,18 @@
 # a root filesystem read-only and /tmp in memory (`--read-only --tmpfs /tmp`).
 #
 # By default the API listens on 127.0.0.1 of the container alone: nothing is reachable from outside, even with a port
-# published. ESCOUADE_SERVER_LISTEN=0.0.0.0 opens it to the container's network, for a port published on 127.0.0.1 of
-# the host (an SSH tunnel) or a TLS proxy in front (deploy/docker-compose.yml, deploy/coolify/). The API is then in
+# published. ESCOUADE_SERVER_LISTEN=0.0.0.0 opens it to the container's network, for a TLS proxy in front, of the host or
+# of that network (deploy/docker-compose.yml, deploy/coolify/). The API is then in
 # clear (plain HTTP and WebSocket) on that network: every other container on it (on Coolify, the other resources of the
 # same network) reaches it and may try pairing codes and tokens. TLS is the proxy's: put one in front (Coolify's
-# Traefik, Caddy) or reach it through an SSH tunnel, never a port published on a public address.
+# Traefik, Caddy), never a port published in clear on a public address.
 #
-# Elsewhere than the loopback, and without ESCOUADE_SERVER_BEHIND_PROXY=1 (the two examples set it: the tunnel or the
+# Elsewhere than the loopback, and without ESCOUADE_SERVER_BEHIND_PROXY=1 (the two examples set it: the
 # proxy holds TLS), the server serves https by its own certificate (EX-0), drawn at its first start in
 # /data/.escouade/tls (ECDSA P-256, 20 years, the names of ESCOUADE_TLS_NAMES); its fingerprint is in the log.
 #
 # The browser's client (BC-1) is off: ESCOUADE_SERVER_BROWSER=1 serves the interface on the same port, to a browser that
-# reaches it through the SSH tunnel (http://127.0.0.1:<port>) or a TLS proxy declared by ESCOUADE_SERVER_ALLOW_HOSTS
+# reaches it on the loopback (http://127.0.0.1:<port>) or by a TLS proxy declared by ESCOUADE_SERVER_ALLOW_HOSTS
 # (https://<name>; http:// of a name is refused). It adds a page and the origin of that page, nothing else.
 #
 # An update is a new image (`docker compose pull && docker compose up -d`): `escouade-server update` refuses to run here.
