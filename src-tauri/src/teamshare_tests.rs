@@ -3,7 +3,7 @@
 //! double, a stop after the second step (the server out of reach) taken up, a member refused. What the user does after
 //! is given, never done.
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 
 use super::*;
 use crate::core_tests::{git, harness, Harness};
@@ -12,8 +12,15 @@ use crate::model::{Column, Person};
 use crate::sharing::{self, TicketDoc};
 use crate::teamboard::tests::{draft, find, read, server, teams};
 
-/// A TCP relay before the server: cut, the server cannot be reached; restored, it can again.
+/// The relay refuses nothing; the next reading of a stream; the one that follows the next writing in a stream.
+const NONE: u8 = 0;
+const NEXT_READ: u8 = 1;
+const READ_AFTER_WRITE: u8 = 2;
+
+/// A TCP relay before the server: cut, the server cannot be reached; restored, it can again; asked to, it answers a
+/// reading itself by a 429.
 struct Relay {
+    refuse: Arc<AtomicU8>,
     addr: std::net::SocketAddr,
     on: Arc<AtomicBool>,
     conns: Arc<parking_lot::Mutex<Vec<tokio::task::JoinHandle<()>>>>,
@@ -26,20 +33,27 @@ impl Relay {
         let addr = listener.local_addr().unwrap();
         let on = Arc::new(AtomicBool::new(true));
         let conns: Arc<parking_lot::Mutex<Vec<tokio::task::JoinHandle<()>>>> = Arc::default();
-        let (o, c) = (on.clone(), conns.clone());
+        let refuse = Arc::new(AtomicU8::new(NONE));
+        let (o, c, r) = (on.clone(), conns.clone(), refuse.clone());
         tokio::spawn(async move {
             while let Ok((mut inbound, _)) = listener.accept().await {
                 if !o.load(Ordering::Acquire) {
                     continue;
                 }
+                let r = r.clone();
                 c.lock().push(tokio::spawn(async move {
                     if let Ok(mut out) = tokio::net::TcpStream::connect(target).await {
-                        let _ = tokio::io::copy_bidirectional(&mut inbound, &mut out).await;
+                        let _ = relayed(&mut inbound, &mut out, &r).await;
                     }
                 }));
             }
         });
-        Relay { addr, on, conns }
+        Relay {
+            refuse,
+            addr,
+            on,
+            conns,
+        }
     }
 
     fn host(&self) -> String {
@@ -55,6 +69,57 @@ impl Relay {
 
     fn restore(&self) {
         self.on.store(true, Ordering::Release);
+    }
+}
+
+/// Both ways between a client and the server, but for a reading the relay refuses (`refuse`): a request without a body
+/// comes in one piece, and its connection carries one at a time.
+async fn relayed(
+    client: &mut tokio::net::TcpStream,
+    server: &mut tokio::net::TcpStream,
+    refuse: &AtomicU8,
+) -> std::io::Result<()> {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let (mut asked, mut said) = (vec![0u8; 64 * 1024], vec![0u8; 64 * 1024]);
+    loop {
+        tokio::select! {
+            n = client.read(&mut asked) => {
+                let sent = &asked[..n?];
+                if sent.is_empty() {
+                    return Ok(());
+                }
+                let line = sent.split(|b| *b == b'\r').next().unwrap_or_default();
+                let line = String::from_utf8_lossy(line).into_owned();
+                let stream = line.contains("/v2/teams/") && line.contains("/projects/");
+                if stream && line.starts_with("POST ") {
+                    let _ = refuse.compare_exchange(
+                        READ_AFTER_WRITE,
+                        NEXT_READ,
+                        Ordering::AcqRel,
+                        Ordering::Acquire,
+                    );
+                }
+                let refused = stream
+                    && line.starts_with("GET ")
+                    && refuse
+                        .compare_exchange(NEXT_READ, NONE, Ordering::AcqRel, Ordering::Acquire)
+                        .is_ok();
+                if refused {
+                    client
+                        .write_all(b"HTTP/1.1 429 Too Many Requests\r\nretry-after: 1\r\ncontent-length: 0\r\n\r\n")
+                        .await?;
+                } else {
+                    server.write_all(sent).await?;
+                }
+            }
+            n = server.read(&mut said) => {
+                let answer = &said[..n?];
+                if answer.is_empty() {
+                    return Ok(());
+                }
+                client.write_all(answer).await?;
+            }
+        }
     }
 }
 
@@ -79,6 +144,21 @@ impl Two {
 
     pub(crate) fn relay_restore(&self) {
         self.relay.restore();
+    }
+
+    /// The server asks to wait (a 429) at the next reading of a stream.
+    pub(crate) fn busy_at_the_next_read(&self) {
+        self.relay.refuse.store(NEXT_READ, Ordering::Release);
+    }
+
+    /// The same, at the reading that follows the next writing in a stream.
+    pub(crate) fn busy_after_the_next_write(&self) {
+        self.relay.refuse.store(READ_AFTER_WRITE, Ordering::Release);
+    }
+
+    /// Whether the relay refused the reading it was asked to.
+    pub(crate) fn was_busy(&self) -> bool {
+        self.relay.refuse.load(Ordering::Acquire) == NONE
     }
 }
 

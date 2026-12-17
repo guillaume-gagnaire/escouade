@@ -166,7 +166,18 @@ impl Core {
 
     /// « Proposer à l'équipe »: a member proposes the project to the administrators. Only its name, its addresses and
     /// what `choice` ticks (as counts) go; the rest waits for the answer. A proposal waiting already is given back.
+    /// A gesture: a 429 of the server is waited out, never a proposal sent and said failed.
     pub(crate) async fn team_share_propose(
+        self: &Arc<Self>,
+        project_id: &str,
+        team_id: &str,
+        choice: Option<ShareChoice>,
+    ) -> Result<MyProposal> {
+        escouade_team::client::patiently(self.team_share_propose_now(project_id, team_id, choice))
+            .await
+    }
+
+    async fn team_share_propose_now(
         self: &Arc<Self>,
         project_id: &str,
         team_id: &str,
@@ -247,7 +258,7 @@ impl Core {
     }
 
     /// The projects proposed to this device's administrator that wait for an answer, every team, as this device read
-    /// them last (no server).
+    /// them last (no server; the last ones while a reading holds the team, `teams_views.rs`).
     pub(crate) fn team_project_asks(&self) -> Vec<TeamProjectAsk> {
         let Some(teams) = self.teams_link() else {
             return Vec::new();
@@ -279,8 +290,19 @@ impl Core {
     }
 
     /// An administrator answers a project a member proposed: accepted (its Kanban made and the project written in the
-    /// team's list, kept to `members` when given), or refused with a reason.
+    /// team's list, kept to `members` when given), or refused with a reason. A gesture: it waits for a reading to let go
+    /// of the team, and a 429 of the server is waited out.
     pub(crate) async fn team_project_answer(
+        self: &Arc<Self>,
+        team_id: &str,
+        proposal_id: &str,
+        answer: ProposalAnswer,
+    ) -> Result<()> {
+        escouade_team::client::patiently(self.team_project_answer_now(team_id, proposal_id, answer))
+            .await
+    }
+
+    async fn team_project_answer_now(
         self: &Arc<Self>,
         team_id: &str,
         proposal_id: &str,
@@ -517,15 +539,20 @@ impl Core {
                                 reason: String::new(),
                             });
                         }
-                        Err(e) => self.hub.emit(UiEvent::Toast {
-                            text: tr!(
-                                "{team} a accepté « {name} », mais le partage s’est arrêté : {e}",
-                                "{team} accepted “{name}”, but sharing stopped: {e}",
-                                team = team_name,
-                                name = mine.name,
-                                e = format!("{e:#}")
-                            ),
-                        }),
+                        Err(e) => {
+                            log::warn!(
+                                "team proposal of {project_id}: accepted, the share stopped: {e:#}"
+                            );
+                            self.hub.emit(UiEvent::Toast {
+                                text: tr!(
+                                    "{team} a accepté « {name} », mais le partage s’est arrêté : {e}",
+                                    "{team} accepted “{name}”, but sharing stopped: {e}",
+                                    team = team_name,
+                                    name = mine.name,
+                                    e = format!("{e:#}")
+                                ),
+                            });
+                        }
                     }
                 }
             }

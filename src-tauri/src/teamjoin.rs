@@ -213,6 +213,10 @@ impl Core {
 
     /// An administrator's « Inscrire le Kanban »: the Kanban a member proposed written in the entry of the list.
     pub(crate) async fn team_accept_board(&self, team_id: &str, item_id: &str) -> Result<()> {
+        escouade_team::client::patiently(self.team_accept_board_now(team_id, item_id)).await
+    }
+
+    async fn team_accept_board_now(&self, team_id: &str, item_id: &str) -> Result<()> {
         let teams = self.teams_link().ok_or_else(|| anyhow!("no teams"))?;
         let of = teams.catalog(team_id).await.map_err(|e| anyhow!(e))?;
         let item = of.catalog.get(item_id).cloned().ok_or_else(|| {

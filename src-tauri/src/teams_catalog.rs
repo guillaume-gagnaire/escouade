@@ -39,6 +39,25 @@ fn refused(e: &escouade_team::Error) -> String {
     }
 }
 
+/// The people of a team: each, this device's member (hex), and whether it is an administrator.
+pub type People = (Vec<MemberView>, String, bool);
+
+pub(super) fn people_of(t: &escouade_team::Team) -> Option<People> {
+    let me = t.identity().member;
+    let members = t
+        .members()
+        .ok()?
+        .into_iter()
+        .filter(|(_, role, _)| matches!(role, Role::Admin | Role::Member))
+        .map(|(m, role, _)| MemberView {
+            id: m.to_string(),
+            admin: role == Role::Admin,
+            me: m == me,
+        })
+        .collect();
+    Some((members, me.to_string(), t.is_admin().unwrap_or(false)))
+}
+
 impl Teams {
     /// Reads the team's list after its stream; an administrator's device writes again the projects of an
     /// administrator who left. An error is logged: the team's reading goes on.
@@ -79,55 +98,19 @@ impl Teams {
         }
     }
 
-    /// The people of a team as this device knows them (no server): each, this device's member, and whether it is an
-    /// administrator. None while the team is busy (read again later).
-    pub fn members_view(&self, id: &str) -> Option<(Vec<MemberView>, String, bool)> {
-        let team = self.team(id).ok()?;
-        let t = team.try_lock().ok()?;
-        let me = t.identity().member;
-        let members = t
-            .members()
-            .unwrap_or_default()
-            .into_iter()
-            .filter(|(_, role, _)| matches!(role, Role::Admin | Role::Member))
-            .map(|(m, role, _)| MemberView {
-                id: m.to_string(),
-                admin: role == Role::Admin,
-                me: m == me,
-            })
-            .collect();
-        Some((members, me.to_string(), t.is_admin().unwrap_or(false)))
-    }
-
-    /// The team's list as this device read it last, without the server (TS-7: the Kanban a project of the team joins).
-    pub fn catalog_view(&self, id: &str) -> Option<Catalog> {
-        let team = self.team(id).ok()?;
-        let t = team.try_lock().ok()?;
-        catalog::view(&t).ok()
-    }
-
     /// A member proposes to the administrators the Kanban `board` for the project `project` of the list (TS-7).
     pub async fn propose_board(&self, id: &str, project: &str, board: &str) -> Result<(), String> {
         self.unblocked(id)?;
-        let team = self.team(id)?;
-        let mut t = team.lock().await;
+        let mut t = self.hold(id).await?;
         proposals::propose(&mut t, project, board, super::now())
             .await
             .map(|_| ())
             .map_err(|e| say(&e))
     }
 
-    /// The proposals as this device read them last, without the server (« À toi », the badge of the team).
-    pub fn proposals_view(&self, id: &str) -> Option<Proposals> {
-        let team = self.team(id).ok()?;
-        let t = team.try_lock().ok()?;
-        proposals::view(&t).ok()
-    }
-
     /// The proposals read from the server (offline: as this device read them last).
     pub async fn proposals(&self, id: &str) -> Result<Proposals, String> {
-        let team = self.team(id)?;
-        let mut t = team.lock().await;
+        let mut t = self.hold(id).await?;
         match proposals::sync(&mut t).await {
             Ok(p) => Ok(p),
             Err(e) => {
@@ -148,8 +131,7 @@ impl Teams {
         author: &str,
     ) -> Result<String, String> {
         self.unblocked(id)?;
-        let team = self.team(id)?;
-        let mut t = team.lock().await;
+        let mut t = self.hold(id).await?;
         proposals::propose_project(&mut t, name, repos, prefix, offer, author, super::now())
             .await
             .map(|(pid, _)| pid)
@@ -165,8 +147,7 @@ impl Teams {
         reason: &str,
     ) -> Result<Proposals, String> {
         self.unblocked(id)?;
-        let team = self.team(id)?;
-        let mut t = team.lock().await;
+        let mut t = self.hold(id).await?;
         proposals::answer_project(&mut t, proposal, item, reason, super::now())
             .await
             .map_err(|e| say(&e))
@@ -183,8 +164,7 @@ impl Teams {
     ) -> Result<String, String> {
         use escouade_team::crypto::ObjectId;
         self.unblocked(id)?;
-        let team = self.team(id)?;
-        let mut t = team.lock().await;
+        let mut t = self.hold(id).await?;
         let pid = t.create_project(members).await.map_err(|e| say(&e))?;
         let o = ObjectId(pid.0);
         t.set_field(pid, o, "prefix", serde_json::json!(prefix))
@@ -202,8 +182,7 @@ impl Teams {
 
     /// The team's list, read from the server (offline: as this device read it last).
     pub async fn catalog(&self, id: &str) -> Result<CatalogOf, String> {
-        let team = self.team(id)?;
-        let mut t = team.lock().await;
+        let mut t = self.hold(id).await?;
         let catalog = match catalog::sync(&mut t).await {
             Ok(c) => c,
             Err(e) => {
@@ -225,8 +204,7 @@ impl Teams {
         listed: Listed,
     ) -> Result<(String, CatalogOf), String> {
         self.unblocked(id)?;
-        let team = self.team(id)?;
-        let mut t = team.lock().await;
+        let mut t = self.hold(id).await?;
         let (pid, catalog) = catalog::put(&mut t, project, listed, super::now())
             .await
             .map_err(|e| refused(&e))?;
@@ -236,8 +214,7 @@ impl Teams {
     /// An administrator takes a project out of the list.
     pub async fn catalog_remove(&self, id: &str, project: &str) -> Result<CatalogOf, String> {
         self.unblocked(id)?;
-        let team = self.team(id)?;
-        let mut t = team.lock().await;
+        let mut t = self.hold(id).await?;
         let catalog = catalog::remove(&mut t, project, super::now())
             .await
             .map_err(|e| say(&e))?;
@@ -246,8 +223,7 @@ impl Teams {
 
     /// « Réessayer » after an alarm of the list.
     pub async fn catalog_retry(&self, id: &str) -> Result<CatalogOf, String> {
-        let team = self.team(id)?;
-        let mut t = team.lock().await;
+        let mut t = self.hold(id).await?;
         let catalog = catalog::retry(&mut t).await.map_err(|e| say(&e))?;
         Ok(self.catalog_of(id, &t, catalog))
     }

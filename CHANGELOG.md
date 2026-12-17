@@ -6,6 +6,7 @@ Pour écrire une entrée : une ou deux phrases courtes, pour un lecteur humain. 
 
 ## [Non publié]
 
+- Équipe : un projet proposé par un membre reste dans « À toi » pendant que l’équipe se lit, et « Accepter » ne répond plus « C’est déjà réglé ailleurs » quand le serveur est lent.
 - Rupture, pour qui héberge un serveur d’équipe installé avant la 2.3.0-beta.23 : l’app ne l’ouvre plus. Avant de mettre l’app à jour, fais « Ramener en local » sur chaque projet partagé, puis réinstalle le serveur sur un volume vide, prends-le depuis Réglages › Serveurs et partage de nouveau.
 - Équipe : un serveur d’équipe ouvert sur Internet borne les comptes, les demandes d’entrée et les équipes qu’un inconnu peut créer, et l’app dit quand réessayer. Son hébergeur peut relever ces bornes, par exemple pour un bureau derrière une seule adresse.
 - Équipe : avec le code d’équipe, on voit l’équipe, on donne son nom et un mot, et on demande à entrer. Un administrateur fait entrer en un clic depuis « À toi » ou Membres ; le serveur ne lit ni le nom ni le mot, et ne peut pas fabriquer une demande.

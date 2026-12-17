@@ -1,8 +1,8 @@
 ---
 title: "Les projets de l'équipe"
 subject: "serveur-equipe"
-sources: ["docs/TEAM-SERVER.md §5, §2.2, §2.6, §2.7, §3.8, §14, §16 (TS-8, TS-7, TS-18)","docs/TEAM-UX.md §1, §5, §7 (TU-1, TU-3, TU-4, TU-5, TU-8)","docs/TEAM-MULTI.md §2, §11 (MT-0)","crates/escouade-team/src/catalog.rs, crates/escouade-team/src/proposals.rs, crates/escouade-team/src/fuzzing/catalog.rs","src-tauri/src/team_projects.rs, src-tauri/src/teams_catalog.rs, src-tauri/src/teamjoin.rs, src-tauri/src/teamshare.rs, src-tauri/src/teampropose.rs","src/components/inbox/TeamProjectAsk.svelte","src/components/team/ShareButton.svelte, src/components/team/ShareBubble.svelte, src/lib/team-share.svelte.ts","src-tauri/src/teamhome.rs","src/components/team/TeamProjects.svelte, src/components/team/TeamClone.svelte, src/lib/team-projects.ts"]
-tickets: ["ESC-480","ESC-493","ESC-519","ESC-60","ESC-62","ESC-63","ESC-64","ESC-67","ESC-858"]
+sources: ["docs/TEAM-SERVER.md §5, §2.2, §2.6, §2.7, §3.8, §14, §16 (TS-8, TS-7, TS-18)","docs/TEAM-UX.md §1, §5, §7 (TU-1, TU-3, TU-4, TU-5, TU-8)","docs/TEAM-MULTI.md §2, §11 (MT-0)","crates/escouade-team/src/catalog.rs, crates/escouade-team/src/proposals.rs, crates/escouade-team/src/fuzzing/catalog.rs","src-tauri/src/team_projects.rs, src-tauri/src/teams_catalog.rs, src-tauri/src/teams_views.rs, src-tauri/src/teamjoin.rs, src-tauri/src/teamshare.rs, src-tauri/src/teampropose.rs","src/components/inbox/TeamProjectAsk.svelte","src/components/team/ShareButton.svelte, src/components/team/ShareBubble.svelte, src/lib/team-share.svelte.ts","src-tauri/src/teamhome.rs","src/components/team/TeamProjects.svelte, src/components/team/TeamClone.svelte, src/lib/team-projects.ts"]
+tickets: ["ESC-480","ESC-493","ESC-519","ESC-60","ESC-62","ESC-63","ESC-64","ESC-67","ESC-858","ESC-919"]
 decisions: [186,194,199]
 compared: null
 ---
@@ -119,9 +119,12 @@ Un membre propose un projet du poste à l'équipe ; un administrateur l'accepte 
   - **« Refuser »**, avec une raison facultative.
 
   Un projet que la liste tient déjà (par un de ses dépôts) n'y est pas écrit deux fois : l'acceptation nomme cette entrée.
+
+  **La ligne reste pendant une lecture de l'équipe** (ESC-919), longue avec un serveur lointain : « À toi » montre ce que le poste a lu en dernier, et un geste attend la fin de la lecture au lieu de dire la proposition réglée ailleurs. Elle part une fois la réponse lue, d'ici ou d'ailleurs, et dès que l'équipe est quittée, retirée du poste ou effacée.
+- **Proposer et répondre attendent un serveur qui demande de patienter** (429), au lieu d'échouer.
 - **La réponse** est une entrée du même flux. Elle ne compte que signée par un administrateur, jamais par l'auteur de la proposition : un membre qui accepte (sa proposition ou une autre) est refusé, et une réponse écrite à la main par un membre n'est pas lue. La première réponse lue est la seule.
 - **Après la réponse**, à la lecture suivante de l'équipe :
-  - **acceptée**, le poste du membre fait le partage seul, avec le choix qu'il avait gardé : rattacher, suivre le Kanban, verser. Il le dit (« Acme a accepté « api » : il est partagé. »). Hors ligne, il reprend à une lecture suivante, au plus une fois par minute ;
+  - **acceptée**, le poste du membre fait le partage seul, avec le choix qu'il avait gardé : rattacher, suivre le Kanban, verser. Il le dit (« Acme a accepté « api » : il est partagé. »). Hors ligne, il reprend à une lecture suivante, au plus une fois par minute ; un partage arrêté est dit, et sa raison écrite dans le journal de l'app ;
   - **refusée**, il le dit avec la raison (« Acme a refusé « api » : … »), et l'aperçu du partage la montre jusqu'à ce que le membre propose de nouveau.
 
 ## Ce que voit le serveur

@@ -79,3 +79,22 @@ export async function startTeamServer(
   await stop();
   throw new Error(`escouade-team-server did not answer on ${host}`);
 }
+
+/** `host` as a far server: a relay on this machine that holds each send to it `ms` back, in order; its answers come at once. */
+export async function slowRelay(host: string, ms: number): Promise<{ host: string; close(): void }> {
+  const [address, port] = host.split(':');
+  const relay = net.createServer((from) => {
+    const to = net.connect(Number(port), address);
+    from.on('data', (sent) => setTimeout(() => to.writable && to.write(sent), ms));
+    to.pipe(from);
+    for (const [one, other] of [
+      [from, to],
+      [to, from],
+    ]) {
+      one.on('close', () => other.destroy());
+      one.on('error', () => other.destroy());
+    }
+  });
+  await new Promise<void>((up) => relay.listen(0, '127.0.0.1', up));
+  return { host: `127.0.0.1:${(relay.address() as net.AddressInfo).port}`, close: () => void relay.close() };
+}

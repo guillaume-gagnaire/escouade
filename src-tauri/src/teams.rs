@@ -1015,6 +1015,8 @@ pub struct Teams {
     managed: Mutex<BTreeMap<String, team_server::Managed>>,
     /// The backups and the restorations of servers, by host.
     transfers: Mutex<BTreeMap<String, TeamServerTransfer>>,
+    /// What each team's views last were, shown while a reading holds the team (ESC-919).
+    views: Mutex<BTreeMap<String, team_views::Views>>,
     /// Held by « Retirer » while it works: a reading does not end the same removal meanwhile (ESC-914). When a reading last
     /// tried each one that is not ended, by team and member (ESC-917).
     removals: tokio::sync::Mutex<BTreeMap<(String, String), std::time::Instant>>,
@@ -1091,6 +1093,8 @@ pub use team_requests::{
 };
 #[path = "teams_plugins.rs"]
 mod team_plugins;
+#[path = "teams_views.rs"]
+mod team_views;
 pub use team_costs::month_now;
 pub use team_heard::{full_every as heard_full_every, Plan as ReadPlan};
 pub use team_plugins::StoreOf;
@@ -1163,6 +1167,7 @@ impl Teams {
             said_certs: Mutex::default(),
             managed: Mutex::default(),
             transfers: Mutex::default(),
+            views: Mutex::default(),
             removals: Default::default(),
         };
         let known = teams.known.lock().clone();
@@ -1180,6 +1185,7 @@ impl Teams {
                 .and_then(|setup| Team::open(setup, id).map_err(|e| say(&e)));
             match opened {
                 Ok(team) => {
+                    teams.keep_views(&k.id, &team);
                     teams
                         .open
                         .lock()
@@ -1293,6 +1299,7 @@ impl Teams {
             all.push(known);
         }
         self.save();
+        self.keep_views(&id, &team);
         self.open
             .lock()
             .insert(id, Arc::new(tokio::sync::Mutex::new(team)));
@@ -2093,7 +2100,7 @@ impl Teams {
         let team = self.team(id)?;
         let mut blocking = None;
         let done = {
-            let mut t = team.lock().await;
+            let mut t = self.hold(id).await?;
             // Asked by the code and not in (MT-6): where the request stands, nothing of the team.
             let plan = match self.hear_asking(id, &mut t, plan.clone()).await {
                 team_requests::Heard::Read(plan) => plan,
@@ -2299,6 +2306,7 @@ impl Teams {
         self.forget_settings(id);
         self.forget_breakers(id);
         self.forget_requests(id);
+        self.forget_views(id);
         if said {
             log::info!("teams: a team {ended}");
         }
@@ -2358,6 +2366,7 @@ impl Teams {
         self.forget_settings(id);
         self.forget_breakers(id);
         self.forget_requests(id);
+        self.forget_views(id);
         self.cost_views.lock().remove(id);
         self.cost_members.lock().remove(id);
         self.known.lock().retain(|k| k.id != id);

@@ -6,6 +6,9 @@
 // written in `.escouade.yml`, the button says « Acme ». Run at 1440 (the window's own size) and at 1024
 // (`ESCOUADE_E2E_VIEWPORT=1024x728`).
 //
+// The second test puts the server far away (`SLOW_MS` before each send reaches it, ESC-919): a reading then holds the team
+// nearly all the time, and the proposal must stay in « À toi » and be accepted all the same.
+//
 // The server's port: the worktree's range (`ESCOUADE_PORT_BASE` + 4, as `team-share.spec.ts`: the specs run one at a
 // time) when the run has one, else one the system gives.
 
@@ -16,9 +19,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Page } from '@playwright/test';
-import { addProject, expect, test } from './fixture';
+import { addProject, expect, test, type App } from './fixture';
 import { letIn } from './team-admit';
-import { hasTestTeam } from './team-server-bin';
+import { hasTestTeam, slowRelay } from './team-server-bin';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const SERVER = path.join(ROOT, 'src-tauri', 'target', 'debug', `escouade-team-server${process.platform === 'win32' ? '.exe' : ''}`);
@@ -34,7 +37,11 @@ const git = (cwd: string, ...args: string[]) =>
 
 let server: ChildProcess | null = null;
 let host = '';
-let token = '';
+/** The same server, far away. */
+let slow: Awaited<ReturnType<typeof slowRelay>> | null = null;
+const SLOW_MS = 60;
+/** One to make a team with, for each test. */
+let tokens: string[] = [];
 let dir = '';
 
 async function freePort(): Promise<number> {
@@ -68,10 +75,10 @@ test.beforeAll(async () => {
   git(ORIGIN, 'clone', '-q', '--bare', work, BARE);
 
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'team-propose-'));
-  const out = execFileSync(SERVER, ['test-team', '--data', dir], { encoding: 'utf8' });
-  token = /^\s{4}(\S+)\s*$/m.exec(out)![1];
+  tokens = [0, 1].map(() => /^\s{4}(\S+)\s*$/m.exec(execFileSync(SERVER, ['test-team', '--data', dir], { encoding: 'utf8' }))![1]);
   host = `127.0.0.1:${await freePort()}`;
   server = spawn(SERVER, ['serve', '--data', dir, '--listen', host], { stdio: 'ignore' });
+  slow = await slowRelay(host, SLOW_MS);
   for (let i = 0; i < 100; i++) {
     try {
       if ((await fetch(`http://${host}/healthz`)).ok) return;
@@ -84,6 +91,7 @@ test.beforeAll(async () => {
 });
 
 test.afterAll(async () => {
+  slow?.close();
   if (server?.pid) {
     const gone = new Promise((r) => server!.once('exit', r));
     if (process.platform === 'win32') {
@@ -127,14 +135,12 @@ function withSettings(data: string, over: Record<string, unknown>, from = data) 
   fs.writeFileSync(path.join(data, 'settings.json'), JSON.stringify({ ...settings, ...over }));
 }
 
-test('a member proposes the project open with « Proposer à Acme »; accepted in « À toi », their device shares it alone', async ({
-  app,
-}) => {
-  test.setTimeout(600_000);
+/** A team of Léa's on the server `at`, Bob let in as a member, his app open on his clone of « facturation ». */
+async function bobInTheTeam(app: App, at: string, token: string) {
   let page = app.page;
 
   const created = await ipc<{ team: { id: string } }>(page, 'team_create', {
-    server: host,
+    server: at,
     token,
     name: 'Acme',
     escrowPublic: null,
@@ -160,28 +166,12 @@ test('a member proposes the project open with « Proposer à Acme »; accepted i
   git(app.root, 'clone', '-q', BARE, repo);
   git(repo, 'remote', 'set-url', 'origin', URL);
   await addProject(page, repo, { name: 'facturation', firstAgent: false });
+  return { page, team, bobData, repo };
+}
 
-  // The bubble: « Proposer à Acme », and no « Partager avec Acme ».
-  const button = page.getByTestId('share-button');
-  await expect(button).toHaveAttribute('data-state', 'share', { timeout: 30_000 });
-  await button.click();
-  const bubble = page.getByRole('dialog', { name: 'Partager facturation' });
-  const propose = bubble.getByRole('button', { name: 'Proposer à Acme' });
-  await expect(propose).toBeEnabled({ timeout: 30_000 });
-  await expect(bubble.getByRole('button', { name: 'Partager avec Acme' })).toHaveCount(0);
-  await expect(bubble.getByTestId('share-blocks')).toHaveCount(0);
-  await bubble.getByTestId('share-detail').click();
-  const detail = page.getByRole('dialog', { name: 'Partager facturation : le détail' });
-  await expect(detail).toContainText('Rien ne part avant la réponse d’un administrateur.');
-  await detail.getByRole('button', { name: 'Proposer à Acme' }).click();
-  await expect(page.getByTestId('share-proposal')).toHaveText('Proposé à Acme · en attente', { timeout: 30_000 });
-  // Nothing written: no key `team`, the project still this device's.
-  expect(fs.existsSync(path.join(repo, '.escouade.yml'))).toBe(false);
-  await page.keyboard.press('Escape');
-  await expect(button).toHaveAttribute('data-state', 'share');
-
-  // Léa finds it in « À toi », and accepts it: the box's tile is in the rail, with a project of hers.
-  page = await app.restartAs(app.data);
+/** Léa's app open on the proposal, in « À toi »: the box's tile is in the rail, with a project of hers. */
+async function leaReadsIt(app: App) {
+  const page = await app.restartAs(app.data);
   const notes = path.join(app.root, 'notes');
   fs.mkdirSync(notes, { recursive: true });
   git(notes, 'init', '-q', '-b', 'main');
@@ -202,6 +192,51 @@ test('a member proposes the project open with « Proposer à Acme »; accepted i
   await row.click();
   const pane = page.getByTestId('ivw-pane');
   await expect(pane).toContainText(URL);
+  return { page, row, pane };
+}
+
+/** The keychain keeps nothing of the test: the teams of both devices forgotten. */
+async function forgetTeams(app: App, bobData: string) {
+  const forget = (p: Page) =>
+    p.evaluate(async () => {
+      const ipc = (window as unknown as { __TAURI_INTERNALS__: { invoke(c: string, a?: unknown): Promise<unknown> } }).__TAURI_INTERNALS__;
+      const list = (await ipc.invoke('team_list')) as { id: string }[];
+      for (const t of list) await ipc.invoke('team_forget', { team: t.id });
+    });
+  await forget(await app.restartAs(bobData));
+  await forget(await app.restartAs(app.data));
+}
+
+test('a member proposes the project open with « Proposer à Acme »; accepted in « À toi », their device shares it alone', async ({
+  app,
+}) => {
+  test.setTimeout(600_000);
+  const bob = await bobInTheTeam(app, host, tokens[0]);
+  const { team, bobData, repo } = bob;
+  let page = bob.page;
+
+  // The bubble: « Proposer à Acme », and no « Partager avec Acme ».
+  const button = page.getByTestId('share-button');
+  await expect(button).toHaveAttribute('data-state', 'share', { timeout: 30_000 });
+  await button.click();
+  const bubble = page.getByRole('dialog', { name: 'Partager facturation' });
+  const propose = bubble.getByRole('button', { name: 'Proposer à Acme' });
+  await expect(propose).toBeEnabled({ timeout: 30_000 });
+  await expect(bubble.getByRole('button', { name: 'Partager avec Acme' })).toHaveCount(0);
+  await expect(bubble.getByTestId('share-blocks')).toHaveCount(0);
+  await bubble.getByTestId('share-detail').click();
+  const detail = page.getByRole('dialog', { name: 'Partager facturation : le détail' });
+  await expect(detail).toContainText('Rien ne part avant la réponse d’un administrateur.');
+  await detail.getByRole('button', { name: 'Proposer à Acme' }).click();
+  await expect(page.getByTestId('share-proposal')).toHaveText('Proposé à Acme · en attente', { timeout: 30_000 });
+  // Nothing written: no key `team`, the project still this device's.
+  expect(fs.existsSync(path.join(repo, '.escouade.yml'))).toBe(false);
+  await page.keyboard.press('Escape');
+  await expect(button).toHaveAttribute('data-state', 'share');
+
+  const lea = await leaReadsIt(app);
+  const { row, pane } = lea;
+  page = lea.page;
   await pane.getByRole('button', { name: 'Accepter' }).click();
   await expect(row).toHaveCount(0, { timeout: 60_000 });
   await page.keyboard.press('Escape');
@@ -217,14 +252,39 @@ test('a member proposes the project open with « Proposer à Acme »; accepted i
   await expect(shared).toHaveAttribute('data-state', 'shared', { timeout: 60_000 });
   await expect(shared).toContainText('Acme');
 
-  // The keychain keeps nothing of the test.
-  const forget = (p: Page) =>
-    p.evaluate(async () => {
-      const ipc = (window as unknown as { __TAURI_INTERNALS__: { invoke(c: string, a?: unknown): Promise<unknown> } }).__TAURI_INTERNALS__;
-      const list = (await ipc.invoke('team_list')) as { id: string }[];
-      for (const t of list) await ipc.invoke('team_forget', { team: t.id });
-    });
-  await forget(page);
-  page = await app.restartAs(app.data);
-  await forget(page);
+  await forgetTeams(app, bobData);
+});
+
+test('with a server far away, the proposal stays in « À toi » while the team is read, and « Accepter » accepts it', async ({ app }) => {
+  test.setTimeout(600_000);
+  const { page: bobs, team, bobData } = await bobInTheTeam(app, slow!.host, tokens[1]);
+  let project = '';
+  await expect
+    .poll(() => {
+      const state = JSON.parse(fs.readFileSync(path.join(bobData, 'state.json'), 'utf8')) as { projects: { id: string }[] };
+      return (project = state.projects[0]?.id ?? '');
+    })
+    .not.toBe('');
+  await ipc(bobs, 'team_share_propose', { project, team, choice: null });
+
+  const { page, row, pane } = await leaReadsIt(app);
+  // Read again and again (every 800 ms here): it never goes.
+  const missing = await page.evaluate(async () => {
+    const ipc = (window as unknown as { __TAURI_INTERNALS__: { invoke(c: string, a?: unknown): Promise<unknown> } }).__TAURI_INTERNALS__;
+    let gone = 0;
+    for (let i = 0; i < 60; i++) {
+      if (((await ipc.invoke('team_project_asks')) as unknown[]).length !== 1) gone++;
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    return gone;
+  });
+  expect(missing).toBe(0);
+  await pane.getByRole('button', { name: 'Accepter' }).click();
+  await expect(row).toHaveCount(0, { timeout: 60_000 });
+  // Accepted, not merely gone: the project is in the team's list.
+  const listed = await ipc<{ projects: { name: string }[] }>(page, 'team_projects', { team });
+  expect(listed.projects.map((p) => p.name)).toEqual(['facturation']);
+  await expect.poll(async () => (await ipc<unknown[]>(page, 'team_project_asks')).length).toBe(0);
+
+  await forgetTeams(app, bobData);
 });

@@ -317,6 +317,204 @@ async fn a_refusal_says_why_and_a_restricted_access_keeps_the_project_to_its_mem
     w.task.abort();
 }
 
+/// Holds a team as a reading that waits for a server far away does.
+async fn held(
+    teams: &crate::teams::Teams,
+    team: &str,
+) -> tokio::sync::OwnedMutexGuard<escouade_team::Team> {
+    teams.team(team).unwrap().lock_owned().await
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn while_a_reading_holds_the_team_the_proposal_stays_and_accept_waits_for_it() {
+    let w = two("proposeheld").await;
+    w.ha.core.settings.write().mcp_enabled = true;
+    let (hb, pb, pb_path) = bob_side(&w, "proposeheld").await;
+    remote(&pb_path, "origin", ORIGIN);
+    hb.core
+        .team_share_propose(&pb.id, &w.team, None)
+        .await
+        .unwrap();
+    // Read by the team's reading alone, as the app does.
+    w.alice.sync(&w.team).await.unwrap();
+
+    let reading = held(&w.alice, &w.team).await;
+    let asks = w.ha.core.team_project_asks();
+    assert_eq!(asks.len(), 1, "the proposal stays while the team is read");
+    assert_eq!(asks[0].members.len(), 2);
+    assert!(w.alice.catalog_view(&w.team).is_some());
+    assert!(w.alice.plugins_view(&w.team).is_some());
+
+    // Longer than anything the box waits for by itself: « Accepter » waits for the team.
+    let key = format!("teamproject:{}:{}", w.team, asks[0].proposal.id);
+    let core = w.ha.core.clone();
+    let act = tokio::spawn(async move { core.inbox_view_act(&key, ViewAct::Accept).await });
+    tokio::time::sleep(std::time::Duration::from_millis(3500)).await;
+    assert!(!act.is_finished(), "it waits for the team");
+    drop(reading);
+    act.await.unwrap().unwrap();
+    assert_eq!(listed(&w).await.len(), 1, "accepted");
+
+    // Answered: gone from the next view, a reading under way or not.
+    let _reading = held(&w.alice, &w.team).await;
+    assert!(w.ha.core.team_project_asks().is_empty());
+    assert_eq!(
+        w.alice.catalog_view(&w.team).unwrap().projects.len(),
+        1,
+        "the list as the gesture left it"
+    );
+    w.task.abort();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_views_kept_follow_an_answer_given_elsewhere_and_go_with_the_team() {
+    let w = two("proposekept").await;
+    // Another administrator, there before the proposal: who comes later does not read it.
+    let dir = tempfile::tempdir().unwrap();
+    let store = Arc::new(crate::integrations::secrets::MemoryStore::default());
+    let carol = crate::teamboard::tests::teams(&dir.path().join("c"), store);
+    let invite = w.alice.invite(&w.team, "admin", None).await.unwrap();
+    carol.join(&invite.url, "ACME").await.unwrap();
+    crate::teams_tests::let_in(&w.alice, &carol, &w.team).await;
+    let (hb, pb, pb_path) = bob_side(&w, "proposekept").await;
+    remote(&pb_path, "origin", ORIGIN);
+    let mine = hb
+        .core
+        .team_share_propose(&pb.id, &w.team, None)
+        .await
+        .unwrap();
+    w.alice.sync(&w.team).await.unwrap();
+    {
+        let _reading = held(&w.alice, &w.team).await;
+        assert_eq!(w.ha.core.team_project_asks().len(), 1);
+    }
+
+    // Carol answers from her computer: Alice's next reading takes the line away.
+    carol.sync(&w.team).await.unwrap();
+    carol
+        .answer_project(&w.team, &mine.id, None, "Pas maintenant")
+        .await
+        .unwrap();
+    w.alice.sync(&w.team).await.unwrap();
+    {
+        let _reading = held(&w.alice, &w.team).await;
+        assert!(
+            w.ha.core.team_project_asks().is_empty(),
+            "answered elsewhere"
+        );
+        let kept = w.alice.proposals_view(&w.team).unwrap();
+        assert!(kept.project(&mine.id).unwrap().answer.is_some());
+    }
+
+    // Left (« Quitter »), then taken off the computer.
+    let nothing = |teams: &crate::teams::Teams| {
+        assert!(teams.proposals_view(&w.team).is_none());
+        assert!(teams.members_view(&w.team).is_none());
+        assert!(teams.catalog_view(&w.team).is_none());
+        assert!(teams.plugins_view(&w.team).is_none());
+        assert!(!teams.views_kept(&w.team));
+    };
+    assert!(w.bob.views_kept(&w.team));
+    w.bob.leave(&w.team).await.unwrap();
+    nothing(&w.bob);
+    assert!(carol.views_kept(&w.team));
+    carol.forget(&w.team).await.unwrap();
+    nothing(&carol);
+    // Over: the team erased.
+    assert!(w.alice.views_kept(&w.team));
+    w.alice.delete(&w.team, "ACME").await.unwrap();
+    nothing(&w.alice);
+    assert!(w.ha.core.team_project_asks().is_empty());
+    w.task.abort();
+}
+
+/// What the log was told in this process (nextest runs each test in its own).
+static LOGGED: parking_lot::Mutex<Vec<String>> = parking_lot::Mutex::new(Vec::new());
+
+struct Capture;
+
+impl log::Log for Capture {
+    fn enabled(&self, _: &log::Metadata) -> bool {
+        true
+    }
+    fn log(&self, r: &log::Record) {
+        LOGGED.lock().push(format!("{} {}", r.level(), r.args()));
+    }
+    fn flush(&self) {}
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_server_that_asks_to_wait_is_waited_for_and_a_share_stopped_says_why_in_the_log() {
+    let logged = log::set_logger(&Capture).is_ok();
+    log::set_max_level(log::LevelFilter::Warn);
+    let w = two("proposebusy").await;
+    w.ha.core.settings.write().mcp_enabled = true;
+    let (hb, pb, pb_path) = bob_side(&w, "proposebusy").await;
+    remote(&pb_path, "origin", ORIGIN);
+
+    // Proposed: the 429 comes once the proposal is written. Said failed, it would go twice.
+    w.busy_after_the_next_write();
+    let mine = hb
+        .core
+        .team_share_propose(&pb.id, &w.team, None)
+        .await
+        .unwrap();
+    assert!(w.was_busy());
+    assert_eq!(hb.core.team_proposal_mine(&pb.id).unwrap().id, mine.id);
+
+    // Refused, by a server that asks to wait first.
+    let views = alice_box(&w).await;
+    assert_eq!(views.len(), 1);
+    w.busy_at_the_next_read();
+    w.ha.core
+        .inbox_view_act(&views[0].key, ViewAct::Decline { reason: None })
+        .await
+        .unwrap();
+    assert!(w.was_busy());
+    assert!(alice_box(&w).await.is_empty(), "answered");
+
+    // Proposed again, and accepted.
+    bob_follows_until(&w, &hb, "refused", || {
+        hb.core
+            .team_proposal_mine(&pb.id)
+            .is_some_and(|m| m.state == ProposedState::Refused)
+    })
+    .await;
+    hb.core
+        .team_share_propose(&pb.id, &w.team, None)
+        .await
+        .unwrap();
+    let views = alice_box(&w).await;
+    assert_eq!(views.len(), 1);
+    w.ha.core
+        .inbox_view_act(&views[0].key, ViewAct::Accept)
+        .await
+        .unwrap();
+    assert_eq!(listed(&w).await.len(), 1);
+
+    // Accepted, the share stops at its Kanban (by this follow or the one its reading started): the log says why.
+    crate::teamshare::BEFORE_STEP.lock().push((
+        pb.id.clone(),
+        Box::new(|_, step| match step {
+            crate::teamshare::ShareStep::Board => Err(anyhow!("the server is out of reach")),
+            _ => Ok(()),
+        }),
+    ));
+    let start = format!(
+        "WARN team proposal of {}: accepted, the share stopped: ",
+        pb.id
+    );
+    bob_follows_until(&w, &hb, "stopped and logged", || {
+        !logged
+            || LOGGED
+                .lock()
+                .iter()
+                .any(|l| l.starts_with(&start) && l.contains("the server is out of reach"))
+    })
+    .await;
+    w.task.abort();
+}
+
 /// Alice's box « À toi »: the requests to enter her team (TU-6).
 async fn admissions_in_box(w: &Two) -> Vec<crate::inboxviews::InboxItem> {
     w.alice.sync(&w.team).await.unwrap();

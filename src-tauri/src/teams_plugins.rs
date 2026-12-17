@@ -27,7 +27,7 @@ impl Teams {
         }
     }
 
-    fn store_of(&self, id: &str, t: &escouade_team::Team, store: Store) -> StoreOf {
+    pub(super) fn store_of(&self, id: &str, t: &escouade_team::Team, store: Store) -> StoreOf {
         StoreOf {
             name: self.known(id).map(|k| k.name).unwrap_or_default(),
             admin: t.is_admin().unwrap_or(false),
@@ -40,18 +40,9 @@ impl Teams {
         }
     }
 
-    /// The team's store as this device read it last, without the server.
-    pub fn plugins_view(&self, id: &str) -> Option<StoreOf> {
-        let team = self.team(id).ok()?;
-        let t = team.try_lock().ok()?;
-        let store = plugins::view(&t).ok()?;
-        Some(self.store_of(id, &t, store))
-    }
-
     /// The team's store, read from the server (offline: as this device read it last).
     pub async fn plugins_store(&self, id: &str) -> Result<StoreOf, String> {
-        let team = self.team(id)?;
-        let mut t = team.lock().await;
+        let mut t = self.hold(id).await?;
         let store = match plugins::sync(&mut t).await {
             Ok(s) => s,
             Err(e) => {
@@ -70,8 +61,7 @@ impl Teams {
         namespace: &str,
     ) -> Result<StoreOf, String> {
         self.unblocked(id)?;
-        let team = self.team(id)?;
-        let mut t = team.lock().await;
+        let mut t = self.hold(id).await?;
         let store = plugins::declare(&mut t, keys, namespace, super::now())
             .await
             .map_err(|e| say(&e))?;
@@ -87,8 +77,7 @@ impl Teams {
         module: Option<&[u8]>,
     ) -> Result<(String, StoreOf), String> {
         self.unblocked(id)?;
-        let team = self.team(id)?;
-        let mut t = team.lock().await;
+        let mut t = self.hold(id).await?;
         let (sid, store) = plugins::submit(&mut t, submission, archive, module, super::now())
             .await
             .map_err(|e| say(&e))?;
@@ -104,8 +93,7 @@ impl Teams {
         module: Option<[u8; 16]>,
         module_sha256: Option<&str>,
     ) -> Result<(Vec<u8>, Option<Vec<u8>>), String> {
-        let team = self.team(id)?;
-        let mut t = team.lock().await;
+        let mut t = self.hold(id).await?;
         plugins::files(&mut t, archive, archive_sha256, module, module_sha256)
             .await
             .map_err(|e| say(&e))
@@ -120,8 +108,7 @@ impl Teams {
         key: &SigningKey,
     ) -> Result<StoreOf, String> {
         self.unblocked(id)?;
-        let team = self.team(id)?;
-        let mut t = team.lock().await;
+        let mut t = self.hold(id).await?;
         let sign = |bytes: &[u8], comment: &str| key.sign(bytes, comment);
         let store = plugins::publish(&mut t, submission, digest, &sign, super::now())
             .await
@@ -137,8 +124,7 @@ impl Teams {
         minisig: String,
     ) -> Result<StoreOf, String> {
         self.unblocked(id)?;
-        let team = self.team(id)?;
-        let mut t = team.lock().await;
+        let mut t = self.hold(id).await?;
         let store = plugins::revoke(&mut t, json, minisig, super::now())
             .await
             .map_err(|e| say(&e))?;
@@ -147,8 +133,7 @@ impl Teams {
 
     /// A proposal set aside.
     pub async fn plugins_dismiss(&self, id: &str, submission: &str) -> Result<StoreOf, String> {
-        let team = self.team(id)?;
-        let mut t = team.lock().await;
+        let mut t = self.hold(id).await?;
         let store = plugins::dismiss(&mut t, submission, "", super::now())
             .await
             .map_err(|e| say(&e))?;
@@ -157,8 +142,7 @@ impl Teams {
 
     /// « Réessayer » after an alarm of the store.
     pub async fn plugins_retry(&self, id: &str) -> Result<StoreOf, String> {
-        let team = self.team(id)?;
-        let mut t = team.lock().await;
+        let mut t = self.hold(id).await?;
         let store = plugins::retry(&mut t).await.map_err(|e| say(&e))?;
         Ok(self.store_of(id, &t, store))
     }
