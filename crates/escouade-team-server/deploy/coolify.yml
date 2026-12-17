@@ -53,6 +53,8 @@ services:
     cap_drop:
       - ALL
     stop_grace_period: 30s
+    # Half of it is the budget the server holds for its clients (ESCOUADE_TEAM_MEMORY_BUDGET, 268435456 bytes): with more
+    # memory, raise both.
     mem_limit: 512m
     pids_limit: 256
 

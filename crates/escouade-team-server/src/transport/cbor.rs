@@ -15,7 +15,12 @@ pub const CONTENT_TYPE: &str = "application/cbor";
 pub const DEFAULT_MAX: usize = 64 << 10;
 
 pub fn encode(value: &impl Serialize) -> Vec<u8> {
-    let mut out = Vec::new();
+    encode_sized(value, 0)
+}
+
+/// `encode`, in a buffer of `expected` bytes from the start: a large answer is not there twice while its buffer grows.
+pub fn encode_sized(value: &impl Serialize, expected: usize) -> Vec<u8> {
+    let mut out = Vec::with_capacity(expected);
     ciborium::into_writer(value, &mut out).expect("a value of ours encodes");
     out
 }
@@ -54,7 +59,7 @@ where
             .extensions()
             .get::<body::Max>()
             .map_or(DEFAULT_MAX, |m| m.0);
-        let bytes = body::read(req, max).await?;
+        let bytes = body::read_held(req, max, 2).await?;
         decode(&bytes).map(Cbor)
     }
 }

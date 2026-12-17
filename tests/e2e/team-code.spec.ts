@@ -186,7 +186,9 @@ test('a newcomer asks with the team code; let in with one click, then by the six
   const window = await openTeam(page, { name: bureau.name, tab: 'Réglages' });
   const verify = window.getByRole('switch', { name: 'Vérifier chaque arrivée' });
   await verify.click();
-  await expect(verify).toHaveAttribute('aria-checked', 'true', { timeout: 30_000 });
+  // Shown on from the click, and usable again once the code's card says it on the server: what Malik reads next.
+  await expect(verify).toBeEnabled({ timeout: 30_000 });
+  await expect(verify).toHaveAttribute('aria-checked', 'true');
   await page.keyboard.press('Escape');
 
   for (const right of [false, true]) {

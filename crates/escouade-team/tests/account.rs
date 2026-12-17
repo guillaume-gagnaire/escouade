@@ -302,3 +302,39 @@ async fn a_team_of_protocol_1_on_this_device_says_to_remove_it() {
     place.setup().vault.forget_team(&team).unwrap();
     assert!(place.keychain.entry(&name).is_none());
 }
+
+/// An entry too large for a frame of the live connection comes by its stream, as what a device behind has missed: the
+/// server says `Lagged`, the device reads again and has it.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn what_the_live_connection_does_not_carry_is_read_in_its_stream() {
+    patiently(async {
+        let w = World::new().await;
+        let (pa, pb) = (w.place(), w.place());
+        let mut alice = w.create(&pa, member(1)).await;
+        let bob = w.join(&mut alice, &pb, member(2), Role::Member).await;
+        let mut feed = bob.live();
+        assert_eq!(feed.next().await, Some(LiveEvent::Connected));
+        let (p, large) = ([7; 16], vec![7; 1 << 20]);
+        for payload in [&large[..], b"small"] {
+            alice.client().append_project(&p, payload).await.unwrap();
+        }
+        // Told of the first, then given the second.
+        let mut told = false;
+        loop {
+            match tokio::time::timeout(Duration::from_secs(20), feed.next()).await {
+                Ok(Some(LiveEvent::Lagged)) => told = true,
+                Ok(Some(LiveEvent::Project(q, e))) if q == p => {
+                    assert_eq!(e.payload, b"small");
+                    break;
+                }
+                Ok(Some(_)) => {}
+                other => panic!("{other:?}"),
+            }
+        }
+        assert!(told, "the large entry went unsaid");
+        let read = bob.client().read_project(&p, 0, None).await.unwrap();
+        assert!(read.entries[0].payload == large);
+        w.finish().await;
+    })
+    .await;
+}

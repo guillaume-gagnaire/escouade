@@ -4,6 +4,9 @@
 //! **Read in a bounded time** (SR2-07): a body comes whole within `Deadline::base`, plus what its length takes at
 //! `Deadline::min_rate` (the announced length, else the route's bound). Past it, the request is refused (408
 //! `slow_body`) and the connection closes: a client that trickles a body does not hold its connection.
+//!
+//! **Counted in the budget** (`budget.rs`): the body of a team's route takes its room before its first byte is read, and
+//! keeps it until the request is answered. The bodies of the other routes are small (64 KiB).
 
 use std::time::Duration;
 
@@ -12,6 +15,7 @@ use axum::extract::Request;
 use axum::http::{header, StatusCode};
 use http_body_util::{BodyExt, Limited};
 
+use super::budget::Charge;
 use super::Problem;
 
 /// The bound of a route's body, put in the request's extensions by the route (`axum::Extension`).
@@ -64,7 +68,13 @@ fn slow() -> Problem {
     )
 }
 
+/// The body, kept whole: a file.
 pub async fn read(req: Request, max: usize) -> Result<Bytes, Problem> {
+    read_held(req, max, 1).await
+}
+
+/// The body, held `times` at once by what is done of it (2: it is decoded into a copy).
+pub async fn read_held(req: Request, max: usize, times: usize) -> Result<Bytes, Problem> {
     let length = announced(&req)?;
     if length.is_some_and(|n| n > max as u64) {
         return Err(Problem::too_large(max));
@@ -74,12 +84,35 @@ pub async fn read(req: Request, max: usize) -> Result<Bytes, Problem> {
         .get::<Deadline>()
         .copied()
         .unwrap_or_default();
-    let time = deadline.for_length(length.unwrap_or(max as u64));
-    let collected = tokio::time::timeout(time, Limited::new(req.into_body(), max).collect())
+    let expected = length.unwrap_or(max as u64);
+    let charge = req.extensions().get::<Charge>().cloned();
+    let time = deadline.for_length(expected);
+    let mut body = Limited::new(req.into_body(), max);
+    if let Some(charge) = charge {
+        let bytes = (expected as usize).saturating_mul(times);
+        if let Err(full) = charge.body(bytes).await {
+            // Read and dropped, piece by piece: refused before it was read, the connection would close on the client's
+            // writing, and the refusal it has to wait out would be lost.
+            let dropped = async { while let Some(Ok(_)) = body.frame().await {} };
+            let _ = tokio::time::timeout(time, dropped).await;
+            return Err(full.into());
+        }
+    }
+    // In one buffer of its length: gathered piece by piece then joined, it would be there twice.
+    let mut whole = Vec::with_capacity(length.unwrap_or(0) as usize);
+    let gathered = async {
+        while let Some(frame) = body.frame().await {
+            if let Ok(data) = frame?.into_data() {
+                whole.extend_from_slice(&data);
+            }
+        }
+        Ok::<_, Box<dyn std::error::Error + Send + Sync>>(whole)
+    };
+    match tokio::time::timeout(time, gathered)
         .await
-        .map_err(|_| slow())?;
-    match collected {
-        Ok(collected) => Ok(collected.to_bytes()),
+        .map_err(|_| slow())?
+    {
+        Ok(whole) => Ok(whole.into()),
         Err(e)
             if e.downcast_ref::<http_body_util::LengthLimitError>()
                 .is_some() =>

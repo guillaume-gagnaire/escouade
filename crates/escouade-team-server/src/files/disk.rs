@@ -5,8 +5,10 @@ use std::path::PathBuf;
 
 use async_trait::async_trait;
 use axum::body::Bytes;
+use futures_util::stream::{try_unfold, StreamExt as _};
+use tokio::io::AsyncReadExt as _;
 
-use super::{BlobError, Blobs};
+use super::{Blob, BlobError, Blobs, PIECE};
 use crate::util::{random, Id};
 
 pub struct Disk {
@@ -43,12 +45,24 @@ impl Blobs for Disk {
         Ok(())
     }
 
-    async fn get(&self, team: &Id, file: &Id) -> Result<Option<Bytes>, BlobError> {
-        match tokio::fs::read(self.path(team, file)).await {
-            Ok(b) => Ok(Some(Bytes::from(b))),
-            Err(e) if e.kind() == ErrorKind::NotFound => Ok(None),
-            Err(e) => Err(err(e)),
-        }
+    async fn open(&self, team: &Id, file: &Id) -> Result<Option<Blob>, BlobError> {
+        let mut opened = match tokio::fs::File::open(self.path(team, file)).await {
+            Ok(f) => f,
+            Err(e) if e.kind() == ErrorKind::NotFound => return Ok(None),
+            Err(e) => return Err(err(e)),
+        };
+        opened.set_max_buf_size(PIECE);
+        let length = opened.metadata().await.map_err(err)?.len();
+        let pieces = try_unfold(opened, |mut opened| async move {
+            let mut piece = vec![0; PIECE];
+            let n = opened.read(&mut piece).await.map_err(err)?;
+            piece.truncate(n);
+            Ok((n > 0).then(|| (Bytes::from(piece), opened)))
+        });
+        Ok(Some(Blob {
+            length: Some(length),
+            pieces: pieces.boxed(),
+        }))
     }
 
     async fn delete(&self, team: &Id, file: &Id) -> Result<(), BlobError> {

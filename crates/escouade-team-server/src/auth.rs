@@ -31,6 +31,7 @@ use sha2::Sha256;
 
 use crate::db::{AccountDevice, Device, Role};
 use crate::metrics::Metrics;
+use crate::transport::budget::Charge;
 use crate::transport::{rate, Problem};
 use crate::util::{random, token_hash, Id};
 use crate::Shared;
@@ -384,6 +385,8 @@ pub struct Authed {
     pub expires: Instant,
     /// The client's address, whole: for the audit (AU-2), which `--audit-ip` cuts.
     pub ip: Option<std::net::IpAddr>,
+    /// The room its body takes in the team's share of the memory (`body::read`), kept as long as the request is handled.
+    pub charge: Charge,
 }
 
 impl Authed {
@@ -434,11 +437,14 @@ impl FromRequestParts<Shared> for Authed {
         if let Some(who) = parts.extensions.get::<std::sync::Arc<crate::Who>>() {
             *who.0.lock().unwrap_or_else(|e| e.into_inner()) = Some((Some(team), device.id));
         }
+        let charge = Charge::new(app.budget.clone(), team);
+        parts.extensions.insert(charge.clone());
         Ok(Authed {
             device,
             account: signed.device.account,
             expires: signed.expires,
             ip: signed.ip,
+            charge,
         })
     }
 }

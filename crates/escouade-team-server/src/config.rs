@@ -3,6 +3,8 @@
 use std::path::PathBuf;
 use std::time::Duration;
 
+use crate::transport::body::Deadline;
+
 #[derive(Clone, Debug)]
 pub enum DatabaseConfig {
     /// A SQLite file, in WAL.
@@ -66,6 +68,19 @@ pub struct Limits {
     pub body_min_rate: u64,
     /// A connection where nothing passes for so long is closed (SR2-07).
     pub idle_timeout: Duration,
+    /// An answer, or a live frame, the client takes nothing of for so long is given up, and its connection closed.
+    pub write_timeout: Duration,
+    /// The bytes held in memory at once for the clients of every team (`transport/budget.rs`): the bodies received, the
+    /// answers not read yet, the live broadcast. A team has a share of it.
+    pub memory_budget: usize,
+    /// How long a request waits for room in it before it is told to come again (429): less than `idle_timeout`.
+    pub memory_wait: Duration,
+    /// What the live broadcast keeps of a team's events for its connections that are behind; past it, they read the
+    /// streams again.
+    pub live_ring: usize,
+    /// The largest frame the live broadcast carries: an entry past it is told, not carried (the device reads it in its
+    /// stream). A connection keeps a buffer of its largest frame.
+    pub live_frame: usize,
     /// Connections open at once, in all and from one address (an IPv6 address by its /64). Behind a trusted proxy
     /// (`trust_proxy`), only the bound in all holds: every connection comes from the proxy.
     pub max_connections: usize,
@@ -76,6 +91,22 @@ pub struct Limits {
     pub requests_per_team: u32,
     /// How long an account in no team, with no request, stays (§9): 30 days.
     pub empty_account: Duration,
+}
+
+impl Limits {
+    /// What a page of a stream holds at the most while it is answered: its entries (its bound, and the one that always
+    /// goes out), there twice, as read then as encoded.
+    pub fn page_room(&self) -> usize {
+        2 * (self.page_bytes + self.max_entry)
+    }
+
+    /// The time a body has to come whole, and a file to be read whole, by its length.
+    pub fn pace(&self) -> Deadline {
+        Deadline {
+            base: self.body_timeout,
+            min_rate: self.body_min_rate,
+        }
+    }
 }
 
 /// What an administrator's commits and voids may take past a quota: a twentieth of it, 16 MiB at least. A team whose quota
@@ -105,6 +136,12 @@ impl Default for Limits {
             body_timeout: Duration::from_secs(30),
             body_min_rate: 64 << 10,
             idle_timeout: Duration::from_secs(60),
+            write_timeout: Duration::from_secs(30),
+            // Half of the 512 MiB of `deploy/`: the README says what the other half is for.
+            memory_budget: 256 << 20,
+            memory_wait: Duration::from_secs(15),
+            live_ring: 4 << 20,
+            live_frame: 128 << 10,
             max_connections: 8192,
             max_connections_per_address: 512,
             requests_per_account: 3,

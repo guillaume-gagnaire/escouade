@@ -46,7 +46,7 @@ use crate::db::{Store, TokenKind};
 use crate::files::Blobs;
 use crate::metrics::Metrics;
 use crate::transport::rate::{self, Limiter, Window};
-use crate::transport::{body, handshake, listen};
+use crate::transport::{body, budget, handshake, listen};
 use crate::util::Id;
 
 /// The protocol of the team server this build speaks (ESC-856, `docs/TEAM-SERVER.md` §14): a client and a server go
@@ -75,6 +75,8 @@ pub struct App {
     pub blobs: Box<dyn Blobs>,
     pub limits: Limits,
     pub sessions: auth::Sessions,
+    /// The bytes held in memory for the clients, a share for each team (`transport/budget.rs`).
+    pub budget: Arc<budget::Budget>,
     pub hub: live::Hub,
     pub pairs: pair::Pairs,
     pub metrics: Metrics,
@@ -196,6 +198,14 @@ impl Server {
         let claim = claim::Claim::new(&config.claim, id, owned, taken_by);
         let team_quota = config.limits.team_quota;
         let in_force = operate::InForce::of(&config);
+        let budget = Arc::new(budget::Budget::new(
+            budget::Sizes::of(
+                config.limits.memory_budget,
+                config.limits.max_file,
+                config.limits.page_room(),
+            ),
+            config.limits.memory_wait,
+        ));
         let transfers = backup::Transfers::open(&config.data).map_err(Error::Audit)?;
         let app = Arc::new(App {
             in_force,
@@ -203,9 +213,13 @@ impl Server {
             update: update::Update::new(config.update.clone(), &config.data),
             store,
             blobs,
-            limits: config.limits,
             sessions: auth::Sessions::default(),
-            hub: live::Hub::default(),
+            hub: live::Hub::new(
+                budget.clone(),
+                config.limits.live_ring,
+                config.limits.live_frame,
+            ),
+            budget,
             pairs: pair::Pairs::default(),
             metrics: Metrics::default(),
             address_rate: Limiter::new(config.rates.per_address),
@@ -224,6 +238,7 @@ impl Server {
             protocols: config.protocols,
             claim,
             server: server::ServerState::new(team_quota),
+            limits: config.limits,
         });
         app.server.reload(&app).await;
         Ok(Server { app })
@@ -645,10 +660,7 @@ impl Server {
             ))
             .layer(middleware::from_fn_with_state(self.app.clone(), observe))
             .layer(axum::extract::DefaultBodyLimit::disable())
-            .layer(Extension(body::Deadline {
-                base: limits.body_timeout,
-                min_rate: limits.body_min_rate,
-            }))
+            .layer(Extension(limits.pace()))
             .with_state(self.app.clone())
     }
 
@@ -676,6 +688,7 @@ impl Server {
                 app.request_rate.sweep();
                 app.team_rate.sweep();
                 app.hub.sweep();
+                app.budget.sweep();
                 app.audit.sweep();
                 app.pairs.sweep();
                 app.claim.sweep();
@@ -718,6 +731,7 @@ impl Server {
         let app = self.app.clone();
         let bounds = listen::Bounds {
             idle: limits.idle_timeout,
+            stalled: limits.write_timeout,
             max_connections: limits.max_connections,
             // Behind a proxy, every connection comes from its address.
             per_address: (!self.app.trust_proxy).then_some(limits.max_connections_per_address),
@@ -733,7 +747,7 @@ async fn render_metrics(State(app): State<Shared>) -> Response {
     let counts = app.store.counts().await.ok();
     (
         [(header::CONTENT_TYPE, "text/plain; version=0.0.4")],
-        app.metrics.render(counts),
+        app.metrics.render(counts, app.budget.held()),
     )
         .into_response()
 }

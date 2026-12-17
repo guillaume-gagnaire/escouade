@@ -35,6 +35,8 @@ pub struct Metrics {
     pub live_frames: AtomicU64,
     /// Connections closed as soon as accepted: a bound of the connections was reached (SR2-07).
     pub connections_refused: AtomicU64,
+    /// Devices told to read again by the live broadcast: they were behind, or an entry was too large for a frame.
+    pub live_lagged: AtomicU64,
 }
 
 fn escape(label: &str) -> String {
@@ -68,7 +70,7 @@ impl Metrics {
         counter.fetch_add(1, Ordering::Relaxed);
     }
 
-    pub fn render(&self, counts: Option<Counts>) -> String {
+    pub fn render(&self, counts: Option<Counts>, held: usize) -> String {
         let mut out = String::new();
         out.push_str("# HELP escouade_team_http_requests_total Requests, by method, route template and status.\n");
         out.push_str("# TYPE escouade_team_http_requests_total counter\n");
@@ -85,7 +87,7 @@ impl Metrics {
                 escape(route)
             );
         }
-        let counters: [(&str, &str, &AtomicU64); 14] = [
+        let counters: [(&str, &str, &AtomicU64); 15] = [
             (
                 "escouade_team_auth_failures_total",
                 "Refused sign-ins and sessions.",
@@ -156,6 +158,11 @@ impl Metrics {
                 "Connections closed as soon as accepted: too many open, in all or from one address.",
                 &self.connections_refused,
             ),
+            (
+                "escouade_team_live_lagged_total",
+                "Devices told to read their streams again by the live broadcast.",
+                &self.live_lagged,
+            ),
         ];
         for (name, help, value) in counters {
             let _ = writeln!(
@@ -168,6 +175,10 @@ impl Metrics {
             out,
             "# HELP escouade_team_live_connections Open live connections.\n# TYPE escouade_team_live_connections gauge\nescouade_team_live_connections {}",
             self.live_connections.load(Ordering::Relaxed)
+        );
+        let _ = writeln!(
+            out,
+            "# HELP escouade_team_held_bytes Bytes held in memory for the clients, of the budget.\n# TYPE escouade_team_held_bytes gauge\nescouade_team_held_bytes {held}"
         );
         if let Some(c) = counts {
             for (name, help, value) in [

@@ -125,6 +125,7 @@ Chaque option a sa variable d’environnement ; l’option passe devant la varia
 | `--accounts-per-hour <n>` | `ESCOUADE_TEAM_ACCOUNTS_PER_HOUR` | `5` | Les comptes créés par heure et par adresse, avec un code d’équipe. À relever pour un bureau derrière une seule adresse. |
 | `--requests-per-hour <n>` | `ESCOUADE_TEAM_REQUESTS_PER_HOUR` | `10` | Les demandes d’entrée par heure et par adresse. |
 | `--teams-per-day <n>` | `ESCOUADE_TEAM_TEAMS_PER_DAY` | `3` | Les équipes créées par jour et par compte. |
+| `--memory-budget <octets>` | `ESCOUADE_TEAM_MEMORY_BUDGET` | `268435456` (256 Mio) | Ce que le serveur tient en mémoire pour ses clients, avec une part par équipe : la moitié de la mémoire que tu lui donnes. |
 | aucune | `RUST_LOG` | `info` | Le niveau du journal. |
 
 Un interrupteur vaut `1` ou `true`. `recovery-token` et `drop-entry` lisent aussi l’identifiant de l’équipe dans `ESCOUADE_TEAM_ID`. Les options de l’audit sont dans [Brancher un SIEM](team/audit).

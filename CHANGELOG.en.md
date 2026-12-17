@@ -30,6 +30,7 @@ To write an entry: one or two short sentences, for a human reader. What they can
 - Team: when a team’s space is full, an administrator can still take someone out of it.
 - Team: the invitations of an administrator who was removed, made a member again or left stop working at once. Those from before this version still waiting stop with them: just make them again.
 - Team server: a device’s sign-in no longer depends on what others ask of the server.
+- Team server: slow or silent connections no longer use up its memory, and a device that falls behind reads again what it missed, without losing anything.
 - Team: when an entry blocks the team, an administrator asks the operator to remove it from the alert, and the server’s audit key is recorded from Administration › Journal.
 - Team: a message or a change sent just as a teammate reconnects reaches them at once, instead of waiting for the next reading. Letting someone in no longer fails when the server asks the device to wait a moment.
 - Team: a team server’s metrics stay bounded in size, even when a stranger sends requests with made-up methods. Before, each one added a line.

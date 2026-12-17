@@ -3,23 +3,28 @@
 //! device's alone (`auth::Signed`) outside a team, and its membership of the team besides (`auth::Authed`) under
 //! `/v2/teams/{team}/`, where a device outside the team is answered 404.
 
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use axum::body::{Body, Bytes};
 use axum::extract::{Path, Query, Request, State};
 use axum::http::{header, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
+use futures_util::{StreamExt as _, TryStreamExt as _};
 use serde::{Deserialize, Serialize};
 
 use crate::auth::{self, Authed, Signed};
 use crate::config::commit_reserve;
 use crate::db::{
     lease_name_ok, Claim, ClaimAsk, Enrollee, Entry, Fence, Kind, Lease, LeaseAsk, LeaseFence,
-    NewEntry, Page, Quotas, RequestState, Role, Snapshot, StoreError, Stream,
+    NewEntry, Page, Quotas, RequestState, Role, Snapshot, StoreError, StoredFile, Stream,
 };
+use crate::files::{BlobError, WINDOW};
 use crate::live::Event;
 use crate::metrics::Metrics;
-use crate::transport::{body, Cbor, Problem};
+use crate::transport::budget::{Lane, Room};
+use crate::transport::listen::SEND_BUFFER;
+use crate::transport::{body, cbor, Cbor, Problem};
 use crate::util::{id_from, id_from_hex, new_token, now, token_hash, Id};
 use crate::{ClientIp, Shared};
 use escouade_audit::event::SessionRefusal;
@@ -2671,22 +2676,67 @@ pub struct Since {
     pub limit: Option<u32>,
 }
 
+/// Room for a large answer, before it is read of the base.
+async fn room_for(app: &Shared, authed: &Authed, bytes: usize) -> Result<Room, Problem> {
+    let team = &authed.device.team;
+    Ok(app.budget.take(team, Lane::Answer, bytes).await?)
+}
+
+/// A large answer in CBOR, which keeps its room until the client has read it.
+pub struct Held<T> {
+    room: Room,
+    answer: T,
+    /// About what it takes, encoded.
+    expected: usize,
+}
+
+impl<T: Serialize> IntoResponse for Held<T> {
+    fn into_response(mut self) -> Response {
+        let bytes = cbor::encode_sized(&self.answer, self.expected);
+        drop(self.answer);
+        // Its bytes, and the system's copy of them.
+        self.room
+            .shrink(bytes.len() + bytes.len().min(2 * SEND_BUFFER));
+        (
+            [(
+                header::CONTENT_TYPE,
+                HeaderValue::from_static(cbor::CONTENT_TYPE),
+            )],
+            Arc::new(self.room).hold(bytes),
+        )
+            .into_response()
+    }
+}
+
+impl Entries {
+    /// About what they take, encoded: their payloads, and what surrounds each.
+    fn expected(&self) -> usize {
+        self.entries.iter().map(|e| e.payload.len() + 128).sum()
+    }
+}
+
 pub async fn read_team(
     State(app): State<Shared>,
     authed: Authed,
     Query(q): Query<Since>,
-) -> Result<Cbor<Entries>, Problem> {
+) -> Result<Held<Entries>, Problem> {
+    let room = room_for(&app, &authed, app.limits.page_room()).await?;
     let (entries, more) = app
         .store
         .read(authed.device.team, Stream::Team, q.since, app.page(q.limit))
         .await
         .map_err(store_problem)?;
-    Ok(Cbor(Entries {
+    let page = Entries {
         entries,
         more,
         snapshot: None,
         latest: None,
-    }))
+    };
+    Ok(Held {
+        room,
+        expected: page.expected(),
+        answer: page,
+    })
 }
 
 pub async fn read_project(
@@ -2694,10 +2744,11 @@ pub async fn read_project(
     authed: Authed,
     Path(InProject { project }): Path<InProject>,
     Query(q): Query<Since>,
-) -> Result<Cbor<Entries>, Problem> {
+) -> Result<Held<Entries>, Problem> {
     let project = path_id(&project)?;
     may(&app, &authed, &project).await?;
     may_read(&app, &authed, &project)?;
+    let room = room_for(&app, &authed, app.limits.page_room()).await?;
     let (entries, more) = app
         .store
         .read(
@@ -2713,12 +2764,17 @@ pub async fn read_project(
         .snapshot_upto(authed.device.team, project)
         .await
         .map_err(store_problem)?;
-    Ok(Cbor(Entries {
+    let page = Entries {
         entries,
         more,
         snapshot: latest.filter(|upto| *upto > q.since),
         latest,
-    }))
+    };
+    Ok(Held {
+        room,
+        expected: page.expected(),
+        answer: page,
+    })
 }
 
 /// Keeps a project's snapshot (TS-5) beside the ones before. Its messages up to `upto` stay for the retention
@@ -2779,21 +2835,29 @@ pub async fn get_snapshot(
     authed: Authed,
     Path(InProject { project }): Path<InProject>,
     Query(q): Query<Before>,
-) -> Result<Cbor<SnapshotInfo>, Problem> {
+) -> Result<Held<SnapshotInfo>, Problem> {
     let project = path_id(&project)?;
     may(&app, &authed, &project).await?;
+    // There twice, as read then as encoded.
+    let room = room_for(&app, &authed, 2 * app.limits.max_file).await?;
     let s = app
         .store
         .snapshot(authed.device.team, project, q.before)
         .await
         .map_err(store_problem)?
         .ok_or_else(Problem::not_found)?;
-    Ok(Cbor(SnapshotInfo {
+    let expected = s.payload.len() + 128;
+    let snapshot = SnapshotInfo {
         upto: s.upto,
         device: s.device.to_vec(),
         at: s.at,
         payload: s.payload,
-    }))
+    };
+    Ok(Held {
+        room,
+        answer: snapshot,
+        expected,
+    })
 }
 
 /// A device of the project found its snapshot at `upto` unreadable (SR2-01): the snapshot is flagged, its messages are
@@ -2929,7 +2993,7 @@ async fn readable(
     authed: &Authed,
     project: Option<Id>,
     file: Id,
-) -> Result<(), Problem> {
+) -> Result<StoredFile, Problem> {
     let team = authed.device.team;
     if let Some(p) = &project {
         may(app, authed, p).await?;
@@ -2942,9 +3006,9 @@ async fn readable(
         .map_err(store_problem)?
         .ok_or_else(Problem::not_found)?;
     match (stored.project, project) {
-        (Some(attached), Some(asked)) if attached == asked => Ok(()),
-        (Some(_), Some(_)) => Err(Problem::not_found()),
-        (Some(attached), None) => may(app, authed, &attached).await,
+        (Some(attached), Some(asked)) if attached == asked => {}
+        (Some(_), Some(_)) => return Err(Problem::not_found()),
+        (Some(attached), None) => may(app, authed, &attached).await?,
         (None, asked) => {
             if stored.device != authed.device.id && !authed.is_admin() {
                 // Not found rather than refused: the old files stay out of sight of the others until attached.
@@ -2956,9 +3020,9 @@ async fn readable(
                     .await
                     .map_err(store_problem)?;
             }
-            Ok(())
         }
     }
+    Ok(stored)
 }
 
 async fn put_file_in(
@@ -3012,22 +3076,43 @@ async fn get_file_in(
     project: Option<Id>,
     file: Id,
 ) -> Result<Response, Problem> {
-    readable(&app, &authed, project, file).await?;
-    let bytes = app
+    let stored = readable(&app, &authed, project, file).await?;
+    let team = authed.device.team;
+    let failed = |e: BlobError| {
+        tracing::error!("{e}");
+        Problem::internal()
+    };
+    // Twice a small file: its piece, and the system's copy of it.
+    let held = (stored.size as usize).saturating_mul(2).min(WINDOW);
+    let room = Arc::new(app.budget.take(&team, Lane::Answer, held).await?);
+    let mut blob = app
         .blobs
-        .get(&authed.device.team, &file)
+        .open(&team, &file)
         .await
-        .map_err(|e| {
-            tracing::error!("{e}");
-            Problem::internal()
-        })?
+        .map_err(failed)?
         .ok_or_else(Problem::not_found)?;
+    let length = blob.length.unwrap_or(stored.size);
+    // The first piece before the answer: a store that fails at once still answers 500.
+    let first = blob.pieces.try_next().await.map_err(failed)?;
+    let until = Instant::now() + app.limits.pace().for_length(length);
+    let pieces = futures_util::stream::iter(first.map(Ok))
+        .chain(blob.pieces)
+        .map(move |piece| {
+            let piece = piece.inspect_err(|e| tracing::error!("{e}"))?;
+            if Instant::now() > until {
+                return Err(BlobError("a file read too slowly".into()));
+            }
+            Ok(room.clone().hold(piece))
+        });
     Ok((
-        [(
-            header::CONTENT_TYPE,
-            HeaderValue::from_static("application/octet-stream"),
-        )],
-        Body::from(bytes),
+        [
+            (
+                header::CONTENT_TYPE,
+                HeaderValue::from_static("application/octet-stream"),
+            ),
+            (header::CONTENT_LENGTH, HeaderValue::from(length)),
+        ],
+        Body::from_stream(pieces),
     )
         .into_response())
 }

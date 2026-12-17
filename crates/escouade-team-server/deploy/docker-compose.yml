@@ -33,6 +33,9 @@ services:
       # ESCOUADE_CLAIM_KEY: <the line of Escouade>
       # Prometheus, on the compose's network only (not published).
       ESCOUADE_TEAM_METRICS_LISTEN: 0.0.0.0:9464
+      # What it holds in memory for its clients, 256 MiB by default, made for a container of 512 MiB: half of the memory
+      # you give it.
+      # ESCOUADE_TEAM_MEMORY_BUDGET: 268435456
       # PostgreSQL instead of SQLite (the `postgres` service below):
       # ESCOUADE_TEAM_DATABASE_URL: postgres://team:change-me@postgres/team
       # Files in S3 (MinIO, Garage) instead of the volume:

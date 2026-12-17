@@ -97,7 +97,7 @@ async fn a_made_up_method_adds_no_series() {
     let s = TestServer::start(&Backend::Sqlite).await;
     let paths = ["/healthz", "/v2/me", "/nowhere", "/v2/nowhere"];
     let lines = || {
-        let text = s.server.app().metrics.render(None);
+        let text = s.server.app().metrics.render(None, 0);
         text.lines()
             .filter(|l| l.starts_with("escouade_team_http_requests_total{"))
             .map(str::to_owned)

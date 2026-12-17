@@ -125,6 +125,7 @@ Each option has its environment variable; the option wins over the variable. An 
 | `--accounts-per-hour <n>` | `ESCOUADE_TEAM_ACCOUNTS_PER_HOUR` | `5` | The accounts created per hour and per address, with a team code. To raise for an office behind a single address. |
 | `--requests-per-hour <n>` | `ESCOUADE_TEAM_REQUESTS_PER_HOUR` | `10` | The requests to join per hour and per address. |
 | `--teams-per-day <n>` | `ESCOUADE_TEAM_TEAMS_PER_DAY` | `3` | The teams created per day and per account. |
+| `--memory-budget <bytes>` | `ESCOUADE_TEAM_MEMORY_BUDGET` | `268435456` (256 MiB) | What the server holds in memory for its clients, with a share for each team: half of the memory you give it. |
 | none | `RUST_LOG` | `info` | The log’s level. |
 
 A switch takes `1` or `true`. `recovery-token` and `drop-entry` also read the team’s id from `ESCOUADE_TEAM_ID`. The audit’s options are in [Connect a SIEM](team/audit).

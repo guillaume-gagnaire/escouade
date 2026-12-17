@@ -5,10 +5,11 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use async_trait::async_trait;
 use axum::body::Bytes;
+use futures_util::stream::{try_unfold, StreamExt as _};
 use hmac::{Hmac, KeyInit, Mac};
 use sha2::{Digest, Sha256};
 
-use super::{key, BlobError, Blobs};
+use super::{key, Blob, BlobError, Blobs};
 use crate::config::S3Config;
 use crate::util::Id;
 
@@ -16,6 +17,13 @@ pub struct S3 {
     config: S3Config,
     http: reqwest::Client,
 }
+
+/// How long the store has to take a file, to begin an answer, or to send the next piece of one.
+const STORE_TIMEOUT: Duration = Duration::from_secs(120);
+
+/// The longest a file is read for. The piece that does not come has its own time above, and the reader who does not
+/// take it has the connection's (`Limits::write_timeout`, the pace of `api::get_file_in`).
+const LONGEST_READ: Duration = Duration::from_secs(3600);
 
 fn err(e: impl std::fmt::Display) -> BlobError {
     BlobError(e.to_string())
@@ -36,6 +44,10 @@ fn net(e: reqwest::Error) -> BlobError {
         "failed"
     };
     BlobError(format!("the S3 request {kind}"))
+}
+
+fn late() -> BlobError {
+    BlobError("the S3 request timed out".into())
 }
 
 fn hmac(key: &[u8], data: &[u8]) -> [u8; 32] {
@@ -126,7 +138,7 @@ impl S3 {
     pub fn new(config: S3Config) -> Result<Self, BlobError> {
         reqwest::Url::parse(&config.endpoint).map_err(err)?;
         let http = reqwest::Client::builder()
-            .timeout(Duration::from_secs(120))
+            .timeout(STORE_TIMEOUT)
             .build()
             .map_err(err)?;
         Ok(S3 { config, http })
@@ -169,16 +181,25 @@ impl S3 {
             &self.config.access_key,
             &self.config.secret_key,
         );
+        // Of the whole exchange: a file is read at the pace of its reader, not of the store.
+        let longest = match method {
+            reqwest::Method::GET => LONGEST_READ,
+            _ => STORE_TIMEOUT,
+        };
         let mut request = self
             .http
             .request(method, url)
             .header("x-amz-content-sha256", payload_hash)
             .header("x-amz-date", date)
-            .header("authorization", auth);
+            .header("authorization", auth)
+            .timeout(longest);
         if let Some(body) = body {
             request = request.body(body);
         }
-        request.send().await.map_err(net)
+        tokio::time::timeout(STORE_TIMEOUT, request.send())
+            .await
+            .map_err(|_| late())?
+            .map_err(net)
     }
 }
 
@@ -197,13 +218,25 @@ impl Blobs for S3 {
         Ok(())
     }
 
-    async fn get(&self, team: &Id, file: &Id) -> Result<Option<Bytes>, BlobError> {
+    async fn open(&self, team: &Id, file: &Id) -> Result<Option<Blob>, BlobError> {
         let r = self.send(reqwest::Method::GET, team, file, None).await?;
         match r.status().as_u16() {
-            200 => Ok(Some(r.bytes().await.map_err(net)?)),
-            404 => Ok(None),
-            s => Err(BlobError(format!("S3 GET answered {s}"))),
+            200 => {}
+            404 => return Ok(None),
+            s => return Err(BlobError(format!("S3 GET answered {s}"))),
         }
+        let length = r.content_length();
+        let pieces = try_unfold(r, |mut r| async move {
+            let piece = tokio::time::timeout(STORE_TIMEOUT, r.chunk())
+                .await
+                .map_err(|_| late())?
+                .map_err(net)?;
+            Ok(piece.map(|p| (p, r)))
+        });
+        Ok(Some(Blob {
+            length,
+            pieces: pieces.boxed(),
+        }))
     }
 
     async fn delete(&self, team: &Id, file: &Id) -> Result<(), BlobError> {

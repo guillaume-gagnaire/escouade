@@ -50,6 +50,8 @@ macro_rules! serve_options {
                                                             office counts as one), 1 to 10000 [5]
     --requests-per-hour <N>   ESCOUADE_TEAM_REQUESTS_PER_HOUR  requests to enter from one address [10]
     --teams-per-day <N>       ESCOUADE_TEAM_TEAMS_PER_DAY   teams made by one account [3]
+    --memory-budget <BYTES>   ESCOUADE_TEAM_MEMORY_BUDGET   what it holds in memory for the clients, a share for each
+                                                            team: half of the memory it is given [268435456]
     --metrics-listen <ADDR>   ESCOUADE_TEAM_METRICS_LISTEN  Prometheus on /metrics, on its own address [off]
     --audit-file <PATH>       ESCOUADE_TEAM_AUDIT_FILE      the server's audit in JSON lines, <dir>/<name>.jsonl,
                                                             turned by size (100 MiB) and by day [off]
@@ -236,6 +238,7 @@ const SERVE: &[&str] = &[
     "--accounts-per-hour",
     "--requests-per-hour",
     "--teams-per-day",
+    "--memory-budget",
 ];
 
 /// The hidden command of a binary built for the tests (feature `test-support`): a team and the token of its first
@@ -486,6 +489,9 @@ impl Args {
         }
         if let Some(n) = self.number("--team-quota", "ESCOUADE_TEAM_QUOTA")? {
             config.limits.team_quota = n;
+        }
+        if let Some(n) = self.number("--memory-budget", "ESCOUADE_TEAM_MEMORY_BUDGET")? {
+            config.limits.memory_budget = n as usize;
         }
         config.trust_proxy = self.has("--trust-proxy", "ESCOUADE_TEAM_TRUST_PROXY");
         // Several people behind one address, the morning a team arrives (MT-9): the host widens these bounds.
@@ -972,7 +978,20 @@ async fn list_dropped(args: &Args, team: escouade_team_server::util::Id) -> Resu
     Ok(())
 }
 
+/// Gives the large blocks back to the system as soon as they are freed. glibc raises by itself the size from which it
+/// does so (up to 32 MiB), then keeps what it freed: the process would hold nearly twice the bytes of its budget
+/// (`Limits::memory_budget`). Set, the size stays.
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+fn give_memory_back() {
+    // SAFETY: mallopt only sets a number of the allocator, before any other thread starts.
+    unsafe {
+        libc::mallopt(libc::M_MMAP_THRESHOLD, 64 << 10);
+    }
+}
+
 fn main() -> ExitCode {
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+    give_memory_back();
     let parsed = parse();
     let filter =
         tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into());

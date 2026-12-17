@@ -27,6 +27,8 @@ axum = { version = "0.8", default-features = false, features = ["http1", "tokio"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "signal", "fs", "sync", "time", "io-util"] }
 hyper = { version = "1", features = ["server", "http1"] }
 hyper-util = { version = "0.1", features = ["server", "http1", "tokio", "service"] }
+# The send buffer of a connection, which the system keeps in the memory of the container.
+socket2 = "0.6"
 http-body-util = "0.1"
 tower = { version = "0.5", default-features = false, features = ["util"] }
 futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
@@ -63,6 +65,10 @@ tar = { version = "0.4", default-features = false }
 flate2 = "1"
 minisign-verify = "0.3"
 semver = "1"
+
+# The allocator told to give the large blocks back (`main.rs`).
+[target.'cfg(all(target_os = "linux", target_env = "gnu"))'.dependencies]
+libc = "0.2"
 
 [dev-dependencies]
 # Signatures made in the tests as minisign makes them, by a key of the test's own.

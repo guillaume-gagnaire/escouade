@@ -9,6 +9,7 @@ additive ESC-867 : les appareils du compte (/v2/accounts/devices…)
 additive ESC-863 : les équipes créées sans jeton, effacées, quittées (POST /v2/teams, DELETE /v2/teams/{team}, DELETE /v2/teams/{team}/members/me), et le message leave du flux, qu'un client d'avant met de côté
 additive ESC-865 : la demande d'entrée par le code (POST /v2/accounts, /v2/teams/{team}/requests…), la trame request, requests de /v2/me
 additive ESC-869 : récupération demandée, entrée bloquante signalée, clé d'audit, mise à jour, sauvegarde, certificat qu'un administrateur a signé, taille d'un fichier dans la politique, compte d'un appareil
+additive ESC-905 : rien sur le fil ; les pages, les instantanés et le direct comptés dans le budget de mémoire (une place prise répond 429 rate_limited, une entrée trop grande pour une trame donne lagged)
 additive ESC-906 : les jetons d'inscription d'une équipe listés et annulés par ses administrateurs (GET /v2/teams/{team}/devices/enrollments, DELETE /v2/teams/{team}/devices/enrollments/{enrollment})
 code address -
 code bad_body -
@@ -101,7 +102,7 @@ route DELETE /v2/teams/{team}/projects/{project}/snapshot 18efc0b64d997422
 route DELETE /v2/teams/{team}/requests/{request} dba33d46a98ae0be
 route GET /v2/accounts/devices/pair/{slot}/try 5ac0bd1f306340dc
 route GET /v2/codes/{lookup} b86b37a1e0fe466a
-route GET /v2/live 1aee8471b0c9ee5b
+route GET /v2/live 770eb748654c1c71
 route GET /v2/me 99f7ff7d420f75c4
 route GET /v2/pair/{slot} e261e185c51e6976
 route GET /v2/passages/{team} 6283b1dcbe96bb95
@@ -128,11 +129,11 @@ route GET /v2/teams/{team}/pair/{slot}/try fcee15eba34a4e08
 route GET /v2/teams/{team}/projects/{project}/access b6235ee52eb6fc92
 route GET /v2/teams/{team}/projects/{project}/claims 684e62a067c5f631
 route GET /v2/teams/{team}/projects/{project}/files/{file} 66c2806474118625
-route GET /v2/teams/{team}/projects/{project}/snapshot 76b60eff0eb68977
-route GET /v2/teams/{team}/projects/{project}/stream a15a1e1c30556666
+route GET /v2/teams/{team}/projects/{project}/snapshot 8d5953425b0e16d4
+route GET /v2/teams/{team}/projects/{project}/stream ce897b92206e5ffc
 route GET /v2/teams/{team}/requests 56c860f5fd860e42
 route GET /v2/teams/{team}/snapshots/unreadable 26bf66570c5d0345
-route GET /v2/teams/{team}/stream b69b86e225fb1f26
+route GET /v2/teams/{team}/stream 6f281bd7b1fd7af8
 route POST /v2/accounts f0f6c353e706d115
 route POST /v2/accounts/devices d531412ddd671ab7
 route POST /v2/accounts/devices/pair 75f586da8d92ce48

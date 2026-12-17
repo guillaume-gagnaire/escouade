@@ -176,7 +176,9 @@ test('three clients and two teams on one server: create, enter by a click and by
   const window = await openTeam(ines, { name: 'Lab', tab: 'Réglages' });
   const verify = window.getByRole('switch', { name: 'Vérifier chaque arrivée' });
   await verify.click();
-  await expect(verify).toHaveAttribute('aria-checked', 'true', { timeout: 30_000 });
+  // Shown on from the click, and usable again once the code's card says it on the server: what Malik reads next.
+  await expect(verify).toBeEnabled({ timeout: 30_000 });
+  await expect(verify).toHaveAttribute('aria-checked', 'true');
   await ines.keyboard.press('Escape');
 
   // 4. Malik asks there too: his six words, found by Inès among the suites. Léa's box says nothing of it.

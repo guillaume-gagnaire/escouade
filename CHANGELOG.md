@@ -32,6 +32,7 @@ Pour écrire une entrée : une ou deux phrases courtes, pour un lecteur humain. 
 - Serveur d’équipe : la connexion d’un appareil ne dépend plus de ce que d’autres demandent au serveur.
 - Équipe : quand une entrée bloque l’équipe, un administrateur demande à l’opérateur de la retirer depuis l’alerte, et la clé d’audit du serveur s’inscrit depuis Administration › Journal.
 - Équipe : un message ou un changement envoyé juste à la reconnexion d’un collègue lui arrive aussitôt, au lieu d’attendre la relecture suivante. Faire entrer quelqu’un n’échoue plus quand le serveur demande à l’appareil de patienter un instant.
+- Serveur d’équipe : des connexions lentes ou muettes n’épuisent plus sa mémoire, et un appareil en retard relit ce qu’il a manqué, sans rien perdre.
 - Équipe : les métriques d’un serveur d’équipe gardent une taille bornée, même quand un inconnu lui envoie des requêtes aux méthodes inventées. Avant, chacune y ajoutait une ligne.
 - Comptes : la puce « Compte » change le compte d’un agent en pleine conversation, tout de suite au repos, sinon à la fin du tour. Un compte choisi à la main n’est plus quitté par « Changer de compte à » avant la remise à zéro de sa fenêtre de 5 h, et un agent peut le faire par l’outil `switch_agent_account`. Merci à @OshOEz (#72).
 - Sécurité : un serveur d’équipe garde sa mémoire et sa vitesse quand une équipe a beaucoup écrit. Lire un long journal ne ralentit plus les autres équipes du serveur.

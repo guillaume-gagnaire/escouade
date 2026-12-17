@@ -301,9 +301,35 @@ Le relais d'appairage (`pair.rs`) est en mémoire, comme les sessions : un crén
 - **Des délais et un plafond des connexions** (SR2-07, `transport/listen.rs`, `transport/body.rs`) : le corps d'une requête arrive en 30 s plus sa longueur à 64 Kio/s, sinon 408 `slow_body` et la connexion se ferme ; une connexion où rien ne passe 60 s se ferme ; 8 192 connexions ouvertes à la fois et 512 par adresse (une adresse IPv6 par son /64 ; derrière `--trust-proxy`, le plafond global seul), au-delà la nouvelle est fermée aussitôt et comptée (`escouade_team_connections_refused_total`). Un WebSocket compte jusqu'à sa fermeture. **Exposé sur Internet, garde-le derrière le proxy** (Caddy, Traefik), qui encaisse d'abord. Derrière un proxy inverse, `--trust-proxy` prend la dernière adresse de `X-Forwarded-For`, celle que le proxy a vue.
 - **Des tailles bornées partout** : une entrée de flux (1 Mio), un fichier (25 Mio, `--max-file`), le quota d'une équipe (2 Gio, `--team-quota`), une page de lecture (500 entrées, 8 Mio ; une entrée plus grande part seule), une déclaration du certificat (4 Kio), les corps des autres routes (64 Kio), 500 appareils et 10 000 projets par équipe, 4 connexions en direct par appareil, les trames reçues sur le WebSocket (16 Kio), les en-têtes HTTP (64 Kio, lus en 15 s). **Chaque ligne qu'un appareil fait compte** (SR2-04) : un projet est connu du serveur dès sa première écriture de quelque sorte (une entrée, son accès, une prise, un numéro) et compte dès lors dans les 10 000 de l'équipe, si bien qu'un projet inconnu est refusé au-delà (403 `too_many`) quelle que soit l'écriture ; une prise compte 128 octets dans le quota, une liste d'accès les octets de ses appareils (chacun une fois) ; le compteur et l'accès d'un projet sont une ligne par projet. **Une longueur annoncée trop grande** (`Content-Length`) est refusée en 413 avant de lire un octet. Une chaîne CBOR qui annonce plus d'octets qu'elle n'en porte est refusée en 400, sans allouer.
 - **Une lecture ne charge que ce qu'elle rend** : la base donne d'abord la taille des entrées, le serveur choisit celles de la page, puis ne lit que celles-là (les entrées rendues avec un conflit d'époque comprises). Sans quoi une seule lecture pèserait sur la mémoire et le temps de toutes les équipes du serveur. La copie d'une base PostgreSQL pour une sauvegarde avance de même, par 8 Mio.
+- **La mémoire tenue pour les clients bornée**, en tout et par équipe, quoi qu'ils lisent : voir « Ce que le serveur tient en mémoire ».
 - **TLS** : https toujours, sauf sur la boucle locale (voir « https : le certificat propre du serveur »).
 - **Les métadonnées** du §3.8, et rien de plus (ci-dessus).
 - `/healthz` et les métriques Prometheus sans id. Les métriques ont leur propre adresse (`--metrics-listen`), jamais l'adresse exposée.
+
+## Ce que le serveur tient en mémoire
+
+Les corps reçus, les réponses pas encore lues et la diffusion en direct se prennent dans **un budget d'octets commun** (`transport/budget.rs`), dont chaque équipe a **une part**. Ainsi une équipe dont les connexions sont lentes attend après elle-même, et les autres gardent leur place.
+
+| Ce qui est borné | Valeur | Réglage (`config::Limits`) |
+| --- | --- | --- |
+| Le budget de toutes les équipes | 256 Mio | `--memory-budget` (`ESCOUADE_TEAM_MEMORY_BUDGET`) |
+| La part d'une équipe | 96 Mio | calculée : ses corps, plus la moitié |
+| dont ses corps reçus | 64 Mio | calculée : le quart du budget, et au moins deux fois `--max-file` |
+| Un fichier en cours d'envoi | 1 Mio au plus | des morceaux de 64 Kio, lus du disque ou de S3 au rythme du lecteur |
+| L'anneau du direct d'une équipe | 4 Mio | `live_ring` |
+| Une trame du direct | 128 Kio | `live_frame` |
+| Ce que le système garde d'une réponse pas lue | 256 Kio demandés (Linux en compte le double), 16 Kio pour un direct | `listen::SEND_BUFFER` |
+| L'attente d'une place | 15 s, puis 429 `rate_limited` et `Retry-After` | `memory_wait` |
+| Une écriture dont le client ne prend rien | 30 s, puis la connexion se ferme | `write_timeout` |
+
+**Le calcul**, pour la limite de 512 Mio de `deploy/coolify.yml` : 256 Mio de budget, la moitié ; 64 Mio pour `/tmp`, un disque en mémoire que le conteneur compte aussi ; il reste 192 Mio pour le programme au repos (une vingtaine), la base, les connexions, leurs tampons dans le système et les petits corps (jusqu'à 64 Kio), qui ne prennent pas de place dans le budget. Mesuré sous cette limite, sous Linux, quatre équipes à leur part en même temps : 277 Mio à la pointe, tampons du système compris, et une vingtaine ensuite. **Avec plus de mémoire, donne au budget la moitié de la limite.** Un budget plus petit que la part d'une équipe est relevé jusqu'à elle : avec `--max-file` à 100 Mio, une part en prend 300, et la limite du conteneur doit suivre.
+
+- **Une page ou un instantané** prend sa place avant d'être lu de la base, au plus haut (une page y est deux fois, lue puis encodée : 18 Mio), puis ne garde que sa vraie taille jusqu'à ce que le client l'ait lu.
+- **Un corps** de plus de 64 Kio prend sa place avant son premier octet et la garde jusqu'à la fin de la requête : une fois pour un fichier, deux pour ce qui se décode. C'est là que sont bornés les dépôts de fichiers, en plus de leur taille et de leur délai. Sans place, le corps est lu et jeté, puis refusé en 429 : le client reçoit le refus, attend et recommence.
+- **Le direct** garde chaque événement une fois pour toute l'équipe, jusqu'à ce que chacune de ses connexions l'ait pris ; une connexion n'a pas de file à elle. Celle qui prend plus de retard que l'anneau reçoit `lagged` et relit ses flux, où tout est : rien ne se perd. Elle reçoit aussi `lagged` pour une entrée trop grande pour une trame, ou quand la part de l'équipe est prise.
+- **Un fichier** doit aussi être lu en 30 s plus sa longueur à 64 Kio/s, comme un corps doit arriver. S'il s'interrompt en route (le stockage qui casse), la connexion se ferme avant la longueur annoncée : le client le voit.
+- **Les morceaux de la sauvegarde et de la restauration** (4 Mio) ne sont pas dans le budget : ils sont au propriétaire du serveur seul.
+- Les métriques `escouade_team_held_bytes` (ce qui est tenu) et `escouade_team_live_lagged_total` (les appareils renvoyés à leurs flux) disent si le budget est trop juste.
 
 ## Ouvert sur Internet : ce qu'un inconnu peut faire (MT-9)
 
@@ -473,6 +499,7 @@ cd src-tauri && cargo nextest run -p escouade-team-server
 - **La réserve** (`tests/reserve.rs`, SQLite puis PostgreSQL) : au quota plein, le commit et l'annulation d'un administrateur passent, rien d'autre ni personne d'autre ; la réserve a une fin ; l'usage la compte ; le plafond du serveur a la sienne. Avec le vrai client : `crates/escouade-team/tests/quota.rs`.
 - **Les jetons et leur auteur** (`tests/tokens.rs`, SQLite puis PostgreSQL) : la révocation, la rétrogradation, le départ, l'appareil retiré du compte, l'effacement du compte ; la liste et l'annulation, à un administrateur seul ; une base d'avant.
 - **Les bornes d'un serveur ouvert** (MT-9, `tests/bounds.rs`, SQLite puis PostgreSQL) : chaque borne ci-dessus, à sa valeur d'office, tenue avec son `Retry-After`, puis relâchée après sa fenêtre (l'horloge de la limite est avancée) ; l'adresse qu'un client s'écrit lui-même, un bureau dont l'hébergeur a relevé les bornes ; les tailles et le quota, un code d'avant compté une fois ; les deux balayages et ceux qu'ils ne touchent pas ; chaque événement de §9 dans l'audit, et ni code, empreinte de recherche, carte, présentation, KeyPackage, MAC ni `Welcome`. La mémoire bornée : `transport/rate.rs`, `audit.rs`.
+- **La mémoire tenue pour les clients** (`tests/readers.rs`, `transport/budget.rs`) : un fichier rendu octet pour octet et refusé comme avant, depuis le disque et depuis un S3 de la boucle locale, qui n'est pas lu plus vite que le client ; l'anneau du direct à côté d'une connexion qui ne lit pas, pendant qu'un collègue reçoit tout ; un appareil en retard qui relit et ne manque rien ; une réponse et un direct qui n'avancent plus, fermés ; la part d'une équipe prise sans que l'autre le voie. Avec le vrai client : `crates/escouade-team/tests/account.rs`.
 - **S3** : `files_and_quotas` écrit dans S3 quand `ESCOUADE_TEST_S3_ENDPOINT` (et `_BUCKET`, `_REGION`, `_ACCESS_KEY`, `_SECRET_KEY`) est posée. Vérifié sur Garage 1.1.0 ; la signature SigV4 est aussi testée sur l'exemple d'AWS.
 
 ## Ce qui reste
@@ -490,5 +517,5 @@ cd src-tauri && cargo nextest run -p escouade-team-server
 - **MT-9** (fait, ESC-868) : les plafonds d'un serveur ouvert et le balayage des comptes vides, voir « Ouvert sur Internet ».
 - **MT-11** (fait, ESC-870) : le fuzzing de l'isolement, l'e2e à trois clients et deux équipes, la compatibilité depuis le protocole 2, les métriques bornées.
 - **MT-10** (fait, ESC-869) : « Gérer le serveur » depuis l'app, voir plus haut. Reste : la mise à jour par l'API de Coolify, quand Escouade en garde le jeton (EX-4).
-- **Les limites de cette version** : un seul processus (les sessions, les défis, les limites de débit et la diffusion sont en mémoire : plusieurs serveurs sur une même base PostgreSQL demanderaient `LISTEN/NOTIFY` et des sessions en base) ; une connexion à la base ; un fichier est tenu en mémoire le temps de l'écrire (25 Mio au plus) ; PostgreSQL sans TLS.
+- **Les limites de cette version** : un seul processus (les sessions, les défis, les limites de débit et la diffusion sont en mémoire : plusieurs serveurs sur une même base PostgreSQL demanderaient `LISTEN/NOTIFY` et des sessions en base) ; une connexion à la base ; un fichier est tenu en mémoire le temps de l'écrire (25 Mio au plus, dans le budget) ; PostgreSQL sans TLS.
 - **Le module `transport`** (CBOR, versions, bornes, débit, TLS) n'utilise rien du reste de la crate : il deviendra une crate commune avec le mode serveur (ESC-451) quand celui-ci aura son transport.

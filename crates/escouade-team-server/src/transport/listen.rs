@@ -5,6 +5,10 @@
 //! /64); past either, a new one is closed as soon as it is accepted. A connection where nothing passes, either way,
 //! for `idle` is closed; the head of a request is read within 15 s, its body within its own time (`body.rs`). A
 //! WebSocket counts in the connections until it closes.
+//!
+//! **An answer that no longer moves is given up**: a write the client takes nothing of for `stalled` fails, and its
+//! connection closes, a WebSocket's too. What the system keeps of an answer not read is bounded as well
+//! (`SEND_BUFFER`), since it counts in the memory of the container.
 
 use std::collections::HashMap;
 use std::future::Future;
@@ -12,7 +16,7 @@ use std::io;
 use std::net::{IpAddr, SocketAddr};
 use std::path::Path;
 use std::pin::Pin;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::task::{Context, Poll};
 use std::time::{Duration, Instant};
@@ -24,15 +28,33 @@ use hyper_util::rt::{TokioIo, TokioTimer};
 use rustls_pki_types::pem::PemObject;
 use rustls_pki_types::{CertificateDer, PrivateKeyDer};
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
-use tokio::net::TcpListener;
+use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::watch;
 use tower::ServiceExt as _;
+
+/// The bytes of an answer the system keeps for a client that does not read them yet, as asked of it (Linux keeps twice
+/// as many): enough for some 5 MiB/s at 50 ms.
+pub const SEND_BUFFER: usize = 256 << 10;
+
+/// The send buffer of a request's connection, in its extensions: a long-lived connection of small messages asks for a
+/// smaller one (`live.rs`).
+#[derive(Clone)]
+pub struct SendBuffer(Arc<AtomicUsize>);
+
+impl SendBuffer {
+    /// From the next write on.
+    pub fn set(&self, bytes: usize) {
+        self.0.store(bytes, Ordering::Relaxed);
+    }
+}
 
 /// What `serve` bounds (SR2-07).
 #[derive(Clone)]
 pub struct Bounds {
     /// A connection where nothing is read nor written for so long is closed.
     pub idle: Duration,
+    /// A write the client takes nothing of for so long fails, and its connection is closed.
+    pub stalled: Duration,
     /// Connections open at once, in all.
     pub max_connections: usize,
     /// Connections open at once from one address; None behind a reverse proxy, where they all come from its address.
@@ -45,6 +67,7 @@ impl Default for Bounds {
     fn default() -> Self {
         Bounds {
             idle: Duration::from_secs(60),
+            stalled: Duration::from_secs(30),
             max_connections: 8192,
             per_address: Some(512),
             on_refused: None,
@@ -101,23 +124,62 @@ impl Drop for Permit {
     }
 }
 
-/// A socket that notes when a byte last passed, and holds its place in the gate while it lives (upgraded too).
-struct Watched<T> {
-    inner: T,
+/// A socket that notes when a byte last passed, fails a write that no longer moves, and holds its place in the gate
+/// while it lives (upgraded too).
+struct Watched {
+    inner: TcpStream,
     origin: Instant,
     /// Milliseconds since `origin` when a byte last passed.
     last: Arc<AtomicU64>,
+    stalled: Duration,
+    /// Runs while a write waits for the client to read.
+    stuck: Option<Pin<Box<tokio::time::Sleep>>>,
+    /// The send buffer asked for, and the one set.
+    asked: SendBuffer,
+    buffer: usize,
     _permit: Permit,
 }
 
-impl<T> Watched<T> {
+impl Watched {
     fn touch(&self) {
         self.last
             .store(self.origin.elapsed().as_millis() as u64, Ordering::Relaxed);
     }
+
+    /// Sets the send buffer asked for, if it changed. A system that refuses keeps its own.
+    fn resize(&mut self) {
+        let asked = self.asked.0.load(Ordering::Relaxed);
+        if asked != self.buffer {
+            self.buffer = asked;
+            let _ = socket2::SockRef::from(&self.inner).set_send_buffer_size(asked);
+        }
+    }
+
+    /// What a write came to: one that waits past its delay fails.
+    fn written(
+        &mut self,
+        cx: &mut Context<'_>,
+        polled: Poll<io::Result<usize>>,
+    ) -> Poll<io::Result<usize>> {
+        if polled.is_ready() {
+            self.stuck = None;
+            if matches!(polled, Poll::Ready(Ok(n)) if n > 0) {
+                self.touch();
+            }
+            return polled;
+        }
+        let stalled = self.stalled;
+        let stuck = self
+            .stuck
+            .get_or_insert_with(|| Box::pin(tokio::time::sleep(stalled)));
+        match stuck.as_mut().poll(cx) {
+            Poll::Ready(()) => Poll::Ready(Err(io::ErrorKind::TimedOut.into())),
+            Poll::Pending => Poll::Pending,
+        }
+    }
 }
 
-impl<T: AsyncRead + Unpin> AsyncRead for Watched<T> {
+impl AsyncRead for Watched {
     fn poll_read(
         mut self: Pin<&mut Self>,
         cx: &mut Context<'_>,
@@ -132,17 +194,17 @@ impl<T: AsyncRead + Unpin> AsyncRead for Watched<T> {
     }
 }
 
-impl<T: AsyncWrite + Unpin> AsyncWrite for Watched<T> {
+impl AsyncWrite for Watched {
     fn poll_write(
         mut self: Pin<&mut Self>,
         cx: &mut Context<'_>,
         buf: &[u8],
     ) -> Poll<io::Result<usize>> {
+        self.resize();
+        // Windows takes a write whole, however long, as soon as its buffer has room: never more than a buffer at once.
+        let buf = &buf[..buf.len().min(SEND_BUFFER)];
         let polled = Pin::new(&mut self.inner).poll_write(cx, buf);
-        if matches!(polled, Poll::Ready(Ok(n)) if n > 0) {
-            self.touch();
-        }
-        polled
+        self.written(cx, polled)
     }
 
     fn poll_write_vectored(
@@ -150,11 +212,13 @@ impl<T: AsyncWrite + Unpin> AsyncWrite for Watched<T> {
         cx: &mut Context<'_>,
         bufs: &[io::IoSlice<'_>],
     ) -> Poll<io::Result<usize>> {
-        let polled = Pin::new(&mut self.inner).poll_write_vectored(cx, bufs);
-        if matches!(polled, Poll::Ready(Ok(n)) if n > 0) {
-            self.touch();
+        if bufs.iter().map(|b| b.len()).sum::<usize>() > SEND_BUFFER {
+            let first = bufs.iter().find(|b| !b.is_empty());
+            return self.poll_write(cx, first.map_or(&[], |b| b));
         }
-        polled
+        self.resize();
+        let polled = Pin::new(&mut self.inner).poll_write_vectored(cx, bufs);
+        self.written(cx, polled)
     }
 
     fn is_write_vectored(&self) -> bool {
@@ -220,7 +284,7 @@ pub async fn serve(
         max: bounds.max_connections,
         per_address: bounds.per_address,
     });
-    let idle = bounds.idle;
+    let (idle, stalled) = (bounds.idle, bounds.stalled);
     loop {
         let (stream, peer) = tokio::select! {
             accepted = listener.accept() => match accepted {
@@ -241,10 +305,15 @@ pub async fn serve(
         let _ = stream.set_nodelay(true);
         let origin = Instant::now();
         let last = Arc::new(AtomicU64::new(0));
+        let buffer = SendBuffer(Arc::new(AtomicUsize::new(SEND_BUFFER)));
         let stream = Watched {
             inner: stream,
             origin,
             last: last.clone(),
+            stalled,
+            stuck: None,
+            asked: buffer.clone(),
+            buffer: 0,
             _permit: permit,
         };
         let router = router.clone();
@@ -254,6 +323,7 @@ pub async fn serve(
             let silent = silent(origin, last, idle);
             let service = hyper::service::service_fn(move |mut req: hyper::Request<Incoming>| {
                 req.extensions_mut().insert(ConnectInfo(peer));
+                req.extensions_mut().insert(buffer.clone());
                 router.clone().oneshot(req.map(axum::body::Body::new))
             });
             let mut builder = hyper::server::conn::http1::Builder::new();

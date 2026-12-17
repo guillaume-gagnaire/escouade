@@ -2,6 +2,7 @@
 //!
 //! - CBOR in and out (`cbor`), with the error body every route answers (`Problem`);
 //! - the handshake of the protocol's versions (`handshake`);
+//! - the bytes held in memory, in one budget with a share for each team (`budget`);
 //! - bounded bodies, an announced length too large refused before reading (`body`);
 //! - rate limits by address and by device (`rate`);
 //! - listening in clear behind a reverse proxy, or in TLS with a given certificate (`listen`).
@@ -10,6 +11,7 @@
 //! (`docs/TEAM-SERVER.md` §16). This module uses nothing of the rest of the crate, to become a common crate later.
 
 pub mod body;
+pub mod budget;
 pub mod cbor;
 pub mod handshake;
 pub mod listen;
