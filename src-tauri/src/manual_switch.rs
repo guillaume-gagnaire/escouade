@@ -132,7 +132,7 @@ impl Core {
     /// by the usage limit (`at_limit`: its turn just ended there; or its last turn ended there)
     /// goes on at once, sent "continue", as « Reprendre sur <compte> ». One it may no longer go to,
     /// or whose session cannot go there, is dropped, and its conversation says why. True when it
-    /// moved.
+    /// moved, by this look or by another one at the same request.
     pub(crate) async fn apply_pending_account(self: &Arc<Self>, id: &str, at_limit: bool) -> bool {
         let Ok(h) = self.agent(id) else { return false };
         let Some(asked) = h.lock().meta.pending_account.clone() else {
@@ -177,6 +177,12 @@ impl Core {
         let moved = match moved {
             Ok(m) => m,
             Err(e) => {
+                // The same request looked at twice at once (the user's choice, the end of its turn): the other look
+                // moved it there while this one waited. It is where it was asked to be, and it was told.
+                if h.lock().meta.account == to.id {
+                    self.forget_request(id, &asked);
+                    return true;
+                }
                 log::warn!(
                     "agent {id}: no move to the account {} asked for: {e:#}",
                     to.id

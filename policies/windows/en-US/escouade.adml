@@ -202,7 +202,7 @@ On the device: Settings › General › “Install updates automatically”, off
 
 Key: updates.automatic (Boolean, false (0)). Sort: restrict. “Disabled” removes the policy: the setting is free again.</string>
       <string id="servers_allowed">Allowed servers</string>
-      <string id="servers_allowed_Explain">The addresses of the team servers and the servers in server mode the app may reach. Absent, all.
+      <string id="servers_allowed_Explain">The addresses of the team servers and the execution servers the app may reach. Absent, all.
 
 On the device: A server outside the list is refused, with the reason.
 
@@ -232,13 +232,13 @@ On the device: The list of the agents and the call in the car refused for this s
 
 Key: servers.carMode (Boolean, false (0)). Sort: restrict. “Disabled” removes the policy: the setting is free again.</string>
       <string id="servers_remoteApi">Deny the remote API</string>
-      <string id="servers_remoteApi_Explain">The core’s remote API (the server mode, the phone) does not turn on on this device: no other device drives it. Only the value false (0) is imposed.
+      <string id="servers_remoteApi_Explain">The core’s remote API (the execution server, the phone) does not turn on on this device: no other device drives it. Only the value false (0) is imposed.
 
 On the device: The remote API refused at its start and at each connection.
 
 Key: servers.remoteApi (Boolean, false (0)). Sort: restrict. “Disabled” removes the policy: the setting is free again.</string>
       <string id="servers_phone">Deny the access from the phone</string>
-      <string id="servers_phone_Explain">The phone’s WireGuard tunnel (ESC-567) does not turn on on this device nor on a server that receives it: no UDP port opened, nothing in the box, no API on the Tailscale address. The server mode through SSH stays allowed. Only the value false (0) is imposed.
+      <string id="servers_phone_Explain">The phone’s WireGuard tunnel (ESC-567) does not turn on on this device nor on a server that receives it: no UDP port opened, nothing in the box, no API on the Tailscale address. The execution server by its https address stays allowed. Only the value false (0) is imposed.
 
 On the device: Settings › Phone, off and grayed; a tunnel that is on turns off at once.
 

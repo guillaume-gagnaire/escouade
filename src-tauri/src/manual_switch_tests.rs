@@ -60,6 +60,30 @@ async fn at_rest_the_agent_moves_at_once() {
         .contains(&json!(format!("--resume={session}"))));
 }
 
+/// The end of its turn and the user's choice may look at the same request at once: one moves the agent, and its
+/// conversation says so once, never that the switch is cancelled.
+#[tokio::test]
+async fn a_request_looked_at_twice_at_once_moves_once_and_says_so_once() {
+    let h = harness("manual-twice");
+    let (p, _) = h.project(true).await;
+    pro_and_team(&h);
+    let id = agent_on(&h, &p, "pro").await.id;
+    turn_over(&h, &id, "Bonjour").await;
+    h.core.agent(&id).unwrap().lock().meta.pending_account = Some("equipe".into());
+    let looked = tokio::join!(
+        h.core.apply_pending_account(&id, false),
+        h.core.apply_pending_account(&id, false)
+    );
+    assert_eq!(looked, (true, true));
+    let m = h.agent(&id);
+    assert_eq!((m.account.as_str(), m.pending_account), ("equipe", None));
+    assert_eq!(m.kept_account.as_deref(), Some("equipe"));
+    assert_eq!(
+        notices(&h, &id),
+        ["L’agent passe sur le compte Équipe, à ta demande (il était sur Pro)."]
+    );
+}
+
 #[tokio::test]
 async fn choosing_the_current_account_cancels_the_request() {
     let h = harness("manual-cancel");

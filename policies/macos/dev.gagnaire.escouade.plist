@@ -514,7 +514,7 @@
     </dict>
     <dict>
       <key>pfm_description</key>
-      <string>The addresses of the team servers and the servers in server mode the app may reach. Absent, all. On the device: A server outside the list is refused, with the reason.</string>
+      <string>The addresses of the team servers and the execution servers the app may reach. Absent, all. On the device: A server outside the list is refused, with the reason.</string>
       <key>pfm_name</key>
       <string>servers.allowed</string>
       <key>pfm_subkeys</key>
@@ -589,7 +589,7 @@
     </dict>
     <dict>
       <key>pfm_description</key>
-      <string>The core’s remote API (the server mode, the phone) does not turn on on this device: no other device drives it. Only the value false (0) is imposed. On the device: The remote API refused at its start and at each connection.</string>
+      <string>The core’s remote API (the execution server, the phone) does not turn on on this device: no other device drives it. Only the value false (0) is imposed. On the device: The remote API refused at its start and at each connection.</string>
       <key>pfm_name</key>
       <string>servers.remoteApi</string>
       <key>pfm_range_list</key>
@@ -603,7 +603,7 @@
     </dict>
     <dict>
       <key>pfm_description</key>
-      <string>The phone’s WireGuard tunnel (ESC-567) does not turn on on this device nor on a server that receives it: no UDP port opened, nothing in the box, no API on the Tailscale address. The server mode through SSH stays allowed. Only the value false (0) is imposed. On the device: Settings › Phone, off and grayed; a tunnel that is on turns off at once.</string>
+      <string>The phone’s WireGuard tunnel (ESC-567) does not turn on on this device nor on a server that receives it: no UDP port opened, nothing in the box, no API on the Tailscale address. The execution server by its https address stays allowed. Only the value false (0) is imposed. On the device: Settings › Phone, off and grayed; a tunnel that is on turns off at once.</string>
       <key>pfm_name</key>
       <string>servers.phone</string>
       <key>pfm_range_list</key>

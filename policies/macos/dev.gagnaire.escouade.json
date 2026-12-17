@@ -328,7 +328,7 @@
       "type": "boolean"
     },
     "servers.allowed": {
-      "description": "The addresses of the team servers and the servers in server mode the app may reach. Absent, all. A server outside the list is refused, with the reason.",
+      "description": "The addresses of the team servers and the execution servers the app may reach. Absent, all. A server outside the list is refused, with the reason.",
       "items": {
         "type": "string"
       },
@@ -360,7 +360,7 @@
       "type": "boolean"
     },
     "servers.phone": {
-      "description": "The phone’s WireGuard tunnel (ESC-567) does not turn on on this device nor on a server that receives it: no UDP port opened, nothing in the box, no API on the Tailscale address. The server mode through SSH stays allowed. Only the value false (0) is imposed. Settings › Phone, off and grayed; a tunnel that is on turns off at once.",
+      "description": "The phone’s WireGuard tunnel (ESC-567) does not turn on on this device nor on a server that receives it: no UDP port opened, nothing in the box, no API on the Tailscale address. The execution server by its https address stays allowed. Only the value false (0) is imposed. Settings › Phone, off and grayed; a tunnel that is on turns off at once.",
       "enum": [
         false
       ],
@@ -376,7 +376,7 @@
       "type": "boolean"
     },
     "servers.remoteApi": {
-      "description": "The core’s remote API (the server mode, the phone) does not turn on on this device: no other device drives it. Only the value false (0) is imposed. The remote API refused at its start and at each connection.",
+      "description": "The core’s remote API (the execution server, the phone) does not turn on on this device: no other device drives it. Only the value false (0) is imposed. The remote API refused at its start and at each connection.",
       "enum": [
         false
       ],

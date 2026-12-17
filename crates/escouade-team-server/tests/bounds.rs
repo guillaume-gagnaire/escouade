@@ -1154,6 +1154,8 @@ async fn a_card_is_read_ten_at_once_then_one_every_five_seconds(b: Backend) {
         c.rates.pairing = Rates::default().pairing;
     })
     .await;
+    // One more every five seconds: a slow machine must not earn one while the ten are read.
+    s.server.app().pair_rate.hold();
     let (_, lookup) = team_with_code(&s).await;
     let read = |address: &'static str, lookup: [u8; 16]| {
         let client = s.client();

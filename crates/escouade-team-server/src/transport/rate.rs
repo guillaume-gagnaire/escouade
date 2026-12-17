@@ -8,7 +8,7 @@
 use std::collections::{HashMap, VecDeque};
 use std::hash::Hash;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::Mutex;
+use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use axum::http::StatusCode;
@@ -35,6 +35,8 @@ pub struct PerWindow {
 struct Clock {
     start: Instant,
     ahead_ms: AtomicU64,
+    /// Stopped there (`hold`): it goes on by `pass` alone.
+    held: OnceLock<Duration>,
 }
 
 impl Clock {
@@ -42,16 +44,23 @@ impl Clock {
         Clock {
             start: Instant::now(),
             ahead_ms: AtomicU64::new(0),
+            held: OnceLock::new(),
         }
     }
 
     fn now(&self) -> Duration {
-        self.start.elapsed() + Duration::from_millis(self.ahead_ms.load(Ordering::Relaxed))
+        let run = self.held.get().copied();
+        run.unwrap_or_else(|| self.start.elapsed())
+            + Duration::from_millis(self.ahead_ms.load(Ordering::Relaxed))
     }
 
     fn pass(&self, time: Duration) {
         self.ahead_ms
             .fetch_add(time.as_millis() as u64, Ordering::Relaxed);
+    }
+
+    fn hold(&self) {
+        let _ = self.held.set(self.start.elapsed());
     }
 }
 
@@ -161,6 +170,12 @@ impl<K: Eq + Hash + Clone> Limiter<K> {
     /// Moves this limiter's clock on: for the tests, which wait for no hour.
     pub fn pass(&self, time: Duration) {
         self.clock.pass(time);
+    }
+
+    /// Stops this limiter's clock, which `pass` alone moves from then on: for the tests that count to the second, on a
+    /// machine as slow as it may be.
+    pub fn hold(&self) {
+        self.clock.hold();
     }
 
     pub fn len(&self) -> usize {
