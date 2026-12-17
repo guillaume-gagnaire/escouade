@@ -274,6 +274,14 @@ jobs:
           unzip -q "$RUNNER_TEMP/gradle.zip" -d "$RUNNER_TEMP"
           echo "GRADLE=$RUNNER_TEMP/gradle-8.14.3/bin/gradle" >> "$GITHUB_ENV"
 
+      # What Gradle fetched (the plugin's AAR, Robolectric's Android framework), kept from one run to the next: Maven
+      # Central answers 429 to the runners' shared addresses (2026-12-17, twice in a row on the framework's jar).
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.gradle/caches/modules-2
+          key: gradle-mobile-plugin-${{ hashFiles('apps/mobile-plugin/android/*.gradle', 'apps/mobile-plugin/package-lock.json') }}
+          restore-keys: gradle-mobile-plugin-
+
       # The machine, without the tunnel (what the core will take to seal, MO-6), and Android's two ABIs (ring's C wants
       # the NDK's compiler, hence cargo ndk).
       - name: Format and Clippy
