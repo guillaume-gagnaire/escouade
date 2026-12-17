@@ -3,8 +3,9 @@
 // It replays the frame shapes documented in docs/PROTOCOL.md. The user message text picks the
 // scenario: "[demande]" (a request left in the box « À toi » through ask_user, ESC-509), "[decision KEY]" (a choice that settles the ticket KEY, decision: true, ESC-846), "[chef-prend KEY]" and "[chef-regle KEY]" (the squad lead takes the ticket KEY of the box in hand, or ticks it as settled, ESC-557), "[page montre]", "[page maj p-N]", "[page ferme p-N]", "[page calme]" (an agent's page shown, updated and closed by Escouade's show_page and close_page, AP-3), "[page demande]" and "[page piege]", "[pilote p-N]", "[pilote p-N encore]" and "[pilote p-N attends]" (its page driven by drive_browser, gesture by gesture, AB-8) (a review that carries a request, and a page of its own that tries to answer it alone, AP-4), "[artefact]" (an artifact published, or its skill unknown without CLAUDE_CODE_ARTIFACT; ESC-400), "[artefact vN]" (version N of an artifact published at ESCOUADE_E2E_ARTIFACT_ORIGIN, AB-10), "question", "permission" ("permission trente": a command of thirty lines), "edit", "slow", "crash", "grandchild", "raisonnement" (a thinking block
 // before the reply), "[refus]" (a safeguard refuses the turn, and every turn after it while the conversation holds that
-// message, the resumed session's read up to `--resume-session-at`; ESC-416); in a ticket, "[fin-en-erreur]" and "[fin-non-verifiee]" end the turn of its
-// report flagged an error, with no cause or with actions auto mode could not check (ESC-853); anything else is a
+// message, the resumed session's read up to `--resume-session-at`; ESC-416); "[fin-en-erreur]", "[fin-non-verifiee]" and "[fin-sans-accord]" end a
+// turn (in a ticket, that of its report) flagged an error, its reply for text: with no cause, with an action auto mode
+// could not check, with one that needed an approval nobody could give (ESC-853, ESC-898); anything else is a
 // plain reply ("grandchild" starts a program that lasts a minute in its folder, and says its pid; with
 // [detached] too, that program outlives the process). A `--resume=missing…` session fails like an
 // unknown session does, forked or not; with `--fork-session`, the resumed conversation goes on under a new session id, and a
@@ -1261,6 +1262,17 @@ function startSession() {
     ev({ type: 'message_stop' });
   }
 
+  // How Claude Code ends a turn it flags an error with the agent's reply for text (2.1.341; the mark's value, 2.1.351): the
+  // actions that did not run for want of a check, or none. Null for a message that asks for no such end.
+  function flaggedEnd(text) {
+    const mark = text.includes('[fin-non-verifiee]') ? 'no_verdict' : text.includes('[fin-sans-accord]') ? 'nobody_to_ask' : null;
+    if (!mark && !text.includes('[fin-en-erreur]')) return null;
+    const denials = mark
+      ? [{ tool_name: 'Bash', tool_use_id: 'toolu_unchecked', tool_input: { command: 'git push' }, auto_mode_unchecked: mark }]
+      : [];
+    return { stop_reason: 'end_turn', permission_denials: denials };
+  }
+
   // `said`: its `result` text (else Claude Code's words for a turn that went well, or failed); `more`: other members.
   function result({ isError = false, subtype = 'success', said = null, more = {} } = {}) {
     usage.inputTokens += 100;
@@ -1630,13 +1642,8 @@ function startSession() {
     streamText(said);
     // Its reply flagged an error with no cause beside it (ESC-853), or (Claude Code 2.1.341) with actions that auto
     // mode could not check, which did not run: `is_error` on a `success` whose `result` is the reply.
-    if (all.includes('[fin-en-erreur]') || all.includes('[fin-non-verifiee]')) {
-      const denials = all.includes('[fin-non-verifiee]')
-        ? [{ tool_name: 'Bash', tool_use_id: 'toolu_unchecked', tool_input: { command: 'git push' }, reason: 'auto_mode_unchecked' }]
-        : [];
-      result({ isError: true, said, more: { stop_reason: 'end_turn', permission_denials: denials } });
-      return;
-    }
+    const flagged = flaggedEnd(all);
+    if (flagged) return result({ isError: true, said, more: flagged });
     result();
   }
 
@@ -2522,7 +2529,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   // `agent_id`). "sous-agent long" then runs until a `stop_task` of its task (see stopTask); "sous-agent fini", once the
   // permission is answered, hands back its report (`task_notification` with `handback_report`), and Claude Code opens a
   // turn of its own.
-  function subagentRun(long) {
+  function subagentRun(long, flagged = null) {
     const call = `toolu_sub${++msg}`;
     const task = long ? 'fakelong-agent' : 'fakedone-agent';
     const input = long
@@ -2563,7 +2570,8 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
       },
     });
     streamText('Sous-agent lancé.');
-    result();
+    if (flagged) result({ isError: true, said: 'Sous-agent lancé.', more: flagged });
+    else result();
     setTimeout(() => {
       const thread = (block) =>
         out({
@@ -2587,6 +2595,9 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
         usage: { total_tokens: 1800, tool_uses: 1, duration_ms: 300 },
         last_tool_name: 'Bash',
       });
+      if (long) longAgent = { task, call, description: input.description, sysFrame };
+      // In auto mode, as the capture of ESC-898: its command runs without a question.
+      if (flagged) return;
       pendingAnswer = { id: 'req_subperm', tuid, kind: 'subagent', call, task, long, thread, sysFrame };
       out({
         type: 'control_request',
@@ -2601,7 +2612,6 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
           agent_id: task,
         },
       });
-      if (long) longAgent = { task, call, description: input.description, sysFrame };
     }, 150);
   }
 
@@ -3976,7 +3986,8 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
       result();
       return;
     }
-    if (text.includes('sous-agent long') || text.includes('sous-agent fini')) return subagentRun(text.includes('sous-agent long'));
+    if (text.includes('sous-agent long') || text.includes('sous-agent fini'))
+      return subagentRun(text.includes('sous-agent long'), flaggedEnd(text));
     if (text.includes('sous-agent sans modèle')) {
       // In the foreground, its call naming no model: its message tells the one it runs on.
       const tuid = `toolu_m${msg}`;

@@ -5,7 +5,10 @@
 //!
 //! What Claude Code 2.1.341 does, read in its binary (no API call): a `result` whose `subtype` is `success` has
 //! `is_error: true` with the agent's final text for `result` when auto mode could not check some actions, which did not
-//! run (`permission_denials` lists them, marked `auto_mode_unchecked`); an API error or a refused structured output
+//! run (`permission_denials` lists them, marked `auto_mode_unchecked`). In 2.1.351 the mark says why (ESC-898):
+//! `no_verdict` (the check gave none, as in an outage), `no_check_in_session`, or `nobody_to_ask` (outside auto mode, the
+//! call needed an approval nobody could give); « new values are additive », so any other is told without naming a reason.
+//! An API error or a refused structured output
 //! ends in a `success` with `is_error` too, the error's words for `result`, its assistant message carrying `error`.
 //! The error subtypes (`error_during_execution`, `error_max_turns`, `error_max_budget_usd`,
 //! `error_max_structured_output_retries`) carry `errors`. An ACP harness ends a turn in error only by an error answered
@@ -29,8 +32,56 @@ pub struct TurnCause {
     /// How many `permission_denials` it listed, and how many of them auto mode could not check.
     pub denials: usize,
     pub unchecked: usize,
-    /// The kind of the error its harness named: a JSON-RPC code, `codexErrorInfo`, Copilot's `errorType`.
+    /// Why they were not checked, when the marks of all of them say the same, known, reason (ESC-898).
+    pub why: Option<UncheckedWhy>,
+    /// The tools they called, each once: their names alone, never their input.
+    pub tools: Vec<String>,
+    /// The kind of the error its harness named: a JSON-RPC code, `codexErrorInfo`, Copilot's `errorType`, the status of
+    /// Claude Code's API error.
     pub code: Option<String>,
+}
+
+/// Why actions were refused without a check (ESC-898).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum UncheckedWhy {
+    /// Auto mode's check gave no verdict on them, or does not run for the session.
+    AutoMode,
+    /// They needed an approval, and nobody could be asked.
+    Nobody,
+}
+
+/// Actions of a turn that did not run for want of a check: how many, why, and their tools.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Unchecked {
+    pub count: usize,
+    /// None: the frame does not say, or they differ.
+    pub why: Option<UncheckedWhy>,
+    pub tools: Vec<String>,
+}
+
+impl Unchecked {
+    /// Why a ticket they leave undone is blocked.
+    pub fn reason(&self, lang: crate::i18n::Lang) -> String {
+        let n = self.count;
+        match self.why {
+            Some(UncheckedWhy::AutoMode) => tr_in!(
+                lang,
+                "Le mode Auto n’a pas pu vérifier {n} action(s) de l’agent : elles n’ont pas tourné. Reprends-le, ou passe-le dans un autre mode.",
+                "Auto mode could not check {n} action(s) of the agent: they did not run. Resume it, or switch it to another mode."
+            ),
+            Some(UncheckedWhy::Nobody) => tr_in!(
+                lang,
+                "{n} action(s) de l’agent demandaient un accord que personne ne pouvait donner : elles n’ont pas tourné. Reprends-le, ou passe-le dans un autre mode.",
+                "{n} action(s) of the agent needed an approval nobody could give: they did not run. Resume it, or switch it to another mode."
+            ),
+            None => tr_in!(
+                lang,
+                "{n} action(s) de l’agent n’ont pas pu être vérifiées : elles n’ont pas tourné. Reprends-le, ou passe-le dans un autre mode.",
+                "{n} action(s) of the agent could not be checked: they did not run. Resume it, or switch it to another mode."
+            ),
+        }
+    }
 }
 
 /// Stop reasons of a reply that ended as replies do: none of them is the cause of an error.
@@ -43,15 +94,14 @@ const PLAIN_STOPS: [&str; 5] = [
 ];
 
 impl TurnCause {
-    /// It names a cause of its own: an error subtype, `errors`, actions left unchecked, an error's kind, a stop that is
-    /// not a reply's end.
+    /// It names the cause of an error: an error subtype, `errors`, an error's kind, a stop that is not a reply's end.
+    /// Actions left unchecked are none (`TurnVerdict::Unchecked`).
     pub fn names_one(&self) -> bool {
         self.subtype
             .as_deref()
             .is_some_and(|s| s.starts_with("error"))
             || self.subtype.as_deref() == Some("failed")
             || self.errors > 0
-            || self.unchecked > 0
             || self.code.is_some()
             || self
                 .stop_reason
@@ -81,6 +131,9 @@ impl TurnCause {
 pub enum TurnVerdict {
     /// The flag has no cause and its text is the agent's final reply: a turn that ended as turns do.
     Finished,
+    /// The same, but some of its actions did not run for want of a check (ESC-898): finished in a conversation, where it
+    /// is said with « Reprendre »; what blocks a ticket, whose loop must not go on on work left undone.
+    Unchecked(Unchecked),
     /// A real error, its reason to be shown (the harness's own, else the cause named in words).
     Error(String),
 }
@@ -108,13 +161,13 @@ pub fn judge(
             failure.to_string()
         });
     };
-    if c.unchecked > 0 {
-        let n = c.unchecked;
-        return TurnVerdict::Error(tr_in!(
-            lang,
-            "Le mode Auto n’a pas pu vérifier {n} action(s) de l’agent : elles n’ont pas tourné. Reprends-le, ou passe-le dans un autre mode.",
-            "Auto mode could not check {n} action(s) of the agent: they did not run. Resume it, or switch it to another mode."
-        ));
+    // Its flag is theirs, unless a real error ended the turn too.
+    if c.unchecked > 0 && !c.names_one() && !error_told {
+        return TurnVerdict::Unchecked(Unchecked {
+            count: c.unchecked,
+            why: c.why,
+            tools: c.tools.clone(),
+        });
     }
     if !is_reply {
         return TurnVerdict::Error(failure.to_string());
@@ -185,6 +238,36 @@ fn words(lang: crate::i18n::Lang, c: &TurnCause, error_told: bool) -> String {
     )
 }
 
+/// The mark of an action refused without a check, if this denial bears it: why, when it says so. Its `tool_input` is the
+/// conversation's, never looked into.
+fn unchecked_mark(denial: &Value) -> Option<Option<UncheckedWhy>> {
+    const MARK: &str = "auto_mode_unchecked";
+    let denial = denial.as_object()?;
+    match denial.get(MARK) {
+        None | Some(Value::Null | Value::Bool(false)) => denial
+            .iter()
+            .any(|(k, v)| k != "tool_input" && v == MARK)
+            .then_some(None),
+        Some(why) => Some(match why.as_str() {
+            Some("no_verdict" | "no_check_in_session") => Some(UncheckedWhy::AutoMode),
+            Some("nobody_to_ask") => Some(UncheckedWhy::Nobody),
+            _ => None,
+        }),
+    }
+}
+
+/// A tool's name (`Bash`, `mcp__server__tool`): what does not look like one is left out.
+fn tool_name(v: &Value) -> Option<String> {
+    v.as_str()
+        .filter(|s| {
+            !s.is_empty()
+                && s.len() <= 128
+                && s.chars()
+                    .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.'))
+        })
+        .map(str::to_string)
+}
+
 /// A short name of a kind (`rate_limit`, `-32603`), never a sentence: what is not one is left out.
 fn kind(v: &Value) -> Option<String> {
     let s = match v {
@@ -204,18 +287,31 @@ pub fn of_frame(f: &Value) -> Option<TurnCause> {
     // Claude Code's `result`.
     if f["type"] == "result" {
         let denials = f["permission_denials"].as_array();
+        let marked: Vec<(&Value, Option<UncheckedWhy>)> = denials
+            .into_iter()
+            .flatten()
+            .filter_map(|d| unchecked_mark(d).map(|why| (d, why)))
+            .collect();
+        let why = marked.first().and_then(|(_, why)| *why);
+        let mut tools: Vec<String> = Vec::new();
+        for name in marked
+            .iter()
+            .filter_map(|(d, _)| tool_name(&d["tool_name"]))
+        {
+            if !tools.contains(&name) {
+                tools.push(name);
+            }
+        }
         return Some(TurnCause {
             subtype: kind(&f["subtype"]),
             stop_reason: kind(&f["stop_reason"]),
             is_error: f["is_error"] == true,
             errors: f["errors"].as_array().map_or(0, Vec::len),
             denials: denials.map_or(0, Vec::len),
-            unchecked: denials.map_or(0, |d| {
-                d.iter()
-                    .filter(|x| x.to_string().contains("auto_mode_unchecked"))
-                    .count()
-            }),
-            code: None,
+            unchecked: marked.len(),
+            why: why.filter(|_| marked.iter().all(|(_, w)| *w == why)),
+            tools,
+            code: kind(&f["api_error_status"]),
         });
     }
     // An ACP answer to its prompt (`stopReason`), or an error answered.

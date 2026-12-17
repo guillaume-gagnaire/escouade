@@ -2867,27 +2867,6 @@ mod tests {
 
     #[test]
     fn a_turn_flagged_an_error_with_a_cause_stays_one_with_its_cause_for_reason() {
-        // Actions auto mode could not check: they did not run, whatever the reply says.
-        let mut a = rt();
-        a.push_user("u1", "Travaille", 0, &[], &mut Effects::default());
-        says(&mut a, "m1", DONE);
-        let fx = flagged(
-            &mut a,
-            DONE,
-            json!({"permission_denials":[{"tool_name":"Bash","tool_use_id":"t1","tool_input":{},
-                "reason":"auto_mode_unchecked"}]}),
-        );
-        let unchecked = "Le mode Auto n’a pas pu vérifier 1 action(s) de l’agent : elles n’ont pas tourné. Reprends-le, ou passe-le dans un autre mode.";
-        assert_eq!(fx.turn_end, Some(TurnEnd::Error(unchecked.into())));
-        let body = fx.notify.unwrap();
-        assert_eq!(body.kind, NotifyKind::Error);
-        assert!(
-            body.body.starts_with("Erreur : Le mode Auto"),
-            "{}",
-            body.body
-        );
-        assert!(!body.body.contains("PR"), "{}", body.body);
-        assert_eq!(a.meta.status, AgentStatus::Error);
         // An error subtype, `errors`, a stop that is not a reply's end: their cause, never the reply.
         for (more, reason) in [
             (
@@ -2914,6 +2893,47 @@ mod tests {
                 "{more}"
             );
         }
+    }
+
+    /// ESC-898: the agent knew these actions were refused and finished its reply. A conversation is no error for them; a
+    /// ticket reads why it cannot go on.
+    #[test]
+    fn a_turn_whose_actions_were_not_checked_is_finished_and_says_so() {
+        let mut a = rt();
+        a.push_user("u1", "Travaille", 0, &[], &mut Effects::default());
+        says(&mut a, "m1", DONE);
+        let denial = |tool: &str| {
+            json!({"tool_name":tool,"tool_use_id":"t1","tool_input":{"command":"git push secret"},
+                "auto_mode_unchecked":"no_verdict"})
+        };
+        let fx = flagged(
+            &mut a,
+            DONE,
+            json!({"permission_denials":[denial("Bash"), denial("Write"), denial("Bash")]}),
+        );
+        assert_eq!(
+            fx.turn_end,
+            Some(TurnEnd::Unchecked {
+                text: DONE.into(),
+                reason: "Le mode Auto n’a pas pu vérifier 3 action(s) de l’agent : elles n’ont pas tourné. Reprends-le, ou passe-le dans un autre mode.".into(),
+            })
+        );
+        assert_eq!(fx.notify, Some(AgentAlert::new(NotifyKind::Done, DONE)));
+        assert_eq!(a.meta.status, AgentStatus::Done);
+        let turn = a
+            .conv
+            .items()
+            .into_iter()
+            .rfind(|i| i["kind"] == "turn")
+            .unwrap();
+        assert_eq!(turn["isError"], false);
+        assert_eq!(turn["error"], Value::Null);
+        // Their tools' names, never what they were to do.
+        assert_eq!(
+            turn["unchecked"],
+            json!({"count": 3, "why": "autoMode", "tools": ["Bash", "Write"]})
+        );
+        assert!(!turn.to_string().contains("secret"), "{turn}");
     }
 
     #[test]

@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/svelte';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { setLang } from '../../lib/i18n';
@@ -211,6 +211,143 @@ describe('ClosedProjects', () => {
       render(ClosedProjects);
       expect(await screen.findByRole('heading', { name: 'Projets fermés' })).toBeInTheDocument();
       expect(screen.getAllByRole('listitem')).toHaveLength(1);
+    });
+  });
+
+  describe('the search (issue #70)', () => {
+    const FIELD = 'Rechercher un projet fermé';
+    const row = (id: string, name: string, path: string) => closed({ id, name, path });
+    const SIX = [
+      row('s1', 'Zébulon', 'C:\\code\\zeb'),
+      row('s2', 'site-vitrine', 'C:\\clients\\Crème Brûlée\\site'),
+      row('s3', 'api', 'C:\\code\\api'),
+      BROKEN,
+      row('s4', 'site-admin', 'C:\\code\\admin'),
+      row('s5', 'mobile', 'C:\\clients\\mobile'),
+    ];
+    const names = () => screen.queryAllByRole('listitem').map((li) => li.querySelector('.name')!.textContent);
+
+    it('has its field from 6 closed projects', async () => {
+      fakeBackend({ closed_projects: () => SIX.slice(0, 5) });
+      const five = render(ClosedProjects);
+      expect(await screen.findAllByRole('listitem')).toHaveLength(5);
+      expect(screen.queryByRole('searchbox')).not.toBeInTheDocument();
+      five.unmount();
+      fakeBackend({ closed_projects: () => SIX });
+      render(ClosedProjects);
+      expect(await screen.findByRole('searchbox', { name: FIELD })).toBeInTheDocument();
+      expect(screen.getAllByRole('listitem')).toHaveLength(6);
+      expect(screen.getByRole('status')).toBeEmptyDOMElement();
+    });
+
+    it('filters as it is typed on the name and the folder, case and accents left out, the order kept', async () => {
+      fakeBackend({ closed_projects: () => SIX });
+      render(ClosedProjects);
+      const field = await screen.findByRole('searchbox', { name: FIELD });
+      const cases: [string, string[]][] = [
+        // The name, then the folder, each way for the case and the accents.
+        ['ZEBU', ['Zébulon']],
+        ['zébu', ['Zébulon']],
+        ['creme brulee', ['site-vitrine']],
+        ['CLIENTS', ['site-vitrine', 'mobile']],
+        // All the words, in any order, in the name or the folder.
+        ['site', ['site-vitrine', 'site-admin']],
+        ['code site', ['site-admin']],
+        ['site code', ['site-admin']],
+        // A folder as it is written, whichever its slashes.
+        ['c:\\code\\api', ['api']],
+        ['code/api', ['api']],
+        // A word is found as it is written, dashes included: not its pieces here and there.
+        ['site-v', ['site-vitrine']],
+        ['mobile-c', []],
+        // An entry that cannot be read: by its file.
+        ['abc123.json', ['Historique illisible']],
+      ];
+      for (const [query, expected] of cases) {
+        await fireEvent.input(field, { target: { value: query } });
+        expect(names(), query).toEqual(expected);
+      }
+      await userEvent.clear(field);
+      expect(names()).toHaveLength(6);
+      // As it is typed: a letter more, fewer rows.
+      await userEvent.type(field, 'm');
+      expect(names()).toEqual(['site-vitrine', 'site-admin', 'mobile']);
+      await userEvent.type(field, 'o');
+      expect(names()).toEqual(['mobile']);
+    });
+
+    it('says how many it found, politely, and that none does', async () => {
+      fakeBackend({ closed_projects: () => SIX });
+      render(ClosedProjects);
+      const field = await screen.findByRole('searchbox', { name: FIELD });
+      const status = screen.getByRole('status');
+      const search = (value: string) => fireEvent.input(field, { target: { value } });
+      await search('site');
+      expect(status).toHaveTextContent(/^2 projets trouvés$/);
+      await search('site admin');
+      expect(status).toHaveTextContent(/^1 projet trouvé$/);
+      await search('site adminzz');
+      expect(status).toHaveTextContent(/^Aucun projet fermé ne correspond$/);
+      expect(screen.queryByRole('listitem')).not.toBeInTheDocument();
+      expect(field).toHaveValue('site adminzz');
+    });
+
+    it('is emptied by Escape, which closes the settings only once it is empty', async () => {
+      const keys: string[] = [];
+      const onKey = (e: KeyboardEvent) => void keys.push(e.key);
+      window.addEventListener('keydown', onKey);
+      try {
+        fakeBackend({ closed_projects: () => SIX });
+        render(ClosedProjects);
+        const field = await screen.findByRole('searchbox', { name: FIELD });
+        await userEvent.type(field, 'x');
+        await userEvent.keyboard('{Escape}');
+        expect(field).toHaveValue('');
+        expect(names()).toHaveLength(6);
+        expect(keys).not.toContain('Escape');
+        await userEvent.keyboard('{Escape}');
+        expect(keys).toContain('Escape');
+      } finally {
+        window.removeEventListener('keydown', onKey);
+      }
+    });
+
+    it('is kept through the question that erases, and gone when the settings open anew', async () => {
+      fakeBackend({ closed_projects: () => SIX });
+      const before = render(ClosedProjects);
+      await userEvent.type(await screen.findByRole('searchbox', { name: FIELD }), 'admin');
+      await userEvent.click(screen.getByRole('button', { name: "Effacer l'historique…" }));
+      before.unmount();
+      (app.modal as any).onCancel();
+      // What the window does of `resume`.
+      settingsForm.resume({ page: 'allProjects', projectId: 'p1' });
+      const back = render(ClosedProjects);
+      expect(await screen.findByRole('searchbox', { name: FIELD })).toHaveValue('admin');
+      expect(names()).toEqual(['site-admin']);
+      back.unmount();
+      settingsForm.open({ page: 'allProjects', projectId: 'p1' });
+      render(ClosedProjects);
+      expect(await screen.findByRole('searchbox', { name: FIELD })).toHaveValue('');
+      expect(names()).toHaveLength(6);
+    });
+
+    it('hides nothing once the field is gone: an erasing left fewer than 6', async () => {
+      settingsForm.closedQuery = 'admin';
+      fakeBackend({ closed_projects: () => SIX.slice(0, 5) });
+      render(ClosedProjects);
+      expect(await screen.findAllByRole('listitem')).toHaveLength(5);
+      expect(screen.queryByRole('searchbox')).not.toBeInTheDocument();
+    });
+
+    it('is written in English', async () => {
+      setLang('en');
+      fakeBackend({ closed_projects: () => SIX });
+      render(ClosedProjects);
+      const field = await screen.findByRole('searchbox', { name: 'Search closed projects' });
+      await userEvent.type(field, 'site');
+      expect(screen.getByRole('status')).toHaveTextContent(/^2 projects found$/);
+      await userEvent.type(field, 'zz');
+      expect(screen.getByRole('status')).toHaveTextContent(/^No closed project matches$/);
     });
   });
 

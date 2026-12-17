@@ -498,7 +498,7 @@ pub fn column_word(c: crate::model::Column) -> String {
 pub fn turn_ended(end: &crate::board::TurnEnd) -> Body {
     use crate::board::TurnEnd::*;
     let (end, error) = match end {
-        Finished(_) => ("finished", None),
+        Finished(_) | Unchecked { .. } => ("finished", None),
         Interrupted => ("interrupted", None),
         Limited => ("limited", None),
         SignIn => ("signIn", None),

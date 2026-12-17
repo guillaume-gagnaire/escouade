@@ -16,6 +16,12 @@ export async function commitViaAgent(agent: Agent, scope: 'agent' | 'project' = 
   if (ok !== undefined) app.toast(t('git.agent.commitRequested', { name: agent.name }), 'ok');
 }
 
+/** « Reprendre » under a turn whose actions were not checked (ESC-898): its agent is asked to run them again. Whether the message went. */
+export async function resumeUnchecked(agent: Agent): Promise<boolean> {
+  const sent = api.sendMessage(agent.id, tIn(app.lang.claude, 'conv.turn.unchecked.prompt')).then(() => true);
+  return (await app.run(sent)) ?? false;
+}
+
 /** « Commit… » (an agent's changes) needs its agent; « Commit tout… » needs one only for the agent to write it. */
 export function canCommit(project: Project, agent: Agent | null, scope: 'agent' | 'project'): boolean {
   return !!agent || (scope === 'project' && project.commitMode === 'direct');

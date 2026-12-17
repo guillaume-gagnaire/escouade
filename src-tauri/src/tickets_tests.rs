@@ -9858,6 +9858,26 @@ async fn a_ticket_whose_actions_auto_mode_could_not_check_is_blocked_with_that_c
     );
 }
 
+/// ESC-898: those that needed an approval nobody could give block it too, auto mode not named.
+#[tokio::test]
+async fn a_ticket_whose_actions_nobody_could_approve_is_blocked_with_that_cause() {
+    let h = harness("tk-nobody");
+    let (p, _) = h.project(false).await;
+    let t = h
+        .core
+        .ticket_create(&p.id, draft("Finir [ok] [fin-sans-accord]", &["un"], 5))
+        .await
+        .unwrap();
+    h.wait_ticket(&t.id, "blocked", |t| t.blocked.is_some())
+        .await;
+    let blocked = h.ticket(&t.id);
+    assert_eq!(blocked.column, Column::Doing);
+    assert_eq!(
+        blocked.blocked.as_deref(),
+        Some("Erreur : 1 action(s) de l’agent demandaient un accord que personne ne pouvait donner : elles n’ont pas tourné. Reprends-le, ou passe-le dans un autre mode.")
+    );
+}
+
 #[tokio::test]
 async fn a_ticket_whose_turn_a_safeguard_refused_is_blocked_for_it_and_is_not_sent_again_by_itself()
 {

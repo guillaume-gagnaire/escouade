@@ -2656,7 +2656,7 @@ impl Core {
             return;
         }
         let report = match &end {
-            TurnEnd::Finished(text) => board::parse_report(text),
+            TurnEnd::Finished(text) | TurnEnd::Unchecked { text, .. } => board::parse_report(text),
             _ => None,
         };
         let Ok(h) = self.agent(agent_id) else { return };

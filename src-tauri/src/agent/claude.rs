@@ -426,6 +426,7 @@ impl AgentRt {
         let cause = self.turn_cause.take();
         let error_told = std::mem::take(&mut self.turn_error_told);
         let mut is_error = is_error;
+        let mut unchecked = None;
         if is_error && !interrupted && !limited && !sign_in && !self.refused {
             let verdict = turncause::judge(
                 i18n::ui(),
@@ -436,6 +437,7 @@ impl AgentRt {
             );
             let read = match &verdict {
                 turncause::TurnVerdict::Finished => "read as finished",
+                turncause::TurnVerdict::Unchecked(_) => "read as finished, actions left unchecked",
                 turncause::TurnVerdict::Error(_) => "blocking",
             };
             let named = cause.as_ref().map_or_else(
@@ -451,6 +453,11 @@ impl AgentRt {
                 turncause::TurnVerdict::Finished => {
                     is_error = false;
                     error = None;
+                }
+                turncause::TurnVerdict::Unchecked(actions) => {
+                    is_error = false;
+                    error = None;
+                    unchecked = Some(actions);
                 }
                 turncause::TurnVerdict::Error(reason) => {
                     if error.as_deref().map(str::trim) == Some(failure.trim()) {
@@ -525,7 +532,14 @@ impl AgentRt {
             TurnEnd::Error(reason)
         } else {
             let text = std::mem::take(&mut self.turn_text);
-            TurnEnd::Finished(if text.trim().is_empty() { said } else { text })
+            let text = if text.trim().is_empty() { said } else { text };
+            match &unchecked {
+                Some(actions) => TurnEnd::Unchecked {
+                    text,
+                    reason: actions.reason(i18n::ui()),
+                },
+                None => TurnEnd::Finished(text),
+            }
         };
         self.forget_turn();
         self.close_open_items(fx);
@@ -548,6 +562,10 @@ impl AgentRt {
             "isError": is_error && !interrupted, "interrupted": interrupted, "error": error,
             "limited": at_limit, "signIn": sign_in, "engine": self.meta.engine,
         });
+        // Finished, but for actions that did not run for want of a check: its card says it (ESC-898).
+        if let Some(actions) = &unchecked {
+            item["unchecked"] = json!(actions);
+        }
         // Refused by a safeguard, and left out of the agent's history (ESC-416).
         if refused {
             item["refused"] = json!(true);
@@ -557,7 +575,7 @@ impl AgentRt {
         self.meta.refused = refused;
         if refused {
             self.cut_after_refusal(fx);
-        } else if matches!(end, TurnEnd::Finished(_)) {
+        } else if matches!(end, TurnEnd::Finished(_) | TurnEnd::Unchecked { .. }) {
             self.forget_refusal(fx);
         }
         if !self.pending.is_empty() {

@@ -3180,8 +3180,18 @@ export interface TurnItem extends Base {
   /** Refused by a safeguard of Anthropic (ESC-416), and, with `cut`, left out of the agent's history by Escouade. */
   refused?: boolean;
   cut?: boolean;
+  /** Finished, but for actions that did not run for want of a check (ESC-898): its card says it, with « Reprendre ». */
+  unchecked?: UncheckedActions;
   /** The harness that ran it (absent from turns saved before 1.8, all Claude Code's). */
   engine?: EngineId;
+}
+/** Actions of a turn refused without a check: auto mode's gave no verdict, or they needed an approval nobody could give. */
+export interface UncheckedActions {
+  count: number;
+  /** Null when the harness does not say, or they differ. */
+  why: 'autoMode' | 'nobody' | null;
+  /** The tools they called, each once, never their input. */
+  tools: string[];
 }
 /** A handover to another harness: « Suite sur Codex · quota Claude Code épuisé jusqu’à 18:00 ». */
 export interface HandoverItem extends Base {

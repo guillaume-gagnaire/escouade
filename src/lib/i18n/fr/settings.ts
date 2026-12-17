@@ -787,6 +787,10 @@ export default {
 
   closed: {
     title: 'Projets fermés',
+    /** Le champ qui filtre la liste, à partir de 6 projets. */
+    search: 'Rechercher un projet fermé',
+    found: { one: '{count} projet trouvé', other: '{count} projets trouvés' },
+    noMatch: 'Aucun projet fermé ne correspond',
     note: 'Leur historique est gardé : ajouter un projet dans leur dossier le retrouve.',
     /** `{size}`: what the history takes on the disk; `{date}`: its last activity. */
     detail: '{size} · dernière activité le {date}',

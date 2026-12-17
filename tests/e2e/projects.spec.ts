@@ -264,3 +264,97 @@ test('a project closed with its history erased leaves nothing to find', async ({
   await expect(page.locator('.card .name')).not.toHaveText('bonjour-fake');
   await expect(page.getByText('Bonjour, tu as dit : Bonjour')).toHaveCount(0);
 });
+
+// ESC-899 (issue #70): from 6 closed projects, a field filters the list on the name and the folder.
+test('the closed projects are searched by their name and their folder, the text kept through an erasing', async ({ app }) => {
+  test.setTimeout(150_000);
+  await addProject(app.page, app.repo, { firstAgent: false });
+  await closeProject(app.page, 'demo-api');
+  await expect.poll(() => closedFiles(app)).toHaveLength(1);
+  // As many more as the field needs, from the file of this one, each closed a minute before the last; one cannot be read.
+  const dir = path.join(app.data, 'closed-projects');
+  const first = JSON.parse(fs.readFileSync(path.join(dir, closedFiles(app)[0]), 'utf8'));
+  ['Zébulon', 'site-vitrine', 'site-admin', 'mobile', 'facturation', 'Crème brûlée'].forEach((name, i) => {
+    const id = `closed-${i}`;
+    const project = {
+      ...first.project,
+      id,
+      name,
+      path: path.join(app.root, i % 2 ? 'Clients' : 'perso', ['alpha', 'bravo', 'charlie', 'delta', 'echo', 'foxtrot'][i]),
+    };
+    fs.writeFileSync(path.join(dir, `${id}.json`), JSON.stringify({ ...first, project, closedAt: first.closedAt - (i + 1) * 60_000 }));
+  });
+  fs.writeFileSync(path.join(dir, 'abime.json'), '{');
+  const page = await app.restart();
+
+  const settings = await projectsSettings(page);
+  const group = closedGroup(page);
+  const names = group.locator('li .name');
+  const field = group.getByRole('searchbox', { name: 'Rechercher un projet fermé' });
+  await expect(names).toHaveCount(8);
+  const all = await names.allTextContents();
+  await field.fill('SITE');
+  await expect(names).toHaveText(['site-vitrine', 'site-admin']);
+  await expect(group.getByRole('status')).toHaveText('2 projets trouvés');
+  await field.fill('creme BRULEE');
+  await expect(names).toHaveText(['Crème brûlée']);
+  await field.fill('DELTA clients');
+  await expect(names).toHaveText(['mobile']);
+  await field.fill('abime.json');
+  await expect(names).toHaveText(['Historique illisible']);
+  await field.fill('zzqx');
+  await expect(names).toHaveCount(0);
+  await expect(group.getByRole('status')).toHaveText('Aucun projet fermé ne correspond');
+
+  // Nothing overflows, in both themes; the captures go to ESCOUADE_E2E_SHOTS when it is set.
+  for (const query of ['zzqx', 'site']) {
+    await field.fill(query);
+    for (const theme of ['dark', 'light']) {
+      await page.evaluate((t) => {
+        document.documentElement.dataset.theme = t;
+        document.documentElement.style.colorScheme = t;
+      }, theme);
+      await field.scrollIntoViewIfNeeded();
+      expect(await settings.locator('#settings-panel').evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+      const shots = process.env.ESCOUADE_E2E_SHOTS;
+      if (shots) {
+        fs.mkdirSync(shots, { recursive: true });
+        await page.screenshot({ path: path.join(shots, `closed-search-${query}-${theme}-${await page.evaluate(() => innerWidth)}.png`) });
+      }
+    }
+  }
+
+  // The question, then back: the text is still there. Erased for good, the list is the others, still searched.
+  const ask = page.getByRole('dialog', { name: "Effacer l'historique de « site-vitrine » ?" });
+  await group
+    .getByRole('button', { name: /Effacer l.historique/ })
+    .first()
+    .click();
+  await ask.getByRole('button', { name: 'Annuler' }).click();
+  await expect(field).toHaveValue('site');
+  await expect(names).toHaveText(['site-vitrine', 'site-admin']);
+  await group
+    .getByRole('button', { name: /Effacer l.historique/ })
+    .first()
+    .click();
+  await ask.getByRole('button', { name: /^Effacer l.historique$/ }).click();
+  await expect(field).toHaveValue('site');
+  await expect(names).toHaveText(['site-admin']);
+
+  // Escape empties the field, the list as it was; a second one closes the settings, which open again without the text.
+  await field.press('Escape');
+  await expect(field).toHaveValue('');
+  await expect(names).toHaveText(all.filter((n) => n !== 'site-vitrine'));
+  await field.fill('mobile');
+  await field.press('Escape');
+  await field.press('Escape');
+  await expect(settings).toBeHidden();
+  await projectsSettings(page);
+  await expect(field).toHaveValue('');
+
+  // Ctrl+F of the settings leads to the list by its name.
+  await page.keyboard.press('Control+F');
+  await settings.getByRole('searchbox', { name: 'Rechercher un réglage' }).fill('projets fermes');
+  await settings.getByRole('option', { name: /^Projets fermés/ }).click();
+  await expect(settings.locator('#settings-panel .s-found')).toContainText('Projets fermés');
+});
