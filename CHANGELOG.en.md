@@ -4,7 +4,7 @@ Escouade's visible changes, version by version, in English. The notes of each Gi
 
 To write an entry: one or two short sentences, for a human reader. What they can now see or do, and why it helps; the details (edge cases, settings, file names, tools, ticket numbers) go in the documentation, not here. Each entry of CHANGELOG.md has its English one here, under the same version and the same heading (`## [Unreleased]` for `## [Non publié]`).
 
-## [Unreleased]
+## [2.2.29] — 2026-12-17
 
 - Claude Code: a turn that ends normally is no longer taken for an error, with the agent’s reply as its cause, in a conversation or in a ticket. If some actions couldn’t be checked and didn’t run, an amber notice says how many and “Resume” asks for them again; a ticket is blocked with that reason. Thanks to @OshOEz.
 - Settings › All projects: from six closed projects on, a search field finds the one to reopen by its name or folder. Thanks to @mpweb01 (#70).
