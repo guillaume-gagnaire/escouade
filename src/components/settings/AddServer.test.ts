@@ -194,12 +194,18 @@ describe('« Ajouter un serveur »', () => {
   });
 
   it('a team code’s link: « Rejoindre avec un code » on it, nothing asked of its server (MT-6)', async () => {
-    const link = 'escouade://team/code/team.acme.fr/K7Q4M2XZ8PRTW9HB';
-    answer = () => ({ outcome: 'link', link });
-    await typeAndGo(link);
-    await vi.waitFor(() => expect(joining).toEqual({ open: true, server: '', code: link, team: '' }));
-    expect(adding.open).toBe(false);
-    expect(backend.called('team_code_card')).toEqual([]);
+    // One of before too: the page says what to do.
+    for (const link of [
+      'escouade://team/code/team.acme.fr/K7Q4M2XZ8PRTW9HB/0123456789ABCDEF',
+      'escouade://team/code/team.acme.fr/K7Q4M2XZ8PRTW9HB',
+    ]) {
+      answer = () => ({ outcome: 'link', link });
+      await typeAndGo(link);
+      await vi.waitFor(() => expect(joining).toEqual({ open: true, server: '', code: link, team: '' }));
+      expect(adding.open).toBe(false);
+      expect(backend.called('team_code_card')).toEqual([]);
+      cleanup();
+    }
   });
 
   it('a new execution server without an owner: the claim code of its log, or this computer inscribed', async () => {

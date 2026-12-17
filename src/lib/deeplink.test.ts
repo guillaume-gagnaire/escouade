@@ -100,7 +100,7 @@ describe('the links of the 2.3', () => {
   });
 
   it('opens Réglages › Serveurs, « Rejoindre avec un code », on a team code, the link filled in, nothing asked (MT-6)', async () => {
-    const link = 'escouade://team/code/team.acme.fr/K7Q4M2XZ8PRTW9HB';
+    const link = 'escouade://team/code/team.acme.fr/K7Q4M2XZ8PRTW9HB/0123456789ABCDEF';
     const backend = fakeBackend({ deep_links_take: () => [{ kind: 'teamCode', link }] });
     await app.takeLinks();
     expect(app.modal).toEqual({ kind: 'settings', page: 'servers' });

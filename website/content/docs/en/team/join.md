@@ -15,16 +15,18 @@ A server holds several teams, and you can be in several of them with the same **
 
 ## Join with a code
 
-An administrator gives you the server’s address and the **team code**, sixteen characters: “Join Acme in Escouade: team.example.org, code K7Q4-M2XZ-8PRT-W9HB”, or the `escouade://team/code/…` link that holds both.
+An administrator gives you the server’s address and the **team code**, sixteen characters: “Join Acme in Escouade: team.example.org, code K7Q4-M2XZ-8PRT-W9HB”, or the `escouade://team/code/…` link. Prefer the link: it holds both, and also says which team it is for.
 
 1. Click the link, or open Settings › Servers › “Add a server”, type the address, then the code under “Join with a code”.
-2. Escouade shows the team, its server and its administrators. The code opened the team’s card: it is the right team.
+2. Escouade shows the team, its server and its administrators. With the link, it checks that this is the right one. If you typed the code, ask an administrator for their team’s six words, check that they are the same, then tick “These are the same six words”.
 3. Give your name and, if you like, a word for the administrators, then “Ask to join”. They alone read them, not the server.
 4. An administrator lets you in. You can close the page: the request waits 7 days at most, under its server, and “Cancel the request” withdraws it.
 
 If the team verifies each arrival, the page shows you six words: send them to an administrator through a channel where they recognize you, out loud or on your team’s chat. They are not secret.
 
 If no team of the server matches the code, it was replaced, it expired, or the address is wrong. Ask for a new one.
+
+“This server shows another team than the one of your link”: don’t try again with the code alone, and tell whoever gave you the link. A link made by an older version of Escouade is refused too: ask for a new one.
 
 ## Join by an invitation link
 
@@ -87,7 +89,7 @@ Accepted, the member’s device shares it alone, as soon as it is online: the bu
 
 Each team of this device has its **tile** in the projects rail, at its initial. It opens the team’s window without leaving your project; its badge counts the requests to join that wait. At the top, the team’s name and its fingerprint in six words. Four tabs:
 
-- **Members**: what the team says of itself (its escrow key, this device’s keys in a file, the recovery key to confirm, entries removed by the server’s operator). Then “To handle” (the requests to join), “Team code”, “Invitation links” (open, used, expired), “In the team”: each person, their role and their devices, with the day each was last seen. An administrator invites there (“Invite…”), lets people in and changes a role; the last administrator keeps theirs. At the bottom, “This device”: “Add a device…”, “Refresh”, “Remove from this device”; then [“Leave” and “Erase the team”](#leave-or-erase-a-team).
+- **Members**: what the team says of itself (its escrow key, this device’s keys in a file, the recovery key to confirm, entries removed by the server’s operator). Then “To handle” (the requests to join), “Team code”, “Invitation links” (open, used, expired), “In the team”: each person, their role and their devices, with the day each was last seen. An administrator invites there (“Invite…”), lets people in, [removes someone](#remove-someone) and changes a role; the last administrator keeps theirs. At the bottom, “This device”: “Add a device…”, “Refresh”, “Remove from this device”; then [“Leave” and “Erase the team”](#leave-or-erase-a-team).
 - **Projects**: the team’s projects, to open or to clone, and the team’s Overseer (see [Team projects](#team-projects)).
 - **Settings**: the team’s settings in words (see [The team’s settings](#the-team-s-settings)); “On this device”, the team’s plugins, your costs and the circuit breaker.
 - **Administration**, for administrators alone: the month’s costs, the log, the circuit breaker and “New recovery key…”.
@@ -99,10 +101,15 @@ Each team of this device has its **tile** in the projects rail, at its initial. 
 The ordinary way: one code for the whole team. Members › “Team code”, for administrators:
 
 - **“Create a code”**, then “Copy the invitation” (the sentence with the address and the code) or “Copy the link”.
-- **“Joins as”**: the role of whoever joins with this code, Member by default. **“Expires”**: never, 24 h, 7 days or 30 days.
+- **“Joins as”**: the role of whoever joins with this code, Member by default. **“Expires”**: never, 24 h, 7 days or 30 days. A code that gives the administrator role always expires.
+- **The team’s six words** are there too: give them to whoever typed the code and asks you for them.
 - **“New code”** replaces the old one, which no longer finds the team; **“Disable”** removes it. Do it as soon as a code has gone around, or an administrator leaves the team or the role.
 
 The code lets nobody in, and the server doesn’t know it. Whoever has it sees the team’s name and its administrators’ names, nothing else.
+
+### Remove someone
+
+In Members, an administrator clicks “Remove” on the person’s card. Their devices read nothing of what is written from then on. “New team code” is ticked from the start, since they may know the old one: give the new one to whoever still has to join.
 
 ### Let someone in
 

@@ -6471,6 +6471,18 @@ pub async fn team_set_role(
     teams.set_role(&team, &member, &role).await
 }
 
+/// « Retirer » on a person of Membres (ESC-910), the team code replaced with it when `new_code`. An administrator's, the
+/// desktop's only, as an admission: no tool of the MCP server does it.
+#[tauri::command]
+pub async fn team_member_remove(
+    teams: TeamsState<'_>,
+    team: String,
+    member: String,
+    new_code: bool,
+) -> Res<crate::teams::MemberRemoved> {
+    escouade_team::client::patiently(teams.remove_member(&team, &member, new_code)).await
+}
+
 /// Membres › « Code d'équipe » (MT-5): the code as this device last read it, its link; an administrator's alone reads
 /// the code. The desktop's only, as an admission.
 #[tauri::command]
@@ -6517,6 +6529,7 @@ pub async fn team_code_card(
 }
 
 /// « Demander à entrer » (MT-6): the request bound to the code, its name and message sealed for the administrators.
+/// `words`: the team's six words, as the newcomer compared them; asked of a code typed (ESC-910).
 #[tauri::command]
 pub async fn team_ask_by_code(
     core: CoreState<'_>,
@@ -6525,9 +6538,16 @@ pub async fn team_ask_by_code(
     code: String,
     name: String,
     message: String,
+    words: Option<Vec<String>>,
 ) -> Res<crate::teams::TeamView> {
-    let team = escouade_team::client::patiently(teams.ask_by_code(&server, &code, &name, &message))
-        .await?;
+    let team = escouade_team::client::patiently(teams.ask_by_code(
+        &server,
+        &code,
+        &name,
+        &message,
+        words.as_deref(),
+    ))
+    .await?;
     core.discover_done(crate::model::Discovery::Team);
     Ok(team)
 }

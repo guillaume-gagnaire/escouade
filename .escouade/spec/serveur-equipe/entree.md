@@ -60,7 +60,7 @@ Créer une équipe sur un serveur d'équipe, y inviter, y ajouter ses autres app
 
 ## Entrer par le code d'équipe
 
-Le chemin ordinaire depuis MT-6 : un seul code pour toute l'équipe, que chacun peut recevoir, au lieu d'un lien par personne. Le nouveau venu tape le code, voit l'équipe, donne son nom et un mot, et demande à entrer ; un administrateur lit sa demande dans « À toi » et le fait entrer **en un clic**, sans mots à comparer, sauf si l'équipe a allumé « Vérifier chaque arrivée » ou si le code donne le rôle d'administrateur. Le détail, la preuve par le code et le risque qui reste sont dans « Plusieurs équipes sur un serveur ». Le lien d'invitation reste utile pour choisir d'avance les projets de la personne, ou pour prouver qui elle est par les six mots.
+Le chemin ordinaire depuis MT-6 : un seul code pour toute l'équipe, que chacun peut recevoir, au lieu d'un lien par personne. Le nouveau venu tape le code, voit l'équipe, donne son nom et un mot, et demande à entrer ; un administrateur lit sa demande dans « À toi » et le fait entrer **en un clic**, sans mots à comparer. Le nouveau venu qui a tapé le code compare les six mots de l'équipe avant de demander ; le lien l'évite. L'administrateur en compare si l'équipe a allumé « Vérifier chaque arrivée » ou si le code donne le rôle d'administrateur. Le détail, la preuve par le code et le risque qui reste sont dans « Plusieurs équipes sur un serveur ». Le lien d'invitation reste utile pour choisir d'avance les projets de la personne, ou pour prouver qui elle est par les six mots.
 
 ## Le code de six mots
 
@@ -83,7 +83,7 @@ Le chemin ordinaire depuis MT-6 : un seul code pour toute l'équipe, que chacun 
 
 ## Le code d'équipe (MT-5)
 
-- Une équipe d'un serveur qui en porte plusieurs se trouve par **son code** : seize caractères (`K7Q4-M2XZ-8PRT-W9HB`) qu'un administrateur crée dans Membres › « Code d'équipe », et copie en invitation (« Rejoins Acme dans Escouade : team.acme.fr, code … ») ou en lien `escouade://team/code/<serveur>/<code>`, qui s'ouvre dans l'app. Le serveur n'en voit que l'empreinte de recherche. Le détail (la carte, la clé des demandes, « Nouveau code », « Désactiver », l'expiration, le rôle d'arrivée) : « Plusieurs équipes sur un serveur ».
+- Une équipe d'un serveur qui en porte plusieurs se trouve par **son code** : seize caractères (`K7Q4-M2XZ-8PRT-W9HB`) qu'un administrateur crée dans Membres › « Code d'équipe », et copie en invitation (« Rejoins Acme dans Escouade : team.acme.fr, code … ») ou en lien `escouade://team/code/<serveur>/<code>/<empreinte du fondateur>`, qui s'ouvre dans l'app et dit de quelle équipe il est. Le serveur n'en voit que l'empreinte de recherche. Le détail (la carte, la clé des demandes, « Nouveau code », « Désactiver », l'expiration, le rôle d'arrivée) : « Plusieurs équipes sur un serveur ».
 - **Le code ne fait entrer personne** : chaque demande, liée au code, attend qu'un administrateur la fasse entrer (la demande elle-même vient avec MT-6 ; d'ici là, un code collé dans « Rejoindre une équipe » est reconnu, et la fenêtre dit de demander une invitation).
 - **« Vérifier chaque arrivée »** (Réglages, coupé d'office, un administrateur le règle ; toujours actif quand le code donne le rôle d'administrateur) : le nouveau venu envoie six mots, que l'administrateur retrouve parmi trois suites avant de le faire entrer. Le réglage est signé dans le flux chiffré de l'équipe et porté par la carte du code : le serveur ne peut pas le couper.
 
@@ -140,7 +140,7 @@ Le chemin ordinaire depuis MT-6 : un seul code pour toute l'équipe, que chacun 
 
 ## Les membres et leurs rôles (TU-2)
 
-Le cœur donne la liste des membres de l'équipe (`team_members`), pour l'onglet Membres de la fenêtre de l'équipe (TU-5) et la bulle « Partager ». Un administrateur y change un rôle (`team_set_role`) ; le dernier administrateur garde le sien. Les personnes d'abord, puis les machines de l'équipe ; pour chacune :
+Le cœur donne la liste des membres de l'équipe (`team_members`), pour l'onglet Membres de la fenêtre de l'équipe (TU-5) et la bulle « Partager ». Un administrateur y change un rôle (`team_set_role`) ; le dernier administrateur garde le sien. Il y retire aussi une personne (`team_member_remove`, du bureau seul), le code d'équipe remplacé du même geste sauf s'il le décoche (voir « Plusieurs équipes sur un serveur »). Les personnes d'abord, puis les machines de l'équipe ; pour chacune :
 
 - **son rôle et ses appareils**, lus du journal signé des membres (le groupe vérifié) : le serveur ne peut y ajouter personne. La feuille de la clé de secours n'est pas un appareil de la liste ;
 - **son nom** : celui qu'un de ses appareils a écrit, chiffré, dans un projet de l'équipe (celui qui dit « pris par Alice ») ; aucun tant qu'elle n'en a écrit nulle part ;

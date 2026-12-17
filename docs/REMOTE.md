@@ -844,6 +844,7 @@ Refusées à distance avec l'erreur `desk-only` : le client les fait chez lui.
 - `team_delete` : « Effacer l’équipe » de son serveur, son nom tapé (MT-4), un geste d’administrateur sans retour, jamais à distance
 - `team_leave` : « Quitter l’équipe » avec tous les appareils du compte (MT-4), jamais à distance
 - `team_machine_remove` : retirer une machine de l’équipe (OE-1), un geste d’administrateur comme l’admission, jamais à distance
+- `team_member_remove` : « Retirer » quelqu’un de l’équipe, et remplacer son code (ESC-910), un geste d’administrateur, jamais à distance
 - `team_new_recovery` : une nouvelle clé de secours : ses 24 mots ne se montrent que sur le poste (ESC-909)
 - `team_recover` : reprendre une équipe par ses 24 mots, tapés sur le poste seul (ESC-909), avec le choix de qui part, fait sur l’état montré (ESC-908)
 - `team_recover_asked` : une récupération accordée : les 24 mots et les six mots de l’équipe la rendent sur ce poste (MT-10), tapés sur le poste seul (ESC-909)

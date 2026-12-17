@@ -15,16 +15,18 @@ Un serveur porte plusieurs équipes, et tu peux être dans plusieurs d’entre e
 
 ## Rejoindre avec un code
 
-Un administrateur te donne l’adresse du serveur et le **code de l’équipe**, seize caractères : « Rejoins Acme dans Escouade : team.exemple.fr, code K7Q4-M2XZ-8PRT-W9HB », ou le lien `escouade://team/code/…` qui contient les deux.
+Un administrateur te donne l’adresse du serveur et le **code de l’équipe**, seize caractères : « Rejoins Acme dans Escouade : team.exemple.fr, code K7Q4-M2XZ-8PRT-W9HB », ou le lien `escouade://team/code/…`. Préfère le lien : il contient les deux, et dit aussi de quelle équipe il s’agit.
 
 1. Clique le lien, ou ouvre Réglages › Serveurs › « Ajouter un serveur », tape l’adresse, puis le code sous « Rejoindre avec un code ».
-2. Escouade montre l’équipe, son serveur et ses administrateurs. Le code a ouvert la carte de l’équipe : c’est bien elle.
+2. Escouade montre l’équipe, son serveur et ses administrateurs. Avec le lien, il vérifie que c’est la bonne. Si tu as tapé le code, demande à un administrateur les six mots de son équipe, vérifie que ce sont les mêmes, puis coche « Ce sont les mêmes six mots ».
 3. Donne ton nom et, si tu veux, un mot pour les administrateurs, puis « Demander à entrer ». Eux seuls les lisent, pas le serveur.
 4. Un administrateur te fait entrer. Tu peux fermer la page : la demande attend 7 jours au plus, sous son serveur, et « Annuler la demande » la retire.
 
 Si l’équipe vérifie chaque arrivée, la page te montre six mots : envoie-les à un administrateur par un canal où il te reconnaît, de vive voix ou sur votre messagerie. Ils ne sont pas secrets.
 
 « Ce code ne correspond à aucune équipe de ce serveur » : il a été remplacé, a expiré, ou l’adresse n’est pas la bonne. Demandes-en un neuf.
+
+« Ce serveur montre une autre équipe que celle de ton lien » : n’essaie pas avec le code seul, et préviens qui t’a donné le lien. Un lien fait par une version plus ancienne d’Escouade est refusé aussi : demandes-en un nouveau.
 
 ## Rejoindre par un lien d’invitation
 
@@ -87,7 +89,7 @@ Acceptée, le poste du membre fait le partage seul, dès qu’il est en ligne : 
 
 Chaque équipe de cet appareil a sa **tuile** dans la barre des projets, à son initiale. Elle ouvre la fenêtre de l’équipe sans quitter ton projet ; sa pastille compte les demandes d’entrée qui attendent. En tête, le nom de l’équipe et son empreinte en six mots. Quatre onglets :
 
-- **Membres** : ce que l’équipe dit d’elle (sa clé de séquestre, les clés de cet appareil dans un fichier, la clé de secours à confirmer, des entrées retirées par l’opérateur du serveur). Puis « À traiter » (les demandes d’entrée), « Code d’équipe », « Liens d’invitation » (ouverts, utilisés, expirés), « Dans l’équipe » : chaque personne, son rôle et ses appareils, avec le jour de leur dernier passage. Un administrateur y invite (« Inviter… »), fait entrer et change un rôle ; le dernier administrateur garde le sien. En bas, « Cet appareil » : « Ajouter un appareil… », « Actualiser », « Retirer de cet appareil » ; puis [« Quitter » et « Effacer l’équipe »](#quitter-ou-effacer-une-equipe).
+- **Membres** : ce que l’équipe dit d’elle (sa clé de séquestre, les clés de cet appareil dans un fichier, la clé de secours à confirmer, des entrées retirées par l’opérateur du serveur). Puis « À traiter » (les demandes d’entrée), « Code d’équipe », « Liens d’invitation » (ouverts, utilisés, expirés), « Dans l’équipe » : chaque personne, son rôle et ses appareils, avec le jour de leur dernier passage. Un administrateur y invite (« Inviter… »), fait entrer, [retire quelqu’un](#retirer-quelqu-un) et change un rôle ; le dernier administrateur garde le sien. En bas, « Cet appareil » : « Ajouter un appareil… », « Actualiser », « Retirer de cet appareil » ; puis [« Quitter » et « Effacer l’équipe »](#quitter-ou-effacer-une-equipe).
 - **Projets** : les projets de l’équipe, à ouvrir ou à cloner, et l’Overseer de l’équipe (voir [Projets de l’équipe](#projets-de-l-equipe)).
 - **Réglages** : les réglages de l’équipe en mots (voir [Les réglages de l’équipe](#les-reglages-de-l-equipe)) ; « Sur ce poste », les plugins de l’équipe, tes coûts et le coupe-circuit.
 - **Administration**, pour les administrateurs seuls : les coûts du mois, le journal, le coupe-circuit et « Nouvelle clé de secours… ».
@@ -99,10 +101,15 @@ Chaque équipe de cet appareil a sa **tuile** dans la barre des projets, à son 
 Le chemin ordinaire : un seul code pour toute l’équipe. Membres › « Code d’équipe », pour les administrateurs :
 
 - **« Créer un code »**, puis « Copier l’invitation » (la phrase avec l’adresse et le code) ou « Copier le lien ».
-- **« Arrivée comme »** : le rôle de qui entre par ce code, Membre par défaut. **« Expire »** : jamais, 24 h, 7 jours ou 30 jours.
+- **« Arrivée comme »** : le rôle de qui entre par ce code, Membre par défaut. **« Expire »** : jamais, 24 h, 7 jours ou 30 jours. Un code qui donne le rôle d’administrateur expire toujours.
+- **Les six mots de l’équipe** sont là aussi : donne-les à qui a tapé le code et te les demande.
 - **« Nouveau code »** remplace l’ancien, qui ne trouve plus l’équipe ; **« Désactiver »** le retire. Fais-le dès qu’un code a circulé, ou qu’un administrateur quitte l’équipe ou son rôle.
 
 Le code ne fait entrer personne, et le serveur ne le connaît pas. Qui l’a voit le nom de l’équipe et ceux de ses administrateurs, rien d’autre.
+
+### Retirer quelqu’un
+
+Dans Membres, un administrateur clique « Retirer » sur la carte de la personne. Ses appareils ne lisent plus rien de ce qui s’écrit ensuite. « Nouveau code d’équipe » est coché d’office, puisqu’elle connaît peut-être l’ancien : donne le nouveau à qui doit encore entrer.
 
 ### Faire entrer quelqu’un
 

@@ -2,12 +2,13 @@
   // Membres › « Code d'équipe » (MT-5, docs/TEAM-MULTI.md §6.3): an administrator's. The code drawn by this device and
   // kept in the team's encrypted stream, its invitation and its link copied, « Nouveau code », « Désactiver », when it
   // expires and as what a newcomer arrives. The code lets no one in: each request made with it waits for an
-  // administrator (MT-6).
+  // administrator (MT-6). One that makes administrators always expires; the team's six words are there for whoever typed
+  // the code by hand and compares them (ESC-910).
   import { untrack } from 'svelte';
   import { t } from '../../lib/i18n';
   import { fDateTime } from '../../lib/format';
   import {
-    EXPIRIES,
+    expiriesOf,
     expiryLine,
     invitationText,
     presetOf,
@@ -28,6 +29,11 @@
   /** The choices of a first code, before it is drawn. */
   let role = $state<Arrival>('member');
   let expiry = $state<Expiry>('never');
+  /** A code for administrators always stops: a week, unless another term is chosen. */
+  const arriveAs = (r: Arrival) => {
+    role = r;
+    if (!expiriesOf(r).includes(expiry)) expiry = 'week';
+  };
   let disabling = $state(false);
 
   async function load(id: string) {
@@ -132,7 +138,7 @@
           }}
         >
           <option value="" disabled>{expiryLine(code)}</option>
-          {#each EXPIRIES as e (e)}<option value={e}>{expiryText(e)}</option>{/each}
+          {#each expiriesOf(code.role) as e (e)}<option value={e}>{expiryText(e)}</option>{/each}
         </select>
       </label>
       <label>
@@ -156,6 +162,16 @@
       <button class="btn" disabled={busy} onclick={renew}><Icon name="refresh" size={13} />{t('teamWindow.code.renew')}</button>
       <button class="btn ghost" disabled={busy} onclick={() => (disabling = true)}>{t('teamWindow.code.disable')}</button>
     </div>
+    {#if code.role === 'admin'}<p class="note">{t('teamWindow.code.adminExpires')}</p>{/if}
+    {#if team.fingerprint?.length}
+      <div class="six">
+        <span class="lbl" id="team-code-words">{t('teamWindow.code.words')}</span>
+        <ol class="mono" aria-labelledby="team-code-words" data-testid="team-code-words">
+          {#each team.fingerprint as w, i (i)}<li>{w}</li>{/each}
+        </ol>
+        <p class="note">{t('teamWindow.code.wordsHint')}</p>
+      </div>
+    {/if}
     {#if disabling}
       <div class="confirm" role="alertdialog" aria-label={t('teamWindow.code.disable')}>
         <p>{t('teamWindow.code.disableConfirm')}</p>
@@ -171,12 +187,17 @@
       <label>
         <span class="lbl">{t('teamWindow.code.expires')}</span>
         <select aria-label={t('teamWindow.code.expires')} bind:value={expiry} disabled={busy}>
-          {#each EXPIRIES as e (e)}<option value={e}>{expiryText(e)}</option>{/each}
+          {#each expiriesOf(role) as e (e)}<option value={e}>{expiryText(e)}</option>{/each}
         </select>
       </label>
       <label>
         <span class="lbl">{t('teamWindow.code.arrival')}</span>
-        <select aria-label={t('teamWindow.code.arrival')} bind:value={role} disabled={busy}>
+        <select
+          aria-label={t('teamWindow.code.arrival')}
+          value={role}
+          onchange={(e) => arriveAs(e.currentTarget.value as Arrival)}
+          disabled={busy}
+        >
           <option value="member">{t('teamWindow.roles.member')}</option>
           <option value="admin">{t('teamWindow.roles.admin')}</option>
         </select>
@@ -184,6 +205,7 @@
       <span class="sp"></span>
       <button class="btn primary" disabled={busy} onclick={renew}><Icon name="plus" size={13} />{t('teamWindow.code.create')}</button>
     </div>
+    {#if role === 'admin'}<p class="note">{t('teamWindow.code.adminExpires')}</p>{/if}
     <p class="note">{t('teamWindow.code.note')}</p>
   {/if}
 
@@ -286,6 +308,25 @@
   }
   .sp {
     flex: 1;
+  }
+  .six {
+    display: grid;
+    gap: 6px;
+  }
+  .six ol {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .six li {
+    padding: 3px 9px;
+    border-radius: 6px;
+    background: rgba(var(--fg-rgb), 0.06);
+    box-shadow: inset 0 0 0 1px var(--line);
+    font-size: 12.5px;
   }
   .ended {
     padding: 0;

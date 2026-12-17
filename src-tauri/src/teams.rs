@@ -360,6 +360,10 @@ pub fn say(e: &TeamError) -> String {
             "La carte de ce code n’est pas signée par un administrateur de l’équipe : rien n’a été envoyé. Préviens qui t’a donné le code.",
             "The card of this code is not signed by an administrator of the team: nothing was sent. Tell whoever gave you the code."
         ),
+        TeamError::Crypto(CryptoError::OtherFounder) => tr!(
+            "Ce serveur montre une autre équipe que celle de ton lien : rien n’a été envoyé. Préviens qui t’a donné le lien.",
+            "This server shows another team than the one of your link: nothing was sent. Tell whoever gave you the link."
+        ),
         TeamError::AskerBlocked => "Cette équipe ne prend plus de demande de ton compte : un de ses administrateurs l’a bloqué.".into(),
         TeamError::AlreadyInTeam => "Cet appareil est déjà dans cette équipe, ou sa demande y attend.".into(),
         TeamError::RequestGone => "Cette demande n’attend plus : un autre administrateur y a répondu, ou elle a été annulée.".into(),
@@ -731,6 +735,15 @@ pub struct MachineView {
     pub devices: Vec<String>,
     /// This device is that machine.
     pub me: bool,
+}
+
+/// What « Retirer » gave (ESC-910): the person is out; `code_error` says why the team code was not replaced, when it was
+/// asked.
+#[derive(Clone, Debug, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct MemberRemoved {
+    pub team: TeamView,
+    pub code_error: Option<String>,
 }
 
 /// A member of the team as the page « Équipe » shows them (TU-2): read from the signed journal (role, devices), the
@@ -1673,6 +1686,58 @@ impl Teams {
         self.view(id).await
     }
 
+    /// « Retirer » on a person (ESC-910): an administrator takes them out, cut on the server first, then out of the group
+    /// (a new epoch). With `new_code`, the team code in force is replaced after: they may know it. The person is out
+    /// whatever happens to the code, and why it was not replaced is said.
+    pub async fn remove_member(
+        &self,
+        id: &str,
+        member: &str,
+        new_code: bool,
+    ) -> Result<MemberRemoved, String> {
+        self.unblocked(id)?;
+        let not_in = || {
+            tr!(
+                "Cette personne n’est pas de l’équipe.",
+                "This person is not of the team."
+            )
+        };
+        let member = MemberId(hex_id(member.trim()).map_err(|_| not_in())?);
+        let team = self.team(id)?;
+        {
+            let mut t = team.lock().await;
+            if !t.is_admin().unwrap_or(false) {
+                return Err(tr!(
+                    "Seul un administrateur de l’équipe en retire quelqu’un.",
+                    "Only an administrator of the team removes someone from it."
+                ));
+            }
+            if member == t.identity().member {
+                return Err(tr!(
+                    "Pour partir toi-même, fais « Quitter » en bas de Membres.",
+                    "To go yourself, use “Leave” at the bottom of Members."
+                ));
+            }
+            match t.roster().map_err(|e| say(&e))?.role(&member) {
+                Some(Role::Admin | Role::Member) => {}
+                Some(_) | None => return Err(not_in()),
+            }
+            t.remove_member(member)
+                .await
+                .map_err(|e| self.failed(id, e))?;
+            let _ = t.serve(now()).await;
+        }
+        (self.changed)();
+        let code_error = match new_code {
+            true => self.code_change(id, CodeGesture::Renew).await.err(),
+            false => None,
+        };
+        Ok(MemberRemoved {
+            team: self.view(id).await?,
+            code_error,
+        })
+    }
+
     /// The members of the team (TU-2): people first, then the machines of the team, each with their devices, their
     /// type and their last passage. The server is asked for the passages; offline, the last ones it gave are shown.
     pub async fn members(&self, id: &str) -> Result<Vec<TeamMemberView>, String> {
@@ -2606,8 +2671,9 @@ pub fn watch_every() -> Duration {
 /// A team code where an invitation goes: said, with where it goes (MT-6).
 fn code_said(text: &str) -> Result<(), String> {
     match escouade_team::teamcode::parse_link(text) {
-        Some((server, _)) => Err(format!(
-            "C’est le code d’une équipe de {server}, pas une invitation : colle-le dans Réglages › Serveurs › « Rejoindre avec un code »."
+        Some(link) => Err(format!(
+            "C’est le code d’une équipe de {}, pas une invitation : colle-le dans Réglages › Serveurs › « Rejoindre avec un code ».",
+            link.server
         )),
         None => Ok(()),
     }

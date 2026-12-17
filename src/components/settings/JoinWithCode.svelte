@@ -2,8 +2,9 @@
   // « Rejoindre avec un code » (MT-6, MT-7, docs/TEAM-MULTI.md § 6.4 and § 12.2, design/team-multi `reconnu`,
   // `rejoindre`): one field, the team code or the link an administrator gave. An invitation link
   // (`escouade://team/join/…`) goes on to « Rejoindre une équipe » on it. A team code opens the team's card: its name,
-  // its administrators, its six words; then the name and the word for them, and « Demander à entrer ». The server is
-  // asked nothing before « Continuer », and it never sees the code, the name nor the word.
+  // its administrators, its six words; then the name and the word for them, and « Demander à entrer ». The link says
+  // which team it is, and the core refuses another; a code typed does not: its six words are compared first (ESC-910).
+  // The server is asked nothing before « Continuer », and it never sees the code, the name nor the word.
   import { onDestroy, untrack } from 'svelte';
   import { t } from '../../lib/i18n';
   import { openServers } from '../../lib/servers.svelte';
@@ -30,6 +31,8 @@
   let name = $state(app.settings?.userName?.trim() ?? '');
   let word = $state('');
   let failure = $state('');
+  /** The six words compared with an administrator's: asked of a code typed. */
+  let compared = $state(false);
 
   $effect(() => {
     if (untrack(() => autofocus)) field?.focus();
@@ -44,6 +47,9 @@
       case 'bad':
         said = t('servers.join.notLink');
         return;
+      case 'oldLink':
+        said = t('servers.join.oldLink');
+        return;
       case 'link':
         said = '';
         app.modal = { kind: 'team', step: 'join', link: read.link };
@@ -56,6 +62,7 @@
         }
         said = '';
         failure = '';
+        compared = false;
         busy = true;
         try {
           from = { server: on, code: read.code };
@@ -84,7 +91,7 @@
   }
 
   async function ask() {
-    if (!card || busy) return;
+    if (!card || busy || (card.compare && !compared)) return;
     if (!name.trim()) {
       failure = t('teamEntry.card.needName');
       return;
@@ -92,7 +99,7 @@
     busy = true;
     failure = '';
     try {
-      const team = await teamEntryApi.ask(from.server, from.code, name.trim(), word.trim());
+      const team = await teamEntryApi.ask(from.server, from.code, name.trim(), word.trim(), card.compare ? card.words : null);
       await teams.load();
       if (!closed) openServers('join', team.server, { team: team.id });
     } catch (e) {
@@ -142,13 +149,22 @@
           </span>
         </div>
       </header>
-      <p class="good"><Icon name="check-c" size={15} />{t('teamEntry.card.opened')}</p>
+      {#if !card.compare}<p class="good"><Icon name="check-c" size={15} />{t('teamEntry.card.opened')}</p>{/if}
       <div class="six">
-        <span class="lbl" id="join-card-words">{t('teamEntry.card.words')}</span>
+        <span class="lbl" id="join-card-words">{t(card.compare ? 'teamEntry.card.wordsToCompare' : 'teamEntry.card.words')}</span>
         <ol class="mono" aria-labelledby="join-card-words" data-testid="join-card-words">
           {#each card.words as w, i (i)}<li>{w}</li>{/each}
         </ol>
       </div>
+      {#if card.compare && !card.here}
+        <div class="compare" data-testid="join-compare">
+          <p>{t('teamEntry.card.compare')}</p>
+          <label>
+            <input type="checkbox" bind:checked={compared} data-testid="join-compared" />
+            <span>{t('teamEntry.card.compared')}</span>
+          </label>
+        </div>
+      {/if}
     </section>
     {#if card.here}
       <p class="note">{teams.byId(card.team)?.joined ? t('teamEntry.card.inTeam', { team: card.name }) : t('teamEntry.wait.row')}</p>
@@ -175,7 +191,7 @@
       {#if failure}<p class="error" role="alert" data-testid="join-failure">{failure}</p>{/if}
       <footer>
         <span><Icon name="lock" size={12} />{t('teamEntry.card.readers')}</span>
-        <button type="submit" class="btn primary" disabled={busy} data-testid="join-ask">
+        <button type="submit" class="btn primary" disabled={busy || (card.compare && !compared)} data-testid="join-ask">
           {busy ? t('teamEntry.card.asking') : t('teamEntry.card.ask')}
         </button>
       </footer>
@@ -300,6 +316,25 @@
     background: rgba(var(--fg-rgb), 0.06);
     box-shadow: inset 0 0 0 1px var(--line);
     font-size: 12.5px;
+  }
+  .compare {
+    display: grid;
+    gap: 8px;
+    font-size: 13px;
+    line-height: 1.5;
+  }
+  .compare p {
+    max-width: 62ch;
+    margin: 0;
+    color: var(--soft);
+    text-wrap: pretty;
+  }
+  .compare label {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    width: fit-content;
+    color: var(--text);
   }
   .ask {
     display: grid;

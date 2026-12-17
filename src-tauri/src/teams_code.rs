@@ -5,8 +5,8 @@
 //! the administrator.
 
 use escouade_team::crypto::teamcode::CardAdmin;
-use escouade_team::crypto::{Arrival, Role, TeamCode};
-use escouade_team::teamcode::{self, Context, Expiry, Gesture, View};
+use escouade_team::crypto::{Arrival, FounderPrint, Role, TeamCode};
+use escouade_team::teamcode::{self, CodeLink, CodeView, Context, Expiry, Gesture, View};
 use serde::Serialize;
 
 use super::{now, say, Teams};
@@ -20,14 +20,19 @@ pub struct TeamCodeView {
     pub name: String,
     /// The server as the link and the invitation say it: `team.acme.fr`.
     pub server: String,
-    /// `escouade://team/code/<server>/<code>`: None without a code this device reads.
+    /// `escouade://team/code/<server>/<code>/<founder>`: None without a code this device reads.
     pub link: Option<String>,
     pub view: View,
 }
 
-/// An expiry of the code as the panel offers it: from now (M4-C).
-fn expiry_at(expiry: Expiry) -> Option<i64> {
-    expiry.at(now() as i64)
+/// The code that replaces `code`: the same role, the same time to live (an hour at least, the longest offered at most).
+fn same_again(code: &CodeView, now: i64) -> Gesture {
+    Gesture::New {
+        role: code.role,
+        expires: code
+            .expires
+            .map(|at| now + (at - code.set_at).clamp(3600, teamcode::ADMIN_CODE_MAX_SECS)),
+    }
 }
 
 impl Teams {
@@ -78,7 +83,15 @@ impl Teams {
             .code
             .as_ref()
             .and_then(|c| TeamCode::parse(&c.compact).ok())
-            .map(|c| teamcode::link(&server, &c));
+            .zip(t.roster().ok())
+            .map(|(code, roster)| {
+                CodeLink {
+                    server: server.clone(),
+                    code,
+                    founder: Some(FounderPrint::of(&roster.genesis.owner_key)),
+                }
+                .to_url()
+            });
         TeamCodeView {
             admin: t.is_admin().unwrap_or(false),
             name: self.known(id).map(|k| k.name).unwrap_or_default(),
@@ -111,8 +124,22 @@ impl Teams {
         let gesture = match gesture {
             CodeGesture::New { role, expiry } => Gesture::New {
                 role,
-                expires: expiry_at(expiry),
+                expires: expiry.for_role(role).at(ctx.now),
             },
+            CodeGesture::Renew => {
+                let read = teamcode::read(&mut t, &ctx).await.map_err(|e| say(&e))?;
+                match &read.code {
+                    Some(code) if !code.expired => same_again(code, ctx.now),
+                    None if !read.holds || read.unreadable => {
+                        return Err(tr!(
+                            "Cet appareil ne lit pas encore le code d’équipe.",
+                            "This device does not read the team code yet."
+                        ))
+                    }
+                    // No code opens the team: nothing to replace.
+                    _ => return Ok(self.code_view(id, &t, read)),
+                }
+            }
             CodeGesture::Settings { role, expiry } => {
                 let kept = teamcode::view(&t, ctx.now)
                     .map_err(|e| say(&e))?
@@ -121,8 +148,9 @@ impl Teams {
                 Gesture::Settings {
                     role,
                     expires: match expiry {
-                        Some(e) => expiry_at(e),
-                        None => kept,
+                        Some(e) => e.for_role(role).at(ctx.now),
+                        // A code kept for good becomes one for administrators: it stops from now on.
+                        None => kept.or(Expiry::Never.for_role(role).at(ctx.now)),
                     },
                 }
             }
@@ -157,6 +185,8 @@ pub enum CodeGesture {
         role: Arrival,
         expiry: Option<Expiry>,
     },
+    /// The code in force replaced by one of the same role and the same time to live; nothing without one.
+    Renew,
     Disable,
     Verify(bool),
 }

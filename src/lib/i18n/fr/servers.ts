@@ -455,6 +455,8 @@ export default {
     go: 'Continuer',
     empty: 'Colle le code ou le lien reçu.',
     notLink: 'Ce n’est ni un code d’équipe ni un lien escouade://team.',
+    oldLink:
+      'Ce lien vient d’une version d’Escouade plus ancienne : il ne dit pas de quelle équipe il est. Demandes-en un nouveau à qui te l’a donné.',
 
     needServer: 'Un code seul ne dit pas son serveur : ajoute d’abord le serveur dans « Ajouter un serveur ».',
   },

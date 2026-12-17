@@ -310,11 +310,13 @@ Coût : P4 4 h (EX-2, et MT-2 pour l'équipe), P5 2 h (dans EX-2), P3 6 h (EX-4,
 ### 6.3 Donner le code d'équipe
 
 - Membres › « Code d'équipe », pour les administrateurs : le code (`K7Q4-M2XZ-8PRT-W9HB`) et trois gestes :
-  - « Copier l'invitation » : « Rejoins Acme dans Escouade : team.acme.fr, code K7Q4-M2XZ-8PRT-W9HB » et le lien `escouade://team/code/team.acme.fr/K7Q4M2XZ8PRTW9HB` ;
+  - « Copier l'invitation » : « Rejoins Acme dans Escouade : team.acme.fr, code K7Q4-M2XZ-8PRT-W9HB » et le lien `escouade://team/code/team.acme.fr/K7Q4M2XZ8PRTW9HB/<empreinte du fondateur>` (§7.1) ;
   - « Nouveau code », qui retire l'ancien ;
   - « Désactiver ».
 
-  Plus son expiration (M4) et le rôle d'arrivée (Membre par défaut).
+  Plus son expiration (M4) et le rôle d'arrivée (Membre par défaut). **Un code qui donne le rôle d'administrateur expire toujours**, trente jours au plus, une semaine d'office (ESC-910). Le panneau montre aussi les six mots de l'équipe, pour qui tape le code à la main.
+
+- **« Retirer »**, sur une personne de Membres, pour les administrateurs : la confirmation propose « Nouveau code d'équipe », **coché d'office**, quand un code est en vigueur. Le nouveau garde le rôle et la durée de l'ancien (ESC-910).
 
 - Une ligne dit ce que fait le code : « Le code ne fait entrer personne. Chaque demande, liée à ce code, attend qu'un administrateur la fasse entrer. »
 - Réglages de l'équipe › **« Vérifier chaque arrivée »**, coupé d'office, pour les administrateurs : « Le nouveau venu t'envoie six mots, que tu retrouves parmi trois suites avant de le faire entrer. » Le réglage vit dans le flux chiffré de l'équipe, et la carte le porte aussi (§7.1).
@@ -327,6 +329,8 @@ Coût : P4 4 h (EX-2, et MT-2 pour l'équipe), P5 2 h (dans EX-2), P3 6 h (EX-4,
    - « Acme, sur team.acme.fr » ;
    - les six mots de l'équipe ;
    - les administrateurs, par leur nom.
+
+   Avec **le lien**, l'app sait de quelle équipe il s'agit (§7.1) : la carte d'une autre est refusée (« Ce serveur montre une autre équipe que celle de ton lien : rien n'a été envoyé. »). Avec **le code tapé à la main**, elle demande de comparer : « Avant d'envoyer, demande à un administrateur les six mots de son équipe : ce doit être ceux-ci. Avec le lien, pas besoin. » « Demander à entrer » reste éteint tant que « Ce sont les mêmes six mots » n'est pas coché. Un lien d'avant, sans empreinte, est refusé : il faut en demander un nouveau.
 
    Une carte qui ne s'ouvre pas : « Ce code ne correspond à aucune équipe de ce serveur. » Le serveur ne sait pas distinguer un code faux d'un code retiré. Une carte qui ne remonte pas au fondateur, ou trop ancienne, est refusée elle aussi, avec sa raison, et rien ne part (§7.6).
 
@@ -375,6 +379,7 @@ Coût : P4 4 h (EX-2, et MT-2 pour l'équipe), P5 2 h (dans EX-2), P3 6 h (EX-4,
   - **l'empreinte de recherche** (16 octets), la seule que voit le serveur. Il ne peut pas en retrouver le code : 80 bits ne se devinent pas ;
   - **la clé de la carte** (32 octets), jamais envoyée ;
   - **la clé de la demande** (32 octets), jamais envoyée : elle lie chaque demande au code par un MAC (§7.3).
+- **Le lien du code** porte en plus **80 bits de l'empreinte de la clé du fondateur** (SHA-256, sous `escouade/team-founder/v1`), seize caractères du même alphabet : `escouade://team/code/<serveur>/<code>/<empreinte>` (ESC-910). Elle n'est pas secrète. Elle dit de quelle équipe est le code par le canal où le lien est donné, donc sans passer par le serveur, et elle ne change jamais, même quand le fondateur part. Un lien coupé en route n'est ni un lien d'avant, ni un code tapé : il est refusé.
 - **Les administrateurs gardent le code** dans le flux chiffré de l'équipe (MLS), avec son numéro de génération : chacun de leurs appareils peut vérifier une demande. Un code remplacé reste gardé jusqu'à l'expiration des demandes faites sous lui (sept jours), pour les vérifier ; elles sont montrées avec « faite avec l'ancien code ».
 - **La carte** est scellée par XChaCha20-Poly1305 sous la clé de la carte, avec l'id de l'équipe en données associées. Elle porte :
   - le nom de l'équipe ;
@@ -396,12 +401,13 @@ Coût : P4 4 h (EX-2, et MT-2 pour l'équipe), P5 2 h (dans EX-2), P3 6 h (EX-4,
 - **La carte remonte au fondateur.** La genèse nomme la clé du fondateur ; chaque administrateur est nommé par la signature d'un administrateur en place, et la carte porte cette chaîne jusqu'à la feuille qui la signe (§7.6). L'app la vérifie **avant de demander** : qui n'a que le code, ou le code et le serveur, ne signe pas à la place d'un administrateur.
 - **Le groupe du Welcome aussi.** L'empreinte doit être celle de la carte, et ce n'est pas assez : l'empreinte dit de quelle équipe on parle, une signature dit qui fait entrer. L'app vérifie donc que le Welcome est signé par un administrateur en place, que tous les administrateurs du groupe remontent au fondateur, que le registre du groupe prolonge celui de la carte, et que l'auteur de la carte y est encore administrateur. Sinon, elle n'entre pas.
 - **La carte est récente** : au-delà de quatorze jours, elle est refusée avant la demande. Relue pendant l'attente, elle ne recule ni en date ni en génération.
-- **Les six mots** de l'équipe sont montrés, à comparer avec un administrateur.
+- **L'équipe est celle qu'on a voulu rejoindre**, ce que la chaîne seule ne dit pas. Avec le lien, l'app compare l'empreinte du fondateur qu'il porte à celle de la carte, avant de demander (`OpenedCard::check_founder`). Avec un code tapé, elle demande de comparer **les six mots** de l'équipe, et la demande ne part que pour l'équipe de ces mots : la carte est relue à ce moment-là, et une autre est refusée (ESC-910). Le certificat propre du serveur n'est épinglé d'après la carte qu'une fois l'équipe reconnue ainsi.
 
 **Ce que cela ne garantit pas :**
 
-- **Que l'équipe est celle à laquelle on pense.** Qui a le code et tient le serveur peut y mettre la carte d'une autre équipe, la sienne, avec son propre fondateur. Elle a d'autres six mots : les comparer le montre, et rien d'autre tant que le lien du code ne porte pas l'empreinte de la clé du fondateur. C'est la suite prévue ; la carte donne déjà de quoi la vérifier (`OpenedCard::founder_print`, 80 bits).
-- **Ce que le serveur cache.** Un nouveau venu n'a aucune source à lui : si un ancien administrateur a encore le code et tient le serveur, l'équipe telle qu'elle était de son temps reste montrable. Aucune signature ne dit une absence. Le geste qui ferme est **« Nouveau code »**, quand un administrateur part ou perd son rôle : sans le nouveau code, il n'ouvre ni ne fait plus aucune carte.
+- **Que le lien ou les six mots viennent bien de l'équipe.** Ils valent ce que vaut le canal par lequel ils arrivent : la personne qui les donne, pas le serveur.
+- **Que les six mots d'un code tapé ont été comparés.** L'app le demande, elle ne peut pas le vérifier : d'où le lien, à préférer.
+- **Ce que le serveur cache.** Un nouveau venu n'a aucune source à lui : si un ancien administrateur a encore le code et tient le serveur, l'équipe telle qu'elle était de son temps reste montrable. Aucune signature ne dit une absence. Le geste qui ferme est **« Nouveau code »**, quand un administrateur part ou perd son rôle : sans le nouveau code, il n'ouvre ni ne fait plus aucune carte. « Retirer » le propose, coché d'office, et un code qui donne le rôle d'administrateur expire toujours (ESC-910).
 
 ### 7.3 Ce qui garantit à l'administrateur que la demande vient de quelqu'un qui a le code, et que le serveur n'a pas glissé sa clé
 
@@ -423,8 +429,8 @@ Coût : P4 4 h (EX-2, et MT-2 pour l'équipe), P5 2 h (dans EX-2), P3 6 h (EX-4,
 
 - **Un code qui fuit permet** de voir le nom de l'équipe et de ses administrateurs, et de demander à entrer, sous le nom qu'on veut. Les demandes sont plafonnées (§9), et l'administrateur les refuse ou bloque leur compte.
 - **Il ne permet pas** d'entrer sans qu'un administrateur clique, de lire le contenu, ni de changer la demande d'un autre. Même avec le serveur, il ne permet pas de mettre une autre clé sous la présentation de quelqu'un (§7.3), ni de faire entrer un nouveau venu dans un groupe que personne de la chaîne du fondateur n'a signé (§7.2).
-- **Avec le serveur, il permet encore** d'écarter une vraie demande et d'en faire une sous un nom inventé : c'est à l'administrateur de reconnaître la personne. « Vérifier chaque arrivée » ferme ce cas, puisque les six mots ne seraient pas ceux de la personne ; elle est d'office quand le code donne le rôle d'administrateur. Il permet aussi de montrer une autre équipe, aux autres six mots (§7.2).
-- **Le geste qui répare** : « Nouveau code » ou « Désactiver ». À faire aussi quand un administrateur part ou perd son rôle : il connaît le code. Les demandes en attente faites sous l'ancien code restent montrées, marquées « faite avec l'ancien code », pour être refusées d'un geste (« Refuser toutes celles de l'ancien code »).
+- **Avec le serveur, il permet encore** d'écarter une vraie demande et d'en faire une sous un nom inventé : c'est à l'administrateur de reconnaître la personne. « Vérifier chaque arrivée » ferme ce cas, puisque les six mots ne seraient pas ceux de la personne ; elle est d'office quand le code donne le rôle d'administrateur. Une autre équipe montrée à sa place est refusée par le lien, et se voit aux six mots d'un code tapé (§7.2).
+- **Le geste qui répare** : « Nouveau code » ou « Désactiver ». À faire aussi quand quelqu'un part ou qu'un administrateur perd son rôle : il connaît le code. « Retirer » une personne le fait dans le même geste, sauf si on le décoche. Les demandes en attente faites sous l'ancien code restent montrées, marquées « faite avec l'ancien code », pour être refusées d'un geste (« Refuser toutes celles de l'ancien code »).
 
 Le code n'est donc pas le secret de §3.3. Le secret d'une invitation reste le seul qui fasse entrer une personne précise avec une preuve en plus du code (M6).
 
@@ -456,7 +462,7 @@ Chaque maillon est signé en Ed25519 par la feuille de l'administrateur qui fait
 
 **Ce que vérifie le nouveau venu :**
 
-1. **Avant de demander**, sur la carte : elle s'ouvre sous le code ; l'empreinte est celle de l'id du groupe et de la genèse ; chaque maillon de la lignée est signé par le précédent, le premier par le fondateur ; la carte est signée par le dernier ; elle a moins de quatorze jours, et n'est pas datée de plus d'un jour dans le futur.
+1. **Avant de demander**, sur la carte : elle s'ouvre sous le code ; son fondateur est celui du lien, s'il y en a un ; l'empreinte est celle de l'id du groupe et de la genèse ; chaque maillon de la lignée est signé par le précédent, le premier par le fondateur ; la carte est signée par le dernier ; elle a moins de quatorze jours, et n'est pas datée de plus d'un jour dans le futur.
 2. **Contre le groupe du Welcome** : l'empreinte est celle de la carte ; le registre entier se rejoue depuis la clé du fondateur ; les clés en place sont celles des administrateurs du groupe ; **le Welcome est signé par l'une d'elles** ; le registre passe par la tête de chaque carte lue ; l'auteur de la dernière carte lue est encore en place. Un seul manque, et rien du groupe ne reste sur l'appareil.
 
 **Les cas :**
@@ -921,6 +927,7 @@ S'y ajoute ECDSA P-256, déjà employé par TLS (rustls), pour le certificat pro
 11. **L'ajout d'un appareil à son compte** (MT-8) : un échange SPAKE2 avec ses propres identités (`escouade/account-pair/v1/…`), puis ce que reçoit le nouvel appareil (son jeton d'inscription, ses liens d'entrée dans les équipes du compte, les épingles des serveurs) scellé par XChaCha20-Poly1305 sous la clé de l'échange (§3.3). C'est le mécanisme de l'appairage d'équipe, pour un contenu nouveau.
 12. **Les six mots du compte** (MT-8) : le SHA-256 des empreintes des demandes d'entrée de toutes ses équipes, montré en six mots sur les deux appareils (§3.3).
 13. **La chaîne des administrateurs** (ESC-907) : chaque administrateur, et la clé de secours, est nommé par une signature Ed25519 de la feuille d'un administrateur en place, sous son étiquette (`escouade/admin-link/v1`), et sa fin de même ; un SHA-256 enchaîne ces signatures (`escouade/admin-chain/v1`). La carte du code en porte la lignée, la tête et l'heure, et le nouveau venu les vérifie (§7.6). C'est un usage d'authentification : il ne chiffre rien.
+14. **L'empreinte du fondateur dans le lien du code** (ESC-910) : 80 bits du SHA-256 de sa clé publique, sous son étiquette (`escouade/team-founder/v1`), comparés à ceux de la carte (§7.1). Un usage d'authentification, lui aussi.
 
 La mise à jour signée du serveur d'équipe reprend la vérification minisign (Ed25519) de `escouade-server update`. La sauvegarde n'ajoute aucun chiffrement.
 

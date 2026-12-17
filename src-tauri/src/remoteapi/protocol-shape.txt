@@ -3,6 +3,7 @@
 # qu'il porte. Jamais écrite à la main : ESCOUADE_PROTOCOL_SHAPE=bump (le numéro monté) ou
 # ESCOUADE_PROTOCOL_SHAPE="additive:<la note>" (un changement qui ajoute seulement).
 protocol 3
+additive ESC-910 : le lien du code dit de quelle équipe il est (compare sur la carte), un code tapé part avec les six mots comparés (words), et un administrateur retire quelqu'un (team_member_remove, du poste seulement)
 command account_add_machine computer served e79224ec433547ee
 command account_create computer served b7dd6b68b1d1d571
 command account_key computer served beadf2a621e906e8
@@ -542,7 +543,7 @@ command team_account_pair_start computer desk
 command team_account_pair_step computer desk
 command team_account_remove_device computer desk
 command team_admit computer desk
-command team_ask_by_code computer served 03fec50d1b4f14fe
+command team_ask_by_code computer served a55d2e4d849e5662
 command team_ask_cancel computer served 8095992b19622bef
 command team_ask_drop computer served 3d2879ac72410052
 command team_audit computer served 5f28fbe4b124fc5b
@@ -558,7 +559,7 @@ command team_breaker_set computer served d1915718a2521ab1
 command team_breakers computer served 3c31da6df8fd7900
 command team_breakers_retry computer served 3c31da6df8fd7900
 command team_code computer desk
-command team_code_card computer served 4f39b1bd9b6eccda
+command team_code_card computer served 82ac72900f9cc39e
 command team_code_change computer desk
 command team_confirm_words computer served 87be4ecad549c564
 command team_cost_notice computer served 134756d7afb8e935
@@ -582,6 +583,7 @@ command team_join_preview computer served 8f8477fcf163c2ca
 command team_leave computer desk
 command team_list computer served 031a39b4fb687fc0
 command team_machine_remove computer desk
+command team_member_remove computer desk
 command team_members computer served f399836b168c3a65
 command team_memory_decide computer served 57d4a5d293bd1c15
 command team_memory_decide_removal computer served 255fd4d441ffebce

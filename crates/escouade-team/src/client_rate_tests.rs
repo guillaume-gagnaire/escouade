@@ -215,6 +215,24 @@ async fn a_call_without_a_session_waits_out_a_429_in_a_gesture_alone() {
     assert_eq!(start.elapsed(), Duration::ZERO);
 }
 
+/// ESC-910: « Rejoindre avec un code » and « Demander à entrer » go before any session, at the pace the server gives an
+/// address (a whole office behind one): a gesture waits it out, the reading in the background does not.
+#[tokio::test(start_paused = true)]
+async fn the_card_of_a_code_and_the_account_of_its_holder_wait_out_a_429_in_a_gesture() {
+    let key = SigningKey::from_bytes(&[7; 32]);
+    let server = Scripted::new(&[(429, Some(5))]);
+    let start = tokio::time::Instant::now();
+    // Its answer is empty here: what counts is that it was asked again.
+    let _ = patiently(code_card(&*server, &[1; 16])).await;
+    assert_eq!((server.calls(), secs(Some(start.elapsed()))), (2, 5));
+    server.then(&[(429, Some(5))]);
+    let _ = patiently(open_account(&*server, &[1; 16], &key)).await;
+    assert_eq!((server.calls(), secs(Some(start.elapsed()))), (4, 10));
+    server.then(&[(429, Some(5))]);
+    let refused = code_card(&*server, &[1; 16]).await.unwrap_err();
+    assert_eq!((refused.status(), server.calls()), (Some(429), 5));
+}
+
 /// A bound of the server (MT-9: so many requests an hour, so many waiting) is not waited out: the gesture says it at
 /// once with its hour, and the other calls of the device, its other teams' too, go on.
 #[tokio::test(start_paused = true)]

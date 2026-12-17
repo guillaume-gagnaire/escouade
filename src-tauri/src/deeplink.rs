@@ -7,8 +7,8 @@
 //! made it (clicked in a message, or scanned): it never passes through a page of the server. It opens « Rejoindre une
 //! équipe » with the link filled in, its server and the team's six words shown: joining stays the user's gesture.
 //!
-//! `escouade://team/code/<server>/<code>` (MT-5, `TEAM-MULTI.md` §6.3): a team code, as an administrator copied it. It
-//! opens « Rejoindre une équipe » with the link filled in; the code is never written in the journal, nor shown in a bad
+//! `escouade://team/code/<server>/<code>/<founder>` (MT-5, `TEAM-MULTI.md` §6.3): a team code, as an administrator copied
+//! it; a link of before ESC-910, without its founder, opens the page too, which says to ask for another. It opens « Rejoindre une équipe » with the link filled in; the code is never written in the journal, nor shown in a bad
 //! link.
 //!
 //! `escouade://overseer` (ESC-468): the Overseer's screen, as its global shortcut opens it (`hotkey`); under Wayland, where
@@ -34,7 +34,7 @@ pub enum DeepLink {
     Plugin { id: String },
     /// An invitation to a team (TS-3): the link as `teams::parse_link` reads it, `escouade://team/join/<server>/<id>#…`.
     TeamJoin { link: String },
-    /// A team code (MT-5): `escouade://team/code/<server>/<code>`, the server in lower case, the code without dashes.
+    /// A team code (MT-5): `escouade://team/code/<server>/<code>/<founder>`, the server in lower case, no dashes.
     TeamCode { link: String },
     /// The Overseer's screen (ESC-468).
     Overseer,
@@ -68,8 +68,8 @@ pub fn parse(url: &str) -> DeepLink {
     }
     if strip_prefix_ci(rest, "team/code/").is_some() {
         return match escouade_team::teamcode::parse_link(url) {
-            Some((server, code)) => DeepLink::TeamCode {
-                link: escouade_team::teamcode::link(&server, &code),
+            Some(link) => DeepLink::TeamCode {
+                link: link.to_url(),
             },
             // Never shown whole: the code.
             None => DeepLink::Bad {

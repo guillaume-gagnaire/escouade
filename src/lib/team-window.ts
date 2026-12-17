@@ -35,9 +35,17 @@ export interface TeamMemberView {
   devices: TeamDeviceView[];
 }
 
+/** What « Retirer » gave: the person is out; `codeError` says why the code was not replaced, when it was asked. */
+export interface MemberRemoved {
+  team: TeamView;
+  codeError: string | null;
+}
+
 export const teamWindowApi = {
   members: (team: string) => invoke<TeamMemberView[]>('team_members', { team }),
   setRole: (team: string, member: string, role: 'admin' | 'member') => invoke<TeamView>('team_set_role', { team, member, role }),
+  /** « Retirer » : with `newCode`, the team code they may know is replaced too. The desktop's only. */
+  remove: (team: string, member: string, newCode: boolean) => invoke<MemberRemoved>('team_member_remove', { team, member, newCode }),
 };
 
 /** The tabs a member sees: « Administration » for the administrators alone. */

@@ -9,8 +9,12 @@ export default {
     reading: 'Lecture du code…',
     on: 'sur {server}',
     admins: 'administrateurs : {names}',
-    opened: 'Le code ouvre la carte de l’équipe : c’est bien elle.',
+    opened: 'C’est bien l’équipe de ton lien.',
     words: 'Ses six mots, à comparer si tu veux',
+    /** Un code tapé ne dit pas de quelle équipe il est : le lien, si. */
+    wordsToCompare: 'Ses six mots',
+    compare: 'Avant d’envoyer, demande à un administrateur les six mots de son équipe : ce doit être ceux-ci. Avec le lien, pas besoin.',
+    compared: 'Ce sont les mêmes six mots',
     name: 'Ton nom',
     message: 'Un mot pour eux',
     messagePlaceholder: 'Qui tu es, ce que tu viens faire',

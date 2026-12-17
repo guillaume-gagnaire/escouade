@@ -20,13 +20,17 @@
 //! - **The newcomer** ([`open_card`]): the lookup and the card key from the code typed, the card asked by the lookup,
 //!   opened under the code and the team's id: one that does not open, or expired, is « Ce code ne correspond à aucune
 //!   équipe de ce serveur »; one that does not go back to the founder of its team, or is out of date, is refused.
+//! - **The link** ([`CodeLink`], ESC-910) names the founder too: the team is known before the server answers, and the
+//!   card of another is refused. A code typed names no one: the newcomer compares the team's six words.
+//! - **A code that makes administrators always expires** ([`ADMIN_CODE_MAX_SECS`], ESC-910).
 
 use std::collections::BTreeMap;
 
 use escouade_team_crypto::recovery::Sealed;
 use escouade_team_crypto::teamcode::{CardAdmin, Requests};
 use escouade_team_crypto::{
-    Arrival, Error as CryptoError, Identity, OpenedCard, RequestsKey, Role, TeamCard, TeamCode,
+    Arrival, Error as CryptoError, FounderPrint, Identity, OpenedCard, RequestsKey, Role, TeamCard,
+    TeamCode,
 };
 use openmls_traits::OpenMlsProvider;
 use serde::{Deserialize, Serialize};
@@ -52,6 +56,9 @@ pub const KEEP_ENDED_SECS: i64 = 7 * 24 * 3600;
 /// refuses after two weeks (`escouade_team_crypto::teamcode::CARD_LIFE`).
 pub const CARD_RENEW_SECS: i64 = 24 * 3600;
 
+/// The longest a code that makes administrators lasts (ESC-910): who lets others in is not left to a code for good.
+pub const ADMIN_CODE_MAX_SECS: i64 = 30 * 24 * 3600;
+
 /// The expiries offered (M4-C): never, 24 hours, 7 days, 30 days.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -72,6 +79,14 @@ impl Expiry {
             Expiry::Month => Some(now + 30 * 24 * 3600),
         }
     }
+
+    /// This expiry for a code of `role`: one that makes administrators never lasts for good, a week instead.
+    pub fn for_role(self, role: Arrival) -> Self {
+        match (self, role) {
+            (Expiry::Never, Arrival::Admin) => Expiry::Week,
+            (e, _) => e,
+        }
+    }
 }
 
 /// A code as the administrators keep it.
@@ -88,6 +103,16 @@ pub struct KeptCode {
     /// When it was replaced or taken away.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ended_at: Option<i64>,
+}
+
+impl KeptCode {
+    /// When it stops. A code for administrators kept without an expiry (made before ESC-910) has the longest one.
+    pub fn stops(&self) -> Option<i64> {
+        self.expires.or(match self.role {
+            Arrival::Admin => Some(self.set_at + ADMIN_CODE_MAX_SECS),
+            Arrival::Member => None,
+        })
+    }
 }
 
 /// What the administrators keep of the team code, sealed to the requests key.
@@ -415,7 +440,7 @@ fn card_of(team: &Team, state: &State, ctx: &Context) -> Result<Option<(TeamCard
         requests_epoch: epoch,
         generation: current.generation,
         role: current.role,
-        expires: current.expires.map(|e| e.max(0) as u64),
+        expires: current.stops().map(|e| e.max(0) as u64),
         verify_arrivals: verifies(state.verify, current.role),
         server_cert: ctx.server_cert,
         made_at: 0,
@@ -445,7 +470,7 @@ async fn reconcile(team: &Team, state: &mut State, ctx: &Context) -> Result<(), 
                 .and_then(|b| b.current.clone())
                 .expect("a card has its code");
             // A code expired stays kept, its card no longer put (the server refuses an expiry past).
-            if current.expires.is_some_and(|at| at <= ctx.now) {
+            if current.stops().is_some_and(|at| at <= ctx.now) {
                 return Ok(());
             }
             let code = TeamCode::parse(&current.code)?;
@@ -455,7 +480,7 @@ async fn reconcile(team: &Team, state: &mut State, ctx: &Context) -> Result<(), 
                 .put_code(&wire::CodePut {
                     lookup: keys.lookup.to_vec(),
                     card: sealed,
-                    expires: current.expires,
+                    expires: current.stops(),
                     role: to_wire(current.role),
                 })
                 .await?;
@@ -525,8 +550,8 @@ fn view_of(team: &Team, state: &State, now: i64) -> View {
                     compact: code.compact(),
                     generation: c.generation,
                     role: c.role,
-                    expires: c.expires,
-                    expired: c.expires.is_some_and(|at| at <= now),
+                    expires: c.stops(),
+                    expired: c.stops().is_some_and(|at| at <= now),
                     set_at: c.set_at,
                 })
             }),
@@ -619,6 +644,18 @@ pub async fn change(team: &mut Team, ctx: &Context, gesture: Gesture) -> Result<
             if expires.is_some_and(|at| at <= now) =>
         {
             return Err(Error::Refused("this expiry is already past".into()));
+        }
+        Gesture::New {
+            role: Arrival::Admin,
+            expires,
+        }
+        | Gesture::Settings {
+            role: Arrival::Admin,
+            expires,
+        } if expires.is_none_or(|at| at > now + ADMIN_CODE_MAX_SECS) => {
+            return Err(Error::Refused(
+                "a code that makes administrators expires within 30 days".into(),
+            ));
         }
         Gesture::New { role, expires } => {
             let mut book = state.book.clone().unwrap_or_default();
@@ -743,13 +780,33 @@ pub async fn open_card(
     Ok(Some(opened))
 }
 
-/// The link of a code (§6.3): `escouade://team/code/<server>/<code>`, the code without dashes.
-pub fn link(server: &str, code: &TeamCode) -> String {
-    format!("escouade://team/code/{server}/{}", code.compact())
+/// The link of a code (§6.3): `escouade://team/code/<server>/<code>/<founder>`, the code and the founder's print without
+/// dashes, sixteen characters each.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CodeLink {
+    pub server: String,
+    pub code: TeamCode,
+    /// The founder of the team it leads to (ESC-910). None for a link made before: it does not say which team it is, and
+    /// is to be refused, never taken for a code typed.
+    pub founder: Option<FounderPrint>,
 }
 
-/// A link of a code read back: its server and its code. None when it is not one.
-pub fn parse_link(url: &str) -> Option<(String, TeamCode)> {
+impl CodeLink {
+    pub fn to_url(&self) -> String {
+        let founder = self
+            .founder
+            .map(|f| format!("/{}", f.compact()))
+            .unwrap_or_default();
+        format!(
+            "escouade://team/code/{}/{}{founder}",
+            self.server,
+            self.code.compact()
+        )
+    }
+}
+
+/// A link of a code read back. None when it is not one, or is cut short.
+pub fn parse_link(url: &str) -> Option<CodeLink> {
     let rest = url.trim();
     let scheme = rest.get(..20)?;
     if !scheme.eq_ignore_ascii_case("escouade://team/code") {
@@ -757,16 +814,24 @@ pub fn parse_link(url: &str) -> Option<(String, TeamCode)> {
     }
     let rest = rest[20..].strip_prefix('/')?;
     let rest = rest.strip_suffix('/').unwrap_or(rest);
-    let (server, code) = rest.split_once('/')?;
+    let mut parts = rest.split('/');
+    let (server, code, founder) = (parts.next()?, parts.next()?, parts.next());
     let server_ok = !server.is_empty()
         && server.len() <= 253
         && server
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b':' | b'[' | b']'));
-    if !server_ok || code.contains('/') {
+    if !server_ok || parts.next().is_some() {
         return None;
     }
-    Some((server.to_ascii_lowercase(), TeamCode::parse(code).ok()?))
+    Some(CodeLink {
+        server: server.to_ascii_lowercase(),
+        code: TeamCode::parse(code).ok()?,
+        founder: match founder {
+            Some(f) => Some(FounderPrint::parse(f).ok()?),
+            None => None,
+        },
+    })
 }
 
 #[cfg(test)]
@@ -775,21 +840,55 @@ mod tests {
 
     #[test]
     fn a_link_of_a_code_goes_and_comes_back() {
-        let code = TeamCode::parse("K7Q4-M2XZ-8PRT-W9HB").unwrap();
-        let url = link("team.acme.fr", &code);
-        assert_eq!(url, "escouade://team/code/team.acme.fr/K7Q4M2XZ8PRTW9HB");
-        let (server, back) = parse_link(&url).unwrap();
-        assert_eq!(server, "team.acme.fr");
-        assert_eq!(back, code);
+        let link = CodeLink {
+            server: "team.acme.fr".into(),
+            code: TeamCode::parse("K7Q4-M2XZ-8PRT-W9HB").unwrap(),
+            founder: Some(FounderPrint::parse("0123-4567-89AB-CDEF").unwrap()),
+        };
+        let url = link.to_url();
+        assert_eq!(
+            url,
+            "escouade://team/code/team.acme.fr/K7Q4M2XZ8PRTW9HB/0123456789ABCDEF"
+        );
+        assert_eq!(parse_link(&url).unwrap(), link);
         // Typed by hand: case, dashes, a slash at the end.
-        let (_, back) =
-            parse_link("ESCOUADE://team/code/Team.Acme.fr/k7q4-m2xz-8prt-w9hb/").unwrap();
-        assert_eq!(back, code);
-        assert!(parse_link("escouade://team/code/team.acme.fr/K7Q4").is_none());
-        assert!(parse_link("escouade://team/join/team.acme.fr/K7Q4M2XZ8PRTW9HB").is_none());
-        assert!(parse_link("escouade://team/code/a b/K7Q4M2XZ8PRTW9HB").is_none());
-        assert!(parse_link("escouade://team/code//K7Q4M2XZ8PRTW9HB").is_none());
-        assert!(parse_link("escouade://team/code/team.acme.fr/K7Q4M2XZ8PRTW9HB/x").is_none());
+        let typed = "ESCOUADE://team/code/Team.Acme.fr/k7q4-m2xz-8prt-w9hb/0123-4567-89ab-cdef/";
+        assert_eq!(parse_link(typed).unwrap(), link);
+        // One of before names no founder, and says so.
+        let old = parse_link("escouade://team/code/team.acme.fr/K7Q4M2XZ8PRTW9HB").unwrap();
+        assert_eq!(old.founder, None);
+        assert_eq!(parse_link(&old.to_url()).unwrap(), old);
+        for bad in [
+            "escouade://team/code/team.acme.fr/K7Q4",
+            "escouade://team/join/team.acme.fr/K7Q4M2XZ8PRTW9HB/0123456789ABCDEF",
+            "escouade://team/code/a b/K7Q4M2XZ8PRTW9HB/0123456789ABCDEF",
+            "escouade://team/code//K7Q4M2XZ8PRTW9HB/0123456789ABCDEF",
+            // Cut on its way, or with more: never read as a link of before.
+            "escouade://team/code/team.acme.fr/K7Q4M2XZ8PRTW9HB/0123456789",
+            "escouade://team/code/team.acme.fr/K7Q4M2XZ8PRTW9HB//",
+            "escouade://team/code/team.acme.fr/K7Q4M2XZ8PRTW9HB/0123456789ABCDEF/x",
+        ] {
+            assert!(parse_link(bad).is_none(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn a_code_for_administrators_always_stops() {
+        assert_eq!(Expiry::Never.for_role(Arrival::Admin), Expiry::Week);
+        assert_eq!(Expiry::Day.for_role(Arrival::Admin), Expiry::Day);
+        assert_eq!(Expiry::Never.for_role(Arrival::Member), Expiry::Never);
+        // One kept without an expiry by an older Escouade stops too.
+        let mut kept = KeptCode {
+            code: "K7Q4M2XZ8PRTW9HB".into(),
+            generation: 1,
+            role: Arrival::Admin,
+            expires: None,
+            set_at: 100,
+            ended_at: None,
+        };
+        assert_eq!(kept.stops(), Some(100 + ADMIN_CODE_MAX_SECS));
+        kept.role = Arrival::Member;
+        assert_eq!(kept.stops(), None);
     }
 
     #[test]

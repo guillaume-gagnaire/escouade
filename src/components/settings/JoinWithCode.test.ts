@@ -14,7 +14,8 @@ import JoinPage from './JoinPage.svelte';
 
 const ID = '00112233445566778899aabbccddeeff';
 const CODE = 'K7Q4-M2XZ-8PRT-W9HB';
-const LINK = 'escouade://team/code/team.acme.fr/K7Q4M2XZ8PRTW9HB';
+const OLD_LINK = 'escouade://team/code/team.acme.fr/K7Q4M2XZ8PRTW9HB';
+const LINK = `${OLD_LINK}/0123456789ABCDEF`;
 const WORDS = ['cerise', 'phare', 'moulin', 'tigre', 'orage', 'plume'];
 const MINE = ['banane', 'renard', 'balcon', 'sapin', 'tambour', 'nuage'];
 const AT = 1_800_000_000;
@@ -26,6 +27,7 @@ const CARD: CodeCardView = {
   admins: ['Léa Moreau', 'Hugo Lefèvre'],
   words: WORDS,
   verify: false,
+  compare: false,
   here: false,
 };
 
@@ -51,7 +53,7 @@ describe('« Rejoindre avec un code » (MT-6)', () => {
     Object.assign(joining, { open: true, server: 'team.acme.fr', code: '', team: '' });
     app.now = AT * 1000 + 60_000;
     backend = fakeBackend({
-      team_code_card: () => CARD,
+      team_code_card: (a: { code: string }) => ({ ...CARD, compare: !a.code.includes('/') }),
       team_ask_by_code: () => {
         list = [asked()];
         return list[0];
@@ -77,7 +79,7 @@ describe('« Rejoindre avec un code » (MT-6)', () => {
     expect(backend.called('team_code_card').map((c) => c.args)).toEqual([{ server: 'team.acme.fr', code: CODE.replaceAll('-', '') }]);
     expect(card).toHaveTextContent('Acme');
     expect(card).toHaveTextContent('sur team.acme.fr · administrateurs : Léa Moreau, Hugo Lefèvre');
-    expect(card).toHaveTextContent('Le code ouvre la carte de l’équipe : c’est bien elle.');
+    expect(card).not.toHaveTextContent('C’est bien l’équipe de ton lien.');
     expect(
       within(screen.getByTestId('join-card-words'))
         .getAllByRole('listitem')
@@ -85,6 +87,15 @@ describe('« Rejoindre avec un code » (MT-6)', () => {
     ).toEqual(WORDS);
     expect(screen.getByText('Seuls les administrateurs de l’équipe lisent ton nom et ton mot.')).toBeInTheDocument();
     expect(backend.called('team_ask_by_code')).toEqual([]);
+    // Typed, the code says no team: its six words are compared first, in one gesture.
+    expect(within(card).getByTestId('join-compare')).toHaveTextContent(
+      'Avant d’envoyer, demande à un administrateur les six mots de son équipe : ce doit être ceux-ci. Avec le lien, pas besoin.',
+    );
+    expect(screen.getByTestId('join-ask')).toBeDisabled();
+    await userEvent.type(screen.getByTestId('join-message'), 'x{Enter}');
+    expect(backend.called('team_ask_by_code')).toEqual([]);
+    await userEvent.clear(screen.getByTestId('join-message'));
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Ce sont les mêmes six mots' }));
     // No name: said, nothing sent.
     const name = screen.getByTestId('join-name');
     await userEvent.clear(name);
@@ -100,6 +111,7 @@ describe('« Rejoindre avec un code » (MT-6)', () => {
       code: CODE.replaceAll('-', ''),
       name: 'Malik Benali',
       message: 'Je rejoins Hugo',
+      words: WORDS,
     });
     // Then the wait, without words: nothing else to do.
     const wait = await screen.findByTestId('entry-wait');
@@ -130,8 +142,30 @@ describe('« Rejoindre avec un code » (MT-6)', () => {
     expect(screen.getByTestId('join-code-field')).toHaveValue(LINK);
     expect(backend.called('team_code_card')).toEqual([]);
     await userEvent.click(screen.getByRole('button', { name: 'Continuer' }));
-    await screen.findByTestId('join-card');
-    expect(backend.called('team_code_card')[0].args).toEqual({ server: 'team.acme.fr', code: CODE.replaceAll('-', '') });
+    const card = await screen.findByTestId('join-card');
+    // Whole: the core checks the team it names. Nothing to compare then.
+    expect(backend.called('team_code_card')[0].args).toEqual({ server: 'team.acme.fr', code: LINK });
+    expect(card).toHaveTextContent('C’est bien l’équipe de ton lien.');
+    expect(screen.queryByTestId('join-compare')).toBeNull();
+    await userEvent.type(screen.getByTestId('join-name'), 'Malik');
+    await userEvent.click(screen.getByTestId('join-ask'));
+    await waitFor(() => expect(backend.called('team_ask_by_code')[0]?.args).toMatchObject({ code: LINK, words: null }));
+  });
+
+  it('a link of before is refused with what to do, its server asked nothing (ESC-910)', async () => {
+    Object.assign(joining, { server: '', code: OLD_LINK });
+    render(JoinPage);
+    await userEvent.click(screen.getByRole('button', { name: 'Continuer' }));
+    expect(await screen.findByTestId('join-code-said')).toHaveTextContent('Ce lien vient d’une version d’Escouade plus ancienne');
+    expect(backend.called('team_code_card')).toEqual([]);
+  });
+
+  it('the words compared are those of this card: another code asks again', async () => {
+    await open();
+    await userEvent.click(screen.getByTestId('join-compared'));
+    await userEvent.click(screen.getByTestId('join-change'));
+    await userEvent.click(screen.getByRole('button', { name: 'Continuer' }));
+    expect(await screen.findByTestId('join-compared')).not.toBeChecked();
   });
 
   it('with « Vérifier chaque arrivée », the six words to send and their copy; « Annuler la demande » takes it back', async () => {

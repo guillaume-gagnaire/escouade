@@ -1,7 +1,7 @@
 // The team servers of Réglages › Serveurs (MT-7, docs/TEAM-MULTI.md § 12.1): this computer's teams grouped by their
 // server, each server with its teams entered and the requests of this account still waiting; and what « Rejoindre avec
 // un code » reads in what is pasted (§ 6.4): an invitation link, a team code (`K7Q4-M2XZ-8PRT-W9HB`) or its link
-// `escouade://team/code/<server>/<code>`.
+// `escouade://team/code/<server>/<code>/<founder>`, whose end says which team it is (ESC-910).
 
 import type { ManagedServer } from './team-server-manage';
 import type { TeamView } from './teams.svelte';
@@ -63,20 +63,29 @@ export function teamServers(list: readonly TeamView[], managed: readonly Managed
 
 /** What « Rejoindre avec un code » read in what was pasted. */
 export type JoinInput =
-  { kind: 'empty' } | { kind: 'link'; link: string } | { kind: 'code'; code: string; server: string | null } | { kind: 'bad' };
+  | { kind: 'empty' }
+  | { kind: 'link'; link: string }
+  | { kind: 'code'; code: string; server: string | null }
+  | { kind: 'oldLink' }
+  | { kind: 'bad' };
 
 /** The characters of a team code (§ 7.1): 16 of them, said in four groups of four. */
 const CODE = /^[0-9A-Z]{16}$/;
 
-/** What was pasted: an invitation link (`escouade://team/join/…`), a team code or its link, else nothing known. */
+/** What was pasted: an invitation link (`escouade://team/join/…`), a team code or its link, else nothing known. A link
+ *  goes to the core whole, which checks the team it names; one of before ESC-910 names none, and is said as such, never
+ *  taken for a code typed. */
 export function readJoin(text: string): JoinInput {
   const s = text.trim();
   if (!s) return { kind: 'empty' };
   if (/^escouade:\/\/team\/join\//i.test(s)) return { kind: 'link', link: s };
-  const linked = /^escouade:\/\/team\/code\/([^/\s]+)\/([0-9A-Za-z-]+)$/i.exec(s);
+  const linked = /^escouade:\/\/team\/code\/([^/\s]+)\/([0-9A-Za-z-]+)(?:\/([0-9A-Za-z-]+))?\/?$/i.exec(s);
   if (linked) {
-    const code = linked[2].replace(/-/g, '').toUpperCase();
-    return CODE.test(code) ? { kind: 'code', code, server: linked[1] } : { kind: 'bad' };
+    const [, server, code, founder] = linked;
+    const whole = (part: string) => CODE.test(part.replace(/-/g, '').toUpperCase());
+    if (!whole(code)) return { kind: 'bad' };
+    if (founder === undefined) return { kind: 'oldLink' };
+    return whole(founder) ? { kind: 'code', code: s, server } : { kind: 'bad' };
   }
   const code = s.replace(/[\s-]/g, '').toUpperCase();
   return CODE.test(code) ? { kind: 'code', code, server: null } : { kind: 'bad' };

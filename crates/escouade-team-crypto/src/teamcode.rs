@@ -66,6 +66,80 @@ pub const CARD_AHEAD: u64 = 24 * 3600;
 /// Crockford's base 32: no I, L, O, U.
 const ALPHABET: &[u8; 32] = b"0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 
+/// 80 bits as typed or pasted, in sixteen characters of Crockford's base 32.
+fn parse80(text: &str) -> Result<[u8; CODE_BYTES], Error> {
+    let mut values = Vec::with_capacity(CODE_CHARS);
+    for c in text.chars() {
+        if c == '-' || c.is_whitespace() {
+            continue;
+        }
+        let c = match c.to_ascii_uppercase() {
+            'O' => '0',
+            'I' | 'L' => '1',
+            c => c,
+        };
+        let Some(v) = ALPHABET.iter().position(|a| *a as char == c) else {
+            return Err(Error::BadCode);
+        };
+        values.push(v as u8);
+        if values.len() > CODE_CHARS {
+            return Err(Error::BadCode);
+        }
+    }
+    if values.len() != CODE_CHARS {
+        return Err(Error::BadCode);
+    }
+    // 16 × 5 bits = 80 bits, big-endian.
+    let mut acc: u128 = 0;
+    for v in &values {
+        acc = (acc << 5) | u128::from(*v);
+    }
+    values.zeroize();
+    let bytes = acc.to_be_bytes();
+    acc.zeroize();
+    let mut out = [0u8; CODE_BYTES];
+    out.copy_from_slice(&bytes[16 - CODE_BYTES..]);
+    Ok(out)
+}
+
+/// The sixteen characters of 80 bits, without dashes.
+fn write80(bytes: &[u8; CODE_BYTES]) -> String {
+    let mut acc = [0u8; 16];
+    acc[16 - CODE_BYTES..].copy_from_slice(bytes);
+    let n = u128::from_be_bytes(acc);
+    (0..CODE_CHARS)
+        .rev()
+        .map(|i| ALPHABET[((n >> (5 * i)) & 31) as usize] as char)
+        .collect()
+}
+
+/// 80 bits of the SHA-256 of the founder's key, which the genesis of a team names for good (ESC-910): what the link of
+/// a code carries, so that the newcomer's device knows which team it is by another way than the server. Not a secret.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FounderPrint([u8; CODE_BYTES]);
+
+impl FounderPrint {
+    pub fn of(owner_key: &[u8]) -> Self {
+        let mut h = Sha256::new();
+        h.update(b"escouade/team-founder/v1\0");
+        h.update(owner_key);
+        Self(
+            h.finalize()[..CODE_BYTES]
+                .try_into()
+                .expect("a digest is longer"),
+        )
+    }
+
+    /// Sixteen characters, read as a code is ([`TeamCode::parse`]).
+    pub fn parse(text: &str) -> Result<Self, Error> {
+        parse80(text).map(Self)
+    }
+
+    pub fn compact(&self) -> String {
+        write80(&self.0)
+    }
+}
+
 /// A team code: 80 bits, wiped from memory when dropped. Never `Display`ed by accident: [`TeamCode::grouped`] and
 /// [`TeamCode::compact`] say it, its `Debug` does not.
 #[derive(Clone, PartialEq, Eq, Zeroize, ZeroizeOnDrop)]
@@ -94,49 +168,12 @@ impl TeamCode {
     /// A code as typed: O reads 0, I and L read 1; case, dashes and spaces do not count. Sixteen characters of
     /// Crockford's base 32, nothing else.
     pub fn parse(text: &str) -> Result<Self, Error> {
-        let mut values = Vec::with_capacity(CODE_CHARS);
-        for c in text.chars() {
-            if c == '-' || c.is_whitespace() {
-                continue;
-            }
-            let c = match c.to_ascii_uppercase() {
-                'O' => '0',
-                'I' | 'L' => '1',
-                c => c,
-            };
-            let Some(v) = ALPHABET.iter().position(|a| *a as char == c) else {
-                return Err(Error::BadCode);
-            };
-            values.push(v as u8);
-            if values.len() > CODE_CHARS {
-                return Err(Error::BadCode);
-            }
-        }
-        if values.len() != CODE_CHARS {
-            return Err(Error::BadCode);
-        }
-        // 16 × 5 bits = 80 bits, big-endian.
-        let mut acc: u128 = 0;
-        for v in &values {
-            acc = (acc << 5) | u128::from(*v);
-        }
-        values.zeroize();
-        let bytes = acc.to_be_bytes();
-        acc.zeroize();
-        let mut out = [0u8; CODE_BYTES];
-        out.copy_from_slice(&bytes[16 - CODE_BYTES..]);
-        Ok(Self(out))
+        parse80(text).map(Self)
     }
 
     /// The sixteen characters, without dashes: as the link carries it.
     pub fn compact(&self) -> String {
-        let mut acc = [0u8; 16];
-        acc[16 - CODE_BYTES..].copy_from_slice(&self.0);
-        let n = u128::from_be_bytes(acc);
-        (0..CODE_CHARS)
-            .rev()
-            .map(|i| ALPHABET[((n >> (5 * i)) & 31) as usize] as char)
-            .collect()
+        write80(&self.0)
     }
 
     /// In four groups, as the screen shows it: `K7Q4-M2XZ-8PRT-W9HB`.
@@ -307,13 +344,17 @@ pub struct OpenedCard {
 }
 
 impl OpenedCard {
-    /// 80 bits that name the founder's key: what a link of the code can carry to say which team it is before the
-    /// server answers.
-    pub fn founder_print(&self) -> [u8; 10] {
-        let mut h = Sha256::new();
-        h.update(b"escouade/team-founder/v1\0");
-        h.update(&self.card.origin.genesis.owner_key);
-        h.finalize()[..10].try_into().expect("a digest is longer")
+    /// What names the founder the card goes back to.
+    pub fn founder_print(&self) -> FounderPrint {
+        FounderPrint::of(&self.card.origin.genesis.owner_key)
+    }
+
+    /// Refuses the card of a team whose founder is not the one the link names.
+    pub fn check_founder(&self, said: &FounderPrint) -> Result<(), Error> {
+        match self.founder_print() == *said {
+            true => Ok(()),
+            false => Err(Error::OtherFounder),
+        }
     }
 }
 
@@ -616,6 +657,26 @@ mod tests {
             |b| Ok(key.sign(b).to_bytes().to_vec()),
         )
         .unwrap()
+    }
+
+    #[test]
+    fn a_link_names_the_founder_and_another_team_s_card_is_refused() {
+        let keys = code().keys();
+        let opened = TeamCard::open(&sealed(&card(), &keys), &keys, &TEAM).unwrap();
+        let said = opened.founder_print();
+        assert_eq!(said, FounderPrint::of(&leaf().verifying_key().to_bytes()));
+        assert_eq!(said.compact().len(), CODE_CHARS);
+        assert_eq!(FounderPrint::parse(&said.compact()).unwrap(), said);
+        assert!(matches!(
+            FounderPrint::parse(&said.compact()[1..]),
+            Err(Error::BadCode)
+        ));
+        opened.check_founder(&said).unwrap();
+        let other = FounderPrint::of(&[7; 32]);
+        assert!(matches!(
+            opened.check_founder(&other),
+            Err(Error::OtherFounder)
+        ));
     }
 
     #[test]

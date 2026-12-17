@@ -22,6 +22,7 @@ export const DESK_COMMANDS: ReadonlySet<string> = new Set([
   'team_recovery_forget',
   'team_machine_remove',
   'team_set_role',
+  'team_member_remove',
   'team_leave',
   'team_delete',
   'team_code',

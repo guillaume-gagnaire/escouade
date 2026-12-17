@@ -6,6 +6,10 @@
 // Malik has six words to send; Léa finds them among three suites. A suite that is not his refuses, and says so to both;
 // he asks again, the right one lets him in. What the server kept of it names neither him nor his message.
 //
+// The team the link names (ESC-910): a link whose team is not the one the server shows is refused before anything is asked,
+// a link of before too; a code typed has its six words compared first. Then Léa removes Malik from Acme, « Nouveau code »
+// ticked from the start: the link he had opens nothing any more.
+//
 // The team server's port: the worktree's `ESCOUADE_PORT_BASE` + 9 (the specs run one at a time), else one the system
 // gives. With ESCOUADE_E2E_SHOTS=<folder>, the screens are captured there, dark and light.
 
@@ -16,7 +20,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Locator, Page } from '@playwright/test';
 import { expect, test } from './fixture';
-import { ask, inBox, ipc, makeCode, paste } from './team-entry';
+import { ask, codeOf, inBox, ipc, makeCode, paste } from './team-entry';
 import { hasTestTeam } from './team-server-bin';
 import { openTeam } from './team-window';
 
@@ -142,18 +146,32 @@ test('a newcomer asks with the team code; let in with one click, then by the six
     teams.push({ id: made.team.id, name, six: made.team.fingerprint, admin: LEA.userName, link: '' });
   }
   const [acme, bureau] = teams;
+  for (const t of teams) t.link = await makeCode(page, t.name, t.id);
+  const founder = (link: string) => link.split('/').at(-1)!;
   const listed = async (p: Page, id: string) => (await ipc<TeamRead[]>(p, 'team_list')).find((t) => t.id === id);
 
   // 1. The option off (as a team is made): one click.
-  acme.link = await makeCode(page, acme.name, acme.id);
-  // A code nobody made opens nothing, and says it.
-  const dialog = await paste(malik, `escouade://team/code/${acme.link.split('/').at(-2)}/K7Q4M2XZ8PRTW9HB`);
-  await expect(dialog.getByTestId('join-code-said')).toContainText('Ce code ne correspond à aucune équipe de ce serveur', {
-    timeout: 30_000,
-  });
-  await malik.keyboard.press('Escape');
+  // A code nobody made opens nothing; a link of a team other than the one the server shows, or a link of before: each is
+  // refused with its reason, and nothing is asked.
+  const refused = [
+    [`escouade://team/code/${host}/K7Q4M2XZ8PRTW9HB/${founder(acme.link)}`, 'Ce code ne correspond à aucune équipe de ce serveur'],
+    [
+      acme.link.replace(founder(acme.link), founder(bureau.link)),
+      'Ce serveur montre une autre équipe que celle de ton lien : rien n’a été envoyé.',
+    ],
+    [acme.link.slice(0, acme.link.lastIndexOf('/')), 'Ce lien vient d’une version d’Escouade plus ancienne'],
+  ];
+  for (const [i, [link, said]] of refused.entries()) {
+    const dialog = await paste(malik, link);
+    await expect(dialog.getByTestId('join-code-said')).toContainText(said, { timeout: 30_000 });
+    await expect(dialog.getByTestId('join-card')).toHaveCount(0);
+    if (i === 1) await shot(malik, 'lien-autre-equipe');
+    await malik.keyboard.press('Escape');
+  }
+  expect(await ipc<TeamRead[]>(malik, 'team_list')).toEqual([]);
+  expect((await listed(page, acme.id))?.requests ?? []).toEqual([]);
 
-  const wait = await ask(malik, acme.link, acme, { name: MALIK.userName, word: WORD }, (d) => shot(malik, `rejoindre-${acme.six[0]}`, d));
+  const wait = await ask(malik, acme.link, acme, { name: MALIK.userName, word: WORD }, (d) => shot(malik, 'rejoindre-lien', d));
   await expect(wait).toContainText('Ta demande est liée au code');
   await expect(wait.getByTestId('entry-words')).toHaveCount(0);
   await expect(malik.getByTestId('team-tile')).toHaveCount(0);
@@ -182,7 +200,6 @@ test('a newcomer asks with the team code; let in with one click, then by the six
   await expect(page.getByTestId('team-tile-count')).toHaveCount(0, { timeout: 30_000 });
 
   // 2. « Vérifier chaque arrivée » on: six words to send, found among three suites.
-  bureau.link = await makeCode(page, bureau.name, bureau.id);
   const window = await openTeam(page, { name: bureau.name, tab: 'Réglages' });
   const verify = window.getByRole('switch', { name: 'Vérifier chaque arrivée' });
   await verify.click();
@@ -191,10 +208,12 @@ test('a newcomer asks with the team code; let in with one click, then by the six
   await expect(verify).toHaveAttribute('aria-checked', 'true');
   await page.keyboard.press('Escape');
 
+  // The code typed, whose six words are compared; then its link.
   for (const right of [false, true]) {
-    const waits = await ask(malik, bureau.link, bureau, { name: MALIK.userName, word: '' }, (d) =>
-      shot(malik, `rejoindre-${bureau.six[0]}`, d),
-    );
+    const by = right ? bureau.link : codeOf(bureau.link);
+    const waits = await ask(malik, by, bureau, { name: MALIK.userName, word: '' }, async () => {
+      if (!right) await shot(malik, 'rejoindre-code-tape');
+    });
     const items = waits.getByTestId('entry-words').getByRole('listitem');
     await expect(items).toHaveCount(6, { timeout: 30_000 });
     const his = (await items.allTextContents()).map((w) => w.trim().replace(/^\d+/, '')).join(' ');
@@ -229,6 +248,26 @@ test('a newcomer asks with the team code; let in with one click, then by the six
   await expect.poll(async () => (await listed(page, bureau.id))?.members, { timeout: 60_000 }).toBe(2);
   await expect(malik.getByTestId('team-tile')).toHaveCount(2);
   expect(serverKnows('Malik')).toBe(false);
+
+  // 3. Léa removes Malik from Acme: « Nouveau code » is ticked from the start, and the link he had opens nothing any more.
+  const members = await openTeam(page, { name: acme.name, tab: 'Membres' });
+  await expect(members.getByTestId('team-code-words').getByRole('listitem')).toHaveText(acme.six);
+  await shot(page, 'code');
+  await members.getByRole('button', { name: 'Retirer Malik Benali de l’équipe' }).click();
+  const confirm = members.getByRole('alertdialog');
+  await expect(confirm.getByTestId('remove-new-code')).toBeChecked();
+  await confirm.scrollIntoViewIfNeeded();
+  await shot(page, 'retirer');
+  await confirm.getByRole('button', { name: 'Retirer', exact: true }).click();
+  await expect(members).toContainText('Malik Benali n’est plus dans l’équipe, et le code est remplacé.', { timeout: 30_000 });
+  await expect(members.getByTestId('team-code-value')).not.toHaveText(codeOf(acme.link), { timeout: 30_000 });
+  expect((await listed(page, acme.id))?.members).toBe(1);
+  await page.keyboard.press('Escape');
+  const last = await paste(malik, acme.link);
+  await expect(last.getByTestId('join-code-said')).toContainText('Ce code ne correspond à aucune équipe de ce serveur', {
+    timeout: 30_000,
+  });
+  await malik.keyboard.press('Escape');
 
   // The keychain keeps nothing of the test.
   for (const p of [page, malik]) for (const t of await ipc<TeamRead[]>(p, 'team_list')) await ipc(p, 'team_forget', { team: t.id });

@@ -402,7 +402,14 @@ test('a server restored on an older backup: the alert leads to the recovery, whi
   await ipc(hugo, 'team_server_reprove', { server: `https://${host}`, pasted: fingerprint });
   await ipc(page, 'team_code_change', { team, gesture: 'new', role: 'member', expiry: null, on: null });
   const { link } = await ipc<{ link: string }>(page, 'team_code', { team });
-  await ipc(hugo, 'team_ask_by_code', { server: `https://${host}`, code: link.split('/').at(-1), name: HUGO.userName, message: '' });
+  // The code typed, with the six words compared (ESC-910): a link leads to this machine's servers in http alone.
+  await ipc(hugo, 'team_ask_by_code', {
+    server: `https://${host}`,
+    code: link.split('/').at(-2),
+    name: HUGO.userName,
+    message: '',
+    words: made.team.fingerprint,
+  });
   const listed = async (p: Page) =>
     (await ipc<(TeamRead & { members: number; requests?: { id: string }[]; alarm: { kind: string } | null })[]>(p, 'team_list')).find(
       (t) => t.id === team,

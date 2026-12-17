@@ -45,8 +45,28 @@ pub struct CodeCardView {
     pub words: Vec<String>,
     /// « Vérifier chaque arrivée ».
     pub verify: bool,
+    /// The code was typed, and says no team: the six words are to be compared before asking (ESC-910).
+    pub compare: bool,
     /// This device is in the team, or its request waits there already.
     pub here: bool,
+}
+
+/// A card the code opened, and how its team is known.
+struct Opened {
+    base: String,
+    host: String,
+    code: TeamCode,
+    card: OpenedCard,
+    /// The code was typed: no link said which team it is.
+    typed: bool,
+    /// The server's own certificate, not pinned yet: the one the card names.
+    own: Option<escouade_cert::Own>,
+}
+
+impl Opened {
+    fn words(&self) -> Vec<String> {
+        words(escouade_team::crypto::TeamFingerprint(self.card.card.fingerprint).words())
+    }
 }
 
 /// This device's request to a team, while it is not in (`attente`).
@@ -243,56 +263,86 @@ impl Teams {
 
     // === The newcomer ===
 
-    /// The card a code opens on its server, and the server's own certificate pinned by it (§4.5): the lookup sent for
-    /// it says nothing of the code.
-    async fn read_card(
-        &self,
-        server: &str,
-        code: &str,
-    ) -> Result<(String, String, TeamCode, OpenedCard), String> {
-        let (server, code) = match teamcode::parse_link(code) {
-            Some((server, code)) => (server, code),
+    /// The card a code opens on its server: the lookup sent for it says nothing of the code. A link names the founder of
+    /// its team, and the card of another is refused here (ESC-910); one of before names none, and is refused whole.
+    async fn read_card(&self, server: &str, code: &str) -> Result<Opened, String> {
+        let (server, code, founder) = match teamcode::parse_link(code) {
+            Some(link) => {
+                let founder = link.founder.ok_or_else(|| {
+                    tr!(
+                        "Ce lien vient d’une version d’Escouade plus ancienne : il ne dit pas de quelle équipe il est. Demandes-en un nouveau à qui te l’a donné.",
+                        "This link comes from an older version of Escouade: it does not say which team it is for. Ask whoever gave it to you for a new one."
+                    )
+                })?;
+                (link.server, link.code, Some(founder))
+            }
             None => (
                 server.to_string(),
                 TeamCode::parse(code)
                     .map_err(|_| "Ce n’est pas un code d’équipe : vérifie ses seize caractères.")?,
+                None,
             ),
         };
         let (base, host) = address(&server)?;
-        let (transport, seen) = self.first_transport(&base, &host).await?;
+        let (transport, own) = self.first_transport(&base, &host).await?;
         let card = teamcode::open_card(&*transport, &code, now() as i64)
             .await
             .map_err(|e| say(&e))?
             .ok_or(NO_SUCH_CODE)?;
-        if let Some(own) = seen {
-            if card.card.server_cert != Some(own.fingerprint.0) {
-                return Err("Le certificat que présente ce serveur n’est pas celui que connaît l’équipe : rien n’a été envoyé. Vérifie l’adresse avec qui t’a donné le code.".into());
-            }
-            crate::servertrust::prove(
-                &(self.settings)(),
-                &self.data_folder(),
-                &base,
-                &escouade_cert::Proof::Known(own.fingerprint),
-            )
-            .await?;
+        if let Some(founder) = &founder {
+            card.check_founder(founder).map_err(|e| say(&e.into()))?;
         }
-        Ok((base, host, code, card))
+        if own
+            .as_ref()
+            .is_some_and(|own| card.card.server_cert != Some(own.fingerprint.0))
+        {
+            return Err("Le certificat que présente ce serveur n’est pas celui que connaît l’équipe : rien n’a été envoyé. Vérifie l’adresse avec qui t’a donné le code.".into());
+        }
+        Ok(Opened {
+            base,
+            host,
+            code,
+            card,
+            typed: founder.is_none(),
+            own,
+        })
+    }
+
+    /// Pins the server's own certificate as the card names it (§4.5), once the team is known to be the right one: by its
+    /// link, or its six words compared.
+    async fn trust_card(&self, opened: &Opened) -> Result<(), String> {
+        let Some(own) = &opened.own else {
+            return Ok(());
+        };
+        crate::servertrust::prove(
+            &(self.settings)(),
+            &self.data_folder(),
+            &opened.base,
+            &escouade_cert::Proof::Known(own.fingerprint),
+        )
+        .await
+        .map(|_| ())
     }
 
     /// « Rejoindre avec un code »: the team the code opens, its administrators and its six words. Nothing is asked of
     /// anyone yet, and no account is made.
     pub async fn code_card(&self, server: &str, code: &str) -> Result<CodeCardView, String> {
-        let (_, host, _, card) = self.read_card(server, code).await?;
-        let team = hex::encode(card.card.team);
+        let opened = self.read_card(server, code).await?;
+        if !opened.typed {
+            self.trust_card(&opened).await?;
+        }
+        let card = &opened.card.card;
+        let team = hex::encode(card.team);
         let here = self.waits_or_in(&team).await;
         Ok(CodeCardView {
             here,
             team,
-            name: card.card.name.clone(),
-            server: host,
-            admins: admins_of(&card.card),
-            words: words(escouade_team::crypto::TeamFingerprint(card.card.fingerprint).words()),
-            verify: card.card.verify_arrivals,
+            name: card.name.clone(),
+            server: opened.host.clone(),
+            admins: admins_of(card),
+            words: opened.words(),
+            verify: card.verify_arrivals,
+            compare: opened.typed,
         })
     }
 
@@ -308,13 +358,16 @@ impl Teams {
         }
     }
 
-    /// « Demander à entrer »: the name and the message sealed for the administrators, the request bound to the code.
+    /// « Demander à entrer »: the name and the message sealed for the administrators, the request bound to the code. A code
+    /// typed goes with the six words the newcomer compared (`compared`): the server is asked for the card again here, and
+    /// what goes is for the team of those words alone.
     pub async fn ask_by_code(
         &self,
         server: &str,
         code: &str,
         name: &str,
         message: &str,
+        compared: Option<&[String]>,
     ) -> Result<TeamView, String> {
         let intro = Intro {
             name: name.to_string(),
@@ -324,7 +377,33 @@ impl Teams {
         if intro.name.is_empty() {
             return Err("Donne ton nom : c’est lui que les administrateurs reconnaîtront.".into());
         }
-        let (base, host, code, card) = self.read_card(server, code).await?;
+        let opened = self.read_card(server, code).await?;
+        if opened.typed {
+            match compared {
+                None => {
+                    return Err(tr!(
+                        "Compare d’abord les six mots de l’équipe avec un de ses administrateurs, ou demande-lui le lien.",
+                        "First compare the team’s six words with one of its administrators, or ask them for the link."
+                    ))
+                }
+                Some(words) if words != opened.words() => {
+                    return Err(tr!(
+                        "Ce serveur montre maintenant une autre équipe que celle des six mots comparés : rien n’a été envoyé. Préviens qui t’a donné le code.",
+                        "This server now shows another team than the one of the six words you compared: nothing was sent. Tell whoever gave you the code."
+                    ))
+                }
+                Some(_) => {}
+            }
+        }
+        self.trust_card(&opened).await?;
+        let fingerprint = opened.words();
+        let Opened {
+            base,
+            host,
+            code,
+            card,
+            ..
+        } = opened;
         let id = hex::encode(card.card.team);
         if self.waits_or_in(&id).await {
             return Err(say(&TeamError::AlreadyInTeam));
@@ -341,9 +420,7 @@ impl Teams {
             name: super::clean_name(&card.card.name, &host),
             base,
             host,
-            fingerprint: words(
-                escouade_team::crypto::TeamFingerprint(card.card.fingerprint).words(),
-            ),
+            fingerprint,
             recovery_confirmed: true,
             signer_name: intro.name,
             protocol: TEAM_PROTOCOL,

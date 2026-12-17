@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/svelte';
+import { render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { setLang } from '../../lib/i18n';
@@ -14,11 +14,22 @@ import TeamSettingsRead from './TeamSettingsRead.svelte';
 const ID = '00112233445566778899aabbccddeeff';
 // A fictive code, the one of the test vectors.
 const CODE = 'K7Q4-M2XZ-8PRT-W9HB';
-const LINK = 'escouade://team/code/team.acme.fr/K7Q4M2XZ8PRTW9HB';
+const LINK = 'escouade://team/code/team.acme.fr/K7Q4M2XZ8PRTW9HB/0123456789ABCDEF';
+const WORDS = ['marée', 'cobalt', 'ferme', 'lynx', 'prisme', 'ocre'];
 const SET_AT = 1_800_000_000;
 
 function team(over: Partial<TeamView> = {}): TeamView {
-  return { id: ID, name: 'Acme', server: 'team.acme.fr', role: 'admin', admins: 1, members: 2, epoch: 2, ...over } as TeamView;
+  return {
+    id: ID,
+    name: 'Acme',
+    server: 'team.acme.fr',
+    role: 'admin',
+    admins: 1,
+    members: 2,
+    epoch: 2,
+    fingerprint: WORDS,
+    ...over,
+  } as TeamView;
 }
 
 function code(over: Partial<CodeView> = {}): CodeView {
@@ -61,6 +72,9 @@ describe('Membres › « Code d’équipe » (MT-5)', () => {
       screen.getByText('Le code ne fait entrer personne. Chaque demande, liée à ce code, attend qu’un administrateur la fasse entrer.'),
     ).toBeInTheDocument();
     expect(screen.getByText(/N’expire pas · arrivée comme Membre/)).toBeInTheDocument();
+    // What a newcomer who types the code asks for.
+    const words = within(screen.getByRole('list', { name: 'Les six mots de l’équipe' })).getAllByRole('listitem');
+    expect(words.map((w) => w.textContent)).toEqual(WORDS);
     await userEvent.click(screen.getByRole('button', { name: 'Copier l’invitation' }));
     expect(write).toHaveBeenLastCalledWith(`Rejoins Acme dans Escouade : team.acme.fr, code ${CODE}\n${LINK}`);
     expect(screen.getByRole('status')).toHaveTextContent('Invitation copiée.');
@@ -80,6 +94,30 @@ describe('Membres › « Code d’équipe » (MT-5)', () => {
       expect(be.called('team_code_change')[0]?.args).toEqual({ team: ID, gesture: 'new', role: 'admin', expiry: 'week' }),
     );
     expect(await screen.findByTestId('team-code-value')).toHaveTextContent(CODE);
+  });
+
+  it('a code for administrators always expires: « Jamais » is not offered (ESC-910)', async () => {
+    const be = fakeBackend({
+      team_code: () => view(null),
+      team_code_change: () => view(code({ role: 'admin', expires: SET_AT + 7 * 86_400 })),
+    });
+    render(TeamCode, { team: team() });
+    const offers = () =>
+      within(screen.getByRole('combobox', { name: 'Expire' }))
+        .getAllByRole('option')
+        .map((o) => o.textContent);
+    await screen.findByText('Pas de code : personne ne peut demander à entrer avec un code.');
+    expect(offers()).toContain('Jamais');
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Arrivée comme' }), 'Administrateur');
+    expect(offers()).toEqual(['24 h', '7 jours', '30 jours']);
+    expect(screen.getByRole('combobox', { name: 'Expire' })).toHaveValue('week');
+    expect(screen.getByText('Un code qui donne le rôle d’administrateur expire toujours.')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Créer un code' }));
+    await waitFor(() =>
+      expect(be.called('team_code_change')[0]?.args).toEqual({ team: ID, gesture: 'new', role: 'admin', expiry: 'week' }),
+    );
+    await screen.findByTestId('team-code-value');
+    expect(offers()).not.toContain('Jamais');
   });
 
   it('renews keeping the role and the span, changes the role in place, and disables after a confirmation', async () => {

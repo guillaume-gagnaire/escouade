@@ -491,7 +491,42 @@ async fn verify_each_arrival_is_off_by_default_in_the_stream_and_on_the_card_out
     w.finish().await;
 }
 
+/// A code that makes administrators always expires, within thirty days (ESC-910): neither drawn nor changed into one
+/// otherwise, and the code in force stays as it was when refused.
+async fn a_code_for_administrators_always_expires(backend: Backend) {
+    let w = World::on(&backend).await;
+    let (pa, pn) = (w.place(), w.place());
+    let mut alice = w.create(&pa, member(1)).await;
+    read(&mut alice).await;
+    let code = code_of(&change(&mut alice, new_code()).await);
+    let role = Arrival::Admin;
+    let long = Some(now() + teamcode::ADMIN_CODE_MAX_SECS + 3600);
+    for expires in [None, long] {
+        for g in [
+            Gesture::New { role, expires },
+            Gesture::Settings { role, expires },
+        ] {
+            assert!(matches!(
+                teamcode::change(&mut alice, &ctx(), g).await,
+                Err(escouade_team::Error::Refused(_))
+            ));
+        }
+    }
+    let v = read(&mut alice).await;
+    assert_eq!(code_of(&v), code);
+    assert_eq!(v.code.unwrap().role, Arrival::Member);
+    for e in [Expiry::Never.for_role(role), Expiry::Month] {
+        let expires = e.at(now());
+        let v = change(&mut alice, Gesture::New { role, expires }).await;
+        assert_eq!(v.code.as_ref().unwrap().expires, expires);
+        let card = open(&pn, &code_of(&v)).await.unwrap().card;
+        assert_eq!(card.expires, expires.map(|at| at as u64));
+    }
+    w.finish().await;
+}
+
 both!(
+    a_code_for_administrators_always_expires,
     the_server_sees_only_the_lookup_of_the_code,
     the_card_carries_its_fields_and_is_refused_changed_or_under_another_code,
     set_replace_disable_and_expire_with_the_generation,

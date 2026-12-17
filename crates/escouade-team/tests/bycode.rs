@@ -13,7 +13,7 @@ use escouade_team::bycode::{self, Answer, Demand, Entered};
 use escouade_team::crypto::teamcode::{request_mac, CardAdmin};
 use escouade_team::crypto::{Arrival, Change, CodeAdmission, Intro, RequestSecret, Role, TeamCode};
 use escouade_team::recovery::Choice;
-use escouade_team::teamcode::{self, Context, Gesture};
+use escouade_team::teamcode::{self, Context, Expiry, Gesture};
 use escouade_team::{wire, CryptoError, Error, LiveEvent, LiveFeed, Team};
 use sha2::{Digest, Sha256};
 
@@ -52,7 +52,7 @@ async fn new_code(t: &mut Team, role: Arrival) -> TeamCode {
     teamcode::read(t, &ctx()).await.unwrap();
     let new = Gesture::New {
         role,
-        expires: None,
+        expires: Expiry::Never.for_role(role).at(now()),
     };
     change(t, new).await.expect("a code")
 }

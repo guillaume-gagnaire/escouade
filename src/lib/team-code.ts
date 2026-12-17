@@ -25,7 +25,7 @@ export interface TeamCodeView {
   admin: boolean;
   name: string;
   server: string;
-  /** `escouade://team/code/<server>/<code>`; null without a code this device reads. */
+  /** `escouade://team/code/<server>/<code>/<founder>`; null without a code this device reads. */
   link: string | null;
   view: {
     holds: boolean;
@@ -40,6 +40,9 @@ export interface TeamCodeView {
 }
 
 export const EXPIRIES: Expiry[] = ['never', 'day', 'week', 'month'];
+
+/** The expiries a code of this role may have: one that makes administrators always stops (ESC-910). The core holds it. */
+export const expiriesOf = (role: Arrival): Expiry[] => (role === 'admin' ? EXPIRIES.filter((e) => e !== 'never') : EXPIRIES);
 
 export const teamCodeApi = {
   get: (team: string) => invoke<TeamCodeView>('team_code', { team }),

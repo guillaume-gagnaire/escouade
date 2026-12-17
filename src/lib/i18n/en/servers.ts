@@ -445,6 +445,8 @@ export default defineZone('servers', {
     go: 'Continue',
     empty: 'Paste the code or the link you got.',
     notLink: 'This is neither a team code nor an escouade://team link.',
+    oldLink:
+      'This link comes from an older version of Escouade: it does not say which team it is for. Ask whoever gave it to you for a new one.',
     needServer: 'A code alone does not say its server: first add the server in “Add a server”.',
   },
   settings: {

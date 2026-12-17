@@ -12,7 +12,9 @@ use crate::core::Core;
 use crate::inboxviews::{InboxItem, ViewAct, ViewSource};
 use crate::integrations::secrets::MemoryStore;
 use crate::remoteapi::{scoped, Client};
-use crate::teams::{tell_core, CodeGesture, EntryRequestView, TeamView, Teams, NO_SUCH_CODE};
+use crate::teams::{
+    tell_core, CodeCardView, CodeGesture, EntryRequestView, TeamView, Teams, NO_SUCH_CODE,
+};
 use crate::teams_tests::{server_unpaced, teams};
 
 const NAME: &str = "Malik Benali";
@@ -25,6 +27,8 @@ struct Place {
     /// The code in force, as it is dictated.
     code: String,
     link: String,
+    /// The team's six words, as the newcomer compares them.
+    words: Vec<String>,
     dir: tempfile::TempDir,
     store: Arc<MemoryStore>,
     task: tokio::task::JoinHandle<()>,
@@ -77,6 +81,7 @@ async fn place() -> Place {
         host,
         code: String::new(),
         link: String::new(),
+        words: Vec::new(),
         dir,
         store,
         task,
@@ -86,11 +91,14 @@ async fn place() -> Place {
     p.alice.sync(&p.id).await.unwrap();
     p.code = p.new_code().await;
     p.link = p.alice.code_of(&p.id).await.unwrap().link.unwrap();
+    p.words = p.alice.list().await[0].fingerprint.clone();
     p
 }
 
 async fn asks(p: &Place, who: &Teams, name: &str) -> TeamView {
-    who.ask_by_code(&p.host, &p.code, name, WORD).await.unwrap()
+    who.ask_by_code(&p.host, &p.code, name, WORD, Some(&p.words))
+        .await
+        .unwrap()
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -108,7 +116,19 @@ async fn the_code_opens_the_card_then_the_request_waits_and_one_click_lets_in() 
 
     // The code as dictated, or its link: the same card; no account is born of reading it.
     let card = malik.code_card(&p.host, &p.code).await.unwrap();
-    assert_eq!(card, malik.code_card("", &p.link).await.unwrap());
+    assert!(
+        card.compare,
+        "typed, it says no team: the words are to be compared"
+    );
+    let linked = malik.code_card("", &p.link).await.unwrap();
+    assert!(!linked.compare);
+    assert_eq!(
+        card,
+        CodeCardView {
+            compare: true,
+            ..linked
+        }
+    );
     assert_eq!((card.name.as_str(), card.team.as_str()), ("Acme", &*p.id));
     assert_eq!(card.words, p.alice.list().await[0].fingerprint);
     assert!(!card.verify && !card.here);
@@ -119,7 +139,7 @@ async fn the_code_opens_the_card_then_the_request_waits_and_one_click_lets_in() 
     );
 
     assert!(malik
-        .ask_by_code(&p.host, &p.code, "  ", WORD)
+        .ask_by_code(&p.host, &p.code, "  ", WORD, Some(&p.words))
         .await
         .unwrap_err()
         .contains("ton nom"));
@@ -134,7 +154,7 @@ async fn the_code_opens_the_card_then_the_request_waits_and_one_click_lets_in() 
     assert!(!asked.joined && asked.role == "none");
     assert!(malik.code_card(&p.host, &p.code).await.unwrap().here);
     assert!(malik
-        .ask_by_code(&p.host, &p.code, NAME, "")
+        .ask_by_code(&p.host, &p.code, NAME, "", Some(&p.words))
         .await
         .unwrap_err()
         .contains("déjà"));
@@ -290,7 +310,9 @@ async fn cancelled_refused_blocked_and_those_of_the_old_code() {
         zoe.code_card(&p.host, &p.code).await.unwrap_err(),
         NO_SUCH_CODE
     );
-    zoe.ask_by_code(&p.host, &second, "Zoé", "").await.unwrap();
+    zoe.ask_by_code(&p.host, &second, "Zoé", "", Some(&p.words))
+        .await
+        .unwrap();
     let mut old: Vec<(String, bool)> = p
         .requests()
         .await
@@ -322,7 +344,7 @@ async fn cancelled_refused_blocked_and_those_of_the_old_code() {
         "refused"
     );
     let no = zoe
-        .ask_by_code(&p.host, &second, "Zoé", "")
+        .ask_by_code(&p.host, &second, "Zoé", "", Some(&p.words))
         .await
         .unwrap_err();
     assert!(no.contains("bloqué"), "{no}");
@@ -372,7 +394,9 @@ async fn a_team_left_is_entered_again_by_its_code() {
 }
 
 async fn asks_with(p: &Place, who: &Teams, code: &str, name: &str) {
-    who.ask_by_code(&p.host, code, name, "").await.unwrap();
+    who.ask_by_code(&p.host, code, name, "", Some(&p.words))
+        .await
+        .unwrap();
 }
 
 async fn in_box(core: &Arc<Core>) -> Vec<InboxItem> {
@@ -449,5 +473,123 @@ async fn the_request_is_in_the_box_told_without_its_words_refused_from_afar_neve
         .await
         .unwrap();
     assert!(malik.sync(&p.id).await.unwrap().joined);
+    p.task.abort();
+}
+
+/// The link names the founder of its team (ESC-910): the card of another is refused before anything is asked, a link of
+/// before is refused whole, and a code typed asks for the six words, those of the card asked for again included.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_link_of_another_team_is_refused_and_a_code_typed_asks_for_the_six_words() {
+    let p = place().await;
+    let malik = p.device("malik");
+    let (rest, founder) = p.link.rsplit_once('/').unwrap();
+    assert!(rest.ends_with(&p.code.replace('-', "")));
+    let other = founder.chars().rev().collect::<String>();
+    assert_ne!(other, founder);
+    for (link, said) in [
+        (
+            format!("{rest}/{other}"),
+            "une autre équipe que celle de ton lien",
+        ),
+        (rest.to_string(), "plus ancienne"),
+        // Cut on its way: no link, and no code typed either.
+        (format!("{rest}/{}", &founder[1..]), "pas un code d’équipe"),
+    ] {
+        for no in [
+            malik.code_card("", &link).await.unwrap_err(),
+            malik
+                .ask_by_code("", &link, NAME, WORD, Some(&p.words))
+                .await
+                .unwrap_err(),
+        ] {
+            assert!(no.contains(said), "{no}");
+        }
+    }
+    let mut wrong = p.words.clone();
+    wrong.reverse();
+    for (words, said) in [
+        (None, "Compare d’abord les six mots"),
+        (Some(&wrong[..]), "une autre équipe que celle des six mots"),
+    ] {
+        let no = malik
+            .ask_by_code(&p.host, &p.code, NAME, WORD, words)
+            .await
+            .unwrap_err();
+        assert!(no.contains(said), "{no}");
+    }
+    // Nothing went: no account, no request.
+    assert!(malik.server_account(&p.host).await.is_err());
+    assert!(malik.list().await.is_empty() && p.requests().await.is_empty());
+
+    // The link alone is enough.
+    let asked = malik.ask_by_code("", &p.link, NAME, WORD, None).await;
+    assert_eq!(asked.unwrap().asking.unwrap().state, "waiting");
+    let r = p.requests().await.remove(0);
+    p.alice.request_admit(&p.id, &r.id, None).await.unwrap();
+    assert!(malik.sync(&p.id).await.unwrap().joined);
+    p.task.abort();
+}
+
+/// « Retirer » (ESC-910): the person is out, and the code they know opens nothing any more when « Nouveau code » stays
+/// ticked; the new one keeps the role and the time to live. Unticked, the code stays.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_member_removed_takes_the_code_they_know_with_them() {
+    let p = place().await;
+    let code = async || p.alice.code_of(&p.id).await.unwrap().view.code.unwrap();
+    let mut known = code().await;
+    for new_code in [false, true] {
+        let malik = p.device(if new_code { "malik" } else { "mia" });
+        asks(&p, &malik, NAME).await;
+        let r = p.requests().await.remove(0);
+        p.alice.request_admit(&p.id, &r.id, None).await.unwrap();
+        assert!(malik.sync(&p.id).await.unwrap().joined);
+        let list = malik.members(&p.id).await.unwrap();
+        let of = |me: bool| list.iter().find(|m| m.me == me).unwrap().id.clone();
+        if new_code {
+            let settings = CodeGesture::Settings {
+                role: Arrival::Admin,
+                expiry: None,
+            };
+            p.alice.code_change(&p.id, settings).await.unwrap();
+            known = code().await;
+            assert!(known.expires.is_some(), "one for administrators stops");
+        }
+        // Neither by a member, nor oneself, nor someone who is not of the team.
+        assert!(malik
+            .remove_member(&p.id, &of(false), true)
+            .await
+            .unwrap_err()
+            .contains("Seul un administrateur"));
+        for (who, said) in [(of(false), "Quitter"), ("00".repeat(16), "pas de l’équipe")] {
+            let no = p.alice.remove_member(&p.id, &who, true).await.unwrap_err();
+            assert!(no.contains(said), "{no}");
+        }
+        let done = p
+            .alice
+            .remove_member(&p.id, &of(true), new_code)
+            .await
+            .unwrap();
+        assert_eq!((done.team.members, done.code_error), (1, None));
+        let now = code().await;
+        assert_eq!(now.generation, known.generation + u32::from(new_code));
+        assert_eq!(now.role, known.role);
+        let opens = p.device("zoe").code_card(&p.host, &p.code).await;
+        assert_eq!(opens.is_ok(), !new_code, "{opens:?}");
+        if new_code {
+            let span = |c: &escouade_team::teamcode::CodeView| c.expires.unwrap() - c.set_at;
+            assert!((span(&now) - 7 * 24 * 3600).abs() < 120, "{}", span(&now));
+        }
+    }
+    // Without a code, the gesture makes none.
+    p.alice
+        .code_change(&p.id, CodeGesture::Disable)
+        .await
+        .unwrap();
+    let v = p
+        .alice
+        .code_change(&p.id, CodeGesture::Renew)
+        .await
+        .unwrap();
+    assert!(v.view.code.is_none());
     p.task.abort();
 }

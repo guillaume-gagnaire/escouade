@@ -60,7 +60,7 @@ pub use policy::{may_sign, Act, CommitScope};
 pub use recovery::{EscrowKey, EscrowTeamHalf, RecoveryKey};
 pub use roster::{Role, Roster, TeamFingerprint};
 pub use servercert::ServerCert;
-pub use teamcode::{Arrival, CodeKeys, OpenedCard, RequestsKey, TeamCard, TeamCode};
+pub use teamcode::{Arrival, CodeKeys, FounderPrint, OpenedCard, RequestsKey, TeamCard, TeamCode};
 pub use void::Void;
 
 /// The suite: `MLS_128_DHKEMX25519_CHACHA20POLY1305_SHA256_Ed25519` (0x0003, RFC 9420 §17.1). X25519 and Ed25519
@@ -118,6 +118,9 @@ pub enum Error {
     /// A card, or the group a Welcome brings, whose administrators do not go back to the team's founder (ESC-907).
     #[error("the administrators shown do not go back to the founder of the team")]
     Unrooted,
+    /// The card of a team whose founder is not the one the link of the code names (ESC-910).
+    #[error("the card is not of the team this link names")]
+    OtherFounder,
     /// The team was made before its administrators were signed (ESC-907): its code enters it no more.
     #[error("this team was made by an older Escouade, whose administrators are not signed: nobody enters it by a code")]
     NoChain,

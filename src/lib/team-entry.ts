@@ -16,6 +16,8 @@ export interface CodeCardView {
   words: string[];
   /** « Vérifier chaque arrivée ». */
   verify: boolean;
+  /** The code was typed: nothing but these words says which team it is, to compare before asking (ESC-910). A link says it. */
+  compare: boolean;
   /** This device is in the team, or its request waits there already. */
   here: boolean;
 }
@@ -63,7 +65,9 @@ const mine: typeof invoke = (cmd, args) => (currentId() === HERE ? invoke(cmd, a
 export const teamEntryApi = {
   /** The code typed, with its server, or its link alone. */
   card: (server: string, code: string) => mine<CodeCardView>('team_code_card', { server, code }),
-  ask: (server: string, code: string, name: string, message: string) => mine<TeamView>('team_ask_by_code', { server, code, name, message }),
+  /** `words`: the team's six words the newcomer compared, for a code typed; null for a link. */
+  ask: (server: string, code: string, name: string, message: string, words: string[] | null) =>
+    mine<TeamView>('team_ask_by_code', { server, code, name, message, words }),
   /** This computer's teams, where the request waits. */
   mine: () => mine<TeamView[]>('team_list'),
   cancel: (team: string) => mine<void>('team_ask_cancel', { team }),

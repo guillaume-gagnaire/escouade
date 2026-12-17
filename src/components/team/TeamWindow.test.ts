@@ -157,6 +157,77 @@ describe('the window of the team (TU-5)', () => {
     expect(screen.getByRole('button', { name: /Inviter…/ })).toBeInTheDocument();
   });
 
+  it('removes a person after a confirmation, « Nouveau code » ticked from the start (ESC-910)', async () => {
+    const code = (over = {}) => ({
+      admin: true,
+      name: 'Acme',
+      server: 'team.acme.fr',
+      link: null,
+      view: {
+        holds: true,
+        code: { code: 'K7Q4-M2XZ-8PRT-W9HB', compact: '', generation: 1, role: 'member', expires: null, expired: false, setAt: 1 },
+        ended: [],
+        verifyArrivals: false,
+        published: true,
+        unreadable: false,
+        alarm: null,
+        refused: 0,
+        ...over,
+      },
+    });
+    let held = code();
+    let codeError: string | null = null;
+    let readFails = false;
+    const reading = () => (readFails ? Promise.reject(new Error('Le serveur ne répond pas.')) : held);
+    const be = backend({ team_code: reading, team_member_remove: () => ({ team: team(), codeError }) });
+    render(TeamModal);
+    const ask = async () => {
+      await userEvent.click(await screen.findByRole('button', { name: 'Retirer Inès Roux de l’équipe' }));
+      return screen.findByRole('alertdialog', { name: 'Retirer Inès Roux de l’équipe' });
+    };
+    // Not oneself: « Quitter » is for that.
+    expect(await screen.findAllByTestId('team-member')).toHaveLength(3);
+    expect(screen.queryByRole('button', { name: 'Retirer Léa Moreau de l’équipe' })).toBeNull();
+
+    let confirm = await ask();
+    const tick = await within(confirm).findByTestId('remove-new-code');
+    expect(tick).toBeChecked();
+    expect(confirm).toHaveTextContent('Inès Roux connaît peut-être le code actuel.');
+    expect(be.called('team_member_remove')).toEqual([]);
+    await userEvent.click(within(confirm).getByRole('button', { name: 'Retirer' }));
+    await waitFor(() => expect(be.called('team_member_remove')[0]?.args).toEqual({ team: ID, member: INES, newCode: true }));
+    expect(await screen.findByText('Inès Roux n’est plus dans l’équipe, et le code est remplacé.')).toBeInTheDocument();
+
+    // Unticked, the code stays; ticked again at the next one.
+    confirm = await ask();
+    await userEvent.click(await within(confirm).findByTestId('remove-new-code'));
+    await userEvent.click(within(confirm).getByRole('button', { name: 'Retirer' }));
+    await waitFor(() => expect(be.called('team_member_remove')[1]?.args).toEqual({ team: ID, member: INES, newCode: false }));
+
+    // The person out and the code not replaced: said, with what to do.
+    codeError = 'Le serveur ne répond pas.';
+    confirm = await ask();
+    expect(await within(confirm).findByTestId('remove-new-code')).toBeChecked();
+    await userEvent.click(within(confirm).getByRole('button', { name: 'Retirer' }));
+    expect(
+      await screen.findByText(/le code n’a pas été remplacé : fais « Nouveau code »\. Le serveur ne répond pas\./),
+    ).toBeInTheDocument();
+
+    // A code this device does not read yet: said, nothing to tick.
+    held = code({ holds: false, code: null });
+    confirm = await ask();
+    await waitFor(() => expect(confirm).toHaveTextContent('Cet appareil ne lit pas encore le code d’équipe.'));
+    expect(within(confirm).queryByTestId('remove-new-code')).toBeNull();
+    await userEvent.click(within(confirm).getByRole('button', { name: 'Annuler' }));
+
+    // Its reading failed: a new code is still offered, ticked.
+    readFails = true;
+    confirm = await ask();
+    expect(await within(confirm).findByTestId('remove-new-code')).toBeChecked();
+    await userEvent.click(within(confirm).getByRole('button', { name: 'Retirer' }));
+    await waitFor(() => expect(be.called('team_member_remove').at(-1)?.args).toMatchObject({ newCode: true }));
+  });
+
   it('lets an administrator change a role, and says the refusal of the last administrator', async () => {
     let fail = false;
     const be = backend({

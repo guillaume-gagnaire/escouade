@@ -25,11 +25,15 @@ export async function makeCode(page: Page, name: string, id: string): Promise<st
   await expect(code.getByTestId('team-code-value')).toHaveText(/^[0-9A-Z]{4}(-[0-9A-Z]{4}){3}$/, { timeout: 30_000 });
   await page.keyboard.press('Escape');
   const { link } = await ipc<{ link: string }>(page, 'team_code', { team: id });
-  expect(link).toMatch(/^escouade:\/\/team\/code\//);
+  // Its server, its code, and the team it is of (ESC-910).
+  expect(link).toMatch(/^escouade:\/\/team\/code\/[^/]+\/[0-9A-Z]{16}\/[0-9A-Z]{16}$/);
   return link;
 }
 
-/** « Rejoindre avec un code » on a link: under the team server known, else by « Ajouter un serveur », where a newcomer
+/** The code of a link, as it is dictated: `K7Q4-M2XZ-8PRT-W9HB`. */
+export const codeOf = (link: string): string => link.split('/').at(-2)!.match(/.{4}/g)!.join('-');
+
+/** « Rejoindre avec un code » on a link or a code: under the team server known, else by « Ajouter un serveur », where a newcomer
  *  pastes it. */
 export async function paste(page: Page, link: string): Promise<Locator> {
   const dialog = await openSettingsPage(page, 'Serveurs');
@@ -49,7 +53,7 @@ export async function paste(page: Page, link: string): Promise<Locator> {
 }
 
 /** A newcomer opens the link, reads the card of the team it opens (its administrator, its six words), and asks to enter
- *  under their name, with a word: the wait. `seen` sees the form filled in. */
+ *  under their name, with a word: the wait. With a code typed, the six words are compared before. `seen` sees the form filled in. */
 export async function ask(
   page: Page,
   link: string,
@@ -63,8 +67,16 @@ export async function ask(
   await expect(card).toContainText(`administrateurs : ${team.admin}`);
   await expect(card.getByTestId('join-card-words').getByRole('listitem')).toHaveText(team.six);
   await expect(dialog.getByTestId('join-name')).toHaveValue(who.name);
+  if (link.includes('/')) {
+    await expect(card).toContainText('C’est bien l’équipe de ton lien.');
+    await expect(dialog.getByTestId('join-compare')).toHaveCount(0);
+  } else {
+    await expect(dialog.getByTestId('join-compare')).toContainText('demande à un administrateur les six mots de son équipe');
+    await expect(dialog.getByTestId('join-ask')).toBeDisabled();
+  }
   await dialog.getByTestId('join-message').fill(who.word);
   await seen(dialog);
+  if (!link.includes('/')) await dialog.getByTestId('join-compared').check();
   await dialog.getByTestId('join-ask').click();
   const wait = dialog.getByTestId('entry-wait');
   await expect(wait).toHaveAttribute('data-state', 'waiting', { timeout: 30_000 });

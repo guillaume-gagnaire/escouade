@@ -840,15 +840,17 @@ pub async fn code_card(
     transport: &dyn Transport,
     lookup: &[u8; 16],
 ) -> Result<Option<CodeCard>, ClientError> {
-    let reply = transport
-        .call(Call {
+    let reply = call_patient(
+        transport,
+        Call {
             method: Method::Get,
             path: format!("/v2/codes/{}", hex::encode(lookup)),
             content_type: None,
             body: Vec::new(),
             token: None,
-        })
-        .await?;
+        },
+    )
+    .await?;
     match refused_as(&reply, "not_found") {
         true => Ok(None),
         false => ok_cbor(reply).map(Some),
@@ -861,16 +863,15 @@ pub async fn open_account(
     lookup: &[u8; 16],
     key: &SigningKey,
 ) -> Result<Option<AccountMade>, ClientError> {
-    let reply = transport
-        .call(cbor_call(
-            Method::Post,
-            "/v2/accounts".into(),
-            &AccountAsk {
-                public_key: key.verifying_key().to_bytes().to_vec(),
-                lookup: lookup.to_vec(),
-            },
-        ))
-        .await?;
+    let call = cbor_call(
+        Method::Post,
+        "/v2/accounts".into(),
+        &AccountAsk {
+            public_key: key.verifying_key().to_bytes().to_vec(),
+            lookup: lookup.to_vec(),
+        },
+    );
+    let reply = call_patient(transport, call).await?;
     match refused_as(&reply, "not_found") {
         true => Ok(None),
         false => ok_cbor(reply).map(Some),

@@ -68,11 +68,9 @@ describe('readJoin', () => {
   it('reads a team code typed loosely, and its link with its server', () => {
     expect(readJoin('k7q4-m2xz-8prt-w9hb')).toEqual({ kind: 'code', code: 'K7Q4M2XZ8PRTW9HB', server: null });
     expect(readJoin('K7Q4 M2XZ 8PRT W9HB')).toEqual({ kind: 'code', code: 'K7Q4M2XZ8PRTW9HB', server: null });
-    expect(readJoin('escouade://team/code/team.acme.fr/K7Q4M2XZ8PRTW9HB')).toEqual({
-      kind: 'code',
-      code: 'K7Q4M2XZ8PRTW9HB',
-      server: 'team.acme.fr',
-    });
+    // A link goes whole: the core checks the team it names.
+    const link = 'escouade://team/code/team.acme.fr/K7Q4M2XZ8PRTW9HB/0123456789ABCDEF';
+    expect(readJoin(` ${link} `)).toEqual({ kind: 'code', code: link, server: 'team.acme.fr' });
   });
 
   it('knows nothing else', () => {
@@ -80,5 +78,11 @@ describe('readJoin', () => {
     expect(readJoin('K7Q4-M2XZ')).toEqual({ kind: 'bad' });
     expect(readJoin('https://team.acme.fr/join/0011#s=AA')).toEqual({ kind: 'bad' });
     expect(readJoin('escouade://team/code/team.acme.fr/court')).toEqual({ kind: 'bad' });
+    // Cut on its way: not a link of before.
+    expect(readJoin('escouade://team/code/team.acme.fr/K7Q4M2XZ8PRTW9HB/0123')).toEqual({ kind: 'bad' });
+  });
+
+  it('tells a link of before, which does not say its team, from a code typed (ESC-910)', () => {
+    expect(readJoin('escouade://team/code/team.acme.fr/K7Q4M2XZ8PRTW9HB')).toEqual({ kind: 'oldLink' });
   });
 });

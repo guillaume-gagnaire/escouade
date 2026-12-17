@@ -3,10 +3,12 @@
   // and the invitation links (to handle), then each person in a card — their devices (« vu il y a… »), their role, which
   // an administrator changes (`team_set_role`, TU-2; the last administrator keeps theirs, and the refusal is said) —,
   // the machines of the team, this device (add one of yours, read the team again, take it off this device), then
-  // leaving the team or erasing it (TeamLeave, MT-4).
+  // leaving the team or erasing it (TeamLeave, MT-4). An administrator also takes a person out, with the team code they may
+  // know replaced in the same gesture unless they say otherwise (ESC-910).
   import { untrack } from 'svelte';
   import { t } from '../../lib/i18n';
   import { fDateTime } from '../../lib/format';
+  import { teamCodeApi, type TeamCodeView } from '../../lib/team-code';
   import { isOpen } from '../../lib/team-words';
   import {
     initials,
@@ -102,6 +104,54 @@
       failure = { ...failure, [m.id]: errorText(e) };
     } finally {
       changing = null;
+    }
+  }
+
+  /** « Retirer »: the member asked about, and the code the team has, read when it opens. */
+  let removing = $state<string | null>(null);
+  let code = $state<TeamCodeView | null>(null);
+  let newCode = $state(true);
+  let removeError = $state('');
+  /** The person is out, the code not replaced: what to do. */
+  let codeKept = $state('');
+  let taking = $state(false);
+  /** A code that still opens the team, as this device reads it. */
+  const live = $derived(!!code?.view.code && !code.view.code.expired);
+  /** « Nouveau code » is offered for a live code, and when the reading failed: the core looks again, and says what it could not do. */
+  const offerCode = $derived(live || (!code && !!removeError));
+  const unread = $derived(!!code && (!code.view.holds || code.view.unreadable));
+
+  async function askRemove(m: TeamMemberView) {
+    removing = m.id;
+    removeError = '';
+    codeKept = '';
+    told = '';
+    newCode = true;
+    code = null;
+    try {
+      const got = await teamCodeApi.get(team.id);
+      if (removing === m.id) code = got;
+    } catch (e) {
+      if (removing === m.id) removeError = errorText(e);
+    }
+  }
+
+  async function remove(m: TeamMemberView) {
+    const name = memberName(m);
+    const asked = offerCode && newCode;
+    taking = true;
+    removeError = '';
+    try {
+      const done = await teamWindowApi.remove(team.id, m.id, asked);
+      removing = null;
+      teams.put(done.team);
+      if (done.codeError) codeKept = t('teamWindow.members.removedNoCode', { name, error: done.codeError });
+      else told = t(asked ? 'teamWindow.members.removedCode' : 'teamWindow.members.removed', { name });
+      await load(team.id);
+    } catch (e) {
+      removeError = errorText(e);
+    } finally {
+      taking = false;
     }
   }
 
@@ -230,10 +280,48 @@
               {/each}
             </ul>
             {#if failure[m.id]}<p class="error" role="alert">{failure[m.id]}</p>{/if}
+            {#if admin && !m.me}
+              <div class="acts">
+                <button
+                  class="btn ghost"
+                  disabled={taking}
+                  aria-label={t('teamWindow.members.removeTitle', { name: memberName(m) })}
+                  onclick={() => askRemove(m)}
+                >
+                  {t('teamWindow.members.remove')}
+                </button>
+              </div>
+            {/if}
           </li>
+          {#if removing === m.id}
+            <li class="wide">
+              <div class="confirm" role="alertdialog" aria-label={t('teamWindow.members.removeTitle', { name: memberName(m) })}>
+                <p>{t('teamWindow.members.removeConfirm', { name: memberName(m) })}</p>
+                {#if offerCode}
+                  <label class="check">
+                    <input type="checkbox" bind:checked={newCode} disabled={taking} data-testid="remove-new-code" />
+                    <span>
+                      <b>{t('teamWindow.members.removeCode')}</b>
+                      <span class="hint">{t('teamWindow.members.removeCodeHint', { name: memberName(m) })}</span>
+                    </span>
+                  </label>
+                {:else if unread}
+                  <p>{t('teamWindow.members.removeCodeUnread')}</p>
+                {/if}
+                {#if removeError}<p class="error" role="alert">{removeError}</p>{/if}
+                <div class="acts">
+                  <button class="btn ghost" disabled={taking} onclick={() => (removing = null)}>{t('common.cancel')}</button>
+                  <button class="btn danger" disabled={taking || (!code && !removeError)} onclick={() => remove(m)}>
+                    {t('teamWindow.members.remove')}
+                  </button>
+                </div>
+              </div>
+            </li>
+          {/if}
         {/each}
       </ul>
       {#if told}<p class="told" role="status">{told}</p>{/if}
+      {#if codeKept}<p class="error" role="alert">{codeKept}</p>{/if}
     {/if}
   </section>
 
@@ -350,6 +438,7 @@
   .cards {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    grid-auto-flow: dense;
     gap: 10px;
     margin: 0;
     padding: 0;
@@ -472,5 +561,30 @@
   }
   .confirm p {
     margin: 0;
+  }
+  .wide {
+    grid-column: 1 / -1;
+  }
+  .wide .confirm {
+    margin-top: 0;
+  }
+  .check {
+    display: flex;
+    gap: 8px;
+    align-items: flex-start;
+    color: var(--text);
+  }
+  .check span {
+    display: grid;
+    gap: 2px;
+    max-width: 68ch;
+    line-height: 1.5;
+  }
+  .check b {
+    font-weight: 600;
+  }
+  .check .hint {
+    color: var(--soft);
+    font-size: 12.5px;
   }
 </style>

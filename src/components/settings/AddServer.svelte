@@ -54,7 +54,7 @@
       const r = await recognize(typed);
       if (r.outcome === 'link') {
         // « Rejoindre », prefilled: nothing was sent, the user's gesture is next. A team code's link (MT-6) has its own page.
-        if (readJoin(r.link).kind === 'code') {
+        if (['code', 'oldLink'].includes(readJoin(r.link).kind)) {
           openServers('join', '', { code: r.link });
           return;
         }
