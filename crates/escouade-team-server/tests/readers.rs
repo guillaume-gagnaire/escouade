@@ -460,12 +460,18 @@ const ENTRY: usize = 60 << 10;
 
 /// Far more is written than the ring holds, beside a connection that reads nothing: the server holds the ring and the
 /// frame it is sending, no more, and a colleague who reads has every entry.
+///
+/// What the mute connection holds at rest depends on its system, not on the server: as long as its frame waits for
+/// room, the ring keeps what it has not taken; should the system find a little room for that frame, even once and
+/// after the writes (Windows takes a write whole as soon as its buffer has any), the connection, behind the ring, is
+/// told `lagged` and gives its place back, and nothing is held for it. Its frames tell which it was: the entries its
+/// system took, in order, then `lagged`, the ring having let go of what it did not take.
 async fn a_live_connection_that_reads_nothing_holds_a_bounded_ring(b: Backend) {
     let s = TestServer::start_with(&b, |c| c.limits.live_ring = RING).await;
     let alice = s.new_team().await;
     let (bob, carol) = (s.add_device(&alice).await, s.add_device(&alice).await);
     let p = random::<16>();
-    let _mute = mute_live(&s, &bob).await;
+    let mute = mute_live(&s, &bob).await;
     let mut live = carol.live(&s).await;
     let n = 100;
     let reading = tokio::spawn({
@@ -480,13 +486,58 @@ async fn a_live_connection_that_reads_nothing_holds_a_bounded_ring(b: Backend) {
     assert_eq!(reading.await.unwrap(), (1..=n).collect());
     // Carol reads no page but when she is behind: what is held at rest is the mute connection's.
     let rest = settled(|| held(&s)).await;
-    assert!(rest > RING / 2, "{rest} bytes: the ring is not used");
+    // Something held is the ring the connection has not taken (Windows may have let it go meanwhile: see above).
+    assert!(
+        rest == 0 || rest > RING / 2,
+        "{rest} bytes: the ring is not used"
+    );
     assert!(
         rest <= RING + 4 * ENTRY,
         "{rest} bytes held for one connection"
     );
     assert!(most < 32 * MIB, "{most} bytes at the most");
+    // Now it reads: the few entries its system took, then that it is behind; never the hundred.
+    let mut mute = read_from_now_on(mute).await;
+    let mut took = 0;
+    loop {
+        let frame = mute.frame().await;
+        match frame.stream.as_str() {
+            "project" => {
+                took += 1;
+                assert_eq!(frame.entry.unwrap().seq, took);
+                assert!(
+                    took < n,
+                    "its system took all {n} entries ({rest} bytes held at rest): the ring is not used"
+                );
+            }
+            "lagged" => break,
+            other => panic!("{other}"),
+        }
+    }
+    assert!(
+        (n - took) as usize * ENTRY > RING,
+        "{took} entries taken: the ring held the {} others",
+        n - took
+    );
+    // Told it is behind, it holds nothing more.
+    assert_eq!(settled(|| held(&s)).await, 0);
     s.finish().await;
+}
+
+/// The mute connection, from its 101 on, read as a client does: what was sent to it and not read waits there.
+async fn read_from_now_on(mut tcp: TcpStream) -> Live {
+    let mut head = Vec::new();
+    while !head.ends_with(b"\r\n\r\n") {
+        head.push(tcp.read_u8().await.unwrap());
+    }
+    Live {
+        socket: tokio_tungstenite::WebSocketStream::from_raw_socket(
+            tokio_tungstenite::MaybeTlsStream::Plain(tcp),
+            tokio_tungstenite::tungstenite::protocol::Role::Client,
+            None,
+        )
+        .await,
+    }
 }
 
 /// A device that reads nothing for a while, then reads: told it is behind, it reads the stream and misses nothing.
