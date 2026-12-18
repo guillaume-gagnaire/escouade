@@ -945,7 +945,7 @@ pub fn on(mut args: Value, at: Option<&str>) -> Value {
 
 /// `Err("moved")` when the document of `webview` is no longer of the origin of `at`: read again just before a real
 /// input of the DevTools protocol, which the browser makes outside Escouade's world (ESC-941).
-#[cfg(feature = "desktop")]
+#[cfg(all(feature = "desktop", windows))]
 pub fn still_on<R: Runtime>(webview: &Webview<R>, at: Option<&str>) -> Result<(), String> {
     match at {
         Some(_) => run(webview, on(json!({ "run": "where" }), at)).map(|_| ()),
