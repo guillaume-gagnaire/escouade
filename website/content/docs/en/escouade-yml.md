@@ -400,7 +400,9 @@ A cloned repository can come from anyone. The file’s commands (`worktrees.setu
 
 A repository can also carry the settings harnesses read by themselves: `.claude/settings.json` and `.mcp.json` for Claude Code, `.gemini`, `.vibe`, `.codex`, `opencode.json`, `.cursor`… Their hooks, MCP servers and variables would run under your account when an agent starts. Until you trust them, the project’s agents start without them (Claude Code reads only your own settings and Escouade’s server), a harness that can’t do without them waits and says so, and the file’s `agents.engine` and `board.mode` are left out.
 
-A band says so once, with “Trust them” and “Later”. The same choice, reversible, is in Settings › Projects › Team, group “Repository agent settings”. The projects you had before this version, those Escouade created empty and repositories without such settings are trusted from the start.
+A band says so, with “See what would run” and “Later”. The first button shows, harness by harness, what would start under your account: the commands of the hooks, the MCP servers (their command or address), the variables (their names only), and the other commands, plugins and programs these settings name; “Trust them” gives the trust there. The same list and the same choice, reversible, are in Settings › Projects › Team, group “Repository agent settings”. The projects you had before this version, those Escouade created empty and repositories without such settings are trusted from the start.
+
+The trust holds to what you saw: if these files change afterwards, after a `git pull` for instance, the band comes back and names them, and the agents start without them again until you read them. A file removed, or back to a version you already trusted, asks nothing; neither do the permissions Claude Code writes itself in `.claude/settings.local.json` when you allow a tool for good.
 
 Even trusted, a repository never changes a harness’s API address (`ANTHROPIC_BASE_URL`, a proxy, certificates…): the agent then starts without the repository’s settings, or doesn’t start.
 

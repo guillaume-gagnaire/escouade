@@ -1,21 +1,23 @@
 <script lang="ts">
   // The band of a repository with its own agent settings (ESC-933): its agents start without them until the user
-  // trusts them. Said once, in a sentence; « Plus tard » leaves the choice in Réglages › Projets › Équipe.
+  // trusts them. Said in a sentence; its button opens the question, which shows what would run, harness by harness
+  // (ESC-945). It comes back when those files change since the trust. « Plus tard » leaves the choice in
+  // Réglages › Projets › Équipe.
   import { t } from '../lib/i18n';
   import { api } from '../lib/ipc';
   import { repoBand, shortList } from '../lib/repo-settings';
   import { app } from '../lib/state.svelte';
-  import type { Project } from '../lib/types';
   import Icon from './Icon.svelte';
 
   const waiting = $derived(repoBand(app.project));
+  const changed = $derived(app.project?.shared?.repoSettings?.changed ?? []);
   let busy = $state(false);
 
-  async function act(call: (id: string) => Promise<Project>) {
+  async function later() {
     if (!app.project || busy) return;
     busy = true;
     try {
-      const p = await app.run(call(app.project.id));
+      const p = await app.run(api.projectRepoBandDismiss(app.project.id));
       if (p) app.replaceProject(p);
     } finally {
       busy = false;
@@ -27,15 +29,15 @@
   <div class="repo-band" role="status" data-testid="repo-trust-band">
     <Icon name="shield" size={14} />
     <span class="msg">
-      {t('settings.repoTrust.band', {
+      {t(changed.length ? 'settings.repoTrust.bandChanged' : 'settings.repoTrust.band', {
         name: app.project.name,
-        files: shortList(waiting, (n) => t('settings.repoTrust.more', { count: n })),
+        files: shortList(changed.length ? changed : waiting, (n) => t('settings.repoTrust.more', { count: n })),
       })}
     </span>
-    <button class="btn small" disabled={busy} onclick={() => act((id) => api.projectRepoTrust(id, true))}>
-      {t('settings.repoTrust.trust')}
+    <button class="btn small" disabled={busy} onclick={() => app.project && (app.modal = { kind: 'repoTrust', projectId: app.project.id })}>
+      {t('settings.repoTrust.see')}
     </button>
-    <button class="btn ghost small" disabled={busy} onclick={() => act((id) => api.projectRepoBandDismiss(id))}>
+    <button class="btn ghost small" disabled={busy} onclick={later}>
       {t('settings.repoTrust.later')}
     </button>
   </div>

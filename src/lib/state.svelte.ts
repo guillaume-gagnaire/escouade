@@ -177,6 +177,8 @@ export type Modal =
   | { kind: 'teamHandoffTake'; ticketId: string; engines: EngineId[]; onPick: (e: EngineId) => void; onCancel?: () => void }
   /** ESC-255: what Claude Code remembers of a project, offered once to its shared memory, memory by memory. */
   | { kind: 'claudeMemory'; projectId: string; offered: OfferedMemory[] }
+  /** ESC-945: the trust of a repository's agent settings, asked with what would run, harness by harness. */
+  | { kind: 'repoTrust'; projectId: string }
   /**
    * On a page (« Comptes et harness » by default) and, for a project's pages, a project (the one on screen by default),
    * scrolled to a group of it; `resume`: with the draft it had, back from a modal it opened; `suggest`: Claude

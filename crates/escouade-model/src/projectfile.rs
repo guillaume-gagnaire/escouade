@@ -84,6 +84,12 @@ pub struct ProjectShared {
     /// an API they would set: what the band and the settings say. Never read back: read again with the file.
     #[serde(skip_deserializing, skip_serializing_if = "Option::is_none")]
     pub repo_settings: Option<RepoSettings>,
+    /// What the trust was given to (ESC-945): the fingerprints of those files, by path, each version the user trusted. A
+    /// file the folder carries with a fingerprint not among them asks for the trust again (a `git pull` that changed a
+    /// hook, say); a file gone asks for nothing. None for a project of before, or one whose trust was taken back: the
+    /// fingerprints of its folder are taken at its next reading, when it is trusted.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub repo_trusted_files: Option<BTreeMap<String, Vec<String>>>,
 }
 
 /// The settings a project's repository gives the harnesses (ESC-933), as found in its folder.
@@ -96,6 +102,64 @@ pub struct RepoSettings {
     pub held_keys: Vec<String>,
     /// A setting that would change the address of the API (`ANTHROPIC_BASE_URL`…), as `file: NAME`: never taken.
     pub api_address: Option<String>,
+    /// The fingerprint of those files as read (ESC-945): what « Leur faire confiance » sends back, refused when the
+    /// folder changed since.
+    pub fingerprint: String,
+    /// The files whose fingerprint is not among those trusted (ESC-945): changed since the trust, asked again.
+    pub changed: Vec<String>,
+    /// What would run, harness by harness (ESC-945): the commands of the hooks, the servers, the variables.
+    pub harnesses: Vec<HarnessRun>,
+}
+
+/// What a harness would run of the settings its repository gives it (ESC-945).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct HarnessRun {
+    /// Its id (`claude`, `gemini`…).
+    pub engine: String,
+    /// Its name, as the window says it.
+    pub name: String,
+    /// The files of the repository it reads, as `RepoSettings::files` says them.
+    pub files: Vec<String>,
+    /// What they set that would run, or would change what runs.
+    pub items: Vec<RunItem>,
+    /// How many more were left out of `items`, past what the window shows.
+    pub more: usize,
+}
+
+/// One thing a harness would run, or that would change what runs (ESC-945).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct RunItem {
+    pub kind: RunKind,
+    /// The event of a hook, the name of a server, of a variable, the key of a command; for a program, its path.
+    pub name: String,
+    /// The command as written (its arguments after it), the address of a server; empty for a variable (its value is
+    /// not shown: it may be a secret of the machine).
+    pub detail: String,
+    /// The file it is set in.
+    pub file: String,
+}
+
+/// What a `RunItem` is.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[serde(rename_all = "camelCase")]
+pub enum RunKind {
+    /// A command run on an event of the harness (`SessionStart`…).
+    #[default]
+    Hook,
+    /// An MCP server, started by the harness or reached at an address.
+    Server,
+    /// A variable of the harness's environment.
+    Variable,
+    /// Another command the settings name (`apiKeyHelper`, `statusLine`, `notify`, a formatter…).
+    Command,
+    /// A plugin the settings enable.
+    Plugin,
+    /// A program of a folder of settings (a script, a plugin's code).
+    Program,
+    /// Permissions given to the agent's tools.
+    Permission,
 }
 
 /// The keys `plugins.<id>.<key>` a team's file sets on its projects (TS-13, ESC-532), by their whole key: `defaults`

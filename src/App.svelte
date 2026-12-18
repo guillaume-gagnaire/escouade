@@ -77,6 +77,7 @@
   import TeamModal from './components/team/TeamModal.svelte';
   import UpdateModal from './components/modals/UpdateModal.svelte';
   import ClaudeMemoryModal from './components/modals/ClaudeMemoryModal.svelte';
+  import RepoTrustModal from './components/modals/RepoTrustModal.svelte';
   import Overview from './components/Overview.svelte';
   import InboxQueue from './components/inbox/InboxQueue.svelte';
   import InboxScreen from './components/inbox/InboxScreen.svelte';
@@ -588,6 +589,8 @@
   <UpdateModal version={app.update.version} notes={app.update.notes} back={app.modal.back} />
 {:else if app.modal?.kind === 'claudeMemory'}
   <ClaudeMemoryModal projectId={app.modal.projectId} offered={app.modal.offered} />
+{:else if app.modal?.kind === 'repoTrust'}
+  <RepoTrustModal projectId={app.modal.projectId} />
 {:else if app.modal?.kind === 'telemetry'}
   <TelemetryModal />
 {:else if app.modal?.kind === 'teamName'}

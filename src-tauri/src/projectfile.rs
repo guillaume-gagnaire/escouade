@@ -19,7 +19,9 @@ use std::collections::BTreeMap;
 use std::str::FromStr;
 
 // What a project keeps of its file, in `escouade-model` (docs/CRATES.md).
-pub use escouade_model::projectfile::{Pending, RepoSettings, SharedFile, TeamHint, Warning};
+pub use escouade_model::projectfile::{
+    HarnessRun, Pending, RepoSettings, RunItem, RunKind, SharedFile, TeamHint, Warning,
+};
 
 use anyhow::{bail, Result};
 use serde_json::{json, Map, Value};
@@ -2430,6 +2432,22 @@ pub fn write_team(existing: Option<&str>, key: Option<&TeamKey>) -> Result<Strin
     Ok(out)
 }
 
+/// What the file had set of the mode and the harness (`reposettings::HELD_KEYS`) back to their default, the trust of the
+/// repository's settings taken back or lost (ESC-933, ESC-945); a value the user chose on this machine stays.
+fn release_held(p: &mut Project) {
+    let blank = crate::core::blank_project(&p.path);
+    for k in crate::reposettings::HELD_KEYS {
+        let of_file = p
+            .shared
+            .file
+            .as_ref()
+            .is_some_and(|f| f.values.contains_key(*k));
+        if of_file && !p.shared.local.iter().any(|l| l == k) {
+            set(p, k, &get(&blank, k));
+        }
+    }
+}
+
 /// A project as `blank_project` makes it, with the file of its folder applied: what the new
 /// project's assistant starts from (its commands never: they wait for the project; nor its mode and
 /// harness, which wait for the trust of the repository's settings, ESC-933).
@@ -2449,7 +2467,7 @@ impl Core {
         let path = self.project(project_id).ok()?.path;
         let text = file_text(&path);
         // The settings its repository gives the harnesses (ESC-933), read off the projects' lock.
-        let folder = crate::reposettings::of_folder(std::path::Path::new(&path));
+        let (mut folder, prints) = crate::reposettings::read_folder(std::path::Path::new(&path));
         // Taken before the projects, never under their lock.
         let locks = self.locks_for(project_id);
         let named = self.team_layers_for(project_id);
@@ -2467,15 +2485,36 @@ impl Core {
                 .shared
                 .repo_settings
                 .as_ref()
-                .map(|r| (r.files.clone(), r.api_address.clone()))
+                .map(|r| {
+                    (
+                        r.files.clone(),
+                        r.api_address.clone(),
+                        r.fingerprint.clone(),
+                    )
+                })
                 .unwrap_or_default();
+            // A project trusted with no fingerprints yet (of before ESC-945) takes them at once.
+            let to_take = !p.shared.repo_untrusted && p.shared.repo_trusted_files.is_none();
             if !opened
+                && !to_take
                 && p.shared.seen.as_deref() == Some(&seen_of(text.as_deref(), team.as_ref()))
-                && settings_before == (folder.files.clone(), folder.api_address.clone())
+                && settings_before
+                    == (
+                        folder.files.clone(),
+                        folder.api_address.clone(),
+                        folder.fingerprint.clone(),
+                    )
             {
                 return None;
             }
             let before = p.clone();
+            // The trust held to what it was given to (ESC-945): a file changed since takes it back, and with it the
+            // mode and harness of the file, as when the user takes it back.
+            let (changed, lost) = crate::reposettings::hold(&mut p.shared, &prints);
+            if lost {
+                release_held(p);
+            }
+            folder.changed = changed;
             let mut applied = read_into(p, text.as_deref(), &locks, team.as_ref());
             p.shared.repo_settings = crate::reposettings::view(&folder, applied.held.clone());
             refuse_worktrees_in_another(p, &before, &others, &mut applied);
@@ -2634,6 +2673,27 @@ impl Core {
     /// left out again. Taken back, what the file had set of the mode and the harness goes back to the default (a value
     /// the user chose on this machine stays).
     pub fn trust_repo(self: &Arc<Self>, project_id: &str, trusted: bool) -> Result<Project> {
+        self.trust_repo_seen(project_id, trusted, None)
+    }
+
+    /// `trust_repo`, given to what the window showed (ESC-945): `fingerprint`, that of `RepoSettings` as read then,
+    /// refused when the folder's settings changed since. The trust holds to the fingerprints of its files, each version
+    /// trusted kept; taken back, they are forgotten.
+    pub fn trust_repo_seen(
+        self: &Arc<Self>,
+        project_id: &str,
+        trusted: bool,
+        fingerprint: Option<&str>,
+    ) -> Result<Project> {
+        let path = self.project(project_id)?.path;
+        // Read off the projects' lock: what is trusted is what was checked.
+        let (folder, prints) = crate::reposettings::read_folder(std::path::Path::new(&path));
+        if trusted && fingerprint.is_some_and(|f| f != folder.fingerprint) {
+            bail!(tr!(
+                "Les réglages d’agent du dépôt ont changé depuis : relis-les.",
+                "The repository’s agent settings changed since: read them again."
+            ));
+        }
         {
             let mut projects = self.projects.write();
             let p = projects
@@ -2641,18 +2701,15 @@ impl Core {
                 .find(|p| p.id == project_id)
                 .ok_or_else(project_not_found)?;
             p.shared.repo_untrusted = !trusted;
-            if !trusted {
-                let blank = crate::core::blank_project(&p.path);
-                for k in crate::reposettings::HELD_KEYS {
-                    let of_file = p
-                        .shared
-                        .file
-                        .as_ref()
-                        .is_some_and(|f| f.values.contains_key(*k));
-                    if of_file && !p.shared.local.iter().any(|l| l == k) {
-                        set(p, k, &get(&blank, k));
-                    }
-                }
+            if trusted {
+                let kept = p
+                    .shared
+                    .repo_trusted_files
+                    .get_or_insert_with(BTreeMap::new);
+                crate::reposettings::trust_prints(kept, &prints);
+            } else {
+                p.shared.repo_trusted_files = None;
+                release_held(p);
             }
             // Read again below, the file's keys held or applied as the trust says now.
             p.shared.seen = None;

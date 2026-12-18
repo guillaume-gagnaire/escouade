@@ -1198,6 +1198,34 @@ export interface RepoSettings {
   heldKeys: string[];
   /** A setting that would change the address of the API, as `file: NAME`: never taken. */
   apiAddress?: string | null;
+  /** The fingerprint of those files as read (ESC-945): sent back with the trust, refused when they changed since. */
+  fingerprint?: string;
+  /** The files changed since the trust was given (ESC-945): it is asked again. */
+  changed?: string[];
+  /** What would run, harness by harness (ESC-945). */
+  harnesses?: HarnessRun[];
+}
+
+/** What a harness would run of the settings its repository gives it (ESC-945, `escouade_model::projectfile::HarnessRun`). */
+export interface HarnessRun {
+  /** Its id (`claude`, `gemini`…). */
+  engine: string;
+  name: string;
+  files: string[];
+  items: RunItem[];
+  /** How many more were left out of `items`. */
+  more: number;
+}
+
+/** One thing a harness would run, or that changes what runs (ESC-945). */
+export interface RunItem {
+  kind: 'hook' | 'server' | 'variable' | 'command' | 'plugin' | 'program' | 'permission';
+  /** The event of a hook, the name of a server, of a variable, the key of a command; for a program, its path. */
+  name: string;
+  /** The command as written, the address of a server; empty for a variable (its value is not shown). */
+  detail: string;
+  /** The file it is set in. */
+  file: string;
 }
 
 /** A part of a project that may be switched off (ESC-658, `escouade_model::parts::Part`). */

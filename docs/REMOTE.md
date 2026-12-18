@@ -490,7 +490,7 @@ Elles agissent sur le cœur, quelle que soit la machine du client :
 - `project_prs`
 - `project_prs_watch`
 - `project_repo_band_dismiss` : « Plus tard » sur la bande qui demande la confiance des réglages d’agent du dépôt (ESC-933)
-- `project_repo_trust` : Réglages › Projets › Équipe, « Réglages d’agent du dépôt » (ESC-933) : la confiance donnée ou reprise
+- `project_repo_trust` : Réglages › Projets › Équipe, « Réglages d’agent du dépôt » (ESC-933) : la confiance donnée ou reprise ; donnée avec `fingerprint`, l’empreinte de ce qui a été montré, refusée si les fichiers ont changé depuis (ESC-945, argument facultatif ajouté)
 - `project_set_part` : Réglages › Projets › Parties du projet (ESC-658) : le choix du poste pour une partie du projet, refusé quand son équipe l’impose
 - `project_set_team`
 - `project_team_hint_dismiss`

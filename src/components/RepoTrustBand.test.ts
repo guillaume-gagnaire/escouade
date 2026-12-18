@@ -8,6 +8,7 @@ import type { Project, ProjectShared } from '../lib/types';
 import { fakeBackend, project, resetApp } from '../test/ipc';
 import RepoTrustSection from './settings/RepoTrustSection.svelte';
 import RepoTrustBand from './RepoTrustBand.svelte';
+import RepoTrustModal from './modals/RepoTrustModal.svelte';
 
 // The settings a repository gives the harnesses (ESC-933): a band says once, in a sentence, that the repository has its
 // own agent settings and that the agents start without them, with a button to trust them; « Plus tard » hides it; the
@@ -44,7 +45,7 @@ describe('the trust of a repository’s agent settings (ESC-933)', () => {
     ]);
   });
 
-  it('says it in a sentence, and trusts them on its button', async () => {
+  it('says it in a sentence, and trusts them once what would run is shown (ESC-945)', async () => {
     const b = fakeBackend({ project_repo_trust: () => untrusted({ repoUntrusted: false }) });
     resetApp({ projects: [untrusted()] });
     render(RepoTrustBand);
@@ -52,8 +53,15 @@ describe('the trust of a repository’s agent settings (ESC-933)', () => {
     expect(band).toHaveTextContent(
       'Le dépôt de demo-api a ses propres réglages d’agent (.claude/settings.json, .mcp.json) : ses agents démarrent sans eux.',
     );
+    await userEvent.click(screen.getByRole('button', { name: 'Voir ce qui tournerait' }));
+    expect(app.modal).toEqual({ kind: 'repoTrust', projectId: 'p1' });
+    render(RepoTrustModal, { projectId: 'p1' });
     await userEvent.click(screen.getByRole('button', { name: 'Leur faire confiance' }));
-    expect(b.calls.find((c) => c.cmd === 'project_repo_trust')?.args).toEqual({ projectId: 'p1', trusted: true });
+    expect(b.calls.find((c) => c.cmd === 'project_repo_trust')?.args).toEqual({
+      projectId: 'p1',
+      trusted: true,
+      fingerprint: null,
+    });
     await waitFor(() => expect(screen.queryByTestId('repo-trust-band')).toBeNull());
   });
 

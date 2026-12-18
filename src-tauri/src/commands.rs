@@ -2468,9 +2468,16 @@ pub fn update_project(core: CoreState, project: Project) -> Res<()> {
 
 /// « Faire confiance aux réglages d’agent du dépôt » (ESC-933), on or off: the settings the project's repository gives
 /// its agents' harnesses, and the mode and harness of its `.escouade.yml`.
+/// Given with the `fingerprint` of what the window showed (ESC-945): refused when the settings changed since.
 #[tauri::command(async)]
-pub fn project_repo_trust(core: CoreState, project_id: String, trusted: bool) -> Res<Project> {
-    core.trust_repo(&project_id, trusted).map_err(err)
+pub fn project_repo_trust(
+    core: CoreState,
+    project_id: String,
+    trusted: bool,
+    fingerprint: Option<String>,
+) -> Res<Project> {
+    core.trust_repo_seen(&project_id, trusted, fingerprint.as_deref())
+        .map_err(err)
 }
 
 /// « Plus tard » on the band that asks for that trust (ESC-933).

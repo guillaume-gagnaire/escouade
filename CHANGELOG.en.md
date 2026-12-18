@@ -6,6 +6,7 @@ To write an entry: one or two short sentences, for a human reader. What they can
 
 ## [Unreleased]
 
+- Security: before trusting a repository’s agent settings, you see harness by harness what would start under your account (hooks, MCP servers, variables), and you’re asked again when a `git pull` changes these files.
 - Plugins: compiling a plugin in Rust now takes its own package alone. A plugin that declares a workspace with other packages is refused, and every package compiled goes through the reviewed list of native code.
 - Security: a server serving its own https certificate, and the connectors' entry, stay reachable when open connections say nothing: the oldest one waiting is closed for the newest, and one address only holds a small share.
 - Security, browsers: a click, text, choice or key an agent makes in a browser happens only if the page is still on the origin that was checked, and “Take over” also stops a gesture whose cursor is already gliding; a page that went elsewhere in between gets none of it.

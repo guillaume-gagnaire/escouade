@@ -849,9 +849,28 @@ export default {
     untrusted: 'Les agents démarreront sans les réglages du dépôt.',
     /** The band, once, on a project whose repository carries settings not trusted yet. */
     band: 'Le dépôt de {name} a ses propres réglages d’agent ({files}) : ses agents démarrent sans eux.',
+    /** The band again, when those settings changed since the trust (ESC-945). */
+    bandChanged: 'Les réglages d’agent du dépôt de {name} ont changé ({files}) : ses agents démarrent sans eux.',
     more: { one: 'et {count} autre', other: 'et {count} autres' },
+    see: 'Voir ce qui tournerait',
     trust: 'Leur faire confiance',
     later: 'Plus tard',
+    /** Since the trust, files changed (ESC-945). */
+    changed: 'Changé depuis ta confiance : {files}.',
+    // The question, with what would run harness by harness (ESC-945).
+    askTitle: 'Faire confiance aux réglages d’agent du dépôt ?',
+    askBody: 'Une fois la confiance donnée, les agents de {name} lancent ceci sous ton compte, à leur prochain démarrage.',
+    askAgain: 'Si ces fichiers changent, par un git pull par exemple, la question revient.',
+    nothing: 'Rien qui se lance : des réglages seulement.',
+    kinds: {
+      hook: 'Hook',
+      server: 'Serveur',
+      variable: 'Variable',
+      command: 'Commande',
+      plugin: 'Plugin',
+      program: 'Programme',
+      permission: 'Permissions',
+    },
   },
   // The project’s .escouade.yml (ESC-146): what it sets, its commands waiting, the settings kept on this machine.
   shared: {
