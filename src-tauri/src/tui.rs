@@ -34,7 +34,7 @@ use hyper_util::rt::{TokioIo, TokioTimer};
 use parking_lot::Mutex;
 use serde_json::json;
 use serde_json::Value;
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::convert::Infallible;
 use std::io::{Read, Seek, SeekFrom};
 use std::net::{Ipv4Addr, TcpListener};
@@ -109,6 +109,10 @@ pub struct Hooks {
     /// What a client may take of it, read when it starts: 2 s to send its headers, 64 connections at once (SEC-17 of
     /// the 2.2.0 audit), as the MCP server.
     pub(crate) limits: Mutex<escouade_mcp::http::Limits>,
+    /// The hooks come and not read yet, by agent, in the order they came, while a thread reads them: an interface posts
+    /// them one after the other, and each read on a thread of its own let a Stop pass the PostToolUse sent before it,
+    /// whose tool the turn's end left interrupted (ESC-972).
+    pending: Mutex<HashMap<String, VecDeque<(Value, Instant)>>>,
 }
 
 impl Hooks {
@@ -138,6 +142,31 @@ impl Hooks {
             }
         }
         found
+    }
+
+    /// Queues a hook of `agent` that came at `came`: true when no thread reads its hooks, and the caller starts one.
+    fn queue(&self, agent: &str, hook: Value, came: Instant) -> bool {
+        let mut pending = self.pending.lock();
+        match pending.get_mut(agent) {
+            Some(q) => {
+                q.push_back((hook, came));
+                false
+            }
+            None => {
+                pending.insert(agent.to_string(), VecDeque::from([(hook, came)]));
+                true
+            }
+        }
+    }
+
+    /// The next hook of `agent` to read; none, and its reader is done: the next hook to come starts another.
+    fn next(&self, agent: &str) -> Option<(Value, Instant)> {
+        let mut pending = self.pending.lock();
+        let next = pending.get_mut(agent).and_then(VecDeque::pop_front);
+        if next.is_none() {
+            pending.remove(agent);
+        }
+        next
     }
 
     /// The agent has an interface's token.
@@ -3203,9 +3232,21 @@ async fn answer(req: Request<Incoming>, core: &Weak<Core>, port: u16) -> Respons
         map.insert(EVENT_KEY.into(), Value::String(event));
     }
     // Off the connection: the interface does not wait for what Escouade makes of it. When it came goes with it: read
-    // later, under load, it may come after the end of the turn it opened.
+    // later, under load, it may come after the end of the turn it opened. An agent's hooks are read one at a time, in
+    // the order they came (ESC-972).
     let came = Instant::now();
-    tauri::async_runtime::spawn_blocking(move || core.on_tui_hook_came(&agent, hook, came));
+    if core.hooks.queue(&agent, hook, came) {
+        tauri::async_runtime::spawn_blocking(move || {
+            while let Some((hook, came)) = core.hooks.next(&agent) {
+                let read = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                    core.on_tui_hook_came(&agent, hook, came)
+                }));
+                if read.is_err() {
+                    log::error!("agent {agent}: a hook of its interface could not be read");
+                }
+            }
+        });
+    }
     reply(StatusCode::OK, "{}")
 }
 

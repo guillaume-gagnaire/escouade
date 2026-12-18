@@ -1824,6 +1824,76 @@ async fn a_hook_without_the_token_of_an_interface_is_refused() {
     assert!(call(Some("not-a-token")).contains("401"));
 }
 
+/// An interface posts its hooks one after the other, each answered at once: Escouade reads them in that order, the next
+/// one once the one before is read. Each read on a thread of its own, a Stop could pass the PostToolUse sent before it
+/// while that one waited for the agent, and the turn's end left its tool interrupted (ESC-972: Grok Build's view, under
+/// macOS, where a thread of the pool was free for the Stop and a new one had to start for the PostToolUse).
+#[tokio::test(flavor = "multi_thread")]
+async fn the_hooks_of_an_interface_are_read_in_the_order_they_came() {
+    let h = harness("tui-hooks-order");
+    let id = agent_in_tui(&h).await;
+    let port = h.core.hooks_port().unwrap();
+    let token = h.core.hooks.grant(&id);
+    let before = h.core.tui_hooks.lock().len();
+    let post = move |n: usize| {
+        let body = format!(r#"{{"escouade_order_test":{n}}}"#);
+        let req = format!(
+            "POST /hook HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nAuthorization: Bearer {token}\r\nConnection: close\r\n\r\n{body}",
+            body.len()
+        );
+        use std::io::{Read, Write};
+        let mut s = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
+        s.set_read_timeout(Some(std::time::Duration::from_secs(10)))
+            .unwrap();
+        s.write_all(req.as_bytes()).unwrap();
+        let mut out = String::new();
+        let _ = s.read_to_string(&mut out);
+        assert!(out.starts_with("HTTP/1.1 200"), "{out}");
+    };
+    let read = || {
+        h.core.tui_hooks.lock()[before..]
+            .iter()
+            .filter_map(|k| k["escouade_order_test"].as_u64())
+            .collect::<Vec<_>>()
+    };
+    let read_within = |n: usize, within: std::time::Duration| async move {
+        let start = std::time::Instant::now();
+        while read().len() < n && start.elapsed() < within {
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+        read()
+    };
+    // The agent busy elsewhere (a thread holds it until `release` is dropped): the first hook is taken up and waits for it.
+    let agent = h.core.agent(&id).unwrap();
+    let (release, released) = std::sync::mpsc::channel::<()>();
+    let (held, holding) = std::sync::mpsc::channel();
+    let busy = std::thread::spawn(move || {
+        let _busy = agent.lock();
+        held.send(()).unwrap();
+        let _ = released.recv();
+    });
+    holding.recv().unwrap();
+    post(0);
+    assert_eq!(
+        read_within(1, std::time::Duration::from_secs(10)).await,
+        [0]
+    );
+    // The second, answered too, is not read before it.
+    post(1);
+    let raced = read_within(2, std::time::Duration::from_secs(2)).await;
+    drop(release);
+    busy.join().unwrap();
+    assert_eq!(raced, [0], "the second hook read while the first waited");
+    // Then both, in their order, and the ones that follow.
+    for n in 2..20 {
+        post(n);
+    }
+    assert_eq!(
+        read_within(20, std::time::Duration::from_secs(10)).await,
+        (0..20).collect::<Vec<u64>>()
+    );
+}
+
 /// The first bytes of an image of each format Claude Code reads.
 const PNG: [u8; 8] = [137, 80, 78, 71, 13, 10, 26, 10];
 const JPEG: [u8; 4] = [0xff, 0xd8, 0xff, 0xe0];
