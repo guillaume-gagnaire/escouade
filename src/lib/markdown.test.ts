@@ -128,4 +128,29 @@ describe('the images of a message (ESC-171)', () => {
       expect(d.querySelector('[data-local-src]')?.textContent, src).toBe('vue');
     }
   });
+
+  it('never leaves the core a path to another machine to read: its text alone, nothing asked', () => {
+    // Asking it of the disk would join its host, with the user's credentials, as soon as the message shows.
+    for (const src of [
+      '//server/share/a.png',
+      '<\\\\\\\\server\\\\share\\\\a.png>',
+      'file://///server/share/a.png',
+      '%2F%2Fserver/share/a.png',
+      '%5C%5Cserver/share/a.png',
+      '<\\\\??\\\\UNC\\\\server\\\\share\\\\a.png>',
+      '/??/UNC/server/share/a.png',
+    ]) {
+      const d = dom(`![vue](${src})`);
+      expect(d.querySelector('img'), src).toBeNull();
+      expect(d.querySelector('[data-local-src]'), src).toBeNull();
+      expect(d.querySelector('[data-remote-src]'), src).toBeNull();
+      const off = d.querySelector<HTMLElement>('[data-img-off]');
+      expect(off?.textContent, src).toBe('vue');
+      expect(off?.title, src).toMatch(/^Image d’une autre machine, non lue : /);
+    }
+    // The paths of this machine are still read: one of the agent's folder, one joined by its full path.
+    for (const src of ['shots/a.png', 'C:/Users/me/.escouade/attachments/x/b.png', '/home/me/a.png', 'file:///C:/w/a.png']) {
+      expect(dom(`![vue](${src})`).querySelector<HTMLElement>('[data-local-src]')?.dataset.localSrc, src).toBe(src);
+    }
+  });
 });

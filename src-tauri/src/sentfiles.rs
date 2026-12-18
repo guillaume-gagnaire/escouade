@@ -13,6 +13,7 @@
 use crate::attachfiles::safe_name;
 use crate::fence::Fence;
 use crate::projectlogo::data_url;
+use escouade_base::paths::safe_origin;
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::io::Read;
@@ -64,6 +65,17 @@ pub(crate) fn resolve(cwd: &str, file: &str) -> PathBuf {
     } else {
         Path::new(cwd).join(path)
     }
+}
+
+/// Whether `path`, the file a call or a message names (`written`, as it is written there), may be asked of the disk:
+/// never by a path to another machine (`safe_origin`), which Windows would join, with the user's credentials, at the
+/// first question. The share of the agent's own distribution under WSL is this machine's when it is what `resolve`
+/// makes of what is written; a path kept elsewhere (an item's) is never taken on trust.
+fn this_machine(cwd: &str, written: Option<&str>, path: &Path) -> bool {
+    let Some(written) = written.map(str::trim).filter(|w| safe_origin(w)) else {
+        return false;
+    };
+    safe_origin(&path.to_string_lossy()) || resolve(cwd, written) == path
 }
 
 /// The name a file is known by: the last part of its path.
@@ -128,6 +140,10 @@ pub(crate) fn deliver(folder: &Path, call: &str, cwd: &str, input: &Value, fence
         .enumerate()
         .map(|(i, file)| {
             let name = name_of(file);
+            if !safe_origin(file.trim()) {
+                // Not even its existence is asked (`this_machine`).
+                return json!({ "name": name, "kind": "file", "state": "network" });
+            }
             let path = resolve(cwd, file);
             let shown = path.to_string_lossy().to_string();
             if fence.covers(&shown) {
@@ -183,7 +199,8 @@ pub(crate) fn deliver(folder: &Path, call: &str, cwd: &str, input: &Value, fence
 }
 
 /// What the window shows of a file sent: its name, image or file, its size, whether it is there
-/// (`ok`), gone (`missing`), refused (`fenced`), and an image's `data:` URL.
+/// (`ok`), gone (`missing`), refused (`fenced`), on another machine and never read (`network`),
+/// and an image's `data:` URL.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SentView {
@@ -233,10 +250,11 @@ pub(crate) fn view(
     fence: &Fence,
 ) -> Vec<SentView> {
     let live;
+    let written = files_of(input);
     let entries = match sent.and_then(Value::as_array) {
         Some(entries) => entries,
         None => {
-            live = files_of(input)
+            live = written
                 .iter()
                 .map(|file| {
                     let path = resolve(cwd, file).to_string_lossy().to_string();
@@ -248,9 +266,21 @@ pub(crate) fn view(
     };
     entries
         .iter()
-        .map(|e| {
+        .enumerate()
+        .map(|(i, e)| {
             let name = e["name"].as_str().unwrap_or_default().to_string();
             let path = e["path"].as_str().map(PathBuf::from);
+            if elsewhere(cwd, e, written.get(i), path.as_deref()) {
+                return SentView {
+                    runnable: runnable_name(&name),
+                    name,
+                    kind: "file",
+                    state: "network",
+                    size: None,
+                    big: false,
+                    url: None,
+                };
+            }
             let runs = runnable_name(&name) || path.as_deref().is_some_and(runnable);
             let refused = SentView {
                 name: name.clone(),
@@ -336,9 +366,10 @@ pub(crate) fn target(
     fence: &Fence,
     lang: crate::i18n::Lang,
 ) -> anyhow::Result<PathBuf> {
+    let written = files_of(input);
     let entry = match sent.and_then(Value::as_array) {
         Some(entries) => entries.get(index).cloned(),
-        None => files_of(input)
+        None => written
             .get(index)
             .map(|f| json!({ "name": name_of(f), "path": resolve(cwd, f).to_string_lossy() })),
     };
@@ -346,6 +377,13 @@ pub(crate) fn target(
         anyhow::bail!("no file {index}");
     };
     let path = entry["path"].as_str().map(PathBuf::from);
+    if elsewhere(cwd, &entry, written.get(index), path.as_deref()) {
+        anyhow::bail!(tr_in!(
+            lang,
+            "Ce fichier est sur une autre machine : Escouade ne le lit pas",
+            "This file is on another machine: Escouade doesn’t read it"
+        ));
+    }
     if entry["state"] == "fenced"
         || path
             .as_ref()
@@ -373,6 +411,13 @@ pub(crate) fn target(
         }
     }
     Ok(found)
+}
+
+/// Whether the file `entry` of a call names is on another machine (`this_machine`): said so when it was delivered, or
+/// a path its call does not write (`written`, the call's file at the same rank).
+fn elsewhere(cwd: &str, entry: &Value, written: Option<&String>, path: Option<&Path>) -> bool {
+    entry["state"] == "network"
+        || path.is_some_and(|p| !this_machine(cwd, written.map(String::as_str), p))
 }
 
 /// A refusal to open a file: the window offers « Afficher dans le dossier » with it
@@ -625,15 +670,18 @@ pub(crate) fn local_image(cwd: &str, src: &str, fence: &Fence) -> Option<String>
 }
 
 /// The file a message names by a local path (`C:/…/a.png`, `file:///…`, `%20` decoded), on this
-/// machine: None when the fence refuses it.
+/// machine: None when the fence refuses it, or for a path to another machine (`this_machine`), refused
+/// as the message writes it, before the disk is asked anything.
 fn local_path(cwd: &str, src: &str, fence: &Fence) -> Option<PathBuf> {
     let src = src.trim();
     let src = src
         .strip_prefix("file:///")
         .or_else(|| src.strip_prefix("file://"))
         .unwrap_or(src);
-    let path = resolve(cwd, &percent_decode(src));
-    (!fence.covers(&path.to_string_lossy())).then_some(path)
+    let written = percent_decode(src);
+    let path = resolve(cwd, &written);
+    (this_machine(cwd, Some(&written), &path) && !fence.covers(&path.to_string_lossy()))
+        .then_some(path)
 }
 
 /// The image a message shows by a local path, to open or show in its folder (the image viewer):
@@ -1739,6 +1787,133 @@ mod tests {
         ] {
             assert!(copy_path(folder, bad).is_none(), "{bad}");
         }
+    }
+
+    /// The paths that lead to another machine, as a message or a call may write them: Windows would join their host,
+    /// with the user's credentials, before the file is even found.
+    const OTHER_MACHINE: [&str; 7] = [
+        "//server/share/a.png",
+        r"\\server\share\a.png",
+        "file://///server/share/a.png",
+        "%2F%2Fserver/share/a.png",
+        r"\\?\UNC\server\share\a.png",
+        "//./pipe/a.png",
+        r"\??\UNC\server\share\a.png",
+    ];
+
+    #[test]
+    fn an_image_a_message_shows_is_never_asked_of_another_machine() {
+        let root = test_dir("sent-other-machine");
+        let (work, elsewhere) = (root.join("wt"), root.join("attachments"));
+        file(&work, "shots/a.png", PNG);
+        // An image joined by the user, out of the agent's folder: by its full path.
+        let joined = file(&elsewhere, "b.png", PNG);
+        let (fence, cwd) = (Fence::default(), work.to_string_lossy().to_string());
+        for src in OTHER_MACHINE {
+            // Refused as written, before the disk is asked anything.
+            assert_eq!(local_path(&cwd, src, &fence), None, "{src}");
+            assert_eq!(local_image(&cwd, src, &fence), None, "{src}");
+            let e = local_target(&cwd, src, true, &fence, crate::i18n::Lang::En).unwrap_err();
+            assert_eq!(e.to_string(), format!("Image not found: {src}"));
+        }
+        assert!(local_image(&cwd, "shots/a.png", &fence).is_some());
+        assert!(local_image(&cwd, &joined, &fence).is_some());
+        assert!(local_image(
+            &cwd,
+            &format!("file:///{}", joined.trim_start_matches('/')),
+            &fence
+        )
+        .is_some());
+    }
+
+    #[test]
+    fn a_file_an_agent_sends_from_another_machine_is_never_read_copied_nor_opened() {
+        let root = test_dir("sent-other-machine-call");
+        let (work, folder) = (root.join("wt"), root.join("agent"));
+        let ok = file(&work, "ok.png", PNG);
+        let (fence, cwd) = (Fence::default(), work.to_string_lossy().to_string());
+        // A call names files by their paths, never by an address (`file://`, `%2F`): those are names of its folder.
+        let paths: Vec<&str> = OTHER_MACHINE
+            .into_iter()
+            .filter(|s| !s.starts_with("file:") && !s.starts_with('%'))
+            .collect();
+        let mut files: Vec<String> = paths.iter().map(|s| s.to_string()).collect();
+        files.push(ok);
+        let input = json!({ "files": files });
+        let sent = deliver(&folder, "t9", &cwd, &input, &fence);
+        let last = paths.len();
+        for (i, src) in paths.iter().enumerate() {
+            assert_eq!(sent[i]["state"], "network", "{src}");
+            assert!(sent[i].get("path").is_none(), "{src}");
+        }
+        assert_eq!(
+            (sent[last]["kind"].as_str(), sent[last]["state"].as_str()),
+            (Some("image"), Some("ok"))
+        );
+        for stored in [Some(&sent), None] {
+            let shown = view(&folder, &cwd, &input, stored, &fence);
+            for (i, src) in paths.iter().enumerate() {
+                assert_eq!(
+                    (shown[i].state, shown[i].url.is_none()),
+                    ("network", true),
+                    "{src}"
+                );
+                let e = target(
+                    &folder,
+                    &cwd,
+                    &input,
+                    stored,
+                    i,
+                    true,
+                    &fence,
+                    crate::i18n::Lang::En,
+                )
+                .unwrap_err();
+                assert_eq!(
+                    e.to_string(),
+                    "This file is on another machine: Escouade doesn’t read it",
+                    "{src}"
+                );
+            }
+            assert_eq!((shown[last].kind, shown[last].state), ("image", "ok"));
+        }
+        // What an item keeps is read again as it was written: a path to another machine there is not read either,
+        // whatever its call said.
+        let forged = json!([{ "name": "a.png", "path": r"\\server\share\a.png", "kind": "image", "state": "ok" }]);
+        let input = json!({ "files": ["a.png"] });
+        let shown = view(&folder, &cwd, &input, Some(&forged), &fence);
+        assert_eq!(shown[0].state, "network");
+        assert!(target(
+            &folder,
+            &cwd,
+            &input,
+            Some(&forged),
+            0,
+            true,
+            &fence,
+            crate::i18n::Lang::En
+        )
+        .is_err());
+    }
+
+    #[test]
+    fn the_share_of_the_agents_own_distribution_is_this_machine() {
+        // What `resolve` makes of a path written for an agent in WSL, or of one relative to its folder there, leads
+        // to its distribution's share, which is this machine's; the same share kept elsewhere is not taken on trust.
+        let cwd = r"\\wsl.localhost\Ubuntu\home\me\p";
+        let wsl = PathBuf::from(r"\\wsl.localhost\Ubuntu\home\me\p\a.png");
+        if cfg!(windows) {
+            assert!(this_machine(cwd, Some("/home/me/p/a.png"), &wsl));
+            assert!(this_machine(cwd, Some("a.png"), &wsl));
+        }
+        assert!(!this_machine(
+            cwd,
+            Some(r"\\wsl.localhost\Ubuntu\home\me\p\a.png"),
+            &wsl
+        ));
+        assert!(!this_machine(cwd, None, &wsl));
+        assert!(!this_machine(cwd, Some("b.png"), &wsl));
+        assert!(this_machine("/w", Some("a.png"), Path::new("/w/a.png")));
     }
 
     #[test]

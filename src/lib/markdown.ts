@@ -14,6 +14,21 @@ function hostOf(src: string): string | null {
   }
 }
 
+/**
+ * Whether an image's address names a file of another machine, as the core reads it (`sentfiles::local_path`: `file://`
+ * taken off, `%xx` decoded): two separators first (`\\server\share`, `//server/…`, `\\?\UNC\…`, `\\.\…`) or a path of
+ * Windows' object manager (`\??\UNC\…`). Windows would join its host, with the user's credentials, at the first
+ * question asked of it: the same rule as the core's (`escouade_base::paths::safe_origin`), so that nothing is asked.
+ */
+export function otherMachine(src: string): boolean {
+  const path = src
+    .trim()
+    .replace(/^file:\/\/\/?/i, '')
+    .replace(/%([0-9a-f]{2})/gi, (_, h: string) => String.fromCharCode(parseInt(h, 16)))
+    .trim();
+  return /^[\\/]{2}/.test(path) || /^[\\/]\?\?[\\/]/.test(path);
+}
+
 const escapeHtml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 const marked = new Marked({
@@ -27,7 +42,8 @@ const marked = new Marked({
     // An image (ESC-171): the webview loads none by itself. One of the web would tell its address on its own as soon as the
     // message shows, and an agent may have been led to write a secret in it: it is its text, its domain and « Afficher
     // l'image » (`data-remote-src`), which the core downloads on that click alone (`Markdown`). A local path is left for
-    // the core to read by the agent whose message it is (`data-local-src`); any other is its text (`data-img-off`).
+    // the core to read by the agent whose message it is (`data-local-src`), unless it leads to another machine
+    // (`otherMachine`); any other is its text (`data-img-off`).
     image({ href, title, text }: Tokens.Image) {
       const src = href.trim();
       const titled = title ? ` title="${escapeHtml(title)}"` : '';
@@ -42,6 +58,9 @@ const marked = new Marked({
       // Another scheme (http, data, an app's): nothing loaded. A drive (`C:/`) is a path.
       if (/^[a-z][a-z0-9+.-]+:/i.test(src) && !/^[a-z]:[\\/]/i.test(src) && !/^file:/i.test(src)) {
         return `<span data-img-off title="${escapeHtml(src)}">${shown}</span>`;
+      }
+      if (otherMachine(src)) {
+        return `<span data-img-off title="${escapeHtml(t('conv.sent.imageOtherMachine', { src }))}">${shown}</span>`;
       }
       return `<span data-img-off data-local-src="${escapeHtml(src)}"${titled}>${shown}</span>`;
     },

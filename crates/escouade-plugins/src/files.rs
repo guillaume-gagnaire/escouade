@@ -422,6 +422,16 @@ impl Access {
                 _ => return Err(refused("is relative, and names no root")),
             }
         };
+        // A path to another machine is never asked of the disk: Windows would join it, with the user's credentials,
+        // before its folders are compared. Judged in its plain form (a drive's `\\?\` is this machine), and let
+        // through only under a folder of the agent kept on a share.
+        if !escouade_base::paths::safe_origin(&plain(&path))
+            && !folders
+                .iter()
+                .any(|f| path.starts_with(f) || path.starts_with(Path::new(&plain(f))))
+        {
+            return Err(refused("is on another machine"));
+        }
         let real = resolved(&path).ok_or_else(|| refused("is a link that leads nowhere"))?;
         if !folders.iter().any(|f| real.starts_with(f)) {
             return Err(refused("leads out of the plugin's folders"));
@@ -992,6 +1002,36 @@ pub(crate) mod tests {
                 .unwrap()["text"],
             "dans le worktree"
         );
+    }
+
+    #[test]
+    fn a_path_to_another_machine_is_refused_before_the_disk_is_asked() {
+        let b = Bed::new(all_read());
+        for path in [
+            r"\\server\share\a.txt",
+            "//server/share/a.txt",
+            r"\\?\UNC\server\share\a.txt",
+        ] {
+            for method in ["fs/read", "fs/stat", "fs/canon"] {
+                let r = b.call(method, json!({ "agent": "a", "path": path }));
+                let e = r.as_ref().expect_err(path);
+                assert_eq!(
+                    (e.0, e.1.ends_with("is on another machine")),
+                    (REFUSED, true),
+                    "{method} {path}: {r:?}"
+                );
+            }
+        }
+        // Windows' own form of a share is no absolute path here: refused before the disk too.
+        b.refused(
+            "fs/read",
+            json!({ "agent": "a", "path": r"\??\UNC\server\share\a.txt" }),
+        );
+        // The agent's own files are still read.
+        let path = b.path("wt/src/a.txt");
+        assert!(b
+            .call("fs/read", json!({ "agent": "a", "path": path }))
+            .is_ok());
     }
 
     #[test]

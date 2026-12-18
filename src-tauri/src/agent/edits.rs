@@ -37,16 +37,29 @@ pub enum EditTold {
     RefusedThenSay(String),
 }
 
+/// The file `path` of a request names, as the agent's source reads it (relative to its folder `cwd`): None for a path to
+/// another machine (`safe_origin`), which Windows would join with the user's credentials as soon as the request shows,
+/// unless it is in the agent's folder, itself on a share.
+fn proposal_path(cwd: &str, path: &str) -> Option<std::path::PathBuf> {
+    use std::path::{Component, Path};
+    let p = Path::new(path);
+    if !escouade_base::paths::safe_origin(path.trim())
+        && !(p.starts_with(cwd) && p.components().all(|c| c != Component::ParentDir))
+    {
+        return None;
+    }
+    Some(if p.is_absolute() {
+        p.to_path_buf()
+    } else {
+        Path::new(cwd).join(p)
+    })
+}
+
 impl AgentRt {
     /// The file `path` of a request as the agent's source reads it (a path relative to its folder made absolute); None
     /// when it is not there; Err when it cannot be shown (too large, not text).
     fn read_for_proposal(&self, path: &str) -> Result<Option<String>, ()> {
-        let p = std::path::Path::new(path);
-        let p = if p.is_absolute() {
-            p.to_path_buf()
-        } else {
-            std::path::Path::new(&self.meta.cwd).join(p)
-        };
+        let p = proposal_path(&self.meta.cwd, path).ok_or(())?;
         match std::fs::metadata(&p) {
             Err(_) => Ok(None),
             Ok(m) if m.len() > MAX_SHOWN => Err(()),
@@ -216,4 +229,45 @@ fn changed_since() -> String {
         "la demande a changé depuis : relis-la",
         "the request changed since: read it again"
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::proposal_path;
+    use std::path::Path;
+
+    #[test]
+    fn a_request_on_another_machine_is_never_read_for_its_proposal() {
+        let cwd = if cfg!(windows) { "C:/w" } else { "/w" };
+        for path in [
+            r"\\server\share\a.rs",
+            "//server/share/a.rs",
+            r"\\?\UNC\server\share\a.rs",
+            r"\??\UNC\server\share\a.rs",
+        ] {
+            assert_eq!(proposal_path(cwd, path), None, "{path}");
+        }
+        assert_eq!(
+            proposal_path(cwd, "src/a.rs"),
+            Some(Path::new(cwd).join("src/a.rs"))
+        );
+        let elsewhere = if cfg!(windows) {
+            "D:/z/a.rs"
+        } else {
+            "/z/a.rs"
+        };
+        assert_eq!(proposal_path(cwd, elsewhere), Some(elsewhere.into()));
+        // A project kept on a share: its own files are read there, never another share's.
+        if cfg!(windows) {
+            let share = r"\\nas\projects\p";
+            let mine = r"\\nas\projects\p\src\a.rs";
+            assert_eq!(proposal_path(share, mine), Some(mine.into()));
+            assert_eq!(
+                proposal_path(share, "src/a.rs"),
+                Some(Path::new(share).join("src/a.rs"))
+            );
+            assert_eq!(proposal_path(share, r"\\nas\projects\p\..\q\a.rs"), None);
+            assert_eq!(proposal_path(share, r"\\other\share\a.rs"), None);
+        }
+    }
 }

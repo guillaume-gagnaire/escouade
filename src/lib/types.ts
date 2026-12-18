@@ -3114,7 +3114,8 @@ export interface ToolItem extends Base {
 export interface SentView {
   name: string;
   kind: 'image' | 'file';
-  state: 'ok' | 'missing' | 'fenced';
+  /** `network`: a path to another machine, never read. */
+  state: 'ok' | 'missing' | 'fenced' | 'network';
   size?: number;
   /** An image too heavy for a preview: shown as a file. */
   big?: boolean;

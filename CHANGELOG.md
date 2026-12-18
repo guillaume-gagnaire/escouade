@@ -6,6 +6,7 @@ Pour écrire une entrée : une ou deux phrases courtes, pour un lecteur humain. 
 
 ## [Non publié]
 
+- Sécurité : une image qu’un message d’agent montre par un chemin vers une autre machine (un partage réseau) reste du texte, et un fichier envoyé par un tel chemin n’est pas lu. Windows aurait joint cette machine avec ton identité, sans un clic.
 - Plugins : le démarrage d’un plugin a le même temps qu’un de ses tours, et ses tables et mémoires sont bornées avec sa mémoire ; au-delà, il est arrêté sans retenir un processeur ni la mémoire de l’app.
 - Sécurité : seul le chef d’escouade choisi pour un projet valide, renvoie, reprend, débloque ou supprime ses tickets et règle son Kanban ; un autre agent est refusé et le geste reste à toi. Un agent ne met plus en pause ni ne supprime une tâche programmée hors de son projet.
 

@@ -2,7 +2,7 @@
 title: "Conversation"
 subject: "Conversation"
 sources: ["docs/SPEC.md"]
-tickets: ["ESC-76","ESC-127","ESC-95","ESC-108","ESC-89","ESC-398","ESC-400","ESC-416","ESC-538","ESC-555","ESC-12","ESC-88","ESC-898"]
+tickets: ["ESC-76","ESC-127","ESC-95","ESC-108","ESC-89","ESC-398","ESC-400","ESC-416","ESC-538","ESC-555","ESC-12","ESC-88","ESC-898","ESC-930"]
 decisions: [136,256]
 compared: "2026-10-30T05:32:58+01:00"
 gaps: [{"text":"La spec dit que l'en-tête se replie sous 1000 px (Tokens et Fichiers s'effacent, la vue cachée perd son mot) et sous 760 px (Durée aussi, boutons réduits à l'icône), puis sous 580 px pour les chiffres. Le code utilise d'autres seuils échelonnés. À 1100 px, Durée et le mot de la vue cachée disparaissent. À 960 px, c'est Fichiers. À 880 px, c'est Tokens. À 800 px, les boutons passent à l'icône. À 680 px, le sélecteur de disposition disparaît. À 440 px, les vues en segments disparaissent. Seul le seuil de 580 px pour les chiffres correspond.","code":["src/components/Conversation.svelte"]}]
@@ -170,7 +170,7 @@ Idée de Metalzoid ; direction A choisie le 2026-12-03 sur maquettes (`design/co
 
 ### Visionneuse d'images
 
-- S'ouvre d'un clic sur une image de la conversation : une vignette de ce que l'agent a envoyé (`SendUserFile`), ou une image du texte d'une réponse (par un chemin local, ou du web une fois affichée). Par-dessus toute la fenêtre, sur un fond sombre dans les deux thèmes ; un damier sous une image transparente.
+- S'ouvre d'un clic sur une image de la conversation : une vignette de ce que l'agent a envoyé (`SendUserFile`), ou une image du texte d'une réponse (par un chemin de cette machine, ou du web une fois affichée ; un chemin vers une autre machine reste du texte et n'est jamais lu : voir *Réseau*). Par-dessus toute la fenêtre, sur un fond sombre dans les deux thèmes ; un damier sous une image transparente.
 - **Galerie** : toutes les images dessinées de la conversation, dans leur ordre (dans l'écran partagé, celles de son volet ; hors d'une conversation, celles du message). « n sur N », « Image précédente » et « Image suivante » (‹ ›, et ← → tant que l'image est ajustée), en bas une bande de vignettes, celle de l'image affichée en surbrillance et gardée en vue. Changer d'image la remet ajustée.
 - **Taille** : ajustée à la place par défaut, et de nouveau quand la fenêtre change ; jamais agrandie au-delà de sa propre taille.
 - **Zoom**, de l'ajustement à 800 % : un clic sur l'image (sa taille réelle au point cliqué, 200 % pour une image plus petite que la place ; un autre clic la réajuste), le pincement du trackpad, Ctrl ou ⌘ + molette (vers le curseur), les boutons − et +, le pourcentage (« Ajuster à l'écran » ou « Taille réelle »), les touches + − 0 sans modificateur (Ctrl + et Ctrl − restent le zoom de l'interface). La molette seule fait défiler l'image zoomée.
