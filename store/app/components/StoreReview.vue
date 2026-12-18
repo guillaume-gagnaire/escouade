@@ -31,7 +31,7 @@ interface QVersion {
   installs: number;
   publishedAt: string;
   permissions: Perm[];
-  diff: { added: number; removed: number; files: number; paths: string[] } | null;
+  diff: { added: number; removed: number; files: number; paths: string[]; tooLarge?: boolean } | null;
   report: { verdict: string | null; at: string; text: string } | null;
   reports: number;
   state: 'verified' | 'changes' | 'refused' | null;
@@ -176,7 +176,9 @@ useHead(() => ({ title: t.value.title, meta: [{ name: 'robots', content: 'noinde
                 <div v-if="v.diff" class="diffstat">
                   <span class="a">+{{ num(v.diff.added) }}</span
                   ><span class="d">−{{ num(v.diff.removed) }}</span
-                  ><span class="dim">{{ t.files(v.diff.files) }}</span>
+                  ><span class="dim"
+                    >{{ t.files(v.diff.files) }}<template v-if="v.diff.tooLarge"> · {{ t.tooLarge }}</template></span
+                  >
                 </div>
               </template>
             </td>
@@ -304,7 +306,7 @@ useHead(() => ({ title: t.value.title, meta: [{ name: 'robots', content: 'noinde
             >{{ t.files(chosen.diff.files)
             }}<template v-if="chosen.diff.paths.length">
               · {{ chosen.diff.paths.slice(0, 2).join(', ') }}{{ chosen.diff.paths.length > 2 ? '…' : '' }}</template
-            ></span
+            ><template v-if="chosen.diff.tooLarge"> · {{ t.tooLarge }}</template></span
           >
         </div>
       </div>

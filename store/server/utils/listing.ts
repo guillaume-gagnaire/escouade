@@ -16,6 +16,7 @@ import { fold, words } from '../../shared/search';
 import { hueOf, markOf, type Icon } from '../../shared/tile';
 import type { Logo } from '../../shared/marks';
 import { compareVersions } from './versions';
+import { versionColumns } from './version-columns';
 
 export { hueOf, markOf };
 
@@ -168,7 +169,7 @@ export function permissionsOf(m: Record<string, unknown>, binaries: Record<strin
 /** The published versions of every plugin, with its author; the newest version of each plugin first. */
 async function publishedRows(db: Db, where = sql`true`) {
   return db
-    .select({ plugin: plugins, version: versions, login: accounts.login, githubId: accounts.githubId })
+    .select({ plugin: plugins, version: versionColumns, login: accounts.login, githubId: accounts.githubId })
     .from(plugins)
     .innerJoin(versions, and(eq(versions.pluginId, plugins.id), eq(versions.state, 'published')))
     .leftJoin(accounts, eq(accounts.id, plugins.accountId))
@@ -384,8 +385,13 @@ const range = (m: Record<string, unknown>) => {
 };
 
 /** A version's README and documentation, rendered at its check; for a version published before, now, from its archive. */
-export async function docsOf(db: Db, dir: string, v: typeof versions.$inferSelect): Promise<Docs | null> {
-  if (v.docs) return v.docs;
+export async function docsOf(
+  db: Db,
+  dir: string,
+  v: Pick<typeof versions.$inferSelect, 'id' | 'archiveSha256' | 'repoFullName' | 'commit' | 'path'>,
+): Promise<Docs | null> {
+  const [kept] = await db.select({ docs: versions.docs }).from(versions).where(eq(versions.id, v.id));
+  if (kept?.docs) return kept.docs;
   if (!v.archiveSha256) return null;
   try {
     const gz = await readFile(join(dir, 'sha256', v.archiveSha256.slice(0, 2), `${v.archiveSha256}.tar.gz`));

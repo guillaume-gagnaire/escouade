@@ -1,4 +1,5 @@
-import { gunzipSync } from 'node:zlib';
+import { promisify } from 'node:util';
+import { gunzip, gunzipSync } from 'node:zlib';
 
 // Reads the archive of a commit as GitHub makes it (`GET /repos/{o}/{r}/tarball/<sha>`: a gzip of a tar, a global
 // pax header with the commit, then everything under one folder `owner-repo-sha/`), in memory, without writing a
@@ -99,9 +100,41 @@ export function readArchive(gz: Buffer, limits = { archive: ARCHIVE_MAX, unpacke
   try {
     tar = gunzipSync(gz, { maxOutputLength: limits.unpacked });
   } catch (e) {
-    read.problems.push({ code: e instanceof RangeError || (e as { code?: string }).code === 'ERR_BUFFER_TOO_LARGE' ? 'bomb' : 'corrupt' });
+    read.problems.push({ code: unzipProblem(e) });
     return read;
   }
+  return readTar(tar, read, limits.entries);
+}
+
+const unzipProblem = (e: unknown) =>
+  e instanceof RangeError || (e as { code?: string }).code === 'ERR_BUFFER_TOO_LARGE' ? ('bomb' as const) : ('corrupt' as const);
+
+const gunzipAsync = promisify(gunzip);
+
+/**
+ * As `readArchive`, but unpacked on libuv's thread pool: the process that serves the pages goes on while a large
+ * archive unpacks (the review queue's diff, server/utils/review.ts).
+ */
+export async function readArchiveAsync(
+  gz: Buffer,
+  limits = { archive: ARCHIVE_MAX, unpacked: UNPACKED_MAX, entries: ENTRIES_MAX },
+): Promise<ArchiveRead> {
+  const read: ArchiveRead = { files: new Map(), dirs: new Set(), problems: [], comment: null };
+  if (gz.length > limits.archive) {
+    read.problems.push({ code: 'too-big', size: gz.length });
+    return read;
+  }
+  let tar: Buffer;
+  try {
+    tar = await gunzipAsync(gz, { maxOutputLength: limits.unpacked });
+  } catch (e) {
+    read.problems.push({ code: unzipProblem(e) });
+    return read;
+  }
+  return readTar(tar, read, limits.entries);
+}
+
+function readTar(tar: Buffer, read: ArchiveRead, maxEntries: number): ArchiveRead {
   let at = 0;
   let entries = 0;
   let next: Record<string, string> = {};
@@ -139,7 +172,7 @@ export function readArchive(gz: Buffer, limits = { archive: ARCHIVE_MAX, unpacke
       continue;
     }
 
-    if (++entries > limits.entries) {
+    if (++entries > maxEntries) {
       read.problems.push({ code: 'too-many' });
       return read;
     }

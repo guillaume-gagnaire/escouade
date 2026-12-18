@@ -315,6 +315,12 @@ test('« Signaler » takes a report without an account, and acknowledges it by e
         )?.raw ?? '',
     )
     .toContain('Permissions trompeuses');
+  // The acknowledgement goes to an address nobody verified: it holds nothing the plugin's author wrote (ESC-953).
+  const ack = ((await (await fetch(`${FAKE_GITHUB}/_fake/state`)).json()) as { mails: { to: string[]; raw: string }[] }).mails
+    .find((m) => m.to.includes(email))!
+    .raw.replace(/=\r?\n/g, '');
+  expect(ack).not.toContain(`Slack ${seeded.run}`);
+  expect(ack).not.toContain(seeded.ids.slack);
   // The page says that a report is open, not who sent it.
   await page.goto(`/plugins/${seeded.ids.slack}`);
   await expect(page.locator('.aside')).toContainText('1 signalement ouvert');
@@ -329,6 +335,20 @@ test('« Signaler » takes a report without an account, and acknowledges it by e
     maxRedirects: 0,
   });
   expect(elsewhere.status()).toBe(403);
+  // One address, a new e-mail each time: past its cap, the form says so, and no report is filed (ESC-953). An address
+  // of its own, behind the proxy as the store reads it, so that nothing else of the run shares its window.
+  const from = { origin: new URL(page.url()).origin, 'x-forwarded-for': `198.51.100.${1 + Math.floor(Math.random() * 250)}` };
+  const notices: string[] = [];
+  for (let i = 0; i < 11; i++) {
+    const res = await request.post('/api/reports', {
+      form: { ...form, email: `autre-${i}-${seeded.run}@exemple.dev` },
+      headers: from,
+      maxRedirects: 0,
+    });
+    notices.push(new URL(res.headers().location!, 'http://x').searchParams.get('notice')!);
+  }
+  expect(notices.slice(0, 10)).toEqual(Array(10).fill('faith'));
+  expect(notices[10]).toBe('too-many');
 });
 
 test('an author’s page lists their plugins; Escouade’s own have theirs, with the mark « Escouade »', async ({ page }) => {

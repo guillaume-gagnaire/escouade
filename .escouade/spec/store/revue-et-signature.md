@@ -2,7 +2,7 @@
 title: "La revue « Vérifié par Escouade » : la file, la signature, la révocation"
 subject: "store"
 sources: ["docs/STORE.md","design/store/index.html","design/app-redesign/UX-NOTES.md","store/server/utils/review.ts","store/server/utils/discord.ts","store/scripts/plugin-review/","store/scripts/plugins-publish/","docs/PLUGINS-DESIGN.md §5.6","docs/PLUGINS-DESIGN.md §8.5.5, §8.20","docs/PLUGINS-DESIGN.md §8.6.2","Consignes du chef au lancement d'ESC-324 (2026-11-01)","docs/security/audit-2026-11/rapport.md, fiche SEC-03","crates/escouade-plugins/src/store_keys.rs","store/server/utils/minisign.ts","Choix de l'utilisateur du 2026-11-21 (a-5) : « A · Séparer les clés, la première main bornée »"]
-tickets: ["ESC-235","ESC-295","ESC-302","ESC-324","ESC-343","ESC-337","ESC-353","ESC-592"]
+tickets: ["ESC-235","ESC-295","ESC-302","ESC-324","ESC-343","ESC-337","ESC-353","ESC-592","ESC-953"]
 decisions: [46,76,89,103,301]
 compared: "2026-10-30T03:23:39+01:00"
 ---
@@ -14,8 +14,9 @@ Détail et procédure : `docs/STORE.md` §4.1, §4.2, §4.5, §4.6 (il fait foi)
 ## La file `/review`
 - Visible des seuls comptes de `STORE_ADMINS` ; pour les autres, la page « n'existe pas ». Le lien « File de revue » et son nombre dans l'en-tête.
 - Onglets : « À relire » (versions publiées dont l'auteur a demandé la revue, les plus installées puis les plus anciennes), « Signalements », « Noms proches », « Faites ».
-- Le détail d'une version : la commande `npm run plugin-review -- <id>@<version>` à copier, ce qui est nouveau depuis la dernière version vérifiée, la taille du diff, le rapport déposé par le script (lu comme du texte), « Demander des changements » et « Refuser » avec un message à l'auteur. **Pas de bouton « Vérifier »** : on signe sur le poste.
-- Les signalements : ceux que plusieurs disent « malveillant » en tête, l'adresse de qui a signalé n'est jamais affichée ; « Retenu » ou « Classer sans suite », avec une réponse envoyée à qui a signalé.
+- Le détail d'une version : la commande `npm run plugin-review -- <id>@<version>` à copier, ce qui est nouveau depuis la dernière version vérifiée, la taille du diff (bornée : 2 Mio de texte par fichier, 8 Mio en tout ; au-delà, le fichier est nommé et la file dit « des fichiers trop grands pour être comptés » ; le calcul ne bloque pas le store, et un échec n'est pas refait à chaque lecture), le rapport déposé par le script (lu comme du texte), « Demander des changements » et « Refuser » avec un message à l'auteur. **Pas de bouton « Vérifier »** : on signe sur le poste.
+- « Signaler », sur la page d'un plugin, est ouvert à tous avec une adresse e-mail : 5 par heure et par adresse e-mail, 10 par heure et par adresse IP quelle que soit l'adresse e-mail donnée, 200 par heure en tout (seuls les signalements reçus comptent). Au-delà, le formulaire dit « trop de signalements ».
+- Les signalements : ceux que plusieurs disent « malveillant » en tête, l'adresse de qui a signalé n'est jamais affichée ; « Retenu » ou « Classer sans suite », avec une réponse envoyée à qui a signalé. Cette réponse, comme l'accusé de réception, ne reprend rien que l'auteur du plugin a écrit (ni son nom ni son identifiant) : seulement le numéro, le motif et les mots de la revue.
 
 ## Le jeton d'administration
 - Créé dans le compte (« Jetons d'administration »), montré une fois, gardé haché, cinq au plus, révocable ; il n'agit que tant que son compte est dans `STORE_ADMINS`.

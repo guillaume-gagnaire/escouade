@@ -2,7 +2,7 @@
 title: "Publier sur le store, la sécurité des plugins et l'essai réel"
 subject: "store"
 sources: ["docs/STORE.md","store/server/utils/access.ts","website/content/docs/fr/plugins/publishing.md","website/content/docs/fr/plugins/security.md","store/server/utils/checks.ts","store/server/utils/folder.ts","store/shared/folder.ts","store/server/utils/submissions.ts","store/server/utils/builtin.ts","store/tests/unit/trial.test.ts","store/deploy/seccomp-bubblewrap.json","store/deploy/apparmor-bubblewrap","store/server/utils/readme.ts","store/app/components/StorePlugin.vue"]
-tickets: ["ESC-237","ESC-313","ESC-314","ESC-323","ESC-184","ESC-336","ESC-356","ESC-366","ESC-592","ESC-952"]
+tickets: ["ESC-237","ESC-313","ESC-314","ESC-323","ESC-184","ESC-336","ESC-356","ESC-366","ESC-592","ESC-952","ESC-953"]
 decisions: [21,25,43,72,86,91,301]
 compared: "2026-10-31T19:50:09+01:00"
 ---
@@ -90,6 +90,8 @@ Cette partie remplace, dans la section précédente, « Il reste à l'hébergeme
 - **L'ordre et les titres** : l'ordre des noms de fichier, 20 pages au plus par langue (`DOC_PAGES_MAX`). Le titre d'un onglet est le premier titre de la page (pas un `#` d'un bloc de code), sinon le nom du fichier sans son préfixe d'ordre (`01-`).
 - **Les liens** : un lien vers une autre page de la documentation ou vers le README reste sur le store, dans son onglet, sans recharger la page ; vers un autre fichier du dépôt, il mène à GitHub au commit figé, comme avant. Les images en chemin relatif (`../images/x.png`) sont copiées une fois pour les deux langues.
 - **Le contrôle** : un `store.docs` qui ne mène à aucune page markdown (dossier absent, sans `.md`) est un avertissement du contrôle README, qui passe quand même. Le contrôle du manifeste refuse déjà un chemin qui sort du plugin. La page de soumission montre l'avertissement aux couleurs d'une attente.
+- **Des bornes** (ESC-953) : 256 Kio de markdown par page (le README ou une page de `store.docs`) et 1 Mio pour toutes ; 1 Mio de HTML rendu par page et 3 Mio pour toutes. Au-delà, le contrôle README refuse la version et nomme la page et la borne qu'elle passe (« Raccourcis-la, ou découpe la documentation en plusieurs pages »). Un lien défini une fois et repris mille fois pèse mille fois. Les plugins de première main en sont loin (12 Ko pour leur plus longue page). Une version publiée avant ces bornes et relue depuis son archive n'est pas rendue au-delà : sa page reste vide plutôt que lourde.
+- **Le catalogue, la recherche, l'accueil, la page d'un auteur et la file de revue** ne lisent jamais le README rendu ; la page d'un plugin ne lit que celui de la version qu'elle montre.
 - **Dans l'app**, la vue Plugins ne montre ni le README ni les pages : elle renvoie à la page du store (« Lire sa documentation sur le store »). Montrer la documentation dans l'app reste un chantier à part.
 - La documentation des auteurs (`plugins/publishing`, `plugins/manifest`, fr et en) donne la forme avec un exemple d'arborescence.
 

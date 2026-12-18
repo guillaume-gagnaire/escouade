@@ -11,7 +11,11 @@ import type { Db } from './db';
 import { authorMail, sendMail, type AuthorEvent } from './mail';
 import { repoChoices, type Plugin, type Version } from './submissions';
 import { compareVersions } from './versions';
+import { versionColumns } from './version-columns';
 import type { Icon } from '../../shared/tile';
+
+/** A version as the lists read it: all but its rendered README (version-columns.ts). */
+type Listed = Omit<Version, 'docs'>;
 
 // The author's space (docs/STORE.md, §2.2; the preview's #account): their plugins with their state, a version found
 // on a new tag that waits for their click, the versions of a plugin and their installs, and what they may do of it —
@@ -110,7 +114,7 @@ async function countsOf(db: Db, ids: string[], now: Date): Promise<Map<string, C
 }
 
 /** The newest of `list` by semver, a release before its pre-releases. */
-const newest = (list: Version[]) =>
+const newest = (list: Listed[]) =>
   [...list].sort((a, b) => {
     const pa = /-/.test(a.version ?? '');
     const pb = /-/.test(b.version ?? '');
@@ -121,7 +125,7 @@ const newest = (list: Version[]) =>
 async function iconsOf(db: Db, ids: string[]): Promise<Map<string, Icon>> {
   if (!ids.length) return new Map();
   const rows = await db
-    .select()
+    .select(versionColumns)
     .from(versions)
     .where(and(inArray(versions.pluginId, ids), eq(versions.state, 'published')));
   const out = new Map<string, Icon>();
@@ -159,7 +163,7 @@ export interface PluginRow {
   autoPublish: boolean;
 }
 
-function stateOf(plugin: Plugin | null, mine: Version[]): PluginState {
+function stateOf(plugin: Plugin | null, mine: Listed[]): PluginState {
   if (plugin?.deletedAt) return 'deleted';
   if (plugin?.unlistedAt) return 'unlisted';
   const published = mine.filter((v) => v.state === 'published');
@@ -184,7 +188,7 @@ export async function authorPlugins(db: Db, account: Account, now = new Date()):
   const ownIds = own.map((p) => p.id);
   // A first version, refused or waiting: a plugin with no row yet, the account's own submission.
   const firsts = await db
-    .select()
+    .select(versionColumns)
     .from(versions)
     .where(
       and(
@@ -194,8 +198,10 @@ export async function authorPlugins(db: Db, account: Account, now = new Date()):
       ),
     )
     .orderBy(desc(versions.id));
-  const all = ownIds.length ? await db.select().from(versions).where(inArray(versions.pluginId, ownIds)).orderBy(desc(versions.id)) : [];
-  const byId = new Map<string, Version[]>();
+  const all = ownIds.length
+    ? await db.select(versionColumns).from(versions).where(inArray(versions.pluginId, ownIds)).orderBy(desc(versions.id))
+    : [];
+  const byId = new Map<string, Listed[]>();
   for (const v of [...all, ...firsts]) byId.set(v.pluginId!, [...(byId.get(v.pluginId!) ?? []), v]);
   const counts = await countsOf(db, ownIds, now);
   const transferIds = own.map((p) => p.transferTo).filter((x): x is number => !!x);
@@ -263,7 +269,7 @@ export interface Pending {
 
 export async function pendingVersions(db: Db, account: Account, now = new Date()): Promise<Pending[]> {
   const rows = await db
-    .select({ v: versions, plugin: plugins })
+    .select({ v: versionColumns, plugin: plugins })
     .from(versions)
     .innerJoin(plugins, eq(plugins.id, versions.pluginId))
     .where(and(eq(plugins.accountId, account.id), eq(versions.state, 'ready'), isNull(plugins.deletedAt)))
@@ -271,7 +277,7 @@ export async function pendingVersions(db: Db, account: Account, now = new Date()
   const out: Pending[] = [];
   for (const { v, plugin } of rows) {
     const published = await db
-      .select()
+      .select(versionColumns)
       .from(versions)
       .where(and(eq(versions.pluginId, plugin.id), eq(versions.state, 'published')));
     const last = newest(published);
@@ -347,7 +353,7 @@ export async function pluginDetail(db: Db, account: Account, id: string, now = n
     .where(and(eq(plugins.id, id), eq(plugins.accountId, account.id), isNull(plugins.purgedAt)));
   if (!plugin) return null;
   const list = await db
-    .select()
+    .select(versionColumns)
     .from(versions)
     .where(and(eq(versions.pluginId, id), ne(versions.state, 'dismissed')))
     .orderBy(desc(versions.id));

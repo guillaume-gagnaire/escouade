@@ -301,6 +301,28 @@ test('another account cannot act on a plugin, and a form from another site is re
   await other.close();
 });
 
+test('another account acting on a version never published learns nothing of its plugin', async ({ page, browser }) => {
+  const lea = who('lea-quiet');
+  const repo = `hush-${RUN}`;
+  const id = `io.github.${lea}.${repo}`.toLowerCase();
+  await author(page, lea, repo);
+  await submit(page, `${lea}/${repo}`, false);
+  const version = new URL(page.url()).searchParams.get('version');
+  const other = await browser.newPage();
+  await author(other, who('mal-quiet'), '');
+  const origin = new URL(page.url()).origin;
+  for (const action of ['dismiss', 'publish', 'yank']) {
+    const res = await other.request.post(`/api/account/versions/${version}/${action}`, { headers: { origin }, maxRedirects: 0 });
+    expect(res.headers().location).toContain('notice=version-not-found');
+    expect(res.headers().location).not.toContain(encodeURIComponent(id));
+    expect(res.headers().location).not.toContain('plugin=');
+  }
+  // Its author's own action still goes back to the plugin.
+  const mine = await page.request.post(`/api/account/versions/${version}/dismiss`, { headers: { origin }, maxRedirects: 0 });
+  expect(mine.headers().location).toContain(`plugin=${encodeURIComponent(id)}&`);
+  await other.close();
+});
+
 /** Whether the focus is inside the open modal. */
 const focusInModal = (page: Page) => page.evaluate(() => !!document.activeElement?.closest('dialog[open]'));
 

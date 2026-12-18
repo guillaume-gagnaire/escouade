@@ -2,7 +2,7 @@
 title: "Le serveur MCP du store : gérer ses plugins depuis un agent"
 subject: "store"
 sources: ["docs/STORE.md","store/server/utils/oauth.ts","store/server/utils/mcp.ts"]
-tickets: ["ESC-317","ESC-353"]
+tickets: ["ESC-317","ESC-353","ESC-953"]
 decisions: [27,103]
 compared: null
 ---
@@ -25,7 +25,7 @@ Un auteur (et d'abord le chef d'escouade, pour les plugins `dev.escouade.*`) gè
 ## Les outils
 - `author` : dépôts, dossiers, étiquettes ; soumettre et suivre les dix contrôles, relancer ; publier (catégories, « Demander la revue » oui par défaut, publication seule des nouvelles étiquettes) ; lister ses plugins et versions avec leur état ; retirer une version, mettre de côté une version en attente, retirer de la liste ; changer de source (le manifeste de la nouvelle source doit porter l'id du plugin).
 - `review` : lire la file, une version et son rapport ; déposer un rapport.
-- Chacun appelle les fonctions des routes du site : mêmes contrôles, limites et refus.
+- Chacun appelle les fonctions des routes du site : mêmes contrôles, limites et refus. Les limites par adresse se choisissent sur la route reconnue, quelle que soit la façon d'écrire son chemin (une barre finale, une lettre encodée, deux barres).
 
 ## Ce qu'il ne fait jamais
 - Ni signature, ni révocation, ni clé : elles restent sur le poste.
