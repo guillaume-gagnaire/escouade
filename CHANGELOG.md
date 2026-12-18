@@ -26,6 +26,7 @@ Pour écrire une entrée : une ou deux phrases courtes, pour un lecteur humain. 
 - Sécurité, serveurs : un appareil qui se retire de lui-même reste dans Réglages › Appareils tant que des appareils appairés depuis lui restent, et le retirer les retire ; le code de prise d’un serveur neuf n’est plus bloqué par les essais d’un autre, la page servie en https demande https aux visites suivantes, et un téléphone ne parcourt plus que son dossier personnel et les projets.
 - Sécurité : un agent n’écrit plus que dans son propre projet ; dans un autre, il lit mais ne crée, ne lance, n’écrit et n’arrête rien, sauf s’il est le chef d’escouade que tu as choisi pour ce projet-là. Le chef d’un projet peut seulement écrire un message, signé de son projet, au chef d’un autre projet.
 - Sécurité : seules les fenêtres d’Escouade, sur ses propres pages, atteignent ses commandes ; une page d’agent ou d’un navigateur est refusée sur deux critères indépendants, aussi sous macOS et Linux, et ne peut plus savoir quelles extensions de l’éditeur sont installées.
+- Claude Code, vue terminal d’un agent : une commande finie ne s’affiche plus « interrompue » quand la fin du tour arrivait avant son résultat.
 
 ## [2.3.0-beta.25] — 2026-12-17
 

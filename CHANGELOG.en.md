@@ -26,6 +26,7 @@ To write an entry: one or two short sentences, for a human reader. What they can
 - Security, servers: a device that leaves of itself stays in Settings › Devices as long as devices paired from it remain, and removing it removes them; a new server’s claim code is no longer blocked by someone else’s tries, the page served over https asks for https on the next visits, and a phone only browses its home folder and the projects.
 - Security: an agent now writes only in its own project; in another one it reads but makes, starts, writes and stops nothing, unless it is the squad lead you chose for that project. The lead of a project may only write a message, signed with its project, to the lead of another project.
 - Security: only Escouade’s windows, on its own pages, reach its commands; an agent’s or a browser’s page is refused on two independent grounds, on macOS and Linux too, and can no longer tell which editor extensions are installed.
+- Claude Code, an agent’s terminal view: a finished command no longer shows as “interrupted” when the end of the turn arrived before its result.
 
 ## [2.3.0-beta.25] — 2026-12-17
 
