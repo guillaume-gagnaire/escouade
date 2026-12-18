@@ -47,7 +47,7 @@ Conception d'ESC-549. Rien du produit ne change dans ce ticket : ce document, le
 - **devant le serveur** : le verrou n'est pas une preuve pour le serveur, qui ne connaît que la portée de l'appareil (`phone`, voir `REMOTE.md`, « Les portées des appareils »). Le verrou est une étape de l'app elle-même : le serveur ne sait pas s'il a été passé. La portée « téléphone » permet de lancer un agent dans un dossier du serveur et de répondre à ses autorisations ;
 - contre qui connaît **le code du téléphone**, le recours du verrou : il a tout ce que l'app permet.
 
-Un téléphone perdu, ou un appareil dont on doute, se **révoque** (§ 3.10) : c'est la révocation qui protège. Une preuve du verrou par geste, vérifiée par le serveur, est prévue après la 2.3.0.
+Un téléphone perdu, ou un appareil dont on doute, se **révoque** (§ 3.10) : c'est la révocation qui protège. Une preuve du verrou par geste, vérifiée par le serveur, est prévue après la 2.3.0 : l'étude est [`MOBILE-GESTURE-PROOF.md`](MOBILE-GESTURE-PROOF.md) (ESC-959).
 
 ## 3. Les parcours
 
