@@ -24,9 +24,9 @@ export default defineZone('mcp', {
       'This takes the human out of the loop: an agent misled by a text it read can allow what another agent asks, without you seeing it.',
     chef: 'Squad lead',
     chefDesc:
-      'The agent that answers the other agents’ permissions and questions in this project, when “Agents can answer…” is set to “Only the squad lead” (Settings › Agents). No agent names itself.',
+      'The only agent that approves, sends back, resumes, unblocks or deletes this project’s tickets and sets its Kanban; with no lead, that is yours to do. It also answers the other agents’ permissions and questions when “Agents can answer…” is set to “Only the squad lead” (Settings › Agents). No agent names itself.',
     chefNone: 'None',
-    chefOff: 'No effect until Settings › Agents › “Agents can answer…” is set to “Only the squad lead”.',
+    chefOff: 'It leads the Kanban, but answers no other agent’s requests until Settings › Agents › “Agents can answer…” is set to “Only the squad lead”.',
     list: 'Declarations in the harnesses',
     working: 'Declaring in the harnesses installed…',
     where: '{harness} · {name} account',

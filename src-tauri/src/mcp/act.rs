@@ -130,6 +130,40 @@ pub(super) fn may_act_on(core: &Core, caller: &Caller, project_id: &str) -> Resu
     )))
 }
 
+/// Whether the caller may steer the Kanban of `project_id` (ESC-934): approve, send back, resume, resolve a
+/// conflict, dismiss a block, delete a ticket, set the Kanban. Those commit the user (a merge, a push, what the next
+/// agents may do), so they are not every agent's who sees the project: Claude outside Escouade, the user's own token,
+/// always; the Overseer, under its own guards (its instructions, what a member holds); an agent only when it is the
+/// squad lead the user chose for that project (`Project::chef`, the same choice `may_answer` reads, never the
+/// principal of a folder), whatever « Les agents peuvent répondre… » says: that one is about answering requests.
+/// With no lead, the gesture stays the user's. Called once `may_act_on` passed: the project is one the caller sees,
+/// and may be named.
+pub(super) fn may_steer(core: &Core, caller: &Caller, project_id: &str) -> Result<(), ToolError> {
+    let Caller::Agent(id) = caller else {
+        return Ok(());
+    };
+    if core.overseer_calls(caller) {
+        return Ok(());
+    }
+    let (chef, project) = core
+        .project(project_id)
+        .map(|p| (p.chef, p.name))
+        .map_err(failure)?;
+    if chef.as_deref() == Some(id.as_str()) {
+        return Ok(());
+    }
+    Err(ToolError::Refused(match chef {
+        None => tr!(
+            "Seul le chef d’escouade que l’utilisateur choisit pour « {project} » valide, renvoie, reprend, débloque ou supprime ses tickets, résout leurs conflits et règle son Kanban. Ce projet n’en a pas : c’est à l’utilisateur de le faire. Le chef se choisit dans Réglages › Projets › Équipe.",
+            "Only the squad lead the user chooses for “{project}” approves, sends back, resumes, unblocks or deletes its tickets, resolves their conflicts and sets its Kanban. This project has none: the user does it. The lead is chosen in Settings › Projects › Team."
+        ),
+        Some(_) => tr!(
+            "Seul le chef d’escouade que l’utilisateur a choisi pour « {project} » valide, renvoie, reprend, débloque ou supprime ses tickets, résout leurs conflits et règle son Kanban, et ce n’est pas toi : c’est à lui ou à l’utilisateur de le faire. Le chef se choisit dans Réglages › Projets › Équipe.",
+            "Only the squad lead the user chose for “{project}” approves, sends back, resumes, unblocks or deletes its tickets, resolves their conflicts and sets its Kanban, and it is not you: the lead or the user does it. The lead is chosen in Settings › Projects › Team."
+        ),
+    }))
+}
+
 // ---------- what is asked ----------
 
 /// The words of a message to an agent or a subagent (`send_message`, `message_subagent`): trimmed,
@@ -1302,6 +1336,8 @@ pub(super) async fn set_board(
 ) -> Result<(String, String), ToolError> {
     let project = resolve::project(core, caller, &a.project)?;
     may_act_on(core, caller, &project.id)?;
+    // Its lead alone, among the agents (ESC-934): what the next agents of the project may do is the user's to set.
+    may_steer(core, caller, &project.id)?;
     let on = carrier(core, &project, None, None);
     let model = model_setting(core, &on, a.model.as_deref())?;
     check_effort(core, &on, model.as_deref(), a.effort.as_deref())?;
@@ -1447,6 +1483,8 @@ pub(super) fn approve_ticket(
             "An agent does not approve its own ticket: it would merge its work without a review."
         ),
     )?;
+    // Its lead alone, among the agents (ESC-934): approving merges or pushes what nobody else reviewed.
+    may_steer(core, caller, &t.project_id)?;
     // The Overseer approves under an instruction of the user alone (ESC-462): to approve, or what its board then does.
     core.overseer_gate(
         caller,
@@ -1488,6 +1526,7 @@ pub(super) async fn reject_ticket(
             "An agent does not send back its own ticket."
         ),
     )?;
+    may_steer(core, caller, &t.project_id)?;
     let said = a.comment.trim().trim_end_matches('.').trim_end();
     if said.is_empty() {
         return Err(failure(comment_missing()));
@@ -1528,6 +1567,7 @@ pub(super) async fn resume_ticket(
     // The team's Overseer never touches what a member holds (OE-3, §5.1).
     core.overseers_bound(caller, &t)?;
     not_own_ticket(core, caller, &t, own_ticket_with_this_tool())?;
+    may_steer(core, caller, &t.project_id)?;
     // Where the window would go ahead: a message to the ticket's agent, else a new agent. One that
     // waits for its quota is refused by the core, which says until when.
     if t.column == Column::Doing && t.blocked.is_some() {
@@ -1562,6 +1602,7 @@ pub(super) async fn resolve_conflict(
     // The team's Overseer never touches what a member holds (OE-3, §5.1).
     core.overseers_bound(caller, &t)?;
     not_own_ticket(core, caller, &t, own_ticket_with_this_tool())?;
+    may_steer(core, caller, &t.project_id)?;
     if t.column != Column::Review {
         return Err(refusal(Refusal::NotInReview.into()));
     }
@@ -1596,6 +1637,7 @@ pub(super) fn dismiss_block(
     // The team's Overseer never touches what a member holds (OE-3, §5.1).
     core.overseers_bound(caller, &t)?;
     not_own_ticket(core, caller, &t, own_ticket_with_this_tool())?;
+    may_steer(core, caller, &t.project_id)?;
     if t.column != Column::Review {
         return Err(refusal(Refusal::NotInReview.into()));
     }
@@ -1625,6 +1667,7 @@ pub(super) async fn delete_ticket(
     // The team's Overseer never touches what a member holds (OE-3, §5.1).
     core.overseers_bound(caller, &t)?;
     not_own_ticket(core, caller, &t, own_ticket_with_this_tool())?;
+    may_steer(core, caller, &t.project_id)?;
     // Another one's shared ticket: hidden or deleted for the team by hand alone (ESC-190).
     if let Some(s) = t.shared.as_ref().filter(|s| !s.mine) {
         let who = s.author.name.clone();

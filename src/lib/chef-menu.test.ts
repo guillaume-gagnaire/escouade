@@ -30,11 +30,11 @@ describe('chefMenuItem (ESC-882)', () => {
     expect(set).toHaveBeenCalledWith(null);
   });
 
-  it('says, without forbidding it, that a squad lead does nothing until the agents answer through it alone', () => {
+  it('says, without forbidding it, that a squad lead answers no request until the agents answer through it alone', () => {
     const item = chefMenuItem({ chef: undefined }, { id: 'a1', archived: false }, false, () => {})!;
     expect(item.label).toBe('Nommer chef d’escouade');
     expect(item.disabled).toBeFalsy();
-    expect(item.title).toContain('Sans effet tant que');
+    expect(item.title).toContain('ne répond pas aux demandes des autres agents tant que');
   });
 
   it('has no entry for an archived agent', () => {

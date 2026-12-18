@@ -144,7 +144,8 @@ fn row(core: &Core, v: &ScheduledView) -> TaskRow {
 }
 
 /// The agent that calls (ESC-647), as a task keeps its author; none for Claude outside Escouade, which is the user's.
-/// An agent other than the Overseer makes and changes the tasks of its own project only.
+/// An agent other than the Overseer makes, changes, pauses and deletes the tasks of its own project only (ESC-934:
+/// pausing or deleting one stops what the user scheduled as surely as changing it does).
 fn author(
     core: &Core,
     caller: &Caller,
@@ -169,8 +170,8 @@ fn author(
     };
     if own != project.id && !core.is_overseer(id) {
         return Err(ToolError::Refused(tr!(
-            "Un agent ne programme des tâches que dans son propre projet : {name} n’en crée ni n’en change dans « {project} ».",
-            "An agent schedules tasks in its own project only: {name} neither makes nor changes one in “{project}”.",
+            "Un agent ne programme des tâches que dans son propre projet : {name} n’en crée, n’en change, n’en met en pause ni n’en supprime dans « {project} ».",
+            "An agent schedules tasks in its own project only: {name} neither makes, changes, pauses nor deletes one in “{project}”.",
             project = project.name
         )));
     }
@@ -388,6 +389,8 @@ pub(super) fn pause(
 ) -> Result<String, ToolError> {
     let project = resolve::project(core, caller, &a.project)?;
     may_act_on(core, caller, &project.id)?;
+    // The guard of making and changing one (ESC-934).
+    author(core, caller, &project)?;
     let t = task(core, &project, &a.task)?;
     let v = core
         .scheduled_set_paused(&t.id, a.paused.unwrap_or(true))
@@ -403,6 +406,8 @@ pub(super) fn delete(
 ) -> Result<String, ToolError> {
     let project = resolve::project(core, caller, &a.project)?;
     may_act_on(core, caller, &project.id)?;
+    // The guard of making and changing one (ESC-934).
+    author(core, caller, &project)?;
     let t = task(core, &project, &a.task)?;
     core.scheduled_delete(&t.id).map_err(failure)?;
     json(&serde_json::json!({ "id": t.id, "title": t.title, "deleted": true }))

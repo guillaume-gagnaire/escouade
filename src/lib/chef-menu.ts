@@ -7,8 +7,8 @@ import type { Agent, Project } from './types';
 /**
  * The entry of an agent's menu about its project's squad lead: to name it when it is not (none named, or another),
  * to take the role back when it is. None for an archived agent. `inForce`: Réglages › Agents › « Les agents peuvent
- * répondre… » is on « Seulement le chef d’escouade »; otherwise naming it is still let, its tooltip says it does
- * nothing yet, as the page Équipe does. `set` saves the chef (an agent's id, or null for none).
+ * répondre… » is on « Seulement le chef d’escouade »; otherwise naming it is still let, its tooltip says it leads
+ * the Kanban but answers no request yet, as the page Équipe does. `set` saves the chef (an agent's id, or null for none).
  */
 export function chefMenuItem(
   project: Pick<Project, 'chef'>,

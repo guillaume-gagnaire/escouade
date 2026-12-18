@@ -2792,11 +2792,17 @@ const APPROVING: &str = "La validation de ce ticket est déjà en cours.";
 const NOT_BLOCKED: &str = "Ce ticket n’est pas bloqué.";
 /// What the core says of a ticket that is not blocked when it is resumed: not the words of `dismiss_block`.
 const RESUME_NOT_BLOCKED: &str = "Ce ticket n'est pas bloqué.";
+/// `who` made the squad lead of `p` (none when empty), as Réglages › Projets › Équipe does.
+fn lead(h: &Harness, p: &Project, who: &str) {
+    let mut q = h.core.project(&p.id).unwrap();
+    q.chef = (!who.is_empty()).then(|| who.to_string());
+    h.core.update_project(q).unwrap();
+}
+
 const OWN_TICKET: &str = "Un agent n’agit pas sur son propre ticket avec cet outil : c’est à l’utilisateur ou à un autre client de le faire.";
 
 #[tokio::test]
-async fn the_tools_of_the_flow_refuse_an_agent_its_own_ticket_and_act_on_the_projects_that_are_not_private(
-) {
+async fn the_tools_of_the_flow_refuse_an_agent_its_own_ticket_and_are_its_projects_leads_alone() {
     let h = harness("mcp-act-flow-agents");
     let p = project(&h).await;
     let other = other_project(&h, "autre").await;
@@ -2809,6 +2815,7 @@ async fn the_tools_of_the_flow_refuse_an_agent_its_own_ticket_and_act_on_the_pro
     h.core.agent(&relieved.id).unwrap().lock().meta.ticket_id = Some(own.id.clone());
     let elsewhere = put_agent(&h, &other, "ailleurs", 3);
     let vaulted = put_agent(&h, &vault, "enferme", 4);
+    let chef = put_agent(&h, &p, "chef", 5);
     let args = |tool: &str| match tool {
         "reject_ticket" => json!({ "ticket": own.key, "comment": "Pas bon" }),
         _ => json!({ "ticket": own.key }),
@@ -2846,16 +2853,24 @@ async fn the_tools_of_the_flow_refuse_an_agent_its_own_ticket_and_act_on_the_pro
         assert!(why.starts_with("Aucun ticket « DEM-1 »"), "{tool}: {why}");
         assert!(!why.contains("coffre") && !why.contains("demo"), "{tool}: {why}");
         c.cancel().await.unwrap();
-        // An agent of another project that is not private acts here as Claude outside Escouade
-        // does: on a ticket to do, the window's own refusal (but for `delete_ticket`, below).
+        // An agent of another project that is not private sees this one, but does not steer its
+        // Kanban: that is its squad lead's (ESC-934), and this project has none.
+        let c = as_agent(&h, &elsewhere.id).await;
+        let why = turned_down(&h, &c, tool, on_waiting(tool), "refused", &waiting).await;
+        assert!(why.contains("Ce projet n’en a pas"), "{tool}: {why}");
+        c.cancel().await.unwrap();
+        // Its lead acts here as Claude outside Escouade does: on a ticket to do, the window's own
+        // refusal (but for `delete_ticket`, below).
         if tool != "delete_ticket" {
             let c = external(&h).await;
             let said = refused(&c, tool, on_waiting(tool)).await;
             c.cancel().await.unwrap();
-            let c = as_agent(&h, &elsewhere.id).await;
+            lead(&h, &p, &chef.id);
+            let c = as_agent(&h, &chef.id).await;
             let why = turned_down(&h, &c, tool, on_waiting(tool), "refused", &waiting).await;
             assert_eq!(why, said, "{tool}");
             c.cancel().await.unwrap();
+            lead(&h, &p, "");
         }
         // Claude outside Escouade acts on any (what it does is checked by each tool's own test):
         // an unknown ticket is told so, for every tool.
@@ -2867,8 +2882,9 @@ async fn the_tools_of_the_flow_refuse_an_agent_its_own_ticket_and_act_on_the_pro
     }
     assert_eq!(stored(&h, &own.id), own);
 
-    // And it acts there: it dismisses the block of a ticket and deletes another.
-    let c = as_agent(&h, &elsewhere.id).await;
+    // And its lead acts there: it dismisses the block of a ticket and deletes another.
+    lead(&h, &p, &chef.id);
+    let c = as_agent(&h, &chef.id).await;
     h.core
         .edit_ticket(&own.id, |x| {
             x.blocked = Some("Bloqué".into());
@@ -2882,7 +2898,7 @@ async fn the_tools_of_the_flow_refuse_an_agent_its_own_ticket_and_act_on_the_pro
     assert!(h.core.ticket(&waiting.id).is_err());
     assert_eq!(
         (entry(&h).caller.as_str(), entry(&h).outcome),
-        ("ailleurs", "ok")
+        ("chef", "ok")
     );
     c.cancel().await.unwrap();
     h.core.mcp.stop();
@@ -3240,6 +3256,8 @@ async fn a_ticket_sent_back_by_an_agent_names_it_in_the_language_of_the_texts_fo
     h.set_settings(|s| s.claude_language = "en".into());
     let (t, wt) = reviewed(&h, &p.id, "Rework [ok]").await;
     let reviewer = put_agent(&h, &p, "relecteur", 5);
+    // The project's squad lead: among the agents, it alone sends a ticket back (ESC-934).
+    lead(&h, &p, &reviewer.id);
     let c = as_agent(&h, &reviewer.id).await;
     read(
         &c,
@@ -4629,8 +4647,7 @@ async fn a_target_branch_deleted_since_is_taken_back_as_get_board_shows_it_and_n
 }
 
 #[tokio::test]
-async fn an_agent_sets_the_board_of_the_projects_that_are_not_private_and_claude_outside_escouade_any(
-) {
+async fn an_agent_sets_the_board_of_the_project_it_leads_alone_and_claude_outside_escouade_any() {
     let h = harness("mcp-act-set-board-own");
     let p = project(&h).await;
     let other = other_project(&h, "autre").await;
@@ -4639,27 +4656,33 @@ async fn an_agent_sets_the_board_of_the_projects_that_are_not_private_and_claude
     let mine = put_agent(&h, &p, "mon-agent", 1);
     let c = as_agent(&h, &mine.id).await;
 
-    // Its own, and another project that is not private.
+    // Not even its own project's while the user has chosen no lead there (ESC-934).
+    let why = refused(&c, "set_board", json!({ "project": "demo", "draft": true })).await;
+    assert!(why.contains("Ce projet n’en a pas"), "{why}");
+    assert!(!board_of(&h, &p).draft);
+    // The lead of its project sets it.
+    lead(&h, &p, &mine.id);
     let v = read(&c, "set_board", json!({ "project": "demo", "draft": true })).await;
     assert_eq!(v["draft"], true);
     assert!(board_of(&h, &p).draft);
     assert_eq!(entry(&h).caller, "mon-agent");
+    // Another project that is not private: it reads its Kanban, but does not set it.
     assert_eq!(
         read(&c, "get_board", json!({ "project": "autre" })).await["draft"],
         false
     );
-    let v = read(
+    let why = refused(
         &c,
         "set_board",
         json!({ "project": "autre", "draft": true }),
     )
     .await;
-    assert_eq!(v["projectId"], other.id.as_str());
-    assert!(board_of(&h, &other).draft);
+    assert!(why.contains("« autre »"), "{why}");
+    assert!(!board_of(&h, &other).draft);
     let logged = entry(&h);
     assert_eq!(
         (logged.caller.as_str(), logged.tool.as_str(), logged.outcome),
-        ("mon-agent", "set_board", "ok")
+        ("mon-agent", "set_board", "refused")
     );
     // A private project is not found, and its Kanban stays as it was.
     let vault_before = board_of(&h, &vault);

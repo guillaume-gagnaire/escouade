@@ -6,6 +6,8 @@ To write an entry: one or two short sentences, for a human reader. What they can
 
 ## [Unreleased]
 
+- Security: only the squad lead chosen for a project approves, sends back, resumes, unblocks or deletes its tickets and sets its Kanban; any other agent is refused and the gesture stays yours. An agent no longer pauses or deletes a scheduled task outside its own project.
+
 ## [2.3.0-beta.25] — 2026-12-17
 
 - Breaking, for whoever hosts a team server installed before 2.3.0-beta.23: the app no longer opens it. Before updating the app, use “Bring back home” on each shared project, then install the server again on an empty volume, claim it from Settings › Servers and share again.

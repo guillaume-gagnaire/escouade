@@ -64,8 +64,9 @@
   </Row>
 </Group>
 
-<!-- « Chef d’escouade » (ESC-423, audit SEC-03): the agent that answers the other agents' requests, with
-     Réglages › Agents › « Les agents peuvent répondre… » on « Seulement le chef d’escouade ». Of this machine. -->
+<!-- « Chef d’escouade » (ESC-423, ESC-934): the one agent that approves and sets the project's Kanban through the
+     server, and that answers the other agents' requests with Réglages › Agents › « Les agents peuvent répondre… » on
+     « Seulement le chef d’escouade ». Of this machine. -->
 <Group title={t('mcp.section.chef')} anchor="chef">
   <Row label={t('mcp.section.chef')} desc={t('mcp.section.chefDesc')}>
     <select

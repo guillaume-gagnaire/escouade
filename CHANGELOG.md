@@ -6,6 +6,8 @@ Pour écrire une entrée : une ou deux phrases courtes, pour un lecteur humain. 
 
 ## [Non publié]
 
+- Sécurité : seul le chef d’escouade choisi pour un projet valide, renvoie, reprend, débloque ou supprime ses tickets et règle son Kanban ; un autre agent est refusé et le geste reste à toi. Un agent ne met plus en pause ni ne supprime une tâche programmée hors de son projet.
+
 ## [2.3.0-beta.25] — 2026-12-17
 
 - Rupture, pour qui héberge un serveur d’équipe installé avant la 2.3.0-beta.23 : l’app ne l’ouvre plus. Avant de mettre l’app à jour, fais « Ramener en local » sur chaque projet partagé, puis réinstalle le serveur sur un volume vide, prends-le depuis Réglages › Serveurs et partage de nouveau.

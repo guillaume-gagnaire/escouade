@@ -93,6 +93,8 @@ mod scheduled;
 #[cfg(test)]
 mod scheduled_tests;
 #[cfg(test)]
+mod steer_rights_tests;
+#[cfg(test)]
 mod teamaccept_tests;
 #[cfg(test)]
 mod teamcohabit_tests;
