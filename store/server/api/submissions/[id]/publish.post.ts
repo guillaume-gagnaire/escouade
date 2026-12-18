@@ -1,6 +1,6 @@
 import { getRouterParam, readBody, sendRedirect } from 'h3';
 import { requireAccount, siteUrl } from '../../../utils/session';
-import { submitPage, versionId } from '../../../utils/submit-route';
+import { submissionsReady, submitPage, versionId } from '../../../utils/submit-route';
 import { publishVersion } from '../../../utils/submissions';
 
 // Publishes a version that passed its checks, from the last step's form: unverified, in the review queue if asked.
@@ -11,6 +11,7 @@ export default defineEventHandler(async (event) => {
   const body = (await readBody(event).catch(() => ({}))) ?? {};
   const done = await publishVersion(
     db,
+    submissionsReady(),
     account,
     id,
     {

@@ -1,7 +1,7 @@
 import { createError, getRouterParam, readBody, sendRedirect } from 'h3';
 import { dismissVersion, yankVersion } from '../../../../utils/author';
 import { requireAccount, siteUrl } from '../../../../utils/session';
-import { versionId } from '../../../../utils/submit-route';
+import { submissionsReady, versionId } from '../../../../utils/submit-route';
 import { publishVersion, type Version } from '../../../../utils/submissions';
 import { versions } from '../../../../db/schema';
 import { eq } from 'drizzle-orm';
@@ -16,7 +16,7 @@ export default defineEventHandler(async (event) => {
   const how = { env: process.env, site: siteUrl() };
   const [v] = (await db.select({ pluginId: versions.pluginId }).from(versions).where(eq(versions.id, id))) as Pick<Version, 'pluginId'>[];
   let done;
-  if (action === 'publish') done = await publishVersion(db, account, id, {}, new Date(), how);
+  if (action === 'publish') done = await publishVersion(db, submissionsReady(), account, id, {}, new Date(), how);
   else if (action === 'dismiss') done = await dismissVersion(db, account, id);
   else if (action === 'yank') done = await yankVersion(db, account, id, how);
   else throw createError({ statusCode: 404, statusMessage: 'No such action' });

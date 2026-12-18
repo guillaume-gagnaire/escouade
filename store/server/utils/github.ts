@@ -152,9 +152,15 @@ export interface GithubRepo {
   id: number;
   full_name: string;
   private: boolean;
+  /** The user's rights on it, when GitHub lists it for a user (`/user/installations/{id}/repositories`). */
+  permissions?: { admin?: boolean };
 }
 
-/** The App's installations the user can reach (they administer the account or organization), with their repositories. */
+/**
+ * The App's installations GitHub lists for the user, with the repositories of each they reach. GitHub lists an
+ * installation to anyone with an explicit access to one of its repositories, reading included: what it lists says
+ * what the user sees, not what they administer (server/utils/access.ts asks that).
+ */
 export async function userInstallations(
   app: GithubApp,
   token: string,

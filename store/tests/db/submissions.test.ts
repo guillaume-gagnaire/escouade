@@ -52,6 +52,10 @@ function fakeGithub() {
   const repos = new Map<string, FakeRepo>();
   const attestations = new Map<string, unknown[]>();
   const calls: string[] = [];
+  // Who is who on GitHub (filled at sign-in), and who administers what besides a repository's owner (ESC-952).
+  const ids = new Map<string, number>();
+  const admins = new Set<string>();
+  const revoked = new Set<string>();
   let failing = false;
   const repo = (name: string) => {
     const r = repos.get(name);
@@ -61,6 +65,12 @@ function fakeGithub() {
   const source: Source = {
     async repo(name) {
       return { id: repo(name).id, fullName: name, private: repo(name).private };
+    },
+    async permission(name, login) {
+      const id = ids.get(login);
+      if (id === undefined) return null;
+      const admin = (name.split('/')[0] === login || admins.has(`${name} ${login}`)) && !revoked.has(`${name} ${login}`);
+      return { id, access: true, admin };
     },
     async tags(name) {
       return Object.entries(repo(name).tags).map(([t, commit]) => ({ name: t, commit, release: !!repo(name).releases[t], date: null }));
@@ -124,7 +134,7 @@ function fakeGithub() {
   };
   const add = (name: string, id: number, isPrivate = false) =>
     repos.set(name, { id, private: isPrivate, tags: {}, archives: {}, trees: {}, licenses: {}, releases: {} });
-  return { source, repos, attestations, calls, push, add, fail: (on: boolean) => (failing = on) };
+  return { source, repos, attestations, calls, ids, admins, revoked, push, add, fail: (on: boolean) => (failing = on) };
 }
 
 describe.skipIf(!url)('the submission', () => {
@@ -138,6 +148,7 @@ describe.skipIf(!url)('the submission', () => {
   const REPO = 'sroux/escouade-ntfy';
 
   const signInAs = async (login: string, id: number, repos: { id: number; full_name: string; private: boolean }[]) => {
+    gh.ids.set(login, id);
     const installation: GithubInstallation = { id: id * 10, account: { id, login, type: 'User' }, repository_selection: 'selected' };
     const { account } = await signIn(
       db,
@@ -264,7 +275,7 @@ describe.skipIf(!url)('the submission', () => {
     expect(kept.length).toBe(file.wasm.size);
     // The fingerprint of the version covers the module.
     expect(v.version_sha256).toBe(sha256(v.version_json));
-    await publishVersion(db, sam, id!, { categories: ['notifications'], review: 'on' });
+    await publishVersion(db, deps, sam, id!, { categories: ['notifications'], review: 'on' });
     const entry = (await buildCatalog(db)).plugins[0]!.versions[0]!;
     expect(entry.files.wasm).toBe('/api/v1/plugins/io.github.sroux.escouade-ntfy/0.3.0/plugin.wasm');
   });
@@ -317,7 +328,7 @@ describe.skipIf(!url)('the submission', () => {
       const kept = await readFile(join(dir, 'sha256', file.wasm.sha256.slice(0, 2), `${file.wasm.sha256}.wasm`));
       expect(sha256(kept)).toBe(file.wasm.sha256);
       expect(v.version_sha256).toBe(sha256(v.version_json));
-      await publishVersion(db, sam, id!, { categories: ['notifications'], review: 'on' });
+      await publishVersion(db, deps, sam, id!, { categories: ['notifications'], review: 'on' });
       const entry = (await buildCatalog(db)).plugins[0]!.versions[0]!;
       expect(entry.files.wasm).toBe('/api/v1/plugins/io.github.sroux.escouade-ntfy/0.3.0/plugin.wasm');
     });
@@ -398,7 +409,7 @@ describe.skipIf(!url)('the submission', () => {
     }
     expect(JSON.parse(v.version_json).icon).toEqual(v.icon);
 
-    await publishVersion(db, sam, id!, { categories: ['notifications'], review: 'on' });
+    await publishVersion(db, deps, sam, id!, { categories: ['notifications'], review: 'on' });
     const c = await buildCatalog(db);
     const entry = c.plugins[0]!.versions[0]!;
     expect(entry.icon).toEqual(v.icon);
@@ -449,9 +460,9 @@ describe.skipIf(!url)('the submission', () => {
   it('publishes on the author’s click: the plugin made with its categories, unverified, in the review queue', async () => {
     gh.push(REPO, 'v0.3.0', pluginFiles(REPO));
     const { id } = await submit(sam, REPO, 'v0.3.0');
-    expect(await publishVersion(db, sam, id!, { categories: [], review: 'on' })).toEqual({ error: 'categories' });
+    expect(await publishVersion(db, deps, sam, id!, { categories: [], review: 'on' })).toEqual({ error: 'categories' });
     expect(
-      await publishVersion(db, sam, id!, { categories: ['notifications', 'nope'], keywords: 'Phone, ntfy, , <b>', review: 'on' }),
+      await publishVersion(db, deps, sam, id!, { categories: ['notifications', 'nope'], keywords: 'Phone, ntfy, , <b>', review: 'on' }),
     ).toEqual({ ok: true });
     const [p] = await q('select * from plugins');
     expect(p).toMatchObject({
@@ -463,7 +474,7 @@ describe.skipIf(!url)('the submission', () => {
     });
     const [v] = await q('select state, review, published_at from versions where id = $1', [id]);
     expect(v).toMatchObject({ state: 'published', review: true });
-    expect(await publishVersion(db, sam, id!, {})).toEqual({ error: 'not-ready' });
+    expect(await publishVersion(db, deps, sam, id!, {})).toEqual({ error: 'not-ready' });
     const journal = (await q('select action from audit order by id')).map((r) => r.action);
     expect(journal).toEqual(['account.signed_in', 'version.submitted', 'version.ready', 'version.published']);
   });
@@ -515,7 +526,7 @@ describe.skipIf(!url)('the submission', () => {
   it('an id of another author is refused; a name too close is held for a person', async () => {
     gh.push(REPO, 'v0.3.0', pluginFiles(REPO));
     const { id } = await submit(sam, REPO, 'v0.3.0');
-    await publishVersion(db, sam, id!, { categories: ['notifications'] });
+    await publishVersion(db, deps, sam, id!, { categories: ['notifications'] });
 
     gh.add('q7x/ntfy-clone', 90);
     const q7x = await signInAs('q7x', 5151, [{ id: 90, full_name: 'q7x/ntfy-clone', private: false }]);
@@ -537,16 +548,16 @@ describe.skipIf(!url)('the submission', () => {
     );
     const close = await submit(q7x, 'q7x/ntfy-clone', 'v1.0.1');
     expect(close.state).toBe('held');
-    expect(await publishVersion(db, q7x, close.id!, { categories: ['notifications'] })).toEqual({ error: 'held' });
+    expect(await publishVersion(db, deps, q7x, close.id!, { categories: ['notifications'] })).toEqual({ error: 'held' });
     // Nobody else sees a version that is not theirs.
     expect(await versionView(db, sam, close.id!)).toBeNull();
-    expect(await publishVersion(db, sam, close.id!, { categories: ['notifications'] })).toEqual({ error: 'not-found' });
+    expect(await publishVersion(db, deps, sam, close.id!, { categories: ['notifications'] })).toEqual({ error: 'not-found' });
   });
 
   it('a new tag by webhook becomes a version that waits for its author, or is published when they asked', async () => {
     gh.push(REPO, 'v0.3.0', pluginFiles(REPO));
     const first = await submit(sam, REPO, 'v0.3.0');
-    await publishVersion(db, sam, first.id!, { categories: ['notifications'] });
+    await publishVersion(db, deps, sam, first.id!, { categories: ['notifications'] });
 
     gh.push(REPO, 'v0.4.0', pluginFiles(REPO, { manifest: { version: '0.4.0' } }));
     const hook = tagOfWebhook('create', {
@@ -568,6 +579,14 @@ describe.skipIf(!url)('the submission', () => {
     gh.push(REPO, 'v0.5.0', pluginFiles(REPO, { manifest: { version: '0.5.0' } }));
     const next = await onTag(db, deps, { ...hook, tag: 'v0.5.0' }, T0);
     expect(await checkVersion(db, deps, next.check!)).toBe('published');
+    // Its author no longer administers the repository on GitHub (ESC-952): the tag waits, and GitHub refuses the click too.
+    gh.revoked.add(`${REPO} sroux`);
+    gh.push(REPO, 'v0.5.1', pluginFiles(REPO, { manifest: { version: '0.5.1' } }));
+    const held = await onTag(db, deps, { ...hook, tag: 'v0.5.1' }, T0);
+    expect(await checkVersion(db, deps, held.check!)).toBe('ready');
+    expect(await q(`select action from audit where action = 'version.auto_publish_held'`)).toHaveLength(1);
+    expect(await publishVersion(db, deps, sam, held.check!, {})).toEqual({ error: 'not-admin' });
+    gh.revoked.clear();
 
     // A tag of a repository that is no plugin's is only noted.
     expect(await onTag(db, deps, { ...hook, repoId: 999, fullName: 'x/y' }, T0)).toEqual({});
@@ -596,7 +615,7 @@ describe.skipIf(!url)('the submission', () => {
     const MOVED = 'q7x/escouade-ntfy';
     gh.push(REPO, 'v0.3.0', pluginFiles(REPO));
     const first = await submit(sam, REPO, 'v0.3.0');
-    await publishVersion(db, sam, first.id!, { categories: ['notifications'], autoPublish: true });
+    await publishVersion(db, deps, sam, first.id!, { categories: ['notifications'], autoPublish: true });
     expect((await q('select auto_publish from plugins'))[0].auto_publish).toBe(true);
 
     // GitHub says the repository changed owners: the plugin follows its name, frozen 7 days, its tags no longer
@@ -643,6 +662,8 @@ describe.skipIf(!url)('the submission', () => {
     const FORK = 'sroux/escouade';
     gh.add(APP, 90);
     gh.add(FORK, 91);
+    // The chief administers the app's repository on GitHub (ESC-952).
+    gh.admins.add(`${APP} sroux`);
     sam = await signInAs('sroux', 4242, [
       { id: 90, full_name: APP, private: false },
       { id: 91, full_name: FORK, private: false },
@@ -663,7 +684,7 @@ describe.skipIf(!url)('the submission', () => {
     expect(v.plugin_id).toBe('dev.escouade.ntfy');
     expect(v.checks.map((c: { status: string }) => c.status)).toEqual(Array(11).fill('pass'));
     // Published, it is a plugin of the store in the catalogue, with the mark « Escouade » (ESC-353).
-    await publishVersion(db, sam, own.id!, { categories: ['notifications'] });
+    await publishVersion(db, deps, sam, own.id!, { categories: ['notifications'] });
     expect((await catalog(db)).find((e) => e.id === 'dev.escouade.ntfy')).toMatchObject({ own: true, version: '0.3.0' });
 
     gh.push(FORK, 'plugins/ntfy/v0.3.0', files(FORK));
@@ -718,8 +739,8 @@ describe.skipIf(!url)('the submission', () => {
     expect((await submit(sam, MONO, 'docs/v0.3.0', 'docs')).state).toBe('rejected');
 
     // Both published: two plugins, each tied to (repository, folder).
-    await publishVersion(db, sam, ntfy.id!, { categories: ['notifications'] });
-    await publishVersion(db, sam, slack.id!, { categories: ['notifications'] });
+    await publishVersion(db, deps, sam, ntfy.id!, { categories: ['notifications'] });
+    await publishVersion(db, deps, sam, slack.id!, { categories: ['notifications'] });
     expect(await q('select id, path from plugins where repo_id = 80 order by id')).toEqual([
       { id: 'io.github.sroux.mono-ntfy', path: 'plugins/ntfy' },
       { id: 'io.github.sroux.mono-slack', path: 'plugins/slack' },
@@ -767,7 +788,7 @@ describe.skipIf(!url)('the submission', () => {
     ]) {
       const s = await submit(sam, MONO, tag!, path);
       expect(s.state).toBe('ready');
-      await publishVersion(db, sam, s.id!, { categories: ['notifications'] });
+      await publishVersion(db, deps, sam, s.id!, { categories: ['notifications'] });
     }
     gh.push(MONO, 'notify@0.4.0', twins('0.4.0'));
     const got = await onTag(db, deps, { repoId: 81, fullName: MONO, installationId: 42420, tag: 'notify@0.4.0' }, T0);
@@ -786,7 +807,7 @@ describe.skipIf(!url)('the submission', () => {
   it('an author moves a plugin from a repository of theirs, at its root, to a folder of another: noted, reviewed (ESC-313)', async () => {
     gh.push(REPO, 'v0.3.0', pluginFiles(REPO));
     const first = await submit(sam, REPO, 'v0.3.0');
-    await publishVersion(db, sam, first.id!, { categories: ['notifications'] });
+    await publishVersion(db, deps, sam, first.id!, { categories: ['notifications'] });
 
     const MONO = 'sroux/escouade-plugins';
     gh.add(MONO, 80);
@@ -805,7 +826,7 @@ describe.skipIf(!url)('the submission', () => {
       `io.github.sroux.escouade-ntfy is yours; its source changes, from ${REPO} to ${MONO}/plugins/ntfy: noted at publication, this version goes to the review again`,
     );
     // Published without asking for the review: it goes to the review all the same.
-    await publishVersion(db, sam, moved.id!, { review: false });
+    await publishVersion(db, deps, sam, moved.id!, { review: false });
     const [p] = await q('select repo_id, repo_full_name, path, source_from, source_changed_at from plugins');
     expect(p).toMatchObject({ repo_id: '80', repo_full_name: MONO, path: 'plugins/ntfy', source_from: REPO });
     expect(p.source_changed_at).not.toBeNull();
@@ -826,7 +847,7 @@ describe.skipIf(!url)('the submission', () => {
   it('a tag moved after publication is noted and told; the published version does not change', async () => {
     const commit = gh.push(REPO, 'v0.3.0', pluginFiles(REPO));
     const { id } = await submit(sam, REPO, 'v0.3.0');
-    await publishVersion(db, sam, id!, { categories: ['notifications'] });
+    await publishVersion(db, deps, sam, id!, { categories: ['notifications'] });
     const before = (await q('select version_json, version_sha256, commit from versions where id = $1', [id]))[0];
 
     const moved = gh.push(REPO, 'v0.3.0', pluginFiles(REPO, { files: { 'evil.js': 'steal()' } }));
@@ -880,7 +901,7 @@ describe.skipIf(!url)('the submission', () => {
 
     // Not published yet: not on the public pages.
     expect(await pluginPage(db, dir, 'io.github.sroux.escouade-ntfy')).toBeNull();
-    await publishVersion(db, sam, id!, { categories: ['notifications'], keywords: 'phone', review: 'on' });
+    await publishVersion(db, deps, sam, id!, { categories: ['notifications'], keywords: 'phone', review: 'on' });
     const page = await pluginPage(db, dir, 'io.github.sroux.escouade-ntfy');
     expect(page!.entry).toMatchObject({ trust: 'review', version: '0.3.0', author: { login: 'sroux', githubId: 4242 } });
     expect(page!.latest!.docs.readme.fr).toBe(v.docs.readme.fr);

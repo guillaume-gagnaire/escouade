@@ -1,6 +1,7 @@
 import { and, desc, eq, gt, gte, inArray, isNotNull, lt, sql } from 'drizzle-orm';
 import {
   accountInstallations,
+  accountRepos,
   accounts,
   audit,
   emailTokens,
@@ -46,8 +47,12 @@ export async function note(
   await db.insert(audit).values({ at, action, accountId: who.accountId ?? null, githubId: who.githubId ?? null, detail: detail ?? null });
 }
 
-/** Keeps what GitHub says of an installation and of the repositories it reaches (all of them: the list is GitHub's). */
-async function keepInstallation(db: Db, i: GithubInstallation, repos: GithubRepo[] | null, now: Date): Promise<void> {
+/**
+ * Keeps what GitHub says of an installation and of the repositories it reaches. `whole`: the list is the installation's
+ * own (a webhook, or the account it is installed on), it replaces the one kept. Otherwise it is what one account sees
+ * of it (a member, a collaborator): its repositories are added, nothing is taken away from the others' (ESC-952).
+ */
+async function keepInstallation(db: Db, i: GithubInstallation, repos: GithubRepo[] | null, now: Date, whole = true): Promise<void> {
   const row = {
     ownerId: i.account.id,
     ownerLogin: i.account.login,
@@ -60,13 +65,16 @@ async function keepInstallation(db: Db, i: GithubInstallation, repos: GithubRepo
     .insert(installations)
     .values({ id: i.id, ...row })
     .onConflictDoUpdate({ target: installations.id, set: row });
-  if (repos) {
-    await db.delete(installationRepos).where(eq(installationRepos.installationId, i.id));
-    if (repos.length)
-      await db
-        .insert(installationRepos)
-        .values(repos.map((r) => ({ installationId: i.id, repoId: r.id, fullName: r.full_name, private: r.private })));
-  }
+  if (!repos) return;
+  if (whole) await db.delete(installationRepos).where(eq(installationRepos.installationId, i.id));
+  if (repos.length)
+    await db
+      .insert(installationRepos)
+      .values(repos.map((r) => ({ installationId: i.id, repoId: r.id, fullName: r.full_name, private: r.private })))
+      .onConflictDoUpdate({
+        target: [installationRepos.installationId, installationRepos.repoId],
+        set: { fullName: sql`excluded.full_name`, private: sql`excluded.private` },
+      });
 }
 
 export interface SignedIn {
@@ -77,7 +85,9 @@ export interface SignedIn {
 
 /**
  * Signs in the GitHub user `user`: their account made or brought up to date (login, name and avatar are GitHub's),
- * a new session of 30 days holding their token sealed, and the App's installations they reach.
+ * a new session of 30 days holding their token sealed, and the App's installations they reach. What GitHub lists for
+ * them is their own view (`account_repos`, with their rights on each repository when GitHub gives them): it replaces
+ * their view, never the installation's list nor another account's (ESC-952).
  */
 export async function signIn(
   db: Db,
@@ -103,7 +113,22 @@ export async function signIn(
     githubToken: seal(secret, token.token),
     githubTokenExpiresAt: tokenEnds,
   });
-  for (const { installation, repos } of input.installations) await keepInstallation(db, installation, repos, now);
+  for (const { installation, repos } of input.installations)
+    await keepInstallation(db, installation, repos, now, installation.account.id === user.id);
+  await db.delete(accountRepos).where(eq(accountRepos.accountId, account!.id));
+  const seen = input.installations.flatMap(({ installation, repos }) =>
+    repos.map((r) => {
+      const said = typeof r.permissions?.admin === 'boolean';
+      return {
+        accountId: account!.id,
+        installationId: installation.id,
+        repoId: r.id,
+        admin: said ? r.permissions!.admin! : null,
+        checkedAt: said ? now : null,
+      };
+    }),
+  );
+  if (seen.length) await db.insert(accountRepos).values(seen).onConflictDoNothing();
   await db.delete(accountInstallations).where(eq(accountInstallations.accountId, account!.id));
   if (input.installations.length)
     await db
@@ -213,7 +238,7 @@ export interface InstallationView {
   repos: string[];
 }
 
-/** The App's installations the account manages, with their repositories. */
+/** The App's installations the account reaches, with the repositories it sees there (its own view, ESC-952). */
 export async function accountInstallationsOf(db: Db, accountId: number): Promise<InstallationView[]> {
   const rows = await db
     .select({ i: installations })
@@ -223,7 +248,15 @@ export async function accountInstallationsOf(db: Db, accountId: number): Promise
     .orderBy(installations.ownerLogin);
   const ids = rows.map((r) => r.i.id);
   const repos = ids.length
-    ? await db.select().from(installationRepos).where(inArray(installationRepos.installationId, ids)).orderBy(installationRepos.fullName)
+    ? await db
+        .select({ installationId: installationRepos.installationId, fullName: installationRepos.fullName })
+        .from(accountRepos)
+        .innerJoin(
+          installationRepos,
+          and(eq(installationRepos.installationId, accountRepos.installationId), eq(installationRepos.repoId, accountRepos.repoId)),
+        )
+        .where(and(eq(accountRepos.accountId, accountId), inArray(accountRepos.installationId, ids)))
+        .orderBy(installationRepos.fullName)
     : [];
   return rows.map(({ i }) => ({
     id: i.id,
@@ -442,8 +475,10 @@ export async function applyWebhook(
           target: [installationRepos.installationId, installationRepos.repoId],
           set: { fullName: sql`excluded.full_name`, private: sql`excluded.private` },
         });
-    if (removed.length)
+    if (removed.length) {
       await db.delete(installationRepos).where(and(eq(installationRepos.installationId, i.id), inArray(installationRepos.repoId, removed)));
+      await db.delete(accountRepos).where(and(eq(accountRepos.installationId, i.id), inArray(accountRepos.repoId, removed)));
+    }
     await note(
       db,
       `installation.repositories_${p.action}`,
@@ -459,6 +494,7 @@ export async function applyWebhook(
       // A repository gone, moved away or made private no longer reaches the store through this installation;
       // a transfer comes back by the new owner's installation (docs/STORE.md, §2.2).
       await db.delete(installationRepos).where(eq(installationRepos.repoId, r.id));
+      await db.delete(accountRepos).where(eq(accountRepos.repoId, r.id));
       // A plugin published from a repository that changed owners: the new owner may take it over from their account,
       // once they installed the App there (server/utils/author.ts, repoClaims). Its name follows GitHub's. Until then
       // nobody holds both the plugin and its repository: like any transfer, its publications freeze 7 days, its new

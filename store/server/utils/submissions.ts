@@ -1,7 +1,8 @@
 import { mkdir, rename, stat, writeFile } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
-import { and, desc, eq, gte, inArray, isNotNull, ne, sql } from 'drizzle-orm';
-import { accountInstallations, accounts, installationRepos, installations, plugins, versions } from '../db/schema';
+import { and, desc, eq, gte, inArray, isNotNull, ne, or, sql } from 'drizzle-orm';
+import { accountInstallations, accountRepos, accounts, installationRepos, installations, plugins, versions } from '../db/schema';
+import { administers, type GithubAsk } from './access';
 import { note, type Account } from './accounts';
 import {
   CHECK_KEYS,
@@ -74,23 +75,48 @@ export interface RepoChoice {
   installationId: number;
   private: boolean;
   suspended: boolean;
+  /** Whether the account administers it, as GitHub last said; null until GitHub said it. Asked again at each step. */
+  admin: boolean | null;
 }
 
-/** The repositories the App reads among the account's installations (the private ones shown, and refused). */
+/**
+ * The repositories the App reads that the account sees (ESC-952): those GitHub listed for it (its own view,
+ * `account_repos`), and every repository of an installation on its own GitHub account that GitHub listed for it at its
+ * last sign-in, which it administers (those added since come by the webhooks). The
+ * private ones are shown, and refused. Whether it administers one is asked of GitHub at each step, whatever `admin` says.
+ */
 export async function repoChoices(db: Db, accountId: number): Promise<RepoChoice[]> {
+  const own = and(
+    eq(installations.ownerId, accounts.githubId),
+    eq(installations.ownerType, 'User'),
+    isNotNull(accountInstallations.accountId),
+  );
   const rows = await db
-    .select({ repo: installationRepos, suspendedAt: installations.suspendedAt })
-    .from(accountInstallations)
-    .innerJoin(installations, eq(installations.id, accountInstallations.installationId))
-    .innerJoin(installationRepos, eq(installationRepos.installationId, installations.id))
-    .where(eq(accountInstallations.accountId, accountId))
+    .select({ repo: installationRepos, suspendedAt: installations.suspendedAt, admin: accountRepos.admin, own: sql<boolean>`${own}` })
+    .from(accounts)
+    .innerJoin(installationRepos, sql`true`)
+    .innerJoin(installations, eq(installations.id, installationRepos.installationId))
+    .leftJoin(
+      accountInstallations,
+      and(eq(accountInstallations.accountId, accounts.id), eq(accountInstallations.installationId, installations.id)),
+    )
+    .leftJoin(
+      accountRepos,
+      and(
+        eq(accountRepos.accountId, accounts.id),
+        eq(accountRepos.installationId, installationRepos.installationId),
+        eq(accountRepos.repoId, installationRepos.repoId),
+      ),
+    )
+    .where(and(eq(accounts.id, accountId), or(isNotNull(accountRepos.accountId), own)))
     .orderBy(installationRepos.fullName);
-  return rows.map(({ repo, suspendedAt }) => ({
+  return rows.map(({ repo, suspendedAt, admin, own: mine }) => ({
     fullName: repo.fullName,
     repoId: repo.repoId,
     installationId: repo.installationId,
     private: repo.private,
     suspended: suspendedAt !== null,
+    admin: admin ?? (mine ? true : null),
   }));
 }
 
@@ -112,10 +138,23 @@ export async function pickRepo(
 
 export type Started =
   | { id: number; again: boolean }
-  | { error: 'not-yours' | 'private' | 'suspended' | 'too-many' | 'no-tag' | 'github' | 'path-absolute' | 'path-parent' | 'path-bad' };
+  | {
+      error:
+        | 'not-yours'
+        | 'private'
+        | 'suspended'
+        | 'not-admin'
+        | 'too-many'
+        | 'no-tag'
+        | 'github'
+        | 'path-absolute'
+        | 'path-parent'
+        | 'path-bad';
+    };
 
 /**
- * Starts the submission of `tag` of the folder `path` (the root when left out) of `repo` by `account`: the tag
+ * Starts the submission of `tag` of the folder `path` (the root when left out) of `repo` by `account`, once GitHub
+ * said the account administers the repository (asked now, whatever its view says: ESC-952): the tag
  * resolved into its commit, the version written down, `checking`. A folder that is absolute or climbs is refused here;
  * one that goes through a link or has no manifest, by the checks. The same tag of the same folder already submitted
  * and not refused gives that version back (`again`). The caller sends the job that checks it (`checkVersion`).
@@ -141,6 +180,8 @@ export async function startSubmission(
       and(eq(versions.accountId, account.id), eq(versions.origin, 'author'), gte(versions.createdAt, new Date(now.getTime() - 3600_000))),
     );
   if ((recent?.n ?? 0) >= SUBMISSIONS_PER_HOUR) return { error: 'too-many' };
+  const right = await administers(db, deps, account, picked, now);
+  if (right !== 'admin') return { error: right };
 
   const source = deps.source(picked.installationId);
   let resolved: { commit: string; date: string | null };
@@ -478,8 +519,15 @@ export async function checkVersion(db: Db, deps: Deps, id: number, now = () => n
     if (state === 'ready' && v.origin === 'webhook' && existing) {
       // A transfer freezes the publications 7 days: the version waits for a click once the freeze is over. A tag read
       // through an installation that is not its author's (a repository moved to other hands) never goes out alone.
+      // Its author still administers the repository, as GitHub says now (ESC-952).
       const frozen = !!existing.frozenUntil && existing.frozenUntil > now();
-      if (existing.autoPublish && !frozen && !existing.deletedAt && (await ownersInstallation(db, existing, v.installationId))) {
+      if (
+        existing.autoPublish &&
+        !frozen &&
+        !existing.deletedAt &&
+        (await ownersInstallation(db, existing, v.installationId)) &&
+        (await ownerAdministers(db, deps, v, now()))
+      ) {
         await markPublished(db, id, now());
         await note(db, 'version.published', { accountId: v.accountId }, { version: id, plugin: pluginId, by: 'auto' });
         await tellAuthor(db, deps, v.accountId, 'auto-published', pluginId!, base.version!);
@@ -549,7 +597,18 @@ async function tellRejection(db: Db, deps: Deps, v: Version, results: CheckResul
 
 // ---- Publishing ----
 
-export type Published = { ok: true } | { error: 'not-found' | 'not-ready' | 'held' | 'categories' | 'taken' | 'frozen' | 'deleted' };
+export type Published =
+  { ok: true } | { error: 'not-found' | 'not-ready' | 'held' | 'categories' | 'taken' | 'frozen' | 'deleted' | 'not-admin' | 'github' };
+
+/** Whether the account a version is in the name of administers its repository, as GitHub says now. */
+async function ownerAdministers(db: Db, ask: GithubAsk, v: Version, now: Date): Promise<boolean> {
+  if (!v.accountId) return false;
+  const [owner] = await db.select().from(accounts).where(eq(accounts.id, v.accountId));
+  if (!owner) return false;
+  const right = await administers(db, ask, owner, { installationId: v.installationId, repoId: v.repoId, fullName: v.repoFullName }, now);
+  if (right !== 'admin') await note(db, 'version.auto_publish_held', { accountId: owner.id }, { version: v.id, why: right }, now);
+  return right === 'admin';
+}
 
 async function markPublished(db: Db, id: number, now: Date) {
   await db.update(versions).set({ state: 'published', publishedAt: now }).where(eq(versions.id, id));
@@ -566,10 +625,12 @@ const words = (v: unknown): string[] =>
 /**
  * Publishes a version that passed its checks, on its author's click. A first version makes the plugin, with its
  * categories (1 to 3, of the store's) and keywords; `review` puts the version in the review queue (checked by
- * default); `autoPublish` lets the next tags be published without a click. Unverified until the review signs it.
+ * default); `autoPublish` lets the next tags be published without a click. Unverified until the review signs it. The
+ * account must administer the version's repository, as GitHub says at the click (ESC-952).
  */
 export async function publishVersion(
   db: Db,
+  ask: GithubAsk,
   account: Account,
   id: number,
   form: { categories?: unknown; keywords?: unknown; review?: unknown; autoPublish?: unknown },
@@ -584,6 +645,8 @@ export async function publishVersion(
   if (plugin?.deletedAt) return { error: 'deleted' };
   if (plugin?.frozenUntil && plugin.frozenUntil > now) return { error: 'frozen' };
   if (v.state !== 'ready') return { error: 'not-ready' };
+  const right = await administers(db, ask, account, { installationId: v.installationId, repoId: v.repoId, fullName: v.repoFullName }, now);
+  if (right !== 'admin') return { error: right };
   const on = (x: unknown) => x === true || x === 'on' || x === '1' || x === 'true';
   if (!plugin) {
     const categories = [...new Set(words(form.categories))].filter((c) => (CATEGORIES as readonly string[]).includes(c));
@@ -710,22 +773,20 @@ function ambiguousChecks(tag: string, folders: string[]): CheckResult[] {
 }
 
 /**
- * Whether `installationId` is one of the plugin's owner: the plugin's own, or one their account is attached to. A
- * repository moved to other hands on GitHub comes back through its new owner's installation; until they take the plugin
- * over (« Reprendre », docs/STORE.md §2.2), nothing is made in the old owner's name from what it reads.
+ * Whether `installationId` is one of the plugin's owner: the plugin's own, or one through which their account sees
+ * the repository and was not told it does not administer it (ESC-952). A repository moved to other hands on GitHub
+ * comes back through its new owner's installation; until they take the plugin over (« Reprendre », docs/STORE.md
+ * §2.2), nothing is made in the old owner's name from what it reads.
  */
 async function ownersInstallation(
   db: Db,
-  plugin: Pick<Plugin, 'accountId' | 'installationId'>,
+  plugin: Pick<Plugin, 'accountId' | 'installationId' | 'repoId'>,
   installationId: number | null,
 ): Promise<boolean> {
   if (installationId === null || installationId === plugin.installationId) return true;
   if (!plugin.accountId) return false;
-  const [held] = await db
-    .select({ id: accountInstallations.installationId })
-    .from(accountInstallations)
-    .where(and(eq(accountInstallations.accountId, plugin.accountId), eq(accountInstallations.installationId, installationId)));
-  return !!held;
+  const seen = (await repoChoices(db, plugin.accountId)).find((r) => r.installationId === installationId && r.repoId === plugin.repoId);
+  return !!seen && seen.admin !== false;
 }
 
 /**

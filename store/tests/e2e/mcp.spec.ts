@@ -208,7 +208,7 @@ test('the chief submits, publishes and manages a folder of the app’s repositor
 
   // The repositories, the folders and the tags of the folder (the app's own v2.1.0 is no plugin's).
   const repos = await call(client, 'list_repositories', {}, true);
-  expect(repos.json.repositories).toContainEqual({ repository: E2E_FIRST_PARTY_REPO, private: false, suspended: false });
+  expect(repos.json.repositories).toContainEqual({ repository: E2E_FIRST_PARTY_REPO, private: false, suspended: false, admin: true });
   const folders = await call(client, 'list_folders', { repository: E2E_FIRST_PARTY_REPO }, true);
   expect(folders.json.folders).toEqual(expect.arrayContaining(['plugins/ntfy', 'plugins/slack']));
   const tagged = await request.post(`${FAKE_GITHUB}/_fake/tag`, { data: { repo: E2E_FIRST_PARTY_REPO, tag: 'plugins/ntfy/v1.1.0' } });

@@ -4,8 +4,10 @@
 // state), and signs the installation's webhook as GitHub does. The SMTP server keeps the mails it receives.
 // The repositories it installs on hold test plugins, served as the App reads them (tests/fake/repos.mjs);
 // `POST /_fake/tag` pushes a tag (a new one, or one moved; `extra` files, `manifest` fields) and sends its `create` webhook;
-// `POST /_fake/transfer` moves a repository to another owner's account and sends `repository.transferred`. What it saw is read at
-// /_fake/state.
+// `POST /_fake/transfer` moves a repository to another owner's account and sends `repository.transferred`;
+// `POST /_fake/member` gives a login an access to repositories of an installation (`read`, `triage`, `write`, `maintain`
+// or `admin`; `none` takes it back), as an outside collaborator or a member of an organization: GitHub then lists the
+// installation for them, with those repositories alone and their permissions on each. What it saw is read at /_fake/state.
 //
 //   FAKE_GITHUB_PORT, FAKE_SMTP_PORT: its ports; STORE_URL: the store, for the webhooks;
 //   GITHUB_APP_CLIENT_ID, GITHUB_APP_CLIENT_SECRET, GITHUB_WEBHOOK_SECRET: the App's, as the store has them.
@@ -25,6 +27,7 @@ const users = new Map(); // login -> { id, login, name, avatar_url }
 const codes = new Map(); // code -> login
 const tokens = new Map(); // token -> login
 const installations = new Map(); // id -> { id, account, repository_selection, repos: [{ id, full_name, private }] }
+const members = new Map(); // installation id -> Map(login -> { repos: full names, or null for all, permission })
 const revoked = [];
 const mails = [];
 const exchanged = [];
@@ -39,6 +42,29 @@ function user(login) {
     users.set(login, { id, login, name: login.replace(/-/g, ' '), avatar_url: `https://avatars.githubusercontent.com/u/${id}` });
   }
   return users.get(login);
+}
+
+/** What `login` holds on an installation: the account it is installed on administers all its repositories. */
+function access(inst, login) {
+  if (inst.account.login === login) return { repos: null, permission: 'admin' };
+  return members.get(inst.id)?.get(login) ?? null;
+}
+const reaches = (a, fullName) => !!a && (a.repos === null || a.repos.includes(fullName));
+const ROLES = ['read', 'triage', 'write', 'maintain', 'admin'];
+/** A role's permissions, as GitHub writes them on a repository listed for a user. */
+const permissionsOf = (role) => {
+  const at = ROLES.indexOf(role);
+  return { admin: at >= 4, maintain: at >= 3, push: at >= 2, triage: at >= 1, pull: at >= 0 };
+};
+/** `GET /repos/{o}/{r}/collaborators/{login}/permission` read with the installation's token; a login GitHub does not know is a 404. */
+function permissionOf(inst, fullName, login) {
+  const who = users.get(login);
+  if (!who) return null;
+  const a = access(inst, login);
+  const role = reaches(a, fullName) ? a.permission : 'none';
+  // The legacy `permission` folds maintain into write and triage into read; `role_name` keeps the role.
+  const legacy = role === 'maintain' ? 'write' : role === 'triage' ? 'read' : role;
+  return { permission: legacy, role_name: role, user: { ...who, permissions: permissionsOf(role) } };
 }
 
 const html = (res, body) => {
@@ -165,14 +191,16 @@ const server = createServer(async (req, res) => {
   if (path === '/user/installations') {
     const login = bearer(req);
     if (!login) return json(res, 401, { message: 'Bad credentials' });
-    const mine = [...installations.values()].filter((i) => i.account.login === login).map(({ repos, ...i }) => i);
+    const mine = [...installations.values()].filter((i) => access(i, login)).map(({ repos, ...i }) => i);
     return json(res, 200, { total_count: mine.length, installations: mine });
   }
   const repos = path.match(/^\/user\/installations\/(\d+)\/repositories$/);
   if (repos) {
     const inst = installations.get(Number(repos[1]));
-    if (!bearer(req) || !inst) return json(res, 404, { message: 'Not Found' });
-    return json(res, 200, { total_count: inst.repos.length, repositories: inst.repos });
+    const a = inst && access(inst, bearer(req));
+    if (!a) return json(res, 404, { message: 'Not Found' });
+    const list = inst.repos.filter((r) => reaches(a, r.full_name)).map((r) => ({ ...r, permissions: permissionsOf(a.permission) }));
+    return json(res, 200, { total_count: list.length, repositories: list });
   }
   const revoke = path.match(/^\/applications\/([^/]+)\/token$/);
   if (revoke && req.method === 'DELETE') {
@@ -184,7 +212,7 @@ const server = createServer(async (req, res) => {
     tokens.delete(access_token);
     return json(res, 204);
   }
-  if (serveRepos(req, res, { path, q, port, installations, json, redirect })) return;
+  if (serveRepos(req, res, { path, q, port, installations, json, redirect, permissionOf })) return;
   if (path === '/_fake/tag' && req.method === 'POST') {
     const b = JSON.parse((await body(req)) || '{}');
     const repo = repoOf(b.repo);
@@ -217,6 +245,20 @@ const server = createServer(async (req, res) => {
       sender: { id: inst.account.id },
     });
     return json(res, 200, { repository: to });
+  }
+  if (path === '/_fake/member' && req.method === 'POST') {
+    // { installation (its id) or owner (the login it is installed on: the newest), login, repos (full names; all when
+    // left out), permission (read when left out; none takes the access back) }.
+    const b = JSON.parse((await body(req)) || '{}');
+    const inst = b.installation
+      ? installations.get(Number(b.installation))
+      : [...installations.values()].filter((i) => i.account.login === b.owner).at(-1);
+    if (!inst || !b.login) return json(res, 404, { message: 'Not Found' });
+    const login = user(b.login).login;
+    if (!members.has(inst.id)) members.set(inst.id, new Map());
+    if (b.permission === 'none') members.get(inst.id).delete(login);
+    else members.get(inst.id).set(login, { repos: b.repos ?? null, permission: b.permission ?? 'read' });
+    return json(res, 200, { installation: inst.id });
   }
   if (path === '/_fake/state') return json(res, 200, { revoked, mails, exchanged });
   json(res, 404, { message: 'Not Found' });

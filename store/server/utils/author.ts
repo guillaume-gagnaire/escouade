@@ -1,14 +1,15 @@
 import { unlink } from 'node:fs/promises';
 import { join } from 'node:path';
-import { and, desc, eq, gte, inArray, isNotNull, isNull, lt, ne, sql } from 'drizzle-orm';
-import { accountInstallations, accounts, installationRepos, installsDaily, plugins, versions } from '../db/schema';
+import { and, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, ne, sql } from 'drizzle-orm';
+import { accounts, installsDaily, plugins, versions } from '../db/schema';
+import { administers, type GithubAsk } from './access';
 import { FREEZE_DAYS, note, type Account } from './accounts';
 import { forgetCatalog } from './catalog';
 import { CHECK_NAMES, DOCS, textOf, type CheckResult, type Text } from './checks';
 import type { Env } from './config';
 import type { Db } from './db';
 import { authorMail, sendMail, type AuthorEvent } from './mail';
-import type { Plugin, Version } from './submissions';
+import { repoChoices, type Plugin, type Version } from './submissions';
 import { compareVersions } from './versions';
 import type { Icon } from '../../shared/tile';
 
@@ -21,6 +22,8 @@ import type { Icon } from '../../shared/tile';
 const DAY = 86_400_000;
 /** A plugin deleted keeps its page and archives this long: the time to think again, and the backups'. */
 export const DELETE_DAYS = 30;
+/** How long « Reprendre » stays open after GitHub moved a plugin's repository to other hands (ESC-952). */
+export const CLAIM_DAYS = 30;
 /** The weeks the installs chart shows. */
 export const WEEKS = 12;
 
@@ -304,28 +307,36 @@ export async function transferOffers(db: Db, account: Account) {
 }
 
 /**
- * The plugins whose repository moved, on GitHub, into the hands of this account: GitHub said `repository.transferred`
- * and an installation of the App this account manages reaches the repository now. They may take the plugin over.
+ * The plugins whose repository moved, on GitHub, into the hands of this account, with the repository as the account
+ * sees it: GitHub said `repository.transferred` less than `CLAIM_DAYS` ago, and the account sees the repository
+ * through an installation of the App (ESC-952). Whether it administers it is asked at the click.
  */
-export async function repoClaims(db: Db, account: Account) {
+async function claimable(db: Db, account: Account, now: Date) {
+  const seen = await repoChoices(db, account.id);
+  if (!seen.length) return [];
   const rows = await db
-    .selectDistinct({ id: plugins.id, repository: installationRepos.fullName, at: plugins.repoMovedAt })
+    .select({ id: plugins.id, repoId: plugins.repoId, at: plugins.repoMovedAt })
     .from(plugins)
-    .innerJoin(installationRepos, eq(installationRepos.repoId, plugins.repoId))
-    .innerJoin(accountInstallations, eq(accountInstallations.installationId, installationRepos.installationId))
     .where(
       and(
-        eq(accountInstallations.accountId, account.id),
+        inArray(plugins.repoId, [...new Set(seen.map((r) => r.repoId))]),
         isNotNull(plugins.repoMovedAt),
+        gt(plugins.repoMovedAt, new Date(now.getTime() - CLAIM_DAYS * DAY)),
         isNull(plugins.deletedAt),
         sql`${plugins.accountId} is distinct from ${account.id}`,
       ),
     );
+  return rows.map((r) => ({ id: r.id, at: r.at, repo: seen.find((s) => s.repoId === r.repoId)! }));
+}
+
+/** The plugins this account may take over (« Reprendre »), as its space shows them: not where GitHub said it does not administer the repository. */
+export async function repoClaims(db: Db, account: Account, now = new Date()) {
+  const rows = (await claimable(db, account, now)).filter((r) => r.repo.admin !== false);
   const icons = await iconsOf(
     db,
     rows.map((r) => r.id),
   );
-  return rows.map((r) => ({ ...r, icon: icons.get(r.id) ?? null }));
+  return rows.map((r) => ({ id: r.id, repository: r.repo.fullName, at: r.at, icon: icons.get(r.id) ?? null }));
 }
 
 /** A plugin of the account, as its management shows it: its versions, their installs, the weeks' chart. */
@@ -571,13 +582,26 @@ export async function answerTransfer(
   return { ok: true };
 }
 
-/** Takes over a plugin whose repository moved on GitHub to an owner whose installation of the App this account manages. */
-export async function claimPlugin(db: Db, account: Account, id: string, how: Tell | null, now = new Date()): Promise<Done<'not-found'>> {
-  const claim = (await repoClaims(db, account)).find((c) => c.id === id);
+/**
+ * Takes over a plugin whose repository moved on GitHub to this account's hands, once GitHub said, at the click, that
+ * the account administers the repository (ESC-952).
+ */
+export async function claimPlugin(
+  db: Db,
+  ask: GithubAsk,
+  account: Account,
+  id: string,
+  how: Tell | null,
+  now = new Date(),
+): Promise<Done<'not-found' | 'not-admin' | 'github'>> {
+  const claim = (await claimable(db, account, now)).find((c) => c.id === id);
   if (!claim) return { error: 'not-found' };
+  const right = await administers(db, ask, account, claim.repo, now);
+  if (right !== 'admin') return { error: right };
+  const repository = claim.repo.fullName;
   const [p] = await db.select().from(plugins).where(eq(plugins.id, id));
-  await db.update(plugins).set({ repoFullName: claim.repository }).where(eq(plugins.id, id));
-  await handOver(db, { ...p!, repoFullName: claim.repository }, account, how, 'repository', now);
+  await db.update(plugins).set({ repoFullName: repository, installationId: claim.repo.installationId }).where(eq(plugins.id, id));
+  await handOver(db, { ...p!, repoFullName: repository }, account, how, 'repository', now);
   return { ok: true };
 }
 

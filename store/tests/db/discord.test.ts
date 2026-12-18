@@ -16,6 +16,7 @@ import { onTag, publishVersion, type Deps } from '../../server/utils/submissions
 import { versionFile } from '../../server/utils/versions';
 import { fakeDiscord, type FakeDiscord } from '../fake/discord.mjs';
 import { testKey } from '../fake/minisign.mjs';
+import { askAdmins } from '../fake/admins';
 
 /** The e-mails the store sends, kept instead of sent. */
 const mails = vi.hoisted(() => [] as { to: string; subject: string }[]);
@@ -152,7 +153,7 @@ describe.skipIf(!url)('the announcements on Discord', () => {
       { status: 204, delay: 3000 },
     ]);
     const t0 = Date.now();
-    const done = await publishVersion(db, author, v.id, { categories: ['notifications'], review: 'on' }, T0);
+    const done = await publishVersion(db, askAdmins(db), author, v.id, { categories: ['notifications'], review: 'on' }, T0);
     expect(done).toEqual({ ok: true });
     expect(Date.now() - t0).toBeLessThan(1000);
     await until(() => discord.received.length === 3);
@@ -174,7 +175,7 @@ describe.skipIf(!url)('the announcements on Discord', () => {
   it('publishes a submission even when Discord is down', async () => {
     const v = await version('io.github.sroux.down', '1.0.0', { state: 'ready' });
     discord.plan(Array.from({ length: 10 }, () => ({ status: 503 })));
-    expect(await publishVersion(db, author, v.id, { categories: ['tools'], review: 'off' }, T0)).toEqual({ ok: true });
+    expect(await publishVersion(db, askAdmins(db), author, v.id, { categories: ['tools'], review: 'off' }, T0)).toEqual({ ok: true });
     const [row] = await db.select().from(versions).where(eq(versions.id, v.id));
     expect(row!.state).toBe('published');
     // Its two messages wait to be tried again, later (the queue's retries); taken off, not to land in the next tests.
@@ -210,7 +211,7 @@ describe.skipIf(!url)('the announcements on Discord', () => {
     expect(titles('en')).toEqual(['Verified by Escouade']);
     discord.reset();
     const next = await version('io.github.sroux.ntfy', '1.1.0', { state: 'ready', network: ['ntfy.sh', 'evil.example'] });
-    expect(await publishVersion(db, author, next.id, { review: 'on' }, T0)).toEqual({ ok: true });
+    expect(await publishVersion(db, askAdmins(db), author, next.id, { review: 'on' }, T0)).toEqual({ ok: true });
     await until(() => discord.received.length === 3);
     expect(titles('fr')).toEqual(['Nouvelle version']);
     expect(titles('en')).toEqual(['New version']);

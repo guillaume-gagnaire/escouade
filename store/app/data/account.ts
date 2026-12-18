@@ -188,6 +188,8 @@ const fr = {
     'plugin-delete': ['ok', 'Supprimé : il a quitté le catalogue. Tu as 30 jours pour annuler.'],
     'plugin-restore': ['ok', 'Suppression annulée.'],
     'plugin-not-found': ['bad', 'Ce plugin n’est pas (ou plus) à toi.'],
+    'plugin-not-admin': ['bad', 'GitHub dit que tu n’administres pas ce dépôt : le plugin ne peut pas te revenir.'],
+    'plugin-github': ['bad', 'GitHub n’a pas répondu. Réessaie dans un instant.'],
     'plugin-deleted': ['bad', 'Ce plugin est supprimé : annule d’abord la suppression.'],
     'plugin-no-account': ['bad', 'Aucun compte du store n’a ce login : il doit s’y connecter une fois avant.'],
     'plugin-self': ['bad', 'Ce plugin est déjà à toi.'],
@@ -204,6 +206,8 @@ const fr = {
     'version-not-published': ['warn', 'Seule une version publiée se retire.'],
     'version-already': ['warn', 'Cette version est déjà retirée.'],
     'version-not-found': ['bad', 'Cette version n’est pas à toi.'],
+    'version-not-admin': ['bad', 'GitHub dit que tu n’administres plus ce dépôt : la version n’est pas publiée.'],
+    'version-github': ['bad', 'GitHub n’a pas répondu. Réessaie dans un instant.'],
   } as Record<string, [string, string]>,
 };
 
@@ -391,6 +395,8 @@ const en: Text = {
     'plugin-delete': ['ok', 'Deleted: it left the catalog. You have 30 days to undo it.'],
     'plugin-restore': ['ok', 'Deletion undone.'],
     'plugin-not-found': ['bad', 'This plugin is not (or no longer) yours.'],
+    'plugin-not-admin': ['bad', 'GitHub says you do not administer this repository: the plugin cannot come to you.'],
+    'plugin-github': ['bad', 'GitHub did not answer. Try again in a moment.'],
     'plugin-deleted': ['bad', 'This plugin is deleted: undo the deletion first.'],
     'plugin-no-account': ['bad', 'No account of the store has this login: they must sign in once first.'],
     'plugin-self': ['bad', 'This plugin is already yours.'],
@@ -407,6 +413,8 @@ const en: Text = {
     'version-not-published': ['warn', 'Only a published version can be taken back.'],
     'version-already': ['warn', 'This version is already taken back.'],
     'version-not-found': ['bad', 'This version is not yours.'],
+    'version-not-admin': ['bad', 'GitHub says you no longer administer this repository: the version is not published.'],
+    'version-github': ['bad', 'GitHub did not answer. Try again in a moment.'],
   },
 };
 

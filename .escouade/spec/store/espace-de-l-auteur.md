@@ -2,7 +2,7 @@
 title: "L'espace de l'auteur du store (/account)"
 subject: "store"
 sources: ["docs/STORE.md §2.2","design/store-account/INVENTAIRE.md","design/store-account/a-modal.png","store/app/components/StoreAccount.vue","store/app/components/StoreDialog.vue"]
-tickets: ["ESC-229","ESC-232","ESC-318","ESC-929"]
+tickets: ["ESC-229","ESC-232","ESC-318","ESC-929","ESC-952"]
 decisions: [28]
 compared: null
 ---
@@ -22,6 +22,8 @@ Détail des actions : `docs/STORE.md` §2.2 (il fait foi). Inventaire des états
 
 - Dès que GitHub dit le dépôt d'un plugin transféré à un autre compte, et avant toute reprise : le plugin est gelé 7 jours, ses nouvelles étiquettes ne paraissent plus seules (« Publication » repasse à « Elles attendent ton clic »), son auteur reçoit un e-mail, et sa page publique dit « Son dépôt est passé à … sur GitHub le … ».
 - Une étiquette lue par une installation de l'App que l'auteur du plugin ne tient pas ne crée aucune version à son nom, même sans ce webhook ; une version trouvée ainsi ne paraît jamais seule. Le nouveau propriétaire reprend d'abord le plugin (« Reprendre »), ce qui pose le gel du transfert.
+- « Reprendre » (ESC-952) s'offre au compte qui voit le dépôt par une installation de l'App, pendant 30 jours après le transfert, sauf si GitHub a dit qu'il ne l'administre pas ; au clic, GitHub est interrogé (« GitHub dit que tu n'administres pas ce dépôt : le plugin ne peut pas te revenir »). Passés 30 jours, le plugin reste à son auteur, qui n'en publie plus rien sans administrer le dépôt.
+- **L'App sur tes dépôts** ne montre que les dépôts que GitHub liste à ce compte (pas toute l'installation d'une organisation dont il n'est que membre).
 
 ## La modale d'un plugin (ESC-318)
 
