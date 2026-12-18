@@ -211,11 +211,13 @@ impl crate::core::Core {
             let m = &h.lock().meta;
             (m.project_id.clone(), m.cwd.clone())
         };
-        let private = self
+        let (private, project_path) = self
             .projects
             .read()
             .iter()
-            .any(|p| p.id == project && p.private);
+            .find(|p| p.id == project)
+            .map(|p| (p.private, p.path.clone()))
+            .unwrap_or_default();
         let account = self.agent_account(&h)?;
         let settings = self.settings.read().clone();
         let mut harness_homes = vec![crate::accounts::config_dir(&account, &settings)];
@@ -232,9 +234,18 @@ impl crate::core::Core {
         files.extend(readable);
         let sid = barrier::set_sid(&project, private);
         let elsewhere = self.other_sets_homes(&sid, &settings);
+        // What git takes to commit in its folder, and what it keeps from it (SR8C-02): the app's git there runs under
+        // this barrier (`gitfence`).
+        let (git_low, kept) = git_parts(
+            std::path::Path::new(&cwd),
+            std::path::Path::new(&project_path),
+        );
+        let mut folders = vec![PathBuf::from(&cwd)];
+        folders.extend(git_low);
         let places = barrier::Places {
             sid,
-            folders: vec![PathBuf::from(&cwd)],
+            folders,
+            kept,
             temp: Some(self.data.agent_temp(id)),
             harness_homes,
             readable: files,
@@ -486,6 +497,89 @@ fn git_dirs(cwd: &std::path::Path) -> Option<(PathBuf, PathBuf)> {
         Err(_) => gitdir.clone(),
     };
     common.is_dir().then_some((common, gitdir))
+}
+
+/// What the barrier of an agent whose folder is `cwd` (in the project folder `project`) adds for git (SR8C-02): the
+/// folders it labels « bas » besides `cwd`, and those it keeps (`barrier::git_kept`).
+///
+/// - The repository of `cwd` (its `.git` folder, in `cwd` or above it within the project folder): its own. It is
+///   labeled with `cwd` (or, above it, as a folder of its own); its configuration, hooks, `info`, `packed-refs`,
+///   `modules`, `objects/info` and the configuration of each of its worktrees are kept.
+/// - A worktree (its `.git` a file): its own folder in the common one (`.git/worktrees/<name>`, never another's: the
+///   one whose `gitdir` points back to `cwd`), and the common `objects`, `refs` and `logs`, which a commit writes;
+///   its `config.worktree` and `objects/info` kept. The common configuration and hooks are not labeled: they stay the
+///   user's. A `.git` that points elsewhere (a folder of the agent's own making) adds nothing.
+pub(crate) fn git_parts(
+    cwd: &std::path::Path,
+    project: &std::path::Path,
+) -> (Vec<PathBuf>, Vec<PathBuf>) {
+    let within = |d: &std::path::Path| project.as_os_str().is_empty() || barrier_under(d, project);
+    let mut dir = Some(cwd);
+    while let Some(d) = dir.filter(|d| *d == cwd || within(d)) {
+        let dot = d.join(".git");
+        if dot.is_dir() {
+            let mut kept = barrier::git_kept(&dot);
+            if let Ok(it) = std::fs::read_dir(dot.join("worktrees")) {
+                kept.extend(
+                    it.flatten()
+                        .filter(|e| e.path().is_dir())
+                        .map(|e| e.path().join("config.worktree")),
+                );
+            }
+            let low = if d == cwd { Vec::new() } else { vec![dot] };
+            return (low, kept);
+        }
+        if dot.is_file() {
+            return worktree_parts(d).unwrap_or_default();
+        }
+        dir = d.parent();
+    }
+    (Vec::new(), Vec::new())
+}
+
+/// Whether `path` is `root` or under it, by their names (case ignored, as Windows).
+fn barrier_under(path: &std::path::Path, root: &std::path::Path) -> bool {
+    let k = |p: &std::path::Path| {
+        resolved(p)
+            .to_string_lossy()
+            .replace('\\', "/")
+            .to_lowercase()
+    };
+    let (p, r) = (k(path), k(root));
+    let r = r.trim_end_matches('/');
+    p == r || p.starts_with(&format!("{r}/"))
+}
+
+/// `git_parts` of a worktree `wt`: None when its `.git` does not point to its own folder in a repository's common
+/// folder.
+fn worktree_parts(wt: &std::path::Path) -> Option<(Vec<PathBuf>, Vec<PathBuf>)> {
+    let text = std::fs::read_to_string(wt.join(".git")).ok()?;
+    let gitdir = resolved(&wt.join(text.trim().strip_prefix("gitdir:")?.trim()));
+    let worktrees = gitdir.parent()?;
+    if worktrees.file_name()? != "worktrees" || barrier_under(&gitdir, wt) {
+        return None;
+    }
+    let common = worktrees.parent()?.to_path_buf();
+    // Its own: the folder whose `gitdir` names this worktree's `.git`, which no agent of another one writes.
+    let back = std::fs::read_to_string(gitdir.join("gitdir")).ok()?;
+    let back = resolved(&gitdir.join(back.trim()));
+    if !barrier_under(&back, &wt.join(".git")) || !barrier_under(&wt.join(".git"), &back) {
+        return None;
+    }
+    if !common.join("objects").is_dir() || !common.join("refs").is_dir() {
+        return None;
+    }
+    let low = vec![
+        gitdir.clone(),
+        common.join("objects"),
+        common.join("refs"),
+        common.join("logs"),
+    ];
+    let kept = vec![
+        gitdir.join("config.worktree"),
+        common.join("objects").join("info"),
+    ];
+    Some((low, kept))
 }
 
 /// `path` with its `..` resolved by its names (no `\\?\` of a canonical path of Windows), as the

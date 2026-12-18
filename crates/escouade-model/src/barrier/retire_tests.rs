@@ -86,6 +86,7 @@ fn barrier(sid: &str, refused: &Path, low: &[PathBuf]) -> Barrier {
         }],
         readable: Vec::new(),
         low: low.to_vec(),
+        kept: Vec::new(),
     }
 }
 

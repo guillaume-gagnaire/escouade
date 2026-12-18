@@ -176,6 +176,7 @@ impl World {
                 data.join("fence").join(format!("ag-{own}.json")),
             ],
             elsewhere: Vec::new(),
+            kept: Vec::new(),
         }
     }
 
@@ -581,6 +582,7 @@ fn what_the_register_keeps_is_what_today_s_barriers_hold() {
             .collect(),
         readable: Vec::new(),
         low: low.iter().map(|l| at(l)).collect(),
+        kept: Vec::new(),
     };
     let mut w = Wanted::nothing();
     w.add(&today(PUBLIC_SID, &["projet-p"], &["wt-a"]));
@@ -712,6 +714,7 @@ mod windows {
             ],
             readable: vec![data.join("mcp/ag.json")],
             low: vec![worktree, data.join("agent-temp/ag")],
+            kept: Vec::new(),
         }
     }
 

@@ -934,6 +934,84 @@ pub fn deny(
     })
 }
 
+/// Ce que la règle d'un chemin gardé (`Barrier::kept`) refuse à l'ensemble sur lui : écrire ses données, y ajouter, ses
+/// attributs, en effacer un enfant, l'effacer (le renommer, le remplacer), changer ses droits ou son propriétaire. La
+/// lecture reste : git lit sa configuration.
+pub const KEEP_MASK: u32 =
+    0x0002 | 0x0004 | 0x0010 | 0x0040 | 0x0100 | 0x0001_0000 | WRITE_DAC | 0x0008_0000;
+/// Ce que la règle de son dossier lui refuse : en effacer un enfant (un chemin gardé, remplacé par un autre qui
+/// hériterait de l'étiquette « bas »), changer ses droits ou son propriétaire.
+pub const KEEP_PARENT_MASK: u32 = 0x0040 | WRITE_DAC | 0x0008_0000;
+
+/// Les drapeaux d'héritage de la règle d'un chemin gardé : ce qui est dessous pour un dossier gardé ; le dossier seul
+/// pour la règle d'un parent (`parent`).
+fn keep_flags(dir: bool, parent: bool) -> u8 {
+    if dir && !parent {
+        OBJECT_INHERIT_ACE | CONTAINER_INHERIT_ACE
+    } else {
+        0
+    }
+}
+
+/// Si `aces` porte déjà la règle gardée de `sid` (`mask`, `flags`), et une ACE `OWNER RIGHTS` à lui.
+fn keep_state(aces: &[Ace], sid: &str, mask: u32, flags: u8) -> (bool, bool) {
+    let held = aces.iter().any(|a| {
+        a.kind == ACCESS_DENIED_ACE_TYPE
+            && !a.inherited()
+            && a.sid == sid
+            && a.flags & !INHERITED_ACE == flags
+            && a.mask == mask
+    });
+    let owner = aces
+        .iter()
+        .any(|a| a.kind == ACCESS_ALLOWED_ACE_TYPE && !a.inherited() && a.sid == OWNER_RIGHTS);
+    (held, owner)
+}
+
+/// Pose sur `path` la règle d'un chemin gardé pour `set` (`KEEP_MASK`), ou, `parent`, celle de son dossier
+/// (`KEEP_PARENT_MASK`), avec `OWNER RIGHTS` s'il n'y en a pas : sans elle, le propriétaire (l'utilisateur, dont le SID
+/// est dans le jeton de l'agent) garde le droit de changer l'ACL. Jamais une règle qui retirerait à l'utilisateur ce
+/// qu'il a. Rend (changé, `OWNER RIGHTS` posée maintenant).
+pub fn keep(path: &Path, set: &Sid, parent: bool, user: &Token) -> Result<(bool, bool), Reason> {
+    let refused = |e: String| Reason::AceRefused { error: e };
+    let flags = keep_flags(path.is_dir(), parent);
+    let mask = if parent { KEEP_PARENT_MASK } else { KEEP_MASK };
+    let d = Descriptor::read(path, FULL_INFO).map_err(|e| refused(e.to_string()))?;
+    let (held, owner_before) = keep_state(&aces_of(d.dacl()), &set.to_string(), mask, flags);
+    if held {
+        return Ok((false, false));
+    }
+    if token_holds(user, set).map_err(|e| refused(e.to_string()))? {
+        return Err(refused(format!(
+            "the user's token holds {set}: the rule would close the path to the user, not set"
+        )));
+    }
+    let owner = Sid::parse(OWNER_RIGHTS).map_err(refused)?;
+    let mut entries = vec![entry(set, mask, DENY_ACCESS, flags)];
+    if !owner_before {
+        entries.push(entry(&owner, FULL_CONTROL, GRANT_ACCESS, flags));
+    }
+    let new = with_entries(d.dacl(), &entries).map_err(|e| refused(e.to_string()))?;
+    let before = granted_by(d.sd.0, user).map_err(|e| refused(e.to_string()))?;
+    let after = granted_with(&d, new.0 as *mut ACL, user).map_err(|e| refused(e.to_string()))?;
+    if after & before != before {
+        return Err(refused(format!(
+            "the user would lose access ({before:#x} → {after:#x}): rule not set"
+        )));
+    }
+    let total = if flags != 0 { walk(path).total } else { 1 };
+    tree_set(
+        path,
+        DACL_SECURITY_INFORMATION,
+        new.0 as *const ACL,
+        std::ptr::null(),
+        total,
+        &mut |_| {},
+    )
+    .map_err(refused)?;
+    Ok((true, !owner_before))
+}
+
 /// Accorde la lecture de `path` (un fichier d'un dossier refusé) à `set`, par une ACE à lui, avant celles héritées.
 pub fn allow_read(path: &Path, set: &Sid) -> Result<bool, Reason> {
     let refused = |e: String| Reason::AceRefused { error: e };
@@ -1310,6 +1388,62 @@ pub fn pose(
             None => report.kept.push(l.clone()),
         }
     }
+    // Les chemins gardés, après l'étiquette « bas » de leur dossier : faits s'ils manquent (un agent ne les fera pas à
+    // sa façon), puis refusés en écriture, et leur dossier refuse qu'on les efface.
+    for k in &b.kept {
+        let Some(dir) = k.parent().map(Path::to_path_buf) else {
+            continue;
+        };
+        if !dir.is_dir() {
+            report.absent.push(k.clone());
+            continue;
+        }
+        if !k.exists() {
+            let made = if super::kept_is_dir(k) {
+                std::fs::create_dir_all(k)
+            } else {
+                std::fs::OpenOptions::new()
+                    .write(true)
+                    .create_new(true)
+                    .open(k)
+                    .map(|_| ())
+            };
+            if let Err(e) = made {
+                if !k.exists() {
+                    return Err(fail(k, e));
+                }
+            }
+        }
+        for (path, parent) in [(dir, true), (k.clone(), false)] {
+            let flags = keep_flags(path.is_dir(), parent);
+            let mask = if parent { KEEP_PARENT_MASK } else { KEEP_MASK };
+            let (held, owner_before) = aces(&path)
+                .map(|a| keep_state(&a, &b.sid, mask, flags))
+                .unwrap_or((false, true));
+            if held {
+                continue;
+            }
+            reg.record(Posed::Kept {
+                path: path.clone(),
+                sid: b.sid.clone(),
+                parent,
+                owner_rights: !owner_before,
+                at: now_ms(),
+            });
+            reg.save(register).map_err(|e| fail(register, e))?;
+            keep(&path, &set, parent, &user).map_err(|r| Refusal::new(path.clone(), r))?;
+        }
+        let g = granted(k, &agent).map_err(|e| fail(k, e))?;
+        if g & (FILE_WRITE_DATA | 0x0001_0000 | WRITE_DAC) != 0 {
+            return Err(Refusal::new(
+                k.clone(),
+                Reason::AceRefused {
+                    error: format!("the rule doesn't hold on {} ({g:#x})", k.display()),
+                },
+            ));
+        }
+        report.changed.push(k.clone());
+    }
     Ok(report)
 }
 
@@ -1462,6 +1596,53 @@ pub fn unpose(
                 new.as_ptr() as *const ACL,
                 std::ptr::null(),
                 1,
+                progress,
+            )?;
+            Ok(Unposed::Removed)
+        }
+        Posed::Kept { sid, .. } if !super::is_set_sid(sid) => Ok(Unposed::Absent),
+        Posed::Kept {
+            sid,
+            parent,
+            owner_rights,
+            ..
+        } => {
+            let flags = keep_flags(path.is_dir(), *parent);
+            let mask = if *parent { KEEP_PARENT_MASK } else { KEEP_MASK };
+            let d = Descriptor::read(path, DACL_SECURITY_INFORMATION).map_err(|e| e.to_string())?;
+            let list = aces_of(d.dacl());
+            let rule = |a: &Ace| {
+                a.kind == ACCESS_DENIED_ACE_TYPE
+                    && !a.inherited()
+                    && a.sid == *sid
+                    && a.flags == flags
+                    && a.mask == mask
+            };
+            if !list.iter().any(rule) {
+                return Ok(Unposed::Absent);
+            }
+            let drop: Vec<u32> = list
+                .iter()
+                .enumerate()
+                .filter(|(_, a)| {
+                    rule(a)
+                        || (*owner_rights
+                            && a.kind == ACCESS_ALLOWED_ACE_TYPE
+                            && !a.inherited()
+                            && a.sid == OWNER_RIGHTS
+                            && a.flags == flags
+                            && a.mask == FULL_CONTROL)
+                })
+                .map(|(i, _)| i as u32)
+                .collect();
+            let new = without(d.dacl(), &drop).map_err(|e| e.to_string())?;
+            let total = if flags != 0 { count(path) } else { 1 };
+            tree_set(
+                path,
+                DACL_SECURITY_INFORMATION,
+                new.as_ptr() as *const ACL,
+                std::ptr::null(),
+                total,
                 progress,
             )?;
             Ok(Unposed::Removed)

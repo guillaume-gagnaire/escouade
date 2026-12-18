@@ -1240,6 +1240,8 @@ pub struct Core {
     pub quitting: AtomicBool,
     /// The Windows barrier of a private project asked by a test (`Core::barrier_on`): elsewhere, Windows native.
     pub(crate) barrier_forced: AtomicBool,
+    /// The barrier of each fenced agent for the git the app starts in its folder (`gitfence`, SR8C-02).
+    pub(crate) git_fences: crate::gitfence::GitFences,
     /// Files left unsaved in the editor, as the window last said.
     pub unsaved: AtomicUsize,
     /// The agents the window holds a message for (`outbox.svelte.ts`).
@@ -2777,6 +2779,7 @@ impl Core {
             waiting: AtomicUsize::new(usize::MAX),
             quitting: AtomicBool::new(false),
             barrier_forced: AtomicBool::new(false),
+            git_fences: Default::default(),
             unsaved: AtomicUsize::new(0),
             held: Mutex::default(),
             page_crash: Mutex::default(),
@@ -2893,6 +2896,8 @@ impl Core {
             clock_ahead: std::sync::atomic::AtomicI64::new(0),
         });
         core.usage.lock().set_today(&core.stats.today_by_account());
+        // The git it starts in the folder of a fenced agent, under that agent's barrier (SR8C-02).
+        core.guard_git();
         // The names in the facts are the core's; each agent tells its own.
         let resolver: std::sync::Weak<dyn crate::facts::Resolve> =
             Arc::downgrade(&(core.clone() as Arc<dyn crate::facts::Resolve>));

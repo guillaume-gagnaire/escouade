@@ -23,10 +23,14 @@ pub fn with_net_env(cmd: &mut tokio::process::Command) {
         return;
     };
     let std = cmd.as_std();
-    let mut args = std.get_args();
-    let dir = match (args.next(), args.next()) {
-        (Some(c), Some(d)) if c == "-C" => d.to_string_lossy().into_owned(),
-        _ => return,
+    let args: Vec<&std::ffi::OsStr> = std.get_args().collect();
+    let Some(dir) = args
+        .iter()
+        .position(|a| *a == "-C")
+        .and_then(|i| args.get(i + 1))
+        .map(|d| d.to_string_lossy().into_owned())
+    else {
+        return;
     };
     let set: Vec<String> = std
         .get_envs()
@@ -39,30 +43,277 @@ pub fn with_net_env(cmd: &mut tokio::process::Command) {
     }
 }
 
-pub fn command(cwd: &str, args: &[&str]) -> tokio::process::Command {
-    let mut cmd = tokio::process::Command::new("git");
-    #[cfg(any(test, feature = "testing"))]
-    if let Some((program, env)) = FAKE_GIT.lock().unwrap_or_else(|e| e.into_inner()).clone() {
-        cmd = tokio::process::Command::new(program);
-        cmd.envs(env);
+/// What a git the app starts in a folder runs under, as the core says it (`add_guard`): a git run in the folder of an
+/// agent fenced by the barrier of « Projet privé », or in a repository that lies in it, runs under that barrier, for
+/// what git starts from a repository's configuration (a filter, a hook, a diff or merge driver, an ssh command, a
+/// submodule's) is the agent's to write. A git that reaches a remote (`reaches_remote`) needs the user's own access
+/// instead: it runs out of the barrier, each setting that starts a program given by the user's own configuration
+/// (`Guard::Outside`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Guard {
+    /// Under the agent's barrier: `launcher` started with `before` (its configuration file, then `--`), git after them,
+    /// with the agent's variables `env`.
+    Fenced {
+        launcher: std::path::PathBuf,
+        before: Vec<String>,
+        env: Vec<(String, String)>,
+    },
+    /// Out of the barrier, with `config` given by `-c` (above every file of configuration), the variables `env`, and
+    /// `options` put right after the git command (`--receive-pack=…`).
+    Outside {
+        config: Vec<(String, String)>,
+        env: Vec<(String, String)>,
+        options: Vec<String>,
+    },
+    /// Not run: git fails at once and says `reason` (a git reaching a remote that a repository of the agent would make
+    /// start a program of its own, out of the barrier).
+    Refused { reason: String },
+}
+
+/// What a core says of a git it is asked about (`add_guard`).
+pub enum Said {
+    /// That core is gone: it is asked no more.
+    Gone,
+    /// The folder is none of its fenced agents': git as it is.
+    Nothing,
+    Guard(Guard),
+}
+
+/// A core's answer for the git `args` started in folder `cwd`.
+pub type GuardOf = std::sync::Arc<dyn Fn(&str, &[&str]) -> Said + Send + Sync>;
+
+static GUARDS: std::sync::RwLock<Vec<GuardOf>> = std::sync::RwLock::new(Vec::new());
+
+/// Asks `f` from now on about each git started in a folder (one per core: the tests run several in a process).
+pub fn add_guard(f: GuardOf) {
+    GUARDS.write().unwrap_or_else(|e| e.into_inner()).push(f);
+}
+
+/// What the cores say of the git `args` started in `cwd`: the first that guards it. The cores gone are forgotten.
+pub fn guard_of(cwd: &str, args: &[&str]) -> Option<Guard> {
+    let guards = GUARDS.read().unwrap_or_else(|e| e.into_inner()).clone();
+    let mut gone = false;
+    let mut found = None;
+    for f in &guards {
+        match f(cwd, args) {
+            Said::Gone => gone = true,
+            Said::Nothing => {}
+            Said::Guard(g) => {
+                found = Some(g);
+                break;
+            }
+        }
     }
+    if gone {
+        GUARDS
+            .write()
+            .unwrap_or_else(|e| e.into_inner())
+            .retain(|f| !matches!(f("", &[]), Said::Gone));
+    }
+    found
+}
+
+/// Whether the git command `args` reaches a remote, with the user's access (credentials, ssh keys): a fetch, a push, a
+/// `ls-remote`.
+pub fn reaches_remote(args: &[&str]) -> bool {
+    matches!(
+        subcommand(args),
+        Some("fetch" | "push" | "pull" | "ls-remote" | "clone")
+    )
+}
+
+/// The `-c` that make a git reaching a remote from a repository an agent writes start nothing of it (`Guard::Outside`):
+/// each setting by which such a git starts a program takes the value given (`theirs`: the user's own configuration, of
+/// the system and global, read out of any repository), or a value that starts nothing. `no_hooks`: a folder of the
+/// app's, without hooks.
+///
+/// What a fetch or a push starts from a configuration, and how each is closed:
+/// - its hooks (`pre-push`, `reference-transaction`, `pre-auto-gc`): `core.hooksPath` on `no_hooks`;
+/// - the ssh command (`core.sshCommand`), the program that asks a password (`core.askPass`): the user's, else the
+///   default;
+/// - the credential helpers (`credential.helper`, and `credential.<url>.helper`): the list emptied, then the user's
+///   own given again (an empty value empties all those read before it, the ones of a URL included);
+/// - the signature of a push (`push.gpgSign`, which starts `gpg.program`): off;
+/// - the transport that is a command (`ext::`, also behind `url.<base>.insteadOf`): refused;
+/// - the command that lists an alternate's references (`core.alternateRefsCommand`): one that lists none;
+/// - the submodules, each with a configuration of its own: not entered;
+/// - the automatic maintenance after a fetch (`gc.auto`, `maintenance.auto`): off;
+/// - the program run on the other side (`remote.<name>.uploadpack`, `remote.<name>.receivepack`), which git starts on
+///   this machine for a remote of this machine: git's own, by the option of the command line (`other_side`). A
+///   repository's value is read before any `-c`, and the fetches a fetch of several remotes starts get no option: a
+///   repository that names one is not reached out of the barrier at all (`Guard::Refused`).
+///
+/// What the command line adds besides (`other_side`) and the variables (`GIT_PROXY_COMMAND`) are the caller's.
+pub fn outside_config(no_hooks: &str, theirs: &[(String, String)]) -> Vec<(String, String)> {
+    let own = |key: &str| {
+        theirs
+            .iter()
+            .rev()
+            .find(|(k, _)| k.eq_ignore_ascii_case(key))
+            .map(|(_, v)| v.clone())
+    };
+    let pair = |k: &str, v: &str| (k.to_string(), v.to_string());
+    let mut c = vec![
+        pair("core.hooksPath", no_hooks),
+        pair("core.fsmonitor", "false"),
+        pair(
+            "core.sshCommand",
+            &own("core.sshCommand").unwrap_or_else(|| "ssh".into()),
+        ),
+        pair("core.askPass", &own("core.askPass").unwrap_or_default()),
+        pair("push.gpgSign", "false"),
+        pair("protocol.ext.allow", "never"),
+        pair("core.alternateRefsCommand", "true"),
+        pair("submodule.recurse", "false"),
+        pair("fetch.recurseSubmodules", "false"),
+        pair("push.recurseSubmodules", "no"),
+        pair("gc.auto", "0"),
+        pair("maintenance.auto", "false"),
+        pair("credential.helper", ""),
+    ];
+    for (k, v) in theirs {
+        let key = k.to_ascii_lowercase();
+        if key.starts_with("credential.") && key.ends_with(".helper") && !v.is_empty() {
+            c.push((k.clone(), v.clone()));
+        }
+    }
+    c
+}
+
+/// The program git runs on the other side of a fetch, a pull, a `ls-remote` or a clone: git's own.
+pub const UPLOAD_PACK: &str = "git-upload-pack";
+/// The program git runs on the other side of a push, to a remote that is not of this machine: git's own.
+pub const RECEIVE_PACK: &str = "git-receive-pack";
+
+/// The option that names the program run on the other side of the git `args` reaching a remote (`Guard::Outside`), for
+/// it to be git's own and never the one a repository's configuration names: on this machine, for a remote of this
+/// machine, git starts it itself; elsewhere, the user's ssh account does. `receive_pack`: that of a push.
+pub fn other_side(args: &[&str], receive_pack: &str) -> Vec<String> {
+    match subcommand(args) {
+        Some("push") => vec![format!("--receive-pack={receive_pack}")],
+        Some("fetch" | "pull" | "ls-remote" | "clone") => {
+            vec![format!("--upload-pack={UPLOAD_PACK}")]
+        }
+        _ => Vec::new(),
+    }
+}
+
+/// The remotes named by the keys `remote.<name>.<variable>` of `git config --name-only --get-regexp` (`keys`).
+pub fn remotes_of_keys(keys: &str) -> Vec<String> {
+    let mut names: Vec<String> = Vec::new();
+    for key in keys.lines() {
+        let Some(rest) = key.strip_prefix("remote.") else {
+            continue;
+        };
+        let Some((name, _)) = rest.rsplit_once('.') else {
+            continue;
+        };
+        if !names.iter().any(|n| n == name) {
+            names.push(name.to_string());
+        }
+    }
+    names
+}
+
+pub fn command(cwd: &str, args: &[&str]) -> tokio::process::Command {
+    let (program, fake_env) = program_of_git();
+    let guard = guard_of(cwd, args);
+    if let Some(Guard::Refused { reason }) = &guard {
+        return refused(program, fake_env, reason);
+    }
+    let mut cmd = match &guard {
+        Some(Guard::Fenced {
+            launcher, before, ..
+        }) => {
+            let mut c = tokio::process::Command::new(launcher);
+            c.args(before).arg(&program);
+            c
+        }
+        _ => tokio::process::Command::new(&program),
+    };
+    cmd.envs(fake_env);
     cmd.arg("-C")
         .arg(cwd)
         .arg("--no-optional-locks")
         // Accented paths verbatim (UTF-8) instead of "\303\251" escapes in diff headers.
         .args(["-c", "core.quotepath=false"])
         // The `core.fsmonitor` of a repository an agent writes (a worktree's `.git`, a nested repository) starts nothing
-        // with the app's rights: a `git status` runs no command of the repository.
-        .args(["-c", "core.fsmonitor=false"])
-        .args(args)
-        .env("GIT_TERMINAL_PROMPT", "0")
+        // with the app's rights. What else a repository starts, its filters and hooks, is the barrier's (`Guard`).
+        .args(["-c", "core.fsmonitor=false"]);
+    match &guard {
+        Some(Guard::Outside {
+            config,
+            env,
+            options,
+        }) => {
+            for (k, v) in config {
+                cmd.arg("-c").arg(format!("{k}={v}"));
+            }
+            cmd.args(after_subcommand(args, options))
+                .envs(env.iter().cloned());
+        }
+        Some(Guard::Fenced { env, .. }) => {
+            cmd.args(args).envs(env.iter().cloned());
+        }
+        Some(Guard::Refused { .. }) | None => {
+            cmd.args(args);
+        }
+    }
+    cmd.env("GIT_TERMINAL_PROMPT", "0")
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    // No console of its own: its outputs are pipes (ESC-40, `proc::DETACHED_PROCESS`).
+    // No console of its own: its outputs are pipes (ESC-40, `proc::DETACHED_PROCESS`). Under the launcher, a console
+    // never shown, which git inherits: without one, Windows would open a window for it.
+    #[cfg(windows)]
+    cmd.creation_flags(if matches!(guard, Some(Guard::Fenced { .. })) {
+        crate::proc::CREATE_NO_WINDOW
+    } else {
+        crate::proc::DETACHED_PROCESS
+    });
+    cmd
+}
+
+/// A git that runs nothing, fails and says `reason` (`Guard::Refused`), by an alias of the command line alone.
+fn refused(
+    program: std::ffi::OsString,
+    env: Vec<(String, String)>,
+    reason: &str,
+) -> tokio::process::Command {
+    let said = reason.replace('\'', "");
+    let mut cmd = tokio::process::Command::new(program);
+    cmd.envs(env)
+        .arg("-c")
+        .arg(format!("alias.escouade-refused=!echo '{said}' >&2; exit 1"))
+        .arg("escouade-refused")
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
     #[cfg(windows)]
     cmd.creation_flags(crate::proc::DETACHED_PROCESS);
     cmd
+}
+
+/// `args` with `options` right after the git command (its first word that is no option).
+pub fn after_subcommand(args: &[&str], options: &[String]) -> Vec<String> {
+    let mut out: Vec<String> = args.iter().map(|a| a.to_string()).collect();
+    if options.is_empty() {
+        return out;
+    }
+    let mut i = 0;
+    while i < args.len() {
+        match args[i] {
+            "-c" | "-C" => i += 2,
+            a if a.starts_with('-') => i += 1,
+            _ => {
+                for (n, o) in options.iter().enumerate() {
+                    out.insert(i + 1 + n, o.clone());
+                }
+                return out;
+            }
+        }
+    }
+    out
 }
 
 /// The program `command` starts instead of git, with its environment, for the tests that make git
@@ -73,6 +324,15 @@ pub static FAKE_GIT: std::sync::Mutex<Option<FakeGit>> = std::sync::Mutex::new(N
 /// A program in git's place (`FAKE_GIT`), and the variables it is started with.
 #[cfg(any(test, feature = "testing"))]
 pub type FakeGit = (std::ffi::OsString, Vec<(String, String)>);
+
+/// The program `command` starts as git, and the variables it adds: `git`, or a test's `FAKE_GIT`.
+fn program_of_git() -> (std::ffi::OsString, Vec<(String, String)>) {
+    #[cfg(any(test, feature = "testing"))]
+    if let Some(fake) = FAKE_GIT.lock().unwrap_or_else(|e| e.into_inner()).clone() {
+        return fake;
+    }
+    ("git".into(), Vec::new())
+}
 
 /// What a git that could not be started at all says: the system's reason (`os error 1455`, the
 /// paging file too small), and the command.
@@ -627,5 +887,105 @@ mod net_env_tests {
         let at = args.iter().position(|a| a == "core.fsmonitor=false");
         assert!(at.is_some_and(|i| args[i - 1] == "-c"), "{args:?}");
         assert_eq!(args.last().map(String::as_str), Some("status"));
+    }
+}
+
+#[cfg(test)]
+mod guard_tests {
+    use super::*;
+
+    /// What goes after the git command (`--receive-pack=…`) lands right after it, the options before it kept.
+    #[test]
+    fn options_go_right_after_the_git_command() {
+        let got = after_subcommand(
+            &["-c", "a=b", "push", "-u", "origin", "x"],
+            &["--receive-pack=r".to_string()],
+        );
+        assert_eq!(
+            got,
+            ["-c", "a=b", "push", "--receive-pack=r", "-u", "origin", "x"]
+        );
+        assert_eq!(after_subcommand(&["status"], &[]), ["status"]);
+    }
+
+    /// Out of the barrier, a fetch or a push from an agent's repository starts nothing it wrote: its hooks, its ssh and
+    /// password commands, its credential helpers, a transport that is a command, its submodules; the user's own helpers
+    /// and ssh command stay, after the list is emptied.
+    #[test]
+    fn a_remote_s_git_out_of_the_barrier_keeps_the_user_s_programs_only() {
+        let theirs = vec![
+            ("credential.helper".to_string(), "manager".to_string()),
+            (
+                "credential.https://example.invalid.helper".to_string(),
+                "store".to_string(),
+            ),
+            ("core.sshcommand".to_string(), "ssh -i cle".to_string()),
+        ];
+        let c = outside_config("D:/app/sans-hooks", &theirs);
+        let at = |k: &str, v: &str| c.iter().position(|(a, b)| a == k && b == v);
+        assert!(at("core.hooksPath", "D:/app/sans-hooks").is_some());
+        assert!(at("core.sshCommand", "ssh -i cle").is_some());
+        assert!(at("core.askPass", "").is_some());
+        assert!(at("protocol.ext.allow", "never").is_some());
+        assert!(at("fetch.recurseSubmodules", "false").is_some());
+        assert!(at("push.gpgSign", "false").is_some());
+        let emptied = at("credential.helper", "").unwrap();
+        assert!(at("credential.helper", "manager").unwrap() > emptied);
+        assert!(at("credential.https://example.invalid.helper", "store").unwrap() > emptied);
+        let none = outside_config("D:/x", &[]);
+        assert!(none.contains(&("core.sshCommand".to_string(), "ssh".to_string())));
+    }
+
+    #[test]
+    fn the_program_on_the_other_side_is_git_s_own_for_every_command_reaching_a_remote() {
+        let up = vec!["--upload-pack=git-upload-pack".to_string()];
+        for cmd in ["fetch", "pull", "ls-remote", "clone"] {
+            assert_eq!(other_side(&[cmd, "origin"], "x"), up, "{cmd}");
+        }
+        assert_eq!(
+            other_side(&["push", "origin", "main"], "git-receive-pack"),
+            ["--receive-pack=git-receive-pack"]
+        );
+        assert!(other_side(&["status"], "x").is_empty());
+
+        // Each remote that names its own, a name with dots or `=` kept whole.
+        let keys =
+            "remote.origin.uploadpack\nremote.a.b=c.receivepack\nremote.origin.receivepack\n";
+        assert_eq!(remotes_of_keys(keys), ["origin", "a.b=c"]);
+    }
+
+    /// A git the core refuses runs nothing of what it was asked: it fails at once and says why.
+    #[test]
+    fn a_refused_git_fails_and_says_why() {
+        let dir = std::env::temp_dir().join(format!("escouade-refus-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let cwd = dir.to_string_lossy().into_owned();
+        let at = cwd.clone();
+        add_guard(std::sync::Arc::new(move |c: &str, _: &[&str]| {
+            if c == at {
+                Said::Guard(Guard::Refused {
+                    reason: "refused by the test".to_string(),
+                })
+            } else {
+                Said::Nothing
+            }
+        }));
+        let cmd = command(&cwd, &["fetch", "origin"]);
+        let std = cmd.as_std();
+        let args: Vec<String> = std
+            .get_args()
+            .map(|a| a.to_string_lossy().into_owned())
+            .collect();
+        assert!(
+            !args.iter().any(|a| a == "fetch" || a == "origin"),
+            "{args:?}"
+        );
+        let out = std::process::Command::new(std.get_program())
+            .args(std.get_args())
+            .output()
+            .unwrap();
+        assert!(!out.status.success());
+        assert!(String::from_utf8_lossy(&out.stderr).contains("refused by the test"));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

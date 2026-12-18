@@ -108,6 +108,9 @@ pub struct Places {
     /// What serves other sets only: the accounts reserved to their projects, and the harness folder of each of their
     /// agents (`DataDir::agent_home`). Refused whole, the same for the whole set.
     pub elsewhere: Vec<PathBuf>,
+    /// Ce qu'il lit sans l'écrire dans ses dossiers « bas » (`git_kept`) : ce par quoi git lancerait un programme d'après
+    /// le dépôt (sa configuration, ses hooks…) ou lirait les objets d'un autre dépôt (`objects/info`).
+    pub kept: Vec<PathBuf>,
 }
 
 /// La barrière d'un agent : ce qu'Escouade pose pour son ensemble. Vide sans projet privé.
@@ -121,11 +124,17 @@ pub struct Barrier {
     pub readable: Vec<PathBuf>,
     /// Les dossiers étiquetés « bas » : où l'agent écrit.
     pub low: Vec<PathBuf>,
+    /// Ce qui reste refusé en écriture à l'ensemble sous un dossier « bas » (`Places::kept`) : une règle explicite sur
+    /// lui (écrire, effacer, changer ses droits) et sur son dossier (en effacer un enfant), jamais l'héritage seul.
+    pub kept: Vec<PathBuf>,
 }
 
 impl Barrier {
     pub fn is_empty(&self) -> bool {
-        self.deny.is_empty() && self.low.is_empty() && self.readable.is_empty()
+        self.deny.is_empty()
+            && self.low.is_empty()
+            && self.readable.is_empty()
+            && self.kept.is_empty()
     }
 
     /// Si `path` est refusé à l'ensemble par cette barrière (sans compter `readable`).
@@ -536,6 +545,7 @@ fn derive_with(g: &Ground, p: &Places, guard: &Guard, strict: bool) -> Result<Ba
         deny,
         readable: Vec::new(),
         low: Vec::new(),
+        kept: Vec::new(),
     };
     barrier.readable = p
         .readable
@@ -559,7 +569,38 @@ fn derive_with(g: &Ground, p: &Places, guard: &Guard, strict: bool) -> Result<Ba
             barrier.low.push(f.clone());
         }
     }
+    for k in &p.kept {
+        if !barrier.kept.iter().any(|x| key_of(x) == key_of(k)) {
+            barrier.kept.push(k.clone());
+        }
+    }
     Ok(barrier)
+}
+
+/// Ce qu'un agent dont le dossier tient le dossier git `git_dir` (celui d'un dépôt, ou le dossier commun de ses
+/// worktrees) lit sans l'écrire (`Places::kept`) : sa configuration et celle de son worktree principal, ses hooks,
+/// `info` (`exclude`, `attributes`), `packed-refs`, ses sous-modules (`modules`), et `objects/info` (`alternates` :
+/// les objets d'un autre dépôt, qu'un git hors de la barrière lirait).
+pub fn git_kept(git_dir: &Path) -> Vec<PathBuf> {
+    let mut kept: Vec<PathBuf> = [
+        "config",
+        "config.worktree",
+        "hooks",
+        "info",
+        "packed-refs",
+        "modules",
+    ]
+    .iter()
+    .map(|n| git_dir.join(n))
+    .collect();
+    kept.push(git_dir.join("objects").join("info"));
+    kept
+}
+
+/// Si le chemin gardé `p` (`git_kept`) est un dossier : fait comme tel quand il manque.
+pub fn kept_is_dir(p: &Path) -> bool {
+    p.file_name()
+        .is_some_and(|n| ["hooks", "info", "modules"].iter().any(|d| n == *d))
 }
 
 /// Ce que la barrière a posé sur un chemin (`Register`).
@@ -585,12 +626,25 @@ pub enum Posed {
         was: Option<String>,
         at: i64,
     },
+    /// Le refus d'écrire pour `sid` sur un chemin gardé (`Barrier::kept`), ou, `parent`, celui d'en effacer un enfant
+    /// sur son dossier ; `owner_rights` : l'ACE `OWNER RIGHTS` posée avec lui.
+    #[serde(rename_all = "camelCase")]
+    Kept {
+        path: PathBuf,
+        sid: String,
+        parent: bool,
+        owner_rights: bool,
+        at: i64,
+    },
 }
 
 impl Posed {
     pub fn path(&self) -> &Path {
         match self {
-            Posed::Deny { path, .. } | Posed::Read { path, .. } | Posed::Low { path, .. } => path,
+            Posed::Deny { path, .. }
+            | Posed::Read { path, .. }
+            | Posed::Low { path, .. }
+            | Posed::Kept { path, .. } => path,
         }
     }
 
@@ -602,6 +656,9 @@ impl Posed {
             } => (0, key_of(path), sid.clone(), Some(*scope)),
             Posed::Read { path, sid, .. } => (1, key_of(path), sid.clone(), None),
             Posed::Low { path, .. } => (2, key_of(path), String::new(), None),
+            Posed::Kept {
+                path, sid, parent, ..
+            } => (3 + *parent as u8, key_of(path), sid.clone(), None),
         }
     }
 }
@@ -707,6 +764,8 @@ pub struct Wanted {
     deny: Vec<(String, String, Scope)>,
     sids: Vec<String>,
     low: Vec<String>,
+    /// Les chemins gardés (`Barrier::kept`) et leurs dossiers (`true`), par ensemble.
+    kept: Vec<(String, String, bool)>,
     /// Les ensembles dont la barrière d'un agent n'a pas pu se dériver : tout ce qui est noté pour eux reste.
     unsure: Vec<String>,
 }
@@ -729,6 +788,12 @@ impl Wanted {
             self.deny.push((key_of(&d.path), b.sid.clone(), d.scope));
         }
         self.low.extend(b.low.iter().map(|l| key_of(l)));
+        for k in &b.kept {
+            self.kept.push((key_of(k), b.sid.clone(), false));
+            if let Some(dir) = k.parent() {
+                self.kept.push((key_of(dir), b.sid.clone(), true));
+            }
+        }
     }
 
     /// La barrière d'un agent de l'ensemble `sid` ne s'est pas dérivée : rien de ce qui est noté pour lui ni des
@@ -759,6 +824,16 @@ impl Wanted {
             }
             Posed::Read { sid, .. } => self.unsure.contains(sid) || self.sids.contains(sid),
             Posed::Low { path, .. } => !self.unsure.is_empty() || self.low.contains(&key_of(path)),
+            Posed::Kept {
+                path, sid, parent, ..
+            } => {
+                let key = key_of(path);
+                self.unsure.contains(sid)
+                    || self
+                        .kept
+                        .iter()
+                        .any(|(k, s, p)| *k == key && s == sid && p == parent)
+            }
         }
     }
 }

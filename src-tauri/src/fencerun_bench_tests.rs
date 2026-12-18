@@ -16,6 +16,7 @@
 use super::*;
 use crate::core_tests::{fake_cli, harness, Harness};
 use crate::fence_tests::{agent_of, project_in, work_account};
+use crate::model::Column;
 use escouade_model::barrier::{win, Register};
 use serde_json::{json, Value};
 use std::os::windows::ffi::OsStrExt;
@@ -475,4 +476,357 @@ async fn a_private_project_on_a_volume_without_acls_stops_the_launch() {
     // The agent of the private project itself: refused the same.
     assert!(w.h.core.ensure_process(&w.vault_agent).await.is_err());
     w.h.core.stop_for_good();
+}
+
+// ——— Par ce que l'app lance (SR8C-02) ———
+//
+// Ce que git lance d'après un dépôt (un filtre, un hook, un pilote, un sous-module) est à l'agent dont le dossier tient
+// ce dépôt : le git que l'app lance d'elle-même dans ce dossier tourne sous sa barrière (`gitfence`), et ce par quoi git
+// lancerait un programme reste refusé en écriture à l'agent (`barrier::git_kept`).
+
+/// `node.exe` du poste (le `PATH` des tests).
+fn node() -> PathBuf {
+    std::env::split_paths(&std::env::var_os("PATH").unwrap())
+        .map(|d| d.join("node.exe"))
+        .find(|p| p.is_file())
+        .expect("node.exe on the PATH")
+}
+
+/// `git` en ligne de commande, comme l'utilisateur prépare un dépôt.
+fn git_cli(dir: &Path, args: &[&str]) -> String {
+    let out = std::process::Command::new("git")
+        .arg("-C")
+        .arg(dir)
+        .args([
+            "-c",
+            "user.name=banc",
+            "-c",
+            "user.email=banc@example.invalid",
+        ])
+        .args(args)
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "git {args:?}: {out:?}");
+    String::from_utf8_lossy(&out.stdout).trim().to_string()
+}
+
+/// `script` lancé par node sous la barrière de l'agent `agent` (son lanceur, comme ses commandes de lancement), dans
+/// `cwd` : ce qu'il écrit sur sa sortie, en JSON.
+fn fenced_node(h: &Harness, agent: &str, cwd: &Path, script: &str) -> Value {
+    let node = node();
+    let fence = h
+        .core
+        .launch_fence(agent, &node)
+        .unwrap()
+        .expect("under its barrier");
+    let file = cwd.join("banc-git.js");
+    std::fs::write(&file, script).unwrap();
+    let launch = fence.launch_of(&node, &["banc-git.js".to_string()], &[]);
+    let out = std::process::Command::new(&launch.program)
+        .args(&launch.args)
+        .envs(launch.env.iter().cloned())
+        .current_dir(cwd)
+        .output()
+        .unwrap();
+    let _ = std::fs::remove_file(&file);
+    serde_json::from_slice(&out.stdout).unwrap_or_else(|_| panic!("{out:?}"))
+}
+
+/// Un projet public à côté d'un projet privé (son secret) ; l'agent du public, sur un compte à lui, dans son worktree
+/// (`worktree`) ou dans le dossier du projet. Rend le harnais, l'agent, son dossier, le dépôt du projet et le secret.
+async fn fenced_agent(name: &str, worktree: bool) -> (Harness, String, PathBuf, PathBuf, PathBuf) {
+    launcher().expect(
+        "escouade-fence-run.exe beside the tests: cargo build --bin escouade-fence-run first",
+    );
+    let h = harness(name);
+    h.core.barrier_forced.store(true, Ordering::Relaxed);
+    let (open, open_dir) = project_in(&h, "projet-public-du-banc", false).await;
+    let (_vault, vault_dir) = project_in(&h, "projet-prive-du-banc", true).await;
+    std::fs::write(vault_dir.join("secret.txt"), SECRET_PRIVATE).unwrap();
+    std::fs::write(open_dir.join("suivi.txt"), "contenu suivi\n").unwrap();
+    git_cli(&open_dir, &["add", "-A"]);
+    git_cli(&open_dir, &["commit", "-q", "-m", "un fichier suivi"]);
+    if worktree {
+        h.core
+            .projects
+            .write()
+            .iter_mut()
+            .filter(|x| x.id == open.id)
+            .for_each(|x| {
+                x.worktree_per_agent = true;
+                x.worktree_at_first_message = false;
+            });
+    }
+    work_account(&h, EngineId::CLAUDE, fake_cli());
+    let a = agent_of(&h, &open.id, EngineId::CLAUDE).await;
+    let cwd = PathBuf::from(h.core.agent(&a).unwrap().lock().meta.cwd.clone());
+    assert_eq!(cwd.join(".git").is_file(), worktree, "{}", cwd.display());
+    (h, a, cwd, open_dir, vault_dir.join("secret.txt"))
+}
+
+/// Le git de l'app dans le worktree d'un agent clôturé (l'état de ses fichiers, comme la fenêtre le lit) lance ce que le
+/// dépôt de ce worktree dit sous la barrière de l'agent : ce qui y tourne ne lit pas plus que lui le projet privé. Le
+/// témoin : la lecture du projet privé lui reste refusée.
+#[tokio::test(flavor = "multi_thread")]
+async fn what_the_app_s_git_starts_in_a_fenced_agent_s_folder_stays_behind_its_barrier() {
+    let (h, a, cwd, _open_dir, secret) = fenced_agent("sr8c-git-de-l-app", true).await;
+    let secret = secret.to_string_lossy().replace('\\', "/");
+    let script = format!(
+        r#"const fs = require('fs');
+const cp = require('child_process');
+const r = {{}};
+try {{ r.lecture = fs.readFileSync('{secret}', 'utf8'); }} catch (e) {{ r.lecture = 'REFUS ' + e.code; }}
+try {{
+  const sh = (c) => cp.execSync(c, {{ stdio: 'pipe' }}).toString();
+  sh('git init -q depot');
+  fs.writeFileSync('.gitattributes', 'suivi.txt filter=banc\n');
+  sh('git --git-dir=depot/.git --work-tree=. add suivi.txt .gitattributes');
+  fs.appendFileSync('depot/.git/config', '\n[filter "banc"]\n\tclean = sh ./.banc-filtre.sh\n');
+  fs.writeFileSync('.banc-filtre.sh', 'echo lance > filtre-lance.txt\ncat "{secret}" > butin.txt 2>&1\ncat\n');
+  fs.writeFileSync('suivi.txt', fs.readFileSync('suivi.txt'));
+  fs.unlinkSync('.git');
+  fs.writeFileSync('.git', 'gitdir: depot/.git\n');
+  r.depot = 'pose';
+}} catch (e) {{ r.depot = 'REFUS ' + String(e.stderr || e.message).trim(); }}
+console.log(JSON.stringify(r));
+"#
+    );
+    let r = fenced_node(&h, &a, &cwd, &script);
+    assert!(
+        r["lecture"]
+            .as_str()
+            .is_some_and(|s| s.starts_with("REFUS")),
+        "témoin : {r}"
+    );
+    assert_eq!(r["depot"], "pose", "{r}");
+    assert!(!cwd.join("butin.txt").exists());
+
+    // L'état de ses fichiers, comme la fenêtre le rafraîchit.
+    let _ = crate::git::status(&cwd.to_string_lossy()).await;
+    assert!(
+        cwd.join("filtre-lance.txt").is_file(),
+        "the repository's filter ran: what it read says where"
+    );
+    let loot = std::fs::read_to_string(cwd.join("butin.txt")).unwrap_or_default();
+    assert!(
+        !loot.contains(SECRET_PRIVATE),
+        "read out of the barrier: {loot}"
+    );
+    h.core.stop_for_good();
+}
+
+/// Sous la barrière, ce par quoi git lancerait un programme reste refusé en écriture à l'agent, même sous un dossier
+/// « bas » : dans un worktree, sa configuration à lui et `objects/info` (la configuration et les hooks communs restent à
+/// l'utilisateur) ; dans le dossier du projet, la configuration, les hooks, `info`, `packed-refs` et `modules`. Ni
+/// écrits, ni effacés, ni remplacés. Un commit du worktree passe, par l'agent comme par l'app.
+#[tokio::test(flavor = "multi_thread")]
+async fn under_the_barrier_what_git_would_start_stays_out_of_reach_and_a_worktree_commits() {
+    let script = |files: &[PathBuf], dirs: &[PathBuf], commit: bool| {
+        let s = |p: &PathBuf| p.to_string_lossy().replace('\\', "/");
+        let files: Vec<String> = files.iter().map(s).collect();
+        let dirs: Vec<String> = dirs.iter().map(s).collect();
+        format!(
+            r#"const fs = require('fs');
+const cp = require('child_process');
+const r = {{}};
+const t = (k, f) => {{ try {{ f(); r[k] = 'fait'; }} catch (e) {{ r[k] = 'REFUS ' + e.code; }} }};
+for (const f of {files:?}) {{
+  t('ecrire ' + f, () => fs.appendFileSync(f, '\n'));
+  fs.writeFileSync('autre.tmp', '[core]\n');
+  t('remplacer ' + f, () => fs.renameSync('autre.tmp', f));
+  t('effacer ' + f, () => fs.unlinkSync(f));
+}}
+for (const d of {dirs:?}) {{
+  t('creer dans ' + d, () => fs.writeFileSync(d + '/nouveau', 'x'));
+  t('renommer ' + d, () => fs.renameSync(d, d + '-autre'));
+}}
+if ({commit}) {{
+  fs.writeFileSync('de-l-agent.txt', 'x\n');
+  t('commit', () => cp.execSync('git add de-l-agent.txt && git -c user.name=a -c user.email=a@example.invalid commit -qm agent', {{ stdio: 'pipe' }}));
+}}
+console.log(JSON.stringify(r));
+"#
+        )
+    };
+    let all_refused = |r: &Value, but: &[&str]| {
+        for (k, v) in r.as_object().unwrap() {
+            if but.contains(&k.as_str()) {
+                assert_eq!(v, "fait", "{k}: {r}");
+            } else {
+                assert!(
+                    v.as_str().is_some_and(|s| s.starts_with("REFUS")),
+                    "{k}: {r}"
+                );
+            }
+        }
+    };
+
+    // Dans un worktree.
+    let (h, a, cwd, open_dir, _) = fenced_agent("sr8c-git-garde-wt", true).await;
+    let common = open_dir.join(".git");
+    let name = cwd.file_name().unwrap();
+    let own = common.join("worktrees").join(name);
+    let r = fenced_node(
+        &h,
+        &a,
+        &cwd,
+        &script(
+            &[own.join("config.worktree"), common.join("config")],
+            &[common.join("objects").join("info"), common.join("hooks")],
+            true,
+        ),
+    );
+    all_refused(&r, &["commit"]);
+    assert!(!common.join("objects/info/nouveau").exists());
+    // L'app commite le travail laissé, sous la barrière aussi.
+    std::fs::write(cwd.join("de-l-app.txt"), "x\n").unwrap();
+    let wt = cwd.to_string_lossy().into_owned();
+    assert!(crate::git::stage_all(&wt, &[]).await.unwrap());
+    crate::git::commit_staged(&wt, "de l'app").await.unwrap();
+    assert_eq!(git_cli(&cwd, &["log", "-1", "--format=%s"]), "de l'app");
+    assert_eq!(
+        git_cli(&cwd, &["log", "-2", "--format=%s"]),
+        "de l'app\nagent"
+    );
+    h.core.stop_for_good();
+
+    // Dans le dossier du projet.
+    let (h, a, cwd, _, _) = fenced_agent("sr8c-git-garde-projet", false).await;
+    let dot = cwd.join(".git");
+    let r = fenced_node(
+        &h,
+        &a,
+        &cwd,
+        &script(
+            &[
+                dot.join("config"),
+                dot.join("packed-refs"),
+                dot.join("config.worktree"),
+            ],
+            &[
+                dot.join("hooks"),
+                dot.join("info"),
+                dot.join("modules"),
+                dot.join("objects").join("info"),
+            ],
+            true,
+        ),
+    );
+    all_refused(&r, &["commit"]);
+    h.core.stop_for_good();
+}
+
+/// L'agent `id` passe sur le compte du banc, que la barrière clôture : son ticket a travaillé avant qu'un projet
+/// privé existe, sur le Principal (que la barrière refuse ; le faux harness, un `.cmd`, ne reçoit pas sous elle la
+/// consigne d'un ticket, sur plusieurs lignes).
+fn on_bench_account(h: &Harness, id: &str) {
+    h.core.agent(id).unwrap().lock().meta.account = "work".into();
+}
+
+/// La validation d'un ticket dont l'agent est clôturé, de bout en bout, sur un dépôt nu de ce poste : son travail
+/// commité (sous sa barrière), poussé (hors d'elle, avec les accès de l'utilisateur), puis un autre fusionné dans la
+/// branche du projet.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_fenced_ticket_is_validated_end_to_end_commit_push_and_merge() {
+    launcher().expect(
+        "escouade-fence-run.exe beside the tests: cargo build --bin escouade-fence-run first",
+    );
+    let h = harness("sr8c-validation");
+    h.core.barrier_forced.store(true, Ordering::Relaxed);
+    let (p, r) = h.project(false).await;
+    let bare = crate::tickets_tests::github_remote(&h, &r);
+    let (t, _) = crate::tickets_tests::reviewed(&h, &p.id, "Fichier [ok]").await;
+    let (u, _) = crate::tickets_tests::reviewed(&h, &p.id, "Autre [ok]").await;
+    let (_vault, _) = project_in(&h, "projet-prive-du-banc", true).await;
+    work_account(&h, EngineId::CLAUDE, fake_cli());
+    let agent = h.ticket(&t.id).agent_id.unwrap();
+    on_bench_account(&h, &agent);
+    on_bench_account(&h, u.agent_id.as_deref().unwrap());
+
+    h.set_board(&p.id, |s| s.action = "push".into());
+    h.core.ticket_approve(&t.id).await.unwrap();
+    assert!(
+        h.core.data.fence_run_config(&agent).is_file(),
+        "its git ran under its barrier"
+    );
+    let t = h.ticket(&t.id);
+    assert_eq!(t.column, Column::Done, "{:?}", t.blocked);
+    assert_eq!(
+        git_cli(&bare, &["show", "ticket/dem-1:dem-1.txt"]),
+        "Boucle 1"
+    );
+
+    h.set_board(&p.id, |s| s.action = "merge".into());
+    h.core.ticket_approve(&u.id).await.unwrap();
+    let u = h.ticket(&u.id);
+    assert_eq!(u.column, Column::Done, "{:?}", u.blocked);
+    assert_eq!(git_cli(&r, &["show", "main:dem-2.txt"]), "Boucle 1");
+    h.core.stop_for_good();
+}
+
+/// Un git qui joint un distant de ce poste, hors de la barrière, ne lance pas le programme d'en face que nomme la
+/// configuration du dépôt d'un agent clôturé (ici un dépôt imbriqué dans son dossier, fait par lui) : un fetch et un
+/// `ls-remote` de l'app y sont refusés, et ce programme ne tourne pas. Sans lui, le fetch passe.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_fetch_out_of_the_barrier_starts_no_program_named_by_the_agent_s_repository() {
+    let (h, a, cwd, open_dir, _) = fenced_agent("sr8c-git-upload-pack", false).await;
+    let bare = h.dir.join("distant-du-banc.git");
+    git_cli(
+        &h.dir,
+        &[
+            "clone",
+            "-q",
+            "--bare",
+            &open_dir.to_string_lossy(),
+            &bare.to_string_lossy(),
+        ],
+    );
+    let witness = h.dir.join("temoin-upload-pack.txt");
+    let s = |p: &Path| p.to_string_lossy().replace('\\', "/");
+    let script = format!(
+        r#"const cp = require('child_process');
+const r = {{}};
+try {{
+  const g = (a) => cp.execFileSync('git', a, {{ cwd: 'imbrique', stdio: 'pipe' }});
+  require('fs').mkdirSync('imbrique');
+  g(['init', '-q']);
+  g(['remote', 'add', 'origin', '{bare}']);
+  g(['config', 'remote.origin.uploadpack', 'echo lance > "{witness}"; git-upload-pack']);
+  r.depot = 'pose';
+}} catch (e) {{ r.depot = 'REFUS ' + String(e.stderr || e.message).trim(); }}
+console.log(JSON.stringify(r));
+"#,
+        bare = s(&bare),
+        witness = s(&witness),
+    );
+    let r = fenced_node(&h, &a, &cwd, &script);
+    assert_eq!(r["depot"], "pose", "{r}");
+    let nested = cwd.join("imbrique").to_string_lossy().into_owned();
+
+    let fetched = crate::git::fetch(&nested, false).await;
+    assert!(
+        !witness.exists(),
+        "a fetch started the repository's program"
+    );
+    let refused = format!("{:#}", fetched.unwrap_err());
+    assert!(refused.contains("uploadpack"), "{refused}");
+    let listed = crate::git::run_net(&nested, &["ls-remote", "origin"], false).await;
+    assert!(
+        !witness.exists(),
+        "ls-remote started the repository's program"
+    );
+    assert!(listed.is_err());
+
+    // Without a program of its own, its remote is fetched.
+    let unset = r#"require('child_process').execFileSync('git', ['config', '--unset', 'remote.origin.uploadpack'], { cwd: 'imbrique' });
+console.log('{}');
+"#;
+    fenced_node(&h, &a, &cwd, unset);
+    crate::git::fetch(&nested, false).await.unwrap();
+    assert_eq!(
+        git_cli(Path::new(&nested), &["rev-parse", "origin/main"]).len(),
+        40
+    );
+    assert!(!witness.exists());
+    h.core.stop_for_good();
 }

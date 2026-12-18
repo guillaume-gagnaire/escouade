@@ -6,6 +6,7 @@ To write an entry: one or two short sentences, for a human reader. What they can
 
 ## [Unreleased]
 
+- Private project, on Windows: what the app runs with git in a fenced agent’s folder (its files’ state, its commits, the validation of its ticket) runs behind its barrier, and a push or a fetch runs nothing its repository asks for.
 - Security, Claude Code: in Plan and Auto, every Escouade tool that acts (approve, delete, start, stop, answer for you…) waits for your answer on a card, except for the squad lead you chose for the project; reads still go through without one.
 - Security, team server: on a new server, a stranger’s wrong tries no longer block the owner’s claim code.
 - Security, servers: when a device leaves of itself, the other computers are told, with the devices paired from it that remain and the gesture to remove them.
