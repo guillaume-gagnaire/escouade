@@ -329,7 +329,7 @@ export async function reviewQueue(db: Db, dir: string, keys: readonly PublicKey[
 
   const byPlugin = new Map<string, typeof rows>();
   for (const r of rows) byPlugin.set(r.plugin.id, [...(byPlugin.get(r.plugin.id) ?? []), r]);
-  const verifiedOf = (r: (typeof rows)[number]) => verifiedBy(signed, list, r.plugin.id, r.v.version!, r.v.versionSha256);
+  const verifiedOf = (r: (typeof rows)[number]) => verifiedBy(signed, list, keys, r.plugin.id, r.v.version!, r.v.versionSha256);
 
   const line = async (r: (typeof rows)[number]): Promise<QueueVersion> => {
     const all = (byPlugin.get(r.plugin.id) ?? []).filter((x) => compareVersions(x.v.version!, r.v.version!) < 0);

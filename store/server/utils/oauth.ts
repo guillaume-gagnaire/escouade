@@ -544,14 +544,15 @@ export async function revokeApp(db: Db, account: Account, ref: unknown, now = ne
   return done.length > 0;
 }
 
-/** Forgets what has outlived its time: requests, codes and tokens past their end, grants dead a day, clients unused. */
+/**
+ * Forgets what has outlived its time: requests, codes and tokens past their end, grants dead a day, clients unused. A
+ * used code or refresh token stays until its own end, not a day: used again while it could still be taken, it is known
+ * as reused and its grant goes, rather than refused as unknown with its grant left standing.
+ */
 export async function purgeOAuth(db: Db, now = new Date()) {
   const dayAgo = new Date(now.getTime() - 86_400_000);
   const r = await db.delete(oauthRequests).where(lt(oauthRequests.expiresAt, now)).returning({ id: oauthRequests.id });
-  const t = await db
-    .delete(oauthTokens)
-    .where(or(lt(oauthTokens.expiresAt, now), and(isNotNull(oauthTokens.usedAt), lt(oauthTokens.usedAt, dayAgo))))
-    .returning({ id: oauthTokens.id });
+  const t = await db.delete(oauthTokens).where(lt(oauthTokens.expiresAt, now)).returning({ id: oauthTokens.id });
   const g = await db
     .delete(oauthGrants)
     .where(

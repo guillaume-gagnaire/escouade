@@ -2,7 +2,7 @@
 title: "Le serveur MCP du store : gérer ses plugins depuis un agent"
 subject: "store"
 sources: ["docs/STORE.md","store/server/utils/oauth.ts","store/server/utils/mcp.ts"]
-tickets: ["ESC-317","ESC-353","ESC-953"]
+tickets: ["ESC-317","ESC-353","ESC-953","ESC-954"]
 decisions: [27,103]
 compared: null
 ---
@@ -18,7 +18,7 @@ Un auteur (et d'abord le chef d'escouade, pour les plugins `dev.escouade.*`) gè
 - Enregistrement dynamique (RFC 7591) de clients publics seulement ; adresses de retour en `https` ou en `http` sur la boucle locale ; nom du client nettoyé et montré comme le nom qu'il se donne.
 - PKCE S256 obligatoire ; indicateur de ressource (RFC 8707) : un jeton ne vaut que pour `<store>/mcp`.
 - Connexion par la connexion GitHub du site, puis page de consentement `/oauth/consent` en français ou en anglais (selon `ui_locales` ou le navigateur) : le client, le compte, ce qu'il pourra faire, ce qu'il ne fera jamais. Le retour porte `iss` (RFC 9207). La CSP de cette page n'ajoute à `form-action` que l'origine de retour du client.
-- Jetons d'accès d'une heure, de rafraîchissement de 30 jours et tournants ; un code ou un jeton de rafraîchissement présenté deux fois révoque toute l'autorisation. La base ne garde que leurs empreintes. Révocation par le client (RFC 7009) ou par l'auteur.
+- Jetons d'accès d'une heure, de rafraîchissement de 30 jours et tournants ; un code ou un jeton de rafraîchissement présenté deux fois révoque toute l'autorisation. Un jeton usé reste connu jusqu'à sa propre échéance (la purge de la nuit n'efface que les jetons échus) : un second usage dans ses 30 jours est toujours reconnu. La base ne garde que leurs empreintes. Révocation par le client (RFC 7009) ou par l'auteur.
 - Portées : `author` pour tout compte ; `review` aux seuls comptes de `STORE_ADMINS`, demandée et montrée à part, relue à chaque appel. Un non-administrateur qui la demande reçoit `author` seule.
 - « Applications connectées » dans l'espace de l'auteur : chaque client, ses portées, son dernier usage, ses dernières actions, « Déconnecter ». Un compte supprimé perd toutes ses autorisations.
 

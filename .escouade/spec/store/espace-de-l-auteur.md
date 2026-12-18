@@ -2,7 +2,7 @@
 title: "L'espace de l'auteur du store (/account)"
 subject: "store"
 sources: ["docs/STORE.md §2.2","design/store-account/INVENTAIRE.md","design/store-account/a-modal.png","store/app/components/StoreAccount.vue","store/app/components/StoreDialog.vue"]
-tickets: ["ESC-229","ESC-232","ESC-318","ESC-929","ESC-952","ESC-953"]
+tickets: ["ESC-229","ESC-232","ESC-318","ESC-929","ESC-952","ESC-953","ESC-954"]
 decisions: [28]
 compared: null
 ---
@@ -36,3 +36,4 @@ Détail des actions : `docs/STORE.md` §2.2 (il fait foi). Inventaire des états
 - **Téléphone** : une feuille qui monte du bas, de toute la largeur ; ouvrir le transfert ou la suppression met le focus dans son champ.
 - La notice d'une action va dans la modale quand elle est ouverte, sinon en haut de la page.
 - Français et anglais (`store/app/data/account.ts`).
+- **La purge** d'un plugin supprimé depuis 30 jours (chaque nuit) efface ses versions et leurs fichiers : archives, binaires, captures, icônes, images de la documentation. Un fichier qu'une autre version garde reste, de ce plugin ou d'un autre : les fichiers sont rangés par leur contenu, et deux plugins qui montrent la même image la partagent.

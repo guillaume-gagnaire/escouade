@@ -650,8 +650,9 @@ export async function restorePlugin(db: Db, account: Account, id: string, how: T
 }
 
 /**
- * What the nightly purge does of the plugins deleted 30 days ago: their versions and their kept files go (a file
- * another version still uses stays), the plugin's row stays, emptied, its id reserved, the numbers it used kept.
+ * What the nightly purge does of the plugins deleted 30 days ago: their versions and their kept files go (archives,
+ * binaries, screenshots, icons, images of the README; a file another version still uses stays, whichever plugin it
+ * is), the plugin's row stays, emptied, its id reserved, the numbers it used kept.
  */
 export async function purgeDeleted(db: Db, archives: string, now = new Date()): Promise<{ plugins: number; files: number }> {
   const due = await db
@@ -667,6 +668,11 @@ export async function purgeDeleted(db: Db, archives: string, now = new Date()): 
       for (const b of Object.values((v.binaries ?? {}) as Record<string, { name: string; sha256: string }>))
         kept.set(b.sha256, /\.(tar\.gz|tgz|zip|tar\.xz|tar\.zst|exe)$/i.exec(b.name)?.[0].toLowerCase() ?? '.bin');
       for (const s of v.screenshots ?? []) kept.set(s.sha256, `.${s.format === 'jpeg' ? 'jpg' : s.format}`);
+      for (const sha of Object.values(v.icon ?? {})) kept.set(sha, '.png');
+      for (const name of v.docs?.images ?? []) {
+        const m = /^([0-9a-f]{64})(\.[a-z]+)$/.exec(name);
+        if (m) kept.set(m[1]!, m[2]!);
+      }
     }
     const used = new Set(
       list
@@ -695,7 +701,11 @@ export async function purgeDeleted(db: Db, archives: string, now = new Date()): 
   return { plugins: due.length, files };
 }
 
-/** Whether another version still holds a kept file (two versions of the same commit share their archive). */
+/**
+ * Whether another version still holds a kept file. Files are kept by their content: two versions of the same commit
+ * share their archive, and two plugins that show the same image (an icon, a screenshot, an image of a README) share its
+ * file, whatever each makes of it.
+ */
 async function stillUsed(db: Db, sha: string): Promise<boolean> {
   const [r] = await db
     .select({ n: sql<number>`count(*)::int` })
@@ -703,7 +713,9 @@ async function stillUsed(db: Db, sha: string): Promise<boolean> {
     .where(
       sql`${versions.archiveSha256} = ${sha}
         or exists (select 1 from jsonb_each(coalesce(${versions.binaries}, '{}'::jsonb)) b where b.value->>'sha256' = ${sha})
-        or exists (select 1 from jsonb_array_elements(coalesce(${versions.screenshots}, '[]'::jsonb)) s where s->>'sha256' = ${sha})`,
+        or exists (select 1 from jsonb_array_elements(coalesce(${versions.screenshots}, '[]'::jsonb)) s where s->>'sha256' = ${sha})
+        or ${versions.icon}->>'256' = ${sha} or ${versions.icon}->>'64' = ${sha}
+        or exists (select 1 from jsonb_array_elements_text(coalesce(${versions.docs}->'images', '[]'::jsonb)) i where split_part(i, '.', 1) = ${sha})`,
     );
   return (r?.n ?? 0) > 0;
 }

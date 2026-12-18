@@ -133,7 +133,7 @@ export async function buildCatalog(db: Db, now = new Date(), keys: readonly Publ
     const binaries = (v.binaries ?? {}) as Record<string, Binary>;
     const paths = filePaths(plugin.id, version);
     const unverify = revoked(list, plugin.id, version, 'unverify');
-    const sig = verifiedBy(signed, list, plugin.id, version, v.versionSha256);
+    const sig = verifiedBy(signed, list, keys, plugin.id, version, v.versionSha256);
     const entry: CatalogVersion = {
       version,
       published_at: v.publishedAt!.toISOString(),

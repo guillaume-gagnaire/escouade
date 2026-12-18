@@ -206,7 +206,7 @@ const disabled = (ctx: Context, r: Row) => !!revoked(ctx.list, r.plugin.id, r.ve
 
 /** The signature that makes a row's version verified (STORE-8), or null. */
 const signedOf = (ctx: Context, r: { plugin: { id: string }; version: { version: string | null; versionSha256: string | null } }) =>
-  verifiedBy(ctx.signed, ctx.list, r.plugin.id, r.version.version!, r.version.versionSha256);
+  verifiedBy(ctx.signed, ctx.list, service.keys, r.plugin.id, r.version.version!, r.version.versionSha256);
 
 /** Where a version stands: verified once signed, else asked for review, or not. */
 const trustOf = (ctx: Context, r: Row): Trust => (signedOf(ctx, r) ? 'verified' : r.version.review ? 'review' : 'unverified');

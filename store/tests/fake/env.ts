@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { testKey } from './minisign.mjs';
@@ -33,6 +33,12 @@ export const E2E_FIRST_PARTY_REPO = `${E2E_CHEF_LOGIN}/escouade-app`;
  * the same for the runner and its workers; its public half is the store's STORE_KEYS_DIR during the run, as the backup
  * (`backup.pub`: every role, ESC-592), since the runs seal plugins of the first hand and third parties' alike.
  */
+/** The id of the end-to-end tests' key, as the store names it (its `backup.pub`): seeded seals are in its name. */
+export function e2eKeyId(): string {
+  const line = readFileSync(join(e2eKey().keys, 'backup.pub'), 'utf8').trim().split(/\r?\n/).at(-1)!;
+  return Buffer.from(line, 'base64').subarray(2, 10).reverse().toString('hex').toUpperCase();
+}
+
 export function e2eKey(): { dir: string; keys: string; secret: string } {
   const dir = join(tmpdir(), 'escouade-store-e2e-key-2');
   const keys = join(dir, 'keys');

@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { seedCatalog } from '../fake/catalog.mjs';
-import { FAKE_GITHUB } from '../fake/env';
+import { e2eKeyId, FAKE_GITHUB } from '../fake/env';
 
 // The public pages (STORE-4) on the built server, with plugins published straight into the base: the home page, the
 // search, a plugin's page (its README rendered and cut down, its image copied, its permissions in words, its versions,
@@ -19,7 +19,7 @@ test.describe.configure({ mode: 'serial' });
 
 let seeded: Awaited<ReturnType<typeof seedCatalog>>;
 test.beforeAll(async () => {
-  seeded = await seedCatalog({ own: true });
+  seeded = await seedCatalog({ own: true, keyId: e2eKeyId() });
 });
 
 /** What the eye compares between the store and the preview, by selector: sizes, weights, colors. */

@@ -374,6 +374,46 @@ describe.skipIf(!url)('the author’s space', () => {
     await rm(dir, { recursive: true, force: true });
   });
 
+  it('purges the images of a deleted plugin, but not one that another plugin shows (icon, README image, screenshot)', async () => {
+    // Files are kept by their content: two plugins that show the same image share its file.
+    const file = async (name: string) => {
+      await mkdir(join(dir, 'sha256', name.slice(0, 2)), { recursive: true });
+      await writeFile(join(dir, 'sha256', name.slice(0, 2), name), 'image');
+    };
+    const [shared, sharedIcon, sharedDoc, ownShot, ownIcon, ownDoc, otherIcon] = ['a', 'b', 'c', 'd', 'e', '0', '1'].map((c) =>
+      c.repeat(64),
+    );
+    for (const n of [`${shared}.png`, `${sharedIcon}.png`, `${sharedDoc}.png`, `${ownShot}.png`, `${ownIcon}.png`, `${ownDoc}.webp`])
+      await file(n);
+    const shot = (sha: string, format = 'png') => ({ path: `docs/${sha}.${format}`, sha256: sha, format, width: 10, height: 10 });
+    const docs = (images: string[]) => ({ readme: {}, pages: [], images }) as never;
+
+    await plugin('dev.lea.slack');
+    const gone = await version('dev.lea.slack', '1.0.0');
+    await db
+      .update(versions)
+      .set({
+        screenshots: [shot(shared), shot(ownShot)],
+        icon: { '256': ownIcon, '64': sharedIcon },
+        docs: docs([`${sharedDoc}.png`, `${ownDoc}.webp`]),
+      })
+      .where(eq(versions.id, gone.id));
+    await plugin('dev.lea.other', lea, 79);
+    const stays = await version('dev.lea.other', '1.0.0');
+    await db
+      .update(versions)
+      .set({ icon: { '256': otherIcon, '64': sharedIcon }, docs: docs([`${shared}.png`, `${sharedDoc}.png`]) })
+      .where(eq(versions.id, stays.id));
+
+    await deletePlugin(db, lea, 'dev.lea.slack', 'dev.lea.slack', null, T0);
+    await purgeDeleted(db, dir, later(31));
+    const left = (await readdir(join(dir, 'sha256'), { recursive: true })).filter((f) => !f.endsWith('.tar.gz') && f.includes('.'));
+    const names = left.map((f) => f.split(/[\\/]/).at(-1)).sort();
+    // What the other plugin shows stays; what the deleted one alone showed goes, its own icon and README image too.
+    expect(names).toEqual([`${shared}.png`, `${sharedIcon}.png`, `${sharedDoc}.png`].sort());
+    await rm(dir, { recursive: true, force: true });
+  });
+
   it('counts the installs of a plugin by week and by version, updates apart', async () => {
     await plugin('dev.lea.slack');
     await version('dev.lea.slack', '1.0.0');
