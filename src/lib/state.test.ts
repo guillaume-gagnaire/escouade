@@ -1378,6 +1378,16 @@ describe('board', () => {
     expect(app.pluginsSeeded).toBe(before + 1);
   });
 
+  it('tells a device of the server gone of itself, with the devices born of it that stay (ESC-971)', async () => {
+    const { emit } = await start();
+    emit({ type: 'deviceLeft', device: 'd2', name: 'Vieux portable', kept: ['Tablette', 'Portable'] });
+    const told = app.toasts.at(-1);
+    expect(told?.text).toBe(
+      'Vieux portable s’est retiré de lui-même de ce serveur. 2 appareils appairés depuis lui restent : Tablette, Portable.',
+    );
+    expect(told?.action?.label).toBe('Retirer ce qui est né de lui');
+  });
+
   it('has the plugins read again, without a toast, when plugins updated by themselves (ESC-700)', async () => {
     const { emit } = await start();
     const before = app.pluginsSeeded;

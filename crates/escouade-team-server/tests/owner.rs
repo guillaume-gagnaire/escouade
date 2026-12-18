@@ -20,6 +20,8 @@ both!(
     the_owner_s_key_alone_takes_the_server_once,
     a_signature_is_replayed_neither_on_another_server_nor_on_the_other_kind,
     the_claim_code_of_the_log_takes_the_server_within_its_bounds,
+    a_stranger_s_wrong_codes_never_refuse_the_owner_s_right_one,
+    the_challenges_strangers_ask_for_never_take_the_owner_s_place,
     the_owner_s_recovery_by_a_changed_key_and_a_restart,
     no_route_makes_an_account_without_a_gesture,
     the_policy_and_the_quotas_of_the_server,
@@ -219,6 +221,102 @@ async fn a_signature_is_replayed_neither_on_another_server_nor_on_the_other_kind
         .ok();
     one.finish().await;
     two.finish().await;
+}
+
+/// ESC-971: the tries of the claim code are counted by source (the address, the client a declared proxy forwards): a
+/// stranger's wrong code never makes the owner's right one refused, within the same minute.
+async fn a_stranger_s_wrong_codes_never_refuse_the_owner_s_right_one(b: Backend) {
+    let s = TestServer::start_with(&b, |c| c.trust_proxy = true).await;
+    let code = s.claim_code().unwrap();
+    let wrong = if code.starts_with('A') {
+        "BBBBBBBBBB"
+    } else {
+        "AAAAAAAAAA"
+    };
+    let key = SigningKey::from_bytes(&random::<32>());
+    let try_from = |from: &'static str, code: &str| {
+        let client = s.client();
+        let req = ServerClaimRequest {
+            address: s.base.clone(),
+            public_key: key.verifying_key().to_bytes().to_vec(),
+            code: Some(code.into()),
+            ..Default::default()
+        };
+        async move {
+            client
+                .request(Method::POST, "/v2/claim")
+                .header("x-forwarded-for", from)
+                .header("content-type", "application/cbor")
+                .body(escouade_team_server::transport::cbor::encode(&req))
+                .send()
+                .await
+                .unwrap()
+                .status()
+        }
+    };
+    let stranger = "203.0.113.9";
+    assert_eq!(try_from(stranger, wrong).await, StatusCode::FORBIDDEN);
+    // The stranger's next try waits its minute: its own, not the owner's.
+    assert_eq!(
+        try_from(stranger, &code).await,
+        StatusCode::TOO_MANY_REQUESTS
+    );
+    assert_eq!(try_from("198.51.100.7", &code).await, StatusCode::OK);
+    assert_eq!(well_known(&s).await.claimable, Some(false));
+    s.finish().await;
+}
+
+/// ESC-971: the challenges of the owner's key that wait are bounded by source, under a wide ceiling of all sources: the
+/// challenges strangers ask for never take the owner's place.
+async fn the_challenges_strangers_ask_for_never_take_the_owner_s_place(b: Backend) {
+    let s = TestServer::start_with(&b, |c| {
+        c.trust_proxy = true;
+        with_owner(OWNER)(c);
+    })
+    .await;
+    let ask_from = |from: String| {
+        let client = s.client();
+        async move {
+            let r = client
+                .request(Method::POST, "/v2/claim/challenge")
+                .header("x-forwarded-for", from)
+                .header("content-type", "application/cbor")
+                .body(escouade_team_server::transport::cbor::encode(
+                    &ciborium::Value::Map(Vec::new()),
+                ))
+                .send()
+                .await
+                .unwrap();
+            let status = r.status();
+            let bytes = r.bytes().await.unwrap();
+            let ch = status.is_success().then(|| {
+                escouade_team_server::transport::cbor::decode::<ClaimChallenge>(&bytes).unwrap()
+            });
+            (status, ch)
+        }
+    };
+    // Many strangers, a challenge each: more than the few one source may hold, far less than the ceiling.
+    for i in 0..40 {
+        let (status, _) = ask_from(format!("203.0.113.{i}")).await;
+        assert_eq!(status, StatusCode::OK, "stranger {i}");
+    }
+    // One source holds a few at once, no more.
+    for _ in 0..escouade_team_server::claim::CHALLENGES_PER_SOURCE {
+        assert_eq!(ask_from("203.0.113.200".into()).await.0, StatusCode::OK);
+    }
+    assert_eq!(
+        ask_from("203.0.113.200".into()).await.0,
+        StatusCode::TOO_MANY_REQUESTS
+    );
+    // The owner still gets one, and takes the server with it.
+    let (status, ch) = ask_from("198.51.100.7".into()).await;
+    assert_eq!(status, StatusCode::OK);
+    let device = SigningKey::from_bytes(&random::<32>());
+    claim(&s, &signed(&OWNER, "team", &s.base, &ch.unwrap(), &device))
+        .await
+        .ok();
+    assert_eq!(well_known(&s).await.claimable, Some(false));
+    s.finish().await;
 }
 
 /// P5: without `ESCOUADE_OWNER`, a claim code of 10 letters in the log at each start; a wrong one refused, a second

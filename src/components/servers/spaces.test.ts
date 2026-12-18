@@ -542,6 +542,38 @@ describe('Réglages', () => {
     await vi.waitFor(() => expect(backend.called('remote_device_revoke')[0]?.args).toEqual({ id: 'd2' }));
   });
 
+  it('tells a device gone of itself to this computer, with what was born of it and its removal at hand (ESC-971)', async () => {
+    connection.server = { ...TRAVAIL, active: true };
+    connection.state = 'open';
+    app.toasts = [];
+    app.modal = null;
+    backend = fakeBackend({
+      remote_devices: () => [
+        { id: 'd1', name: 'DESKTOP-7QK2 · Windows', createdAt: 1, lastSeen: 2 },
+        { id: 'd2', name: 'Vieux portable', createdAt: 1, leftAt: Date.UTC(2026, 11, 18, 9, 0) },
+        { id: 'd3', name: 'Tablette', createdAt: 2, pairedBy: 'd2' },
+      ],
+      remote_device_revoke: () => true,
+    });
+    // Nothing born of it: said, no gesture.
+    app.deviceLeft('d9', 'Téléphone perdu', []);
+    expect(app.toasts.at(-1)).toMatchObject({ text: 'Téléphone perdu s’est retiré de lui-même de ce serveur.' });
+    expect(app.toasts.at(-1)?.action).toBeUndefined();
+    // One born of it: said, with « Retirer ce qui est né de lui », which opens Appareils on its confirmation.
+    app.deviceLeft('d2', 'Vieux portable', ['Tablette']);
+    const told = app.toasts.at(-1);
+    expect(told?.text).toBe('Vieux portable s’est retiré de lui-même de ce serveur. 1 appareil appairé depuis lui reste : Tablette.');
+    expect(told?.action?.label).toBe('Retirer ce qui est né de lui');
+    told?.action?.onClick();
+    expect(app.modal).toEqual({ kind: 'settings', page: 'devices' });
+    render(DevicesPage);
+    const ask = await screen.findByRole('alertdialog', { name: 'Retirer ce qui est né de Vieux portable ?' });
+    expect(app.revokeLeft).toBeNull();
+    await userEvent.click(within(ask).getByRole('button', { name: 'Retirer' }));
+    await vi.waitFor(() => expect(backend.called('remote_device_revoke')[0]?.args).toEqual({ id: 'd2' }));
+    app.modal = null;
+  });
+
   it('shows the policies on the servers locked, with who imposes them', async () => {
     view([TRAVAIL]);
     backend = fakeBackend({ servers_view: () => servers.view });

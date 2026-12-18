@@ -3597,6 +3597,11 @@ export type UiEvent =
   /** Plugins updated by themselves, or one that failed (ESC-700): the plugins read again, without a word. */
   | { type: 'pluginsAutoUpdated' }
   | { type: 'toast'; text: string }
+  /**
+   * A device of the server left of itself (SR8G-01, ESC-971): it went alone, `kept` the names of the devices born of it
+   * that stay; « Retirer ce qui est né de lui » removes them (`device`, its id).
+   */
+  | { type: 'deviceLeft'; device: string; name: string; kept: string[] }
   /** The settings changed a language: the window switches to it at once. */
   | { type: 'language'; lang: LangInfo }
   /** What the policies of this device or a team lock changed (TS-11). */

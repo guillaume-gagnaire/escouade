@@ -669,7 +669,8 @@ impl RemoteApi {
     }
 
     /// The device `device` gone of itself (ESC-892, ESC-951): said in the log and in the journal of the
-    /// administration, with the devices born of it that stay, of its line (revoking it later takes them).
+    /// administration, with the devices born of it that stay, of its line (revoking it later takes them); and to the
+    /// other computers by the events of the state (ESC-971), the gesture that removes them at hand.
     fn left(&self, device: &super::devices::Device) {
         let born: Vec<String> = self
             .devices
@@ -688,6 +689,14 @@ impl RemoteApi {
             &device.name,
             serde_json::json!({ "device": device.id, "kept": born }),
         );
+        self.services
+            .core()
+            .hub
+            .emit(crate::model::UiEvent::DeviceLeft {
+                device: device.id.clone(),
+                name: device.name.clone(),
+                kept: born,
+            });
     }
 
     /// The connections of the devices `gone` (revoked with `id`) closed, their sessions forgotten.

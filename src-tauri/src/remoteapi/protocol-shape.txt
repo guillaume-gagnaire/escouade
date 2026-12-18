@@ -7,6 +7,7 @@ additive ESC-910 : le lien du code dit de quelle équipe il est (compare sur la 
 additive project_repo_trust and project_repo_band_dismiss, the trust of a repository’s agent settings (ESC-933)
 additive ESC-945 : ce que les réglages d’agent d’un dépôt feraient tourner, harness par harness (repoSettings.harnesses), l’empreinte de ce qui est montré et ce qui a changé depuis la confiance (fingerprint, changed, repoTrustedFiles), et project_repo_trust prend fingerprint, facultatif
 additive ESC-951 : leftAt, facultatif, d'un appareil parti de lui-même gardé pour sa lignée (remote_devices, Paired)
+additive ESC-971 : l'événement deviceLeft, un appareil parti de lui-même dit aux autres postes
 command account_add_machine computer served e79224ec433547ee
 command account_create computer served b7dd6b68b1d1d571
 command account_key computer served beadf2a621e906e8
@@ -533,7 +534,7 @@ command store_refresh computer served aaed63f072e38850
 command store_suggestions computer served 608e1edc9ae42bc2
 command store_view computer served 5aa6058f2d810e01
 command subagent_transcript phone served 73299a1fbbda95fd
-command subscribe phone served 2fa1588fd45fb1a3
+command subscribe phone served befbc05d7337cd6e
 command suggest_run_commands computer served 3c82badeb93dbce9
 command suggest_run_commands_at computer served bdf53b0091b39a62
 command suggest_worktree_steps computer served 08210841b4adacf1

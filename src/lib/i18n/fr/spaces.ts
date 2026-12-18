@@ -126,6 +126,12 @@ export default {
       other:
         '{device} s’est retiré de lui-même. {count} appareils appairés depuis lui restent ; ils seront déconnectés aussitôt : {names}.',
     },
+    // ESC-971 : dit aux autres postes quand un appareil se retire de lui-même.
+    leftNotice: '{device} s’est retiré de lui-même de ce serveur.',
+    leftNoticeKept: {
+      one: '{device} s’est retiré de lui-même de ce serveur. {count} appareil appairé depuis lui reste : {names}.',
+      other: '{device} s’est retiré de lui-même de ce serveur. {count} appareils appairés depuis lui restent : {names}.',
+    },
     none: 'Aucun appareil appairé.',
     pairTitle: 'Appairer un appareil',
     pairText: 'Pour un poste, crée un code et tape-le dans « Ajouter un serveur ». Pour un téléphone, scanne le QR code.',

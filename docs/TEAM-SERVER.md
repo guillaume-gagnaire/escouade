@@ -924,7 +924,7 @@ Seulement des pistes, à étudier plus tard. **Étudiées (ESC-580)** : `docs/TE
   - `serve` crée la base à son premier démarrage : rien à lancer avant.
 - **La prise d'un serveur neuf** : il n'a ni équipe ni propriétaire. Escouade le prend, et qui le prend en devient le **propriétaire**. Deux voies, et le serveur n'en attend qu'une :
   - **la clé inscrite** : `ESCOUADE_OWNER`, une clé publique que donne Escouade, posée dans la configuration du serveur. Seul le poste qui a la clé privée peut le prendre. `ESCOUADE_CLAIM_KEY`, un secret d'une seule prise, prouve en plus le certificat propre ;
-  - **le code du journal**, quand aucune clé n'est inscrite : le serveur écrit `Code de prise : …` à chaque démarrage tant qu'il n'est pas pris.
+  - **le code du journal**, quand aucune clé n'est inscrite : le serveur écrit `Code de prise : …` à chaque démarrage tant qu'il n'est pas pris. Un essai par minute et cinq faux avant une pause de 15 minutes, **par source** (l'adresse, une adresse IPv6 par son /64, ou le client d'un proxy déclaré), sous un plafond large de toutes les sources (100 codes faux en 15 minutes) : les essais faux d'un inconnu ne bloquent jamais le bon code du propriétaire (ESC-971). Les défis de la clé inscrite qui attendent sont bornés de même : 4 par source, 256 en tout.
 
   Un serveur pris ne se reprend pas. Un propriétaire qui a perdu ses appareils change `ESCOUADE_OWNER` et redémarre le serveur.
 - **L'exploitation, depuis l'app** (« Gérer le serveur », MT-10) : la politique et les quotas, les équipes, les opérateurs, les récupérations et les entrées bloquantes, le certificat, la clé d'audit, la mise à jour et la sauvegarde.

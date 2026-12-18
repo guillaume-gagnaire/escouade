@@ -369,6 +369,16 @@ pub enum UiEvent {
     Toast {
         text: String,
     },
+    /// A device of the remote API left of itself (ESC-892, SR8G-01, ESC-971): it went alone, and the devices born of it
+    /// stay, of its line. Told to every computer connected, with their names: removing what was born of it is one
+    /// gesture away (Réglages › Appareils, « Retirer ce qui est né de lui »).
+    DeviceLeft {
+        /// Its id: what that gesture removes.
+        device: String,
+        name: String,
+        /// The names of the devices born of it that stay paired.
+        kept: Vec<String>,
+    },
     /// The settings changed the language of the interface or of the texts Claude writes: the
     /// window switches to it at once.
     Language {

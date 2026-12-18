@@ -422,6 +422,11 @@ class AppState {
   deepLinks = $state(0);
   /** How many plugins of the seed a gesture installed (ESC-373): the view Plugins reads them again. */
   pluginsSeeded = $state(0);
+  /**
+   * The device gone of itself whose removal was asked from its notice (ESC-971): Réglages › Appareils opens its
+   * confirmation, then forgets it.
+   */
+  revokeLeft = $state<string | null>(null);
   projects = $state<Project[]>([]);
   agents = $state<Record<string, Agent>>({});
   ui = $state<UiState>({ activeProject: null, view: 'project', selectedAgent: {} });
@@ -1277,6 +1282,9 @@ class AppState {
         // For want of an account (ESC-128): with « Ajouter un compte… ».
         if (missingAccountOf(e.text)) this.refused(e.text);
         else this.toast(e.text, 'info');
+        break;
+      case 'deviceLeft':
+        this.deviceLeft(e.device, e.name, e.kept);
         break;
       case 'language':
         this.takeLang(e.lang);
@@ -2660,6 +2668,30 @@ class AppState {
     this.board[next.projectId] = false;
     this.prs[next.projectId] = false;
     this.cardFocus = { id: next.id, n: this.cardFocus.n + 1 };
+  }
+
+  /**
+   * A device of the server left of itself (SR8G-01, ESC-971): said, with how many devices born of it stay and their
+   * names; when some do, « Retirer ce qui est né de lui » opens Réglages › Appareils on its confirmation.
+   */
+  deviceLeft(device: string, name: string, kept: string[]) {
+    if (!kept.length) {
+      this.toast(t('spaces.devices.leftNotice', { device: name }));
+      return;
+    }
+    this.toast(
+      t('spaces.devices.leftNoticeKept', { device: name, count: kept.length, names: kept.join(', ') }),
+      'info',
+      {
+        label: t('spaces.devices.revokeLeft'),
+        onClick: () => {
+          this.revokeLeft = device;
+          this.modal = { kind: 'settings', page: 'devices' };
+        },
+      },
+      // Long enough to read and reach its gesture; the list of Appareils keeps it after.
+      20_000,
+    );
   }
 
   /** `ms` is for a toast with more to read and do than the usual time allows; without it, the time follows the toast's kind and button. */

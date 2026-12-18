@@ -2787,6 +2787,80 @@ async fn a_device_that_forgets_the_server_goes_alone_and_the_devices_paired_from
     h.stop();
 }
 
+/// ESC-971 (SR8G-01): a device that leaves of itself is told to the other computers, by the events of the state every
+/// client reads: its name, its id (what « Retirer ce qui est né de lui » removes) and the devices born of it that stay.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_device_that_leaves_of_itself_is_told_to_the_others_with_what_was_born_of_it() {
+    let (_dir, h, api, token) = served("remote-leave-told").await;
+    let (phone, _tablet, _, laptop, laptop_token) = a_line_of_three(&api, &h).await;
+    let events = Arc::new(parking_lot::Mutex::new(Vec::<crate::model::UiEvent>::new()));
+    let sink = events.clone();
+    h.core.hub.subscribe(Box::new(move |e| sink.lock().push(e)));
+    let told = || -> Vec<(String, String, Vec<String>)> {
+        events
+            .lock()
+            .iter()
+            .filter_map(|e| match e {
+                crate::model::UiEvent::DeviceLeft { device, name, kept } => {
+                    Some((device.clone(), name.clone(), kept.clone()))
+                }
+                _ => None,
+            })
+            .collect()
+    };
+    // « Oublier ce serveur » from the phone itself: told, with the two devices born of it.
+    let ws = open(api.addr(), proto::PATH, None, None).await.unwrap();
+    let mut c = Client {
+        ws,
+        next: 1,
+        seen: Vec::new(),
+    };
+    c.send(&ToServer::Unpair { token }).await;
+    let a = parse(&c.recv().await.expect("an answer")).unwrap();
+    assert!(matches!(a, ToClient::Unpaired {}), "{a:?}");
+    assert_eq!(
+        told(),
+        [(
+            phone.clone(),
+            "Téléphone".to_string(),
+            vec!["Tablette".to_string(), "Portable".to_string()]
+        )]
+    );
+    // As the window reads it: `deviceLeft`, its fields in camelCase.
+    let json = serde_json::to_value(crate::model::UiEvent::DeviceLeft {
+        device: phone,
+        name: "Téléphone".into(),
+        kept: vec!["Tablette".into()],
+    })
+    .unwrap();
+    assert_eq!(json["type"], json!("deviceLeft"));
+    assert_eq!(json["kept"], json!(["Tablette"]));
+    // The last of the line leaves too: told, nothing born of it.
+    let ws = open(api.addr(), proto::PATH, None, None).await.unwrap();
+    let mut c = Client {
+        ws,
+        next: 1,
+        seen: Vec::new(),
+    };
+    c.send(&ToServer::Unpair {
+        token: laptop_token,
+    })
+    .await;
+    let a = parse(&c.recv().await.expect("an answer")).unwrap();
+    assert!(matches!(a, ToClient::Unpaired {}), "{a:?}");
+    let all = told();
+    assert_eq!(all.len(), 2, "{all:?}");
+    assert_eq!(
+        all[1],
+        (laptop.id.clone(), "Portable".to_string(), Vec::new())
+    );
+    // Revoked by another, a device is not « gone of itself »: nothing told.
+    let (other, _) = api.devices().add("Autre").unwrap();
+    assert!(api.revoke(&other.id).unwrap());
+    assert_eq!(told().len(), 2);
+    h.stop();
+}
+
 /// SR8G-01: the cascade holds when a device leaves of itself first. Revoking it then (the window, the console) takes
 /// the devices born of it, their connections closed; and so does revoking what paired it.
 #[tokio::test(flavor = "multi_thread")]

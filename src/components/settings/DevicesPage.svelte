@@ -50,6 +50,18 @@
     if (server) void load();
   });
 
+  // « Retirer ce qui est né de lui » from the notice of a device gone of itself (ESC-971): the list read again (the page
+  // may have been open before it left), then its confirmation.
+  $effect(() => {
+    const asked = app.revokeLeft;
+    if (!asked || !server) return;
+    app.revokeLeft = null;
+    void load().then(() => {
+      const gone = devices?.find((d) => d.id === asked && d.leftAt);
+      if (gone) confirm = gone;
+    });
+  });
+
   /** This computer, as the server knows it: by the name it was paired under. */
   const mine = (d: Device) => !!server && !d.leftAt && d.name === server.device;
 

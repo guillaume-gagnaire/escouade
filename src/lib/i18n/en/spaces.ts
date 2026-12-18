@@ -117,6 +117,12 @@ export default {
       one: '{device} left of itself. {count} device paired from it remains; it will be disconnected at once: {names}.',
       other: '{device} left of itself. {count} devices paired from it remain; they will be disconnected at once: {names}.',
     },
+    // ESC-971: told to the other computers when a device leaves of itself.
+    leftNotice: '{device} left this server of itself.',
+    leftNoticeKept: {
+      one: '{device} left this server of itself. {count} device paired from it remains: {names}.',
+      other: '{device} left this server of itself. {count} devices paired from it remain: {names}.',
+    },
     none: 'No paired device.',
     phoneTitle: 'Pair a phone',
     makeCode: 'Create a code',

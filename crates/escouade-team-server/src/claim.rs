@@ -9,7 +9,9 @@
 //!   replayed neither on another server, nor on the other kind, nor through a relay that shows another certificate.
 //! - **The claim code of the log** (P5), without `ESCOUADE_OWNER`: 10 letters drawn at each start while the server has no
 //!   owner, written in its log on one line with the short fingerprint of its own certificate
-//!   (`Code de prise : H4NQ-7X2K-PM · AB3D-EF5G-HJ6K-MN7P`). One try a minute, a pause after five wrong ones.
+//!   (`Code de prise : H4NQ-7X2K-PM · AB3D-EF5G-HJ6K-MN7P`). One try a minute, a pause after five wrong ones, by
+//!   source (ESC-971: a stranger's wrong codes never make the owner's right one refused), under a wide ceiling of all
+//!   sources.
 //! - **The certificate bound to the claim**: when `ESCOUADE_CLAIM_KEY` is set, the challenge's answer and the claim's
 //!   carry the HMAC-SHA-256 of the fingerprint under it (`escouade_cert::proof::claim_mac`): the client checks it against
 //!   the certificate it sees before it signs or pins anything. The server forgets the key once taken.
@@ -38,8 +40,11 @@ use crate::{ClientIp, Shared};
 pub const KIND: &str = "team";
 /// How long a claim's challenge waits for its signature.
 pub const CHALLENGE_TTL: Duration = Duration::from_secs(120);
-/// The claim's challenges that wait at most at once.
-const MAX_CHALLENGES: usize = 32;
+/// The claim's challenges that wait at most at once, of all sources: a wide ceiling (ESC-971).
+pub const MAX_CHALLENGES: usize = 256;
+/// The claim's challenges of one source that wait at most at once (ESC-971): a stranger who asks for challenges never
+/// takes the owner's place.
+pub const CHALLENGES_PER_SOURCE: usize = 4;
 
 /// How the server may be taken, from its start to its claim.
 pub struct Claim {
@@ -49,7 +54,8 @@ pub struct Claim {
     open: AtomicBool,
     recover: AtomicBool,
     code: Mutex<Option<CodeGate>>,
-    challenges: Mutex<HashMap<[u8; 32], Instant>>,
+    /// Each challenge that waits: until when, and the source that asked for it.
+    challenges: Mutex<HashMap<[u8; 32], (Instant, String)>>,
 }
 
 impl Claim {
@@ -149,10 +155,18 @@ impl Claim {
         ))
     }
 
-    fn new_challenge(&self) -> Result<[u8; 32], Problem> {
+    /// A challenge for `source`: refused past its own few that wait, or past the ceiling of all sources.
+    fn new_challenge(&self, source: &str) -> Result<[u8; 32], Problem> {
         let mut waiting = self.challenges.lock().unwrap_or_else(|e| e.into_inner());
         let now = Instant::now();
-        waiting.retain(|_, until| *until > now);
+        waiting.retain(|_, (until, _)| *until > now);
+        if waiting.values().filter(|(_, s)| s == source).count() >= CHALLENGES_PER_SOURCE {
+            return Err(Problem::new(
+                StatusCode::TOO_MANY_REQUESTS,
+                "busy",
+                "too many claims at once from this address: try again in two minutes",
+            ));
+        }
         if waiting.len() >= MAX_CHALLENGES {
             return Err(Problem::new(
                 StatusCode::SERVICE_UNAVAILABLE,
@@ -161,7 +175,7 @@ impl Claim {
             ));
         }
         let challenge: [u8; 32] = crate::util::random();
-        waiting.insert(challenge, now + CHALLENGE_TTL);
+        waiting.insert(challenge, (now + CHALLENGE_TTL, source.to_string()));
         Ok(challenge)
     }
 
@@ -169,7 +183,7 @@ impl Claim {
         let mut waiting = self.challenges.lock().unwrap_or_else(|e| e.into_inner());
         waiting
             .remove(challenge)
-            .is_some_and(|until| until > Instant::now())
+            .is_some_and(|(until, _)| until > Instant::now())
     }
 
     /// Taken: closed, its code and its claim key forgotten.
@@ -190,7 +204,7 @@ impl Claim {
         self.challenges
             .lock()
             .unwrap_or_else(|e| e.into_inner())
-            .retain(|_, until| *until > now);
+            .retain(|_, (until, _)| *until > now);
     }
 }
 
@@ -279,6 +293,12 @@ fn taken() -> Problem {
     )
 }
 
+/// The source of a claim's tries (ESC-971): its address (an IPv6 one by its /64), the client a declared proxy forwards.
+fn source_of(ip: Option<std::net::IpAddr>) -> String {
+    ip.map(|ip| crate::transport::rate::address_key(ip).to_string())
+        .unwrap_or_default()
+}
+
 /// The fingerprint of the server's own certificate, if it holds one.
 fn fingerprint(app: &Shared) -> Option<Fingerprint> {
     app.tls
@@ -291,7 +311,10 @@ fn fingerprint(app: &Shared) -> Option<Fingerprint> {
 
 /// `POST /v2/claim/challenge`, without a session: a challenge for the owner's key, and the proof of the certificate.
 /// Refused once the server is taken, and when it waits for no key (its claim code, then).
-pub async fn challenge(State(app): State<Shared>) -> Result<Cbor<ClaimChallenge>, Problem> {
+pub async fn challenge(
+    State(app): State<Shared>,
+    ClientIp(ip): ClientIp,
+) -> Result<Cbor<ClaimChallenge>, Problem> {
     let claim = &app.claim;
     if !claim.is_open() {
         return Err(taken());
@@ -303,7 +326,7 @@ pub async fn challenge(State(app): State<Shared>) -> Result<Cbor<ClaimChallenge>
             "this server waits for no owner's key: it is taken by the claim code of its log",
         ));
     }
-    let challenge = claim.new_challenge()?;
+    let challenge = claim.new_challenge(&source_of(ip))?;
     let f = fingerprint(&app);
     Ok(Cbor(ClaimChallenge {
         kind: KIND.into(),
@@ -384,10 +407,12 @@ pub async fn claim(
         }
         None => {
             let code = req.code.as_deref().unwrap_or_default();
+            // By source (ESC-971): another source's wrong codes never refuse this one.
+            let source = source_of(ip);
             let tried = {
                 let mut gate = claim.code.lock().unwrap_or_else(|e| e.into_inner());
                 match gate.as_mut() {
-                    Some(gate) => gate.try_at(code, Instant::now()),
+                    Some(gate) => gate.try_at(&source, code, Instant::now()),
                     None => return Err(taken()),
                 }
             };
@@ -403,6 +428,11 @@ pub async fn claim(
                         StatusCode::TOO_MANY_REQUESTS,
                         refused.reason(),
                         "one claim code a minute, and none for 15 minutes after five wrong ones",
+                    ),
+                    CodeRefusal::Crowded => Problem::new(
+                        StatusCode::TOO_MANY_REQUESTS,
+                        refused.reason(),
+                        "too many wrong claim codes from everywhere: none is read for a few minutes; the claim by the owner's key is not affected",
                     ),
                 });
             }
