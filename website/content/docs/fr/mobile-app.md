@@ -28,6 +28,8 @@ Le « + » en haut crée un agent, un ticket dicté ou un projet sur un serveu
 
 Une commande à autoriser se lit en entier avant le bouton. Chaque réponse qui fait agir un agent (autoriser une commande, approuver un plan, valider un ticket, donner un feu vert) passe par le verrou du téléphone : l’empreinte, le visage ou le code. Une annulation ne change rien : la demande reste ouverte.
 
+Ce que le verrou ne fait pas : envoyer un message à un agent s’en passe, et un agent qui agit sans demander (Auto, « acceptEdits ») agit sur ce message. Le verrou protège les gestes de l’app sur ce téléphone, pas l’accès au serveur, qui ne le voit pas. Qui connaît le code du téléphone le passe. Un téléphone perdu se révoque depuis le poste ou le serveur : c’est la révocation qui le coupe.
+
 « Toujours autoriser », les règles de permission et le mode Bypass ne se règlent jamais depuis le téléphone : ils se posent au poste, en voyant tout le contexte.
 
 ## Hors ligne

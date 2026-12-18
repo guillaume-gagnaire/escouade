@@ -28,6 +28,8 @@ The “+” at the top creates an agent, a dictated ticket or a project on a ser
 
 A command to allow reads in full before the button. Every answer that makes an agent act (allowing a command, approving a plan, approving a ticket, giving a go-ahead) goes through the phone’s lock: fingerprint, face or passcode. Canceling changes nothing: the request stays open.
 
+What the lock does not do: sending a message to an agent goes without it, and an agent that acts without asking (Auto, “acceptEdits”) acts on that message. The lock guards the app’s gestures on this phone, not access to the server, which does not see it. Whoever knows the phone’s passcode gets through it. A lost phone is revoked from the computer or the server: revoking is what cuts it off.
+
 “Always allow”, permission rules and Bypass mode are never set from the phone: they are set on the computer, with the whole context in view.
 
 ## Offline

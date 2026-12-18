@@ -40,7 +40,14 @@ Conception d'ESC-549. Rien du produit ne change dans ce ticket : ce document, le
 5. **Créer** (M16) : un projet sur un serveur, un agent et son premier message, un ticket dicté. La question de départ de l'utilisateur : « Je pilote depuis le téléphone, comment je crée un nouveau projet ? »
 6. **Être prévenu**, l'app fermée, par une notification chiffrée de bout en bout qui ne dit jamais le contenu (M5), et qui rouvre ce qu'elle annonce.
 
-**Le succès** : un agent arrêté est débloqué en moins de 15 secondes depuis la notification, la commande lue ; rien ne part sans que l'utilisateur ait vu ce qu'il accepte ; personne qui prend le téléphone déverrouillé ne peut autoriser une commande.
+**Le succès** : un agent arrêté est débloqué en moins de 15 secondes depuis la notification, la commande lue ; rien ne part sans que l'utilisateur ait vu ce qu'il accepte ; dans l'app, qui prend le téléphone déverrouillé sans pouvoir passer le verrou du système (l'empreinte, le visage ou le code du téléphone) ne peut pas autoriser une commande.
+
+**Ce que le verrou protège, et ce qu'il ne protège pas** (2.3.0). Le verrou (M3) protège les gestes de l'app, sur ce téléphone, contre qui le tient sans pouvoir passer le verrou du système. Il ne protège pas :
+- **l'envoi d'un message**, qui s'en passe par choix (M3) : un agent qui agit sans demander ce qu'il juge sûr (Auto, « acceptEdits », des règles « Toujours autoriser ») agit sur ce message ;
+- **devant le serveur** : le verrou n'est pas une preuve pour le serveur, qui ne connaît que la portée de l'appareil (`phone`, voir `REMOTE.md`, « Les portées des appareils »). Le verrou est une étape de l'app elle-même : le serveur ne sait pas s'il a été passé. La portée « téléphone » permet de lancer un agent dans un dossier du serveur et de répondre à ses autorisations ;
+- contre qui connaît **le code du téléphone**, le recours du verrou : il a tout ce que l'app permet.
+
+Un téléphone perdu, ou un appareil dont on doute, se **révoque** (§ 3.10) : c'est la révocation qui protège. Une preuve du verrou par geste, vérifiée par le serveur, est prévue après la 2.3.0.
 
 ## 3. Les parcours
 
@@ -122,7 +129,7 @@ Les écrans de chaque parcours sont dans [`design/mobile-2-3/`](../design/mobile
 - **Depuis le poste ou un serveur** : Réglages › Téléphone (ou Réglages de l'espace › Appareils) liste les téléphones, leur nom, leur dernier passage, leur voie (WireGuard) ; « Révoquer » retire **à la fois son pair WireGuard et son jeton**, ferme ses connexions et efface son inscription aux notifications. Le geste existe déjà pour les appareils (`remote_device_revoke`) ; le pair et le push s'y ajoutent.
 - **Sur le téléphone**, à la prochaine connexion : « Ce téléphone n'est plus appairé à Travail », quand et depuis quel appareil (la trace des révoqués, `remote-revoked.json`) ; l'app efface la clé et le jeton de cet espace ; « Appairer de nouveau », « Retirer Travail de ce téléphone ». Les autres espaces ne bougent pas.
 - **Fait** (MO-4, ESC-570) : la révocation retire le jeton, le pair, la clé de l'appairage et l'inscription au push ; l'écran du téléphone révoqué (`Revoked.svelte`) dit quand et depuis quel appareil ; « Retirer » un espace est dans l'écran de l'espace, ouvert depuis l'onglet « Réglages » (§ 3.18), après confirmation.
-- **Un téléphone perdu** : la révocation depuis le poste suffit ; même déverrouillé, il ne répond à rien sans le verrou, et ne garde ni conversation ni fichier sur le disque (§ 5).
+- **Un téléphone perdu** : révoque-le depuis le poste, c'est la révocation qui protège. D'ici là, dans l'app, il n'autorise rien sans le verrou du système (l'empreinte, le visage ou le code du téléphone), mais il envoie un message à un agent sans verrou, et le verrou ne vaut pas preuve devant le serveur (§ 2). Il ne garde ni conversation ni fichier sur le disque (§ 5).
 - **Oublier un espace depuis le téléphone** : l'app demande au cœur de se révoquer (`unpair`, comme le poste, S15), puis efface ce qu'elle en sait.
 
 ### 3.11 Le push : qui passe par où

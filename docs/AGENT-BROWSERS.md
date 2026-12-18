@@ -400,7 +400,12 @@ Un agent ouvre et navigue seulement vers :
 - l'origine des pages des agents (`escouade-page://p-<n>`, ESC-661), et seulement les siennes ;
 - les artefacts qu'il a publiés, trouvés dans le résultat de son outil `Artifact` (§ 2 bis.1), au palier « montrer » seulement.
 
-Une autre adresse `http(s)` est **demandée** à l'utilisateur (choix C3 tranché le 2026-11-25), une fois par origine et par navigateur. Jamais, même avec son accord : les adresses d'Escouade (`navigation::destination`), `file:`, `data:`, `javascript:`, `blob:` et tout autre schéma. C'est la règle de `devpage::judge`, appliquée à l'agent. Les liens que suit la page restent sous `judge` : une autre origine part au navigateur du système, comme aujourd'hui.
+Une autre adresse `http(s)` est **demandée** à l'utilisateur (choix C3 tranché le 2026-11-25), une fois par origine et par navigateur. Jamais, même avec son accord : les adresses d'Escouade (`navigation::destination`), `file:`, `data:`, `javascript:`, `blob:` et tout autre schéma. C'est la règle de `devpage::judge`, appliquée à l'agent.
+
+**Ce que ces bornes ne tiennent pas** (2.3.0) :
+- **Où va la page elle-même.** Ses navigations restent sous `judge` (jamais une adresse d'Escouade, `file:` ni un autre schéma), mais ne la gardent plus dans le projet : depuis ESC-695, un onglet suit de lui-même toute origine `http(s)` (une redirection, un lien) et ouvre ses fenêtres de connexion dans Escouade, avec la session de l'utilisateur dans ce navigateur (la spec *Les navigateurs (la page du lancement)*). Un navigateur d'agent est un vrai navigateur. La borne de l'agent est ce qu'il lit et fait, jugé sur l'origine où est l'onglet au moment du geste (§ 2 bis.2), pas l'origine où la page peut aller.
+- **Le pont de Tauri.** Tauri (2.13) injecte son pont d'IPC dans chaque webview, celles des onglets et des pages des agents comprises, avec une seule clé d'appel pour toute l'app. Une page tierce voit ce pont et peut lire cette clé : **la clé d'appel n'est pas un secret**. Ce qui arrête la page, ce sont les commandes permises à sa webview (les capacités de Tauri), qui ne lui en donnent aucune. Aucune défense d'Escouade ne doit compter sur la clé ; à revoir à chaque montée de Tauri.
+- **La fenêtre principale**, elle, a toutes les commandes de l'app, sans découpage par fenêtre : un script qui y entrerait vaudrait le poste. Ce qui l'en garde, c'est l'assainissement des contenus de tiers et la politique de contenu (scripts de l'app seuls) ; cette politique admet encore les styles en attribut, que seul l'assainissement retire.
 
 ### 5.2 Ce qui ne sort jamais vers l'agent
 
@@ -436,7 +441,7 @@ Ce que les bornes empêchent, même si l'agent est trompé :
 - lire cookies, stockage, en-têtes ou mot de passe ;
 - télécharger, envoyer un fichier, taper un secret d'Escouade ;
 - piloter un navigateur que l'utilisateur ne voit pas ;
-- toucher à Escouade : la page n'a aucun canal et nos scripts ne lui en ouvrent aucun.
+- toucher à Escouade : nos scripts ne lui ouvrent aucun canal, et le pont de Tauri qu'elle voit ne lui permet aucune commande (§ 5.1).
 
 Ce qu'elles n'empêchent pas : que l'agent, convaincu par le texte, fasse autre chose dans son worktree. C'est la limite commune à tout contenu lu, et la raison du marquage.
 

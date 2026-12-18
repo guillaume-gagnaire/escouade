@@ -74,7 +74,7 @@ La fenêtre principale d'Escouade. Elle est sans cadre et suit un thème clair o
 
 ### Sécurité de la fenêtre
 
-Le contenu des agents s'affiche comme du texte, assaini (voir *Conversation*). Si un message passait un jour l'assainissement, ce qu'il apporterait ne pourrait ni lancer de script, ni redessiner l'interface, ni faire ouvrir par le système ce qu'il veut (audit de sécurité de la 2.2.0, SEC-05 et SEC-12).
+Le contenu des agents s'affiche comme du texte, assaini (voir *Conversation*). Si un message passait un jour l'assainissement, ce qu'il apporterait ne pourrait ni lancer de script (la politique de contenu n'admet que ceux de l'app), ni faire ouvrir par le système ce qu'il veut (audit de sécurité de la 2.2.0, SEC-05 et SEC-12). Ce qui ne tient qu'à l'assainissement : les styles en attribut, que la politique de contenu admet encore. Et la fenêtre a toutes les commandes de l'app, sans découpage par fenêtre : un script qui y entrerait vaudrait le poste ; l'assainissement et la politique de contenu sont ce qui l'en garde.
 
 **Ouvrir par le système.**
 
