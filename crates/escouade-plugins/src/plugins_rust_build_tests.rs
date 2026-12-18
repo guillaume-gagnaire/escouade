@@ -108,11 +108,43 @@ fn a_path_that_leaves_the_folder_is_refused_in_every_table() {
         assert!(why.message(Lang::Fr).contains("sort du dossier"));
         assert!(why.message(Lang::En).contains("leaves the plugin's folder"));
     }
-    let members = format!("{}members = [\"../other\"]\n", CDYLIB);
-    assert_eq!(
-        refused("members", &[("Cargo.toml", &members)]),
-        Refusal::PathOutside("workspace.members".into(), "../other".into())
-    );
+}
+
+/// ESC-937: a plugin is one package. A `[workspace]` that names members would make cargo compile packages the closed
+/// list does not read, so it is refused; an empty one (the plugin stands alone) goes through.
+#[test]
+fn a_workspace_that_names_members_is_refused() {
+    for (name, text, key) in [
+        ("members", "members = [\"helper\"]", "workspace.members"),
+        ("outside", "members = [\"../other\"]", "workspace.members"),
+        ("glob", "members = [\"crates/*\"]", "workspace.members"),
+        (
+            "default-members",
+            "default-members = [\".\", \"helper\"]",
+            "workspace.default-members",
+        ),
+        (
+            "both",
+            "members = [\"helper\"]\ndefault-members = [\".\", \"helper\"]",
+            "workspace.members",
+        ),
+        ("not-a-list", "members = \"helper\"", "workspace.members"),
+    ] {
+        let m = format!("{CDYLIB}{text}\n");
+        let why = refused(&format!("ws-{name}"), &[("Cargo.toml", &m)]);
+        assert_eq!(why, Refusal::Workspace(key.into()), "{name}");
+        assert!(why.message(Lang::Fr).contains("un seul paquet"), "{name}");
+        assert!(why.message(Lang::En).contains("one package"), "{name}");
+    }
+    for (name, text) in [
+        ("empty", ""),
+        ("empty-lists", "members = []\ndefault-members = []"),
+        ("resolver", "resolver = \"2\"\nexclude = [\"old\"]"),
+    ] {
+        let m = format!("{CDYLIB}{text}\n");
+        let dir = folder(&format!("ws-ok-{name}"), &[("Cargo.toml", &m)]);
+        assert!(rust::check(&dir, "Cargo.toml").is_ok(), "{name}");
+    }
 }
 
 #[test]
@@ -460,6 +492,47 @@ fn a_crate_of_the_plugin_has_no_script_and_no_macro_and_stays_in_its_folder() {
     ));
 }
 
+/// ESC-937: the closed list reads every package of the workspace, not only what the plugin depends on.
+#[test]
+fn every_package_of_the_workspace_is_read_not_only_the_plugins() {
+    let dir = Path::new("/plugin");
+    let lock = lock_of(&["plain", "script"]);
+    let io = "registry+https://github.com/rust-lang/crates.io-index";
+    let alone = |inner: Value, more: &[Value]| {
+        let mut m = metadata(dir, &[], &[]);
+        m["packages"].as_array_mut().unwrap().push(inner);
+        m["packages"]
+            .as_array_mut()
+            .unwrap()
+            .extend(more.iter().cloned());
+        let nodes = m["resolve"]["nodes"].as_array_mut().unwrap();
+        nodes.push(json!({ "id": "inner", "deps": more.iter().map(|p| json!({ "pkg": p["id"], "dep_kinds": [{ "kind": null }] })).collect::<Vec<_>>() }));
+        nodes.extend(more.iter().map(|p| json!({ "id": p["id"], "deps": [] })));
+        m["workspace_members"] = json!(["p", "inner"]);
+        m
+    };
+    // A member with a script of its own, which the plugin does not depend on.
+    let m = alone(package("inner", None, &["lib", "custom-build"], dir), &[]);
+    assert_eq!(
+        rust::check_packages(&m, &lock, dir, &[]),
+        Err(Refusal::OwnBuildScript("inner".into()))
+    );
+    // What such a member depends on is read too.
+    let m = alone(
+        package("inner", None, &["lib"], dir),
+        &[package("script", Some(io), &["lib", "custom-build"], dir)],
+    );
+    assert_eq!(
+        rust::check_packages(&m, &lock, dir, &[]),
+        Err(Refusal::NotListed("script 1.0.0".into(), Runs::Script))
+    );
+    let m = alone(
+        package("inner", None, &["lib"], dir),
+        &[package("plain", Some(io), &["lib"], dir)],
+    );
+    assert_eq!(rust::check_packages(&m, &lock, dir, &[]), Ok(()));
+}
+
 #[test]
 fn the_closed_list_names_each_crate_by_version_and_checksum() {
     let list = rust::native_list();
@@ -764,6 +837,65 @@ fn a_dependency_with_a_script_off_the_list_is_refused_before_it_runs() {
         "{}",
         said(&o)
     );
+    assert!(!dir.join("packs").exists());
+}
+
+/// ESC-937: a workspace member that is not a dependency of the plugin, with a build script, compiled by the real
+/// program: `validate` and `build` refuse it, and its script never runs (it would leave a file where it is told).
+#[test]
+fn a_workspace_member_with_a_script_is_refused_and_its_script_never_runs() {
+    let tools = toolchain();
+    let data = test_dir("rust-build-data-member");
+    let witness = data.join("the-script-ran");
+    let plugin = "[package]\nname = \"member-probe\"\nversion = \"0.1.0\"\nedition = \"2021\"\n\n\
+                  [lib]\ncrate-type = [\"cdylib\"]\n\n\
+                  [workspace]\nmembers = [\"helper\"]\ndefault-members = [\".\", \"helper\"]\n";
+    let helper = "[package]\nname = \"helper\"\nversion = \"0.1.0\"\nedition = \"2021\"\nbuild = \"build.rs\"\n";
+    let script = "fn main() {\n    if let Some(to) = std::env::var_os(\"ESCOUADE_TEST_WITNESS\") {\n        \
+                  let _ = std::fs::write(to, \"ran\");\n    }\n}\n";
+    let lock = "version = 4\n\n[[package]]\nname = \"helper\"\nversion = \"0.1.0\"\n\n\
+                [[package]]\nname = \"member-probe\"\nversion = \"0.1.0\"\n";
+    let manifest = serde_json::to_string(&json!({
+        "id": "dev.test.member-probe",
+        "name": "Member probe",
+        "version": "0.1.0",
+        "description": { "en": "A plugin of the tests.", "fr": "Un plugin des tests." },
+        "license": "MIT",
+        "escouade": { "api": "1", "min": "2.2.0" },
+        "run": { "wasm": "Cargo.toml" },
+        "activation": ["event:ticket.column"],
+        "permissions": { "events": ["ticket.column"] },
+    }))
+    .unwrap();
+    let dir = folder(
+        "member",
+        &[
+            ("Cargo.toml", plugin),
+            ("Cargo.lock", lock),
+            ("escouade-plugin.json", &manifest),
+            (
+                "src/lib.rs",
+                "#[export_name = \"escouade-turn\"]\npub extern \"C\" fn turn() {}\n",
+            ),
+            ("helper/Cargo.toml", helper),
+            ("helper/build.rs", script),
+            ("helper/src/lib.rs", ""),
+        ],
+    );
+    let d = dir.to_str().unwrap();
+    for command in ["validate", "build"] {
+        let o = Command::new(program())
+            .args([command, d, "--lang", "en"])
+            .env("ESCOUADE_DATA_DIR", &data)
+            .env(rust::TOOLCHAIN_VAR, &tools)
+            .env("ESCOUADE_TEST_WITNESS", &witness)
+            .stdin(std::process::Stdio::null())
+            .output()
+            .unwrap();
+        assert!(!o.status.success(), "{command}: {}", said(&o));
+        assert!(said(&o).contains("one package"), "{command}: {}", said(&o));
+        assert!(!witness.exists(), "{command}: the member's script ran");
+    }
     assert!(!dir.join("packs").exists());
 }
 

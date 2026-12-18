@@ -7,6 +7,7 @@ To write an entry: one or two short sentences, for a human reader. What they can
 - Security: only Escouade’s windows, on its own pages, reach its commands; an agent’s or a browser’s page is refused on two independent grounds, on macOS and Linux too, and can no longer tell which editor extensions are installed.
 ## [Unreleased]
 
+- Plugins: compiling a plugin in Rust now takes its own package alone. A plugin that declares a workspace with other packages is refused, and every package compiled goes through the reviewed list of native code.
 - Security: a server serving its own https certificate, and the connectors' entry, stay reachable when open connections say nothing: the oldest one waiting is closed for the newest, and one address only holds a small share.
 - Security, browsers: a click, text, choice or key an agent makes in a browser happens only if the page is still on the origin that was checked, and “Take over” also stops a gesture whose cursor is already gliding; a page that went elsewhere in between gets none of it.
 - Security, OpenCode: in Ask, Accept edits and Plan, every Escouade tool an OpenCode agent calls waits for your answer on a card that names it with its arguments; until now, they all went through without asking.

@@ -59,6 +59,23 @@ describe.skipIf(!whole)('the leads of Rust', () => {
     ]);
   });
 
+  it('point at a workspace that names other packages, not at an empty one (ESC-937)', () => {
+    const got = leads({
+      'Cargo.toml':
+        '[package]\nname = "p"\n[workspace]\nmembers = [\n  "helper",\n]\ndefault-members = [".", "helper"]\nexclude = ["old"]\n',
+      'other/Cargo.toml': '[workspace]\nmembers = []\n# members = ["x"]\n[dependencies]\nmembers = "1"\n',
+      'dotted/Cargo.toml': 'workspace.default-members = ["a"]\n',
+      '.cargo/config.toml': '[build]\n',
+    });
+    expect(of(got, 'native').map((l) => [l.file, l.line])).toEqual([
+      ['.cargo/config.toml', undefined],
+      ['Cargo.toml', 4],
+      ['Cargo.toml', 7],
+      ['dotted/Cargo.toml', 1],
+    ]);
+    expect(of(got, 'native')[1]!.why).toContain('`workspace.members`');
+  });
+
   it('point at unsafe, extern and #[link], not at a comment', () => {
     const got = leads({
       'src/lib.rs':
