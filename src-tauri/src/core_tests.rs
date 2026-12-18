@@ -11881,3 +11881,86 @@ async fn the_plugins_of_a_harness_in_a_turn_wait_and_the_setting_off_does_nothin
     h.core.auto_update_plugins().await;
     assert!(h.core.plugins_auto_failed().is_empty());
 }
+
+// ---------- the tools of Escouade that act, asked for in Plan and Auto but for the squad lead (ESC-962) ----------
+
+#[tokio::test]
+async fn in_auto_an_agent_is_given_the_rules_of_escouade_s_acting_tools_and_its_project_s_squad_lead_is_not(
+) {
+    let h = harness("esc962-chef-rules");
+    let (p, r) = h.project(false).await;
+    let in_auto = || crate::core::AgentOptions {
+        mode: Some("auto".into()),
+        ..Default::default()
+    };
+    // The rules « ask » its plugin gave the fake claude of the project's folder, every launch together.
+    let asked = |h: &Harness| -> Vec<Value> {
+        h.fake_log(&r, "rules")
+            .into_iter()
+            .map(|c| c["settings"]["permissions"].clone())
+            .collect()
+    };
+    let acts = |set: &Value| set.to_string().contains("mcp__escouade__approve_ticket");
+    let reads = |set: &Value| set.to_string().contains("mcp__escouade__list_projects");
+
+    let agent = h
+        .core
+        .create_agent_with(&p.id, in_auto())
+        .await
+        .unwrap()
+        .meta
+        .id;
+    h.turn(&agent, "Bonjour").await;
+    let set = asked(&h);
+    assert_eq!(set.len(), 1, "{set:?}");
+    assert!(acts(&set[0]) && !reads(&set[0]), "{set:?}");
+
+    // The squad lead the user chose for the project: none.
+    let chef = h
+        .core
+        .create_agent_with(&p.id, in_auto())
+        .await
+        .unwrap()
+        .meta
+        .id;
+    h.core
+        .projects
+        .write()
+        .iter_mut()
+        .find(|x| x.id == p.id)
+        .unwrap()
+        .chef = Some(chef.clone());
+    h.turn(&chef, "Bonjour").await;
+    assert_eq!(asked(&h).len(), 1, "{:?}", asked(&h));
+}
+
+#[tokio::test]
+async fn in_auto_the_rules_of_escouade_s_acting_tools_reach_claude_before_the_agent_s_first_message(
+) {
+    // ESC-962: no moment where a tool of Escouade that acts would go without its card. The plugin writes them on its
+    // input with `initialize`, at the launch, before any message the core sends it.
+    let h = harness("esc962-rules-first");
+    let (p, r) = h.project(false).await;
+    let agent = h
+        .core
+        .create_agent_with(
+            &p.id,
+            crate::core::AgentOptions {
+                mode: Some("auto".into()),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap()
+        .meta
+        .id;
+    h.turn(&agent, "Bonjour").await;
+    let rules = h.fake_log(&r, "rules");
+    assert!(!rules.is_empty(), "no rules given");
+    assert_eq!(rules[0]["usersBefore"], 0, "{rules:?}");
+    assert!(rules[0]["settings"]["permissions"]
+        .to_string()
+        .contains("mcp__escouade__approve_ticket"));
+    // And the message did come after them.
+    assert_eq!(h.stdin_messages(&r).len(), 1);
+}

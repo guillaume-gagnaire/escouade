@@ -6,6 +6,7 @@ Pour écrire une entrée : une ou deux phrases courtes, pour un lecteur humain. 
 
 ## [Non publié]
 
+- Sécurité, Claude Code : en Plan et en Auto, chaque outil d’Escouade qui agit (valider, supprimer, lancer, arrêter, répondre à ta place…) attend ta réponse sur une carte, sauf pour le chef d’escouade que tu as choisi pour le projet ; les lectures passent toujours sans carte.
 - Sécurité, serveur d’équipe : sur un serveur neuf, les essais faux d’un inconnu ne bloquent plus le code de prise du propriétaire.
 - Sécurité, serveurs : quand un appareil se retire de lui-même, les autres postes en sont prévenus, avec les appareils nés de lui qui restent et le geste pour les retirer.
 - Sécurité et dépendances : wasmtime 51.0.2, qui fait tourner les plugins, corrige une faille par laquelle un plugin pouvait faire tomber l’app ; et les correctifs de rmcp (le serveur MCP d’Escouade), tokio, serde, hyper et d’autres, dans l’app comme dans les plugins.

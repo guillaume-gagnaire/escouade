@@ -210,6 +210,9 @@ pub struct Spawn {
     /// What the agent did so far (its handover file, worded as a resume), for a session to resume that its harness may
     /// not take back (`Engine::takes_recap`, ESC-491).
     pub recap: Option<String>,
+    /// It is the squad lead the user chose for its project (`Project.chef`), at this launch: Claude Code asks it nothing
+    /// more before the tools of Escouade that act, in Plan and in Auto (ESC-962).
+    pub chef: bool,
 }
 
 impl Spawn {
@@ -241,6 +244,7 @@ impl Spawn {
             bypass: false,
             repo_settings: true,
             recap: None,
+            chef: false,
         }
     }
 }

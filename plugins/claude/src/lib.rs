@@ -6,6 +6,7 @@
 //! A WASM module on `wasm32-wasip1`: no process, no file and no runtime of its own. Its « Vue Claude Code » is read here too
 //! (`view`): the core hands on the lines of the session's transcript (`view/translate`).
 
+pub mod acting;
 pub mod client;
 pub mod experimental;
 pub mod kept;
@@ -45,6 +46,12 @@ fn read<T: serde::de::DeserializeOwned>(params: Value) -> Result<T, Refusal> {
     serde_json::from_value(params).map_err(invalid)
 }
 
+/// Whether the agent is the squad lead of its project (`LaunchParams::chef`, `Attach::chef`, ESC-962): read from the
+/// parameters themselves, so that the plugin builds on a protocol that has not the field yet.
+fn chef(params: &Value) -> bool {
+    params["chef"] == true
+}
+
 fn give<T: serde::Serialize>(v: T) -> Result<Value, Refusal> {
     serde_json::to_value(v).map_err(invalid)
 }
@@ -79,13 +86,14 @@ impl Plugin {
     fn handle(&mut self, m: &str, params: Value) -> Result<Value, Refusal> {
         match m {
             method::ATTACH => {
+                let chef = chef(&params);
                 let a: Attach = read(params)?;
-                match self.agents.get_mut(&a.agent) {
-                    Some(agent) => agent.attach(&a),
-                    None => {
-                        self.agents.insert(a.agent.clone(), Agent::new(&a));
-                    }
-                }
+                let agent = self
+                    .agents
+                    .entry(a.agent.clone())
+                    .and_modify(|agent| agent.attach(&a))
+                    .or_insert_with(|| Agent::new(&a));
+                agent.set_chef(chef);
                 Ok(json!({}))
             }
             method::DETACH => {
@@ -94,8 +102,10 @@ impl Plugin {
                 Ok(json!({}))
             }
             method::LAUNCH => {
+                let chef = chef(&params);
                 let p: LaunchParams = read(params)?;
                 let agent = self.agent(&p.agent)?;
+                agent.set_chef(chef);
                 give(agent.launch(&p))
             }
             method::FRAMES => {

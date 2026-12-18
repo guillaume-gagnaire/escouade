@@ -4877,6 +4877,10 @@ impl Core {
         // The settings its repository gives its harness (ESC-933): without the user's trust, left out, or it waits.
         spawn.repo_settings = self.repo_take(engine.id(), &spawn.project, &spawn.cwd)?
             == crate::reposettings::Take::All;
+        // The squad lead the user chose for its project, as it is now: it keeps that rule until its next session (ESC-962).
+        spawn.chef = self
+            .project(&spawn.project)
+            .is_ok_and(|p| p.chef.as_deref() == Some(id));
         self.ready_for_wsl(&spawn.program, h);
         // The folder of the files joined to its messages, which it reads without a question
         // (`attachfiles`).

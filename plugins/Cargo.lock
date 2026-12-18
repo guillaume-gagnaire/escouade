@@ -200,7 +200,7 @@ dependencies = [
 
 [[package]]
 name = "escouade-plugin-claude"
-version = "2.2.9"
+version = "2.2.10"
 dependencies = [
  "escouade-acp",
  "escouade-plugin-protocol",
@@ -402,7 +402,7 @@ dependencies = [
 
 [[package]]
 name = "escouade-plugin-protocol"
-version = "0.1.8"
+version = "0.1.9"
 dependencies = [
  "serde",
  "serde_json",

@@ -191,12 +191,13 @@ fn claude_transcript(p: &mut dyn Plugin) -> Value {
         ],
     )];
     let mut streams = serde_json::Map::new();
-    // The answers to what it asked: `ccm_` and the order of the calls above.
+    // The answers to what it asked: `ccm_` and the order of the calls above (Plan's rules took `ccm_4`, ESC-962: the
+    // quota is `ccm_7`).
     let answers: Vec<String> = [
         json!({ "subtype": "success", "request_id": "ccm_1", "response": { "commands": [{ "name": "compact" }], "models": [{ "value": "opus" }] } }),
         json!({ "subtype": "success", "request_id": "ccm_2", "response": {} }),
         json!({ "subtype": "error", "request_id": "ccm_3", "error": "refusé" }),
-        json!({ "subtype": "success", "request_id": "ccm_6", "response": { "rate_limits": { "five_hour": { "utilization": 0.5 } } } }),
+        json!({ "subtype": "success", "request_id": "ccm_7", "response": { "rate_limits": { "five_hour": { "utilization": 0.5 } } } }),
     ]
     .iter()
     .map(|r| json!({ "type": "control_response", "response": r }).to_string())

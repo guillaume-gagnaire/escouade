@@ -1848,6 +1848,10 @@ impl Core {
                 .then(|| claude_gateway(&env, &config_dir))
                 .flatten(),
             terminal_only: h.lock().meta.code_mode,
+            // The squad lead the user chose for its project (ESC-962), as it is at this launch.
+            chef: self
+                .project(&meta.project_id)
+                .is_ok_and(|p| p.chef.as_deref() == Some(id)),
         };
         let place = crate::plugins::files::AgentPlace {
             cwd: PathBuf::from(&cwd),

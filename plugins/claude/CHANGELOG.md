@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.2.10
+
+- In Plan and Auto, a rule « ask » stands before each tool of Escouade’s server that acts (approve, send back, delete, resolve, settle, start, stop, answer for the user, schedule, cancel: `src/acting.rs`), never before one that reads or only writes: Claude Code otherwise lets a read go in Plan and every tool in Auto without a card. The squad lead the user chose for the project has none (`chef`, read from the raw parameters of `engine/launch`, `agent/attach` and `terminal/launch`: an Escouade of before does not tell it, and its squad lead has the cards too). The rules follow the mode of the session and go away in Bypass; in the terminal view they stand in every mode but Bypass (ESC-962). Tried on Claude Code 2.1.352.
+
 ## 2.2.9
 
 - A write in a folder of an agent’s configuration (`.claude`, `.gemini`, `.vibe`, `.cursor`, `.opencode`, `.agents`, `.husky`, `.githooks`, `.mcp.json`, `.goose*`) always has its card, but in Bypass: it would run at the next start of an agent. A `PreToolUse` hook of the session and rules « ask » do it, the rules alone in the terminal view; nothing is written in the user’s settings nor the project’s. A worktree under `.claude/worktrees/` (a subagent’s in `isolation: worktree`) is judged from its own root (ESC-896).

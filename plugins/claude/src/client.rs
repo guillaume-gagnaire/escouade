@@ -1,6 +1,7 @@
 //! The client of `claude` (stream-json and its control protocol, docs/PROTOCOL.md), a state machine without a process of
 //! its own: what it is asked turns into lines to write, what the process wrote into items. The core runs the process.
 
+use crate::acting;
 use crate::kept;
 use crate::translate::Translator;
 use crate::words::said;
@@ -224,8 +225,15 @@ pub struct Agent {
     lang: String,
     /// Its folder, as Escouade knows it.
     cwd: String,
-    /// Whether its process has the rules « ask » of `kept`; None: a plugin started again does not know.
-    ruled: Option<bool>,
+    /// Its mode, as it was last set or told by a hook.
+    mode: String,
+    /// It is the squad lead the user chose for its project (`acting`).
+    chef: bool,
+    /// A write in a folder of an agent's configuration was told in this process: the rules of `kept` go with it.
+    kept: bool,
+    /// The rules « ask » its process has (`permissions`, `Value::Null` for none); None: a plugin started again does not
+    /// know.
+    ruled: Option<Value>,
     next_id: u64,
     waiting: HashMap<String, Waiting>,
 }
@@ -236,6 +244,9 @@ impl Agent {
             translator: Translator::default(),
             lang: a.lang.clone(),
             cwd: a.cwd.clone(),
+            mode: a.mode.clone(),
+            chef: false,
+            kept: false,
             ruled: None,
             next_id: 1,
             waiting: HashMap::new(),
@@ -246,6 +257,42 @@ impl Agent {
     pub fn attach(&mut self, a: &Attach) {
         self.lang = a.lang.clone();
         self.cwd = a.cwd.clone();
+    }
+
+    /// Whether it is the squad lead of its project, as the core tells it at its launch (`LaunchParams::chef`).
+    pub fn set_chef(&mut self, chef: bool) {
+        self.chef = chef;
+    }
+
+    /// The rules « ask » its process must have now: those of `kept` once it wrote in such a folder, those of the tools
+    /// of Escouade that act in Plan and Auto (`acting`), none in Bypass.
+    fn permissions(&self) -> Value {
+        let mut ask = Vec::new();
+        if self.kept && self.mode != "bypassPermissions" {
+            ask.extend(kept::file_rules());
+        }
+        if acting::carded(&self.mode, self.chef) {
+            ask.extend(acting::rules());
+        }
+        if ask.is_empty() {
+            Value::Null
+        } else {
+            json!({ "ask": ask })
+        }
+    }
+
+    /// The line that gives its process the rules it must have, when it does not have them already.
+    fn rules_line(&mut self) -> Option<String> {
+        let wanted = self.permissions();
+        if self.ruled.as_ref() == Some(&wanted) {
+            return None;
+        }
+        self.ruled = Some(wanted.clone());
+        let id = self.id();
+        Some(request_line(
+            &id,
+            json!({ "subtype": "apply_flag_settings", "settings": { "permissions": wanted } }),
+        ))
     }
 
     fn id(&mut self) -> String {
@@ -259,13 +306,17 @@ impl Agent {
         let id = self.id();
         self.waiting.insert(id.clone(), Waiting::Initialize);
         self.cwd = p.cwd.clone();
-        self.ruled = Some(false);
+        self.mode = p.mode.clone();
+        self.kept = false;
+        self.ruled = Some(Value::Null);
+        let mut writes = vec![agent_initialize_line(&id)];
+        writes.extend(self.rules_line());
         Launch {
             args: launch_args(p),
             env: vec![artifacts_on()],
             fence_applied: !p.fence.is_empty() && p.settings.is_some(),
             read_only: p.read_only,
-            writes: vec![agent_initialize_line(&id)],
+            writes,
             ..Launch::default()
         }
     }
@@ -310,17 +361,13 @@ impl Agent {
             text("cwd"),
             &self.cwd,
         );
-        let asks = kept && text("permission_mode") != "bypassPermissions";
-        let mut lines = Vec::new();
-        if kept && self.ruled != Some(asks) {
-            self.ruled = Some(asks);
-            let rules = asks.then(|| json!({ "ask": kept::file_rules() }));
-            let id = self.id();
-            lines.push(request_line(
-                &id,
-                json!({ "subtype": "apply_flag_settings", "settings": { "permissions": rules } }),
-            ));
+        let mode = text("permission_mode");
+        let asks = kept && mode != "bypassPermissions";
+        if !mode.is_empty() {
+            self.mode = mode.to_string();
         }
+        self.kept |= kept;
+        let mut lines: Vec<String> = self.rules_line().into_iter().collect();
         let answer = if asks {
             let reason = said(
                 &self.lang,
@@ -422,11 +469,22 @@ impl Agent {
         self.ask(json!({ "subtype": "apply_flag_settings", "settings": { "effortLevel": effort } }))
     }
 
+    /// Its rules first: no call of the new mode goes without those it must have.
     pub fn set_mode(&mut self, mode: &str) -> Asked {
-        self.ask(json!({ "subtype": "set_permission_mode", "mode": mode }))
+        self.mode = mode.to_string();
+        let rules = self.rules_line();
+        let mut asked = self.ask(json!({ "subtype": "set_permission_mode", "mode": mode }));
+        asked.writes.splice(0..0, rules);
+        asked
     }
 
-    pub fn answer_permission(&self, a: &AnswerPermission) -> Vec<String> {
+    pub fn answer_permission(&mut self, a: &AnswerPermission) -> Vec<String> {
+        // A plan approved: the rules of the mode its work goes on in, before it does.
+        let mut lines = Vec::new();
+        if let (true, Some(mode)) = (a.allow, &a.resume) {
+            self.mode = mode.clone();
+            lines.extend(self.rules_line());
+        }
         let response = if !a.allow {
             json!({ "behavior": "deny", "toolUseID": a.call, "message": a.message })
         } else {
@@ -440,7 +498,8 @@ impl Agent {
             }
             r
         };
-        vec![respond(&a.request, response)]
+        lines.push(respond(&a.request, response));
+        lines
     }
 
     pub fn answer_question(&self, request: &str, call: &str, input: &Value) -> Vec<String> {

@@ -91,9 +91,10 @@
         "error": null,
         "method": "agent/setMode",
         "result": {
-          "ask": "ccm_4",
+          "ask": "ccm_5",
           "writes": [
-            "{\"request\":{\"mode\":\"plan\",\"subtype\":\"set_permission_mode\"},\"request_id\":\"ccm_4\",\"type\":\"control_request\"}"
+            "{\"request\":{\"mode\":\"plan\",\"subtype\":\"set_permission_mode\"},\"request_id\":\"ccm_5\",\"type\":\"control_request\"}",
+            "{\"request\":{\"settings\":{\"permissions\":{\"ask\":[\"mcp__escouade__approve_ticket\",\"mcp__escouade__reject_ticket\",\"mcp__escouade__start_ticket\",\"mcp__escouade__resume_ticket\",\"mcp__escouade__resolve_conflict\",\"mcp__escouade__dismiss_block\",\"mcp__escouade__delete_ticket\",\"mcp__escouade__delete_folder\",\"mcp__escouade__delete_agent\",\"mcp__escouade__delete_scheduled_task\",\"mcp__escouade__set_board\",\"mcp__escouade__create_agent\",\"mcp__escouade__stop_agent\",\"mcp__escouade__stop_background_work\",\"mcp__escouade__switch_agent_account\",\"mcp__escouade__answer_permission\",\"mcp__escouade__answer_question\",\"mcp__escouade__answer_ask\",\"mcp__escouade__claim_inbox_view\",\"mcp__escouade__settle_inbox_view\",\"mcp__escouade__create_scheduled_task\",\"mcp__escouade__update_scheduled_task\",\"mcp__escouade__pause_scheduled_task\",\"mcp__escouade__add_directive\",\"mcp__escouade__revoke_directive\",\"mcp__escouade__undo_action\"]}},\"subtype\":\"apply_flag_settings\"},\"request_id\":\"ccm_4\",\"type\":\"control_request\"}"
           ]
         }
       },
@@ -101,9 +102,9 @@
         "error": null,
         "method": "agent/interrupt",
         "result": {
-          "ask": "ccm_5",
+          "ask": "ccm_6",
           "writes": [
-            "{\"request\":{\"cancel_queued\":true,\"subtype\":\"interrupt\"},\"request_id\":\"ccm_5\",\"type\":\"control_request\"}"
+            "{\"request\":{\"cancel_queued\":true,\"subtype\":\"interrupt\"},\"request_id\":\"ccm_6\",\"type\":\"control_request\"}"
           ]
         }
       },
@@ -112,7 +113,7 @@
         "method": "agent/readUsage",
         "result": {
           "writes": [
-            "{\"request\":{\"skip_behaviors\":true,\"subtype\":\"get_usage\"},\"request_id\":\"ccm_6\",\"type\":\"control_request\"}"
+            "{\"request\":{\"skip_behaviors\":true,\"subtype\":\"get_usage\"},\"request_id\":\"ccm_7\",\"type\":\"control_request\"}"
           ]
         }
       },
@@ -120,9 +121,9 @@
         "error": null,
         "method": "agent/rename",
         "result": {
-          "ask": "ccm_7",
+          "ask": "ccm_8",
           "writes": [
-            "{\"request\":{\"source\":\"host\",\"subtype\":\"rename_session\",\"title\":\"Un titre\"},\"request_id\":\"ccm_7\",\"type\":\"control_request\"}"
+            "{\"request\":{\"source\":\"host\",\"subtype\":\"rename_session\",\"title\":\"Un titre\"},\"request_id\":\"ccm_8\",\"type\":\"control_request\"}"
           ]
         }
       },
@@ -130,17 +131,17 @@
         "error": null,
         "method": "agent/stopTask",
         "result": {
-          "ask": "ccm_8",
-          "writes": ["{\"request\":{\"subtype\":\"stop_task\",\"task_id\":\"t1\"},\"request_id\":\"ccm_8\",\"type\":\"control_request\"}"]
+          "ask": "ccm_9",
+          "writes": ["{\"request\":{\"subtype\":\"stop_task\",\"task_id\":\"t1\"},\"request_id\":\"ccm_9\",\"type\":\"control_request\"}"]
         }
       },
       {
         "error": null,
         "method": "agent/taskOutput",
         "result": {
-          "ask": "ccm_9",
+          "ask": "ccm_10",
           "writes": [
-            "{\"request\":{\"subtype\":\"get_task_output\",\"task_id\":\"t1\"},\"request_id\":\"ccm_9\",\"type\":\"control_request\"}"
+            "{\"request\":{\"subtype\":\"get_task_output\",\"task_id\":\"t1\"},\"request_id\":\"ccm_10\",\"type\":\"control_request\"}"
           ]
         }
       },

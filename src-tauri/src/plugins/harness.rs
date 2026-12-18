@@ -2863,6 +2863,7 @@ impl ProcessEngineProcess {
                 Escouade::Granted { .. } => None,
             },
             recap: spawn.recap.clone(),
+            chef: spawn.chef,
         };
         let settings = params.settings.clone();
         let v = self
@@ -2899,6 +2900,7 @@ impl ProcessEngineProcess {
             a.fence = fence.clone();
             a.read_only = spawn.read_only;
             a.append_prompt = spawn.append_prompt.clone();
+            a.chef = spawn.chef;
         }
         let added = match self.prepare {
             Some(prepare) => prepare(&Preparing {
@@ -3083,6 +3085,7 @@ impl ProcessEngineProcess {
             a.fence = crate::fence::spelled(&spawn.fence, &spawn.program);
             a.read_only = spawn.read_only;
             a.append_prompt = spawn.append_prompt.clone();
+            a.chef = spawn.chef;
         }
         self.place(spawn);
         self.rt

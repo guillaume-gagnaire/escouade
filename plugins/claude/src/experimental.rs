@@ -58,6 +58,10 @@ pub struct Context {
     /// The agent's session started in Code Mode: it resumes in its terminal alone, the variable set.
     #[serde(default)]
     pub terminal_only: bool,
+    /// The agent is the squad lead the user chose for its project (`TerminalParams::chef`, ESC-962): its interface has
+    /// no rule of `acting`.
+    #[serde(default)]
+    pub chef: bool,
 }
 
 /// What the settings ask for the agent's project.

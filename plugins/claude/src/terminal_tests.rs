@@ -47,6 +47,41 @@ fn the_interface_asks_before_a_write_in_a_configuration_folder_but_in_bypass() {
 }
 
 #[test]
+fn the_interface_asks_before_each_tool_of_escouade_that_acts_but_for_the_squad_lead_and_in_bypass()
+{
+    // ESC-962: its mode changes in the interface without Escouade knowing, so in every mode but Bypass.
+    let escouade = |set: &Value, tool: &str| {
+        set.to_string()
+            .contains(&format!("\"mcp__escouade__{tool}\""))
+    };
+    for mode in ["default", "acceptEdits", "plan", "auto"] {
+        let set = asked_of(mode);
+        for tool in crate::acting::ACTING {
+            assert!(escouade(&set, tool), "{mode} {tool}");
+        }
+        for tool in crate::acting::NOT_ACTING {
+            assert!(!escouade(&set, tool), "{mode} {tool}");
+        }
+        let chef = launch_with(
+            &TerminalParams {
+                mode: mode.into(),
+                ..params()
+            },
+            &serde_json::from_value(serde_json::json!({ "chef": true })).unwrap(),
+        );
+        let own: Value = serde_json::from_str(&chef.launch.files[0].text).unwrap();
+        assert!(!own.to_string().contains("mcp__escouade"), "chef {mode}");
+        // Its other rules stay.
+        assert!(own["permissions"]["ask"]
+            .to_string()
+            .contains("Edit(**/.husky)"));
+    }
+    assert!(!asked_of("bypassPermissions")
+        .to_string()
+        .contains("mcp__escouade"));
+}
+
+#[test]
 fn a_new_agent_starts_a_session_of_its_own_and_a_known_one_is_resumed() {
     let a = args(&params());
     assert!(has(&a, "--session-id=s-new"));

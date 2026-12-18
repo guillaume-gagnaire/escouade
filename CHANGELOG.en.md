@@ -6,6 +6,7 @@ To write an entry: one or two short sentences, for a human reader. What they can
 
 ## [Unreleased]
 
+- Security, Claude Code: in Plan and Auto, every Escouade tool that acts (approve, delete, start, stop, answer for you…) waits for your answer on a card, except for the squad lead you chose for the project; reads still go through without one.
 - Security, team server: on a new server, a stranger’s wrong tries no longer block the owner’s claim code.
 - Security, servers: when a device leaves of itself, the other computers are told, with the devices paired from it that remain and the gesture to remove them.
 - Security and dependencies: wasmtime 51.0.2, which runs the plugins, fixes a flaw through which a plugin could bring the app down; and the fixes of rmcp (Escouade’s MCP server), tokio, serde, hyper and others, in the app as in the plugins.

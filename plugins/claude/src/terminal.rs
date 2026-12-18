@@ -7,6 +7,7 @@
 //! session is written. Its quota is what `get_usage` tells after `initialize`, by such a process (ESC-441): Claude Code
 //! reads it with its own sign-in, which neither the core nor this plugin holds.
 
+use crate::acting;
 use crate::client::{
     initialize_line, initialized, supports_effort, usage_line, BASE_ARGS, ESCOUADE_TOOLS,
 };
@@ -107,7 +108,12 @@ pub fn launch_with(p: &TerminalParams, c: &Context) -> TerminalLaunch {
     if let (Some(env), Some(o)) = (experimental::env_block(&judged.env), own.as_object_mut()) {
         o.insert("env".into(), env);
     }
-    let rules = kept::rules(&p.mode);
+    let mut rules = kept::rules(&p.mode);
+    // The tools of Escouade that act (ESC-962), but for the squad lead and in Bypass. In every other mode: the interface
+    // changes its mode without Escouade knowing (Shift+Tab), and in « Demander » and « Édits auto » it asks anyway.
+    if !c.chef && p.mode != "bypassPermissions" {
+        rules.extend(acting::rules());
+    }
     if let (false, Some(o)) = (rules.is_empty(), own.as_object_mut()) {
         o.insert("permissions".into(), json!({ "ask": rules }));
     }

@@ -18,7 +18,7 @@
 // new session of it `sess-<pid>`, its HTTPS_PROXY,
 // NODE_TLS_REJECT_UNAUTHORIZED, NODE_EXTRA_CA_CERTS, CLAUDE_CONFIG_DIR, CLAUDE_CODE_ENABLE_TODO_TOOLS, DISABLE_AUTOUPDATER and CLAUDE_CODE_ARTIFACT, null when unset) to $FAKE_CLAUDE_LOG, by
 // default <tmp>/fake-claude-<cwd with non-alphanumerics replaced by _>.jsonl, and every user message
-// read on stdin to <log>.stdin.jsonl.
+// read on stdin to <log>.stdin.jsonl; the settings an `apply_flag_settings` gives it go to <log>.rules.jsonl.
 // With CLAUDE_CONFIG_DIR (a Claude account of its own), it keeps its sessions where Claude Code
 // does, in <dir>/projects/<cwd with non-alphanumerics replaced by ->/<session id>.jsonl (each user
 // message and assistant entry on a line), and a --resume of a session absent from every
@@ -4438,6 +4438,8 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     result();
   }
 
+  // The user messages read so far on stdin.
+  let usersRead = 0;
   const rl = readline.createInterface({ input: process.stdin });
   rl.on('line', (line) => {
     if (!line.trim()) return;
@@ -4515,11 +4517,17 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
         case 'background_tasks':
           fs.appendFileSync(logFile.replace(/\.jsonl$/, '') + '.control.jsonl', JSON.stringify(r) + '\n');
           return bgSend(m.request_id, r.tool_use_id);
+        case 'apply_flag_settings':
+          // Logged to <log>.rules.jsonl, apart from the other requests: the settings its plugin gives it (its rules
+          // « ask », ESC-962), with how many user messages it had read before (`usersBefore`).
+          fs.appendFileSync(logFile.replace(/\.jsonl$/, '') + '.rules.jsonl', JSON.stringify({ ...r, usersBefore: usersRead }) + '\n');
+          return ok(m.request_id);
         default:
           return ok(m.request_id);
       }
     }
     if (m.type === 'user') {
+      usersRead += 1;
       fs.appendFileSync(logFile.replace(/\.jsonl$/, '') + '.stdin.jsonl', JSON.stringify(m) + '\n');
       keep({ type: 'user', uuid: m.uuid, message: m.message });
       // Real CLI: echoes stdin messages (same uuid) with --replay-user-messages; a `/` command as the command it runs

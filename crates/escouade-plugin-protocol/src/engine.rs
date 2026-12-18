@@ -182,6 +182,11 @@ pub struct LaunchParams {
     /// a harness that cannot take it back starts a new one with it, after its instructions.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub recap: Option<String>,
+    /// The agent is the squad lead the user chose for its project (`projects[].chef`), as it was at this launch: a plugin
+    /// that has its harness ask before the tools of Escouade that act leaves it out (Claude Code in Plan and Auto,
+    /// ESC-962). Named or no longer, an agent takes its new rule at its next session.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub chef: bool,
 }
 
 /// A variable of a launch.
@@ -342,6 +347,9 @@ pub struct Attach {
     pub read_dirs: Vec<String>,
     #[serde(default)]
     pub by_key: bool,
+    /// As `LaunchParams::chef`, for a plugin that starts again.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub chef: bool,
 }
 
 /// What `agent/open` is told: the agent's session, on the shared process of its `agent/attach`.
@@ -1306,6 +1314,9 @@ pub struct TerminalParams {
     /// The agent's session can be resumed by its interface alone (Claude Code's Code Mode): its stream never takes it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub terminal_only: bool,
+    /// As `LaunchParams::chef`, at the launch of its interface.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub chef: bool,
 }
 
 /// What `terminal/launch` answers: the launch, and what the core reads by a process of the account before it starts

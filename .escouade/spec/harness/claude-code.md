@@ -2,7 +2,7 @@
 title: "Pilotage de Claude Code"
 subject: "Harness"
 sources: ["docs/SPEC.md","tests/fixtures/claude-artifacts","https://code.claude.com/docs/en/code-mode (lue le 2026-11-20)","https://code.claude.com/docs/en/agent-teams (lue le 2026-11-20)","Essais réels d'ESC-553 sur Claude Code 2.1.329 (bilan du ticket)"]
-tickets: ["ESC-106","ESC-133","ESC-400","ESC-553","ESC-650","ESC-690"]
+tickets: ["ESC-106","ESC-133","ESC-400","ESC-553","ESC-650","ESC-690","ESC-962"]
 decisions: [136,292]
 compared: null
 ---
@@ -21,6 +21,7 @@ Escouade pilote Claude Code dans un chat natif : chaque agent est un process `cl
 - Après un redémarrage, l'agent reprend sa session par `--resume <session_id>`.
 - Le process reçoit le `claude` et le `CLAUDE_CONFIG_DIR` du compte de l'agent, et reprend sa session dans ce dossier. Le compte Principal ne reçoit jamais `CLAUDE_CONFIG_DIR` (voir *Comptes*).
 - Le serveur MCP d'Escouade lui est donné par `--mcp-config` tant que « Les agents peuvent piloter Escouade » est activé ; sinon l'agent en est tenu à l'écart (voir *Serveur MCP*).
+- En « Plan » et en « Auto », il a une carte avant chaque outil d'Escouade qui agit (valider, supprimer, lancer, arrêter, répondre à la place de l'utilisateur…), jamais avant une lecture : une règle `ask` que son plugin lui donne au lancement et à chaque changement de mode, retirée en « Sans permissions ». Le chef d'escouade choisi pour son projet ne l'a pas ; ce qu'il est se lit au lancement, et un changement de chef vaut à la session suivante de l'agent (voir *Serveur MCP*, « Autorisations »). La vue Claude Code ne l'a pas.
 - Tant que « Les agents tiennent une liste de tâches » est actif (par défaut), il reçoit `CLAUDE_CODE_ENABLE_TODO_TOOLS=1` : les outils de liste de tâches de Claude Code, d'où se lit l'avancée de l'agent (voir *Avancée d'un plan*).
 - Il reçoit toujours `CLAUDE_CODE_ARTIFACT=1`, l'Overseer compris : ses artefacts, comme dans un terminal. En stream-json, Claude Code se tient pour une session de l'Agent SDK (`CLAUDE_CODE_ENTRYPOINT=sdk-cli`) et coupe ses artefacts sans cette variable : ni outil `Artifact`, ni skill `artifact-design` (« Unknown skill: artifact-design »). Ce qui les coupe pour l'utilisateur les coupe toujours : `CLAUDE_CODE_DISABLE_ARTIFACT`, ses réglages de Claude Code, son organisation. Supprimer un artefact demande son accord, sur une carte de permission. La vue Claude Code, interactive, les a d'elle-même.
 - Il lit sans demander le dossier de ses fichiers joints : `--add-dir=<données>/attachments/<agent>` à chaque lancement, en chat comme en vue Claude Code. L'agent d'un ticket qui a des fichiers reçoit en plus `--add-dir=<dossier du ticket>/files`. Sans fichier, pas d'argument, et le dossier n'est pas créé (voir *Conversation*, « Fichiers joints »).

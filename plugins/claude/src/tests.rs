@@ -80,8 +80,13 @@ fn a_launch_says_where_it_starts_from_and_asks_initialize_first() {
         .windows(3)
         .any(|w| w == ["--resume=s1", "--fork-session", "--resume-session-at=e1"]));
     assert!(l.args.contains(&"--add-dir=/files".to_string()));
-    assert_eq!(l.writes.len(), 1);
     assert_eq!(parsed(&l.writes[0])["request"]["subtype"], "initialize");
+    // In Auto, the rules of the tools of Escouade that act come next (ESC-962), nothing else.
+    assert_eq!(l.writes.len(), 2);
+    assert_eq!(
+        parsed(&l.writes[1])["request"]["subtype"],
+        "apply_flag_settings"
+    );
 }
 
 /// The lines the plugin writes on the hook of a call of `tool`, in `mode` (ESC-896): what it sets first, then its answer.
@@ -155,8 +160,11 @@ fn the_rules_go_before_the_first_write_that_asks_and_away_in_bypass() {
         hook_lines(&mut a, "acceptEdits", "Write", kept()).0.len(),
         1
     );
-    // A new process has none.
-    a.launch(&params());
+    // A new process has none (in « Demander », where the tools of Escouade have none either).
+    a.launch(&LaunchParams {
+        mode: "default".into(),
+        ..params()
+    });
     assert!(hook_lines(&mut a, "bypassPermissions", "Write", kept())
         .0
         .is_empty());
@@ -413,7 +421,8 @@ fn a_refused_initialize_stops_it_with_its_words() {
 fn what_is_asked_has_its_answer_under_its_id_and_the_quota_comes_as_usage() {
     let mut a = agent();
     let asked = a.set_mode("plan");
-    let sent = parsed(&asked.writes[0]);
+    // After the rules of Plan (ESC-962).
+    let sent = parsed(asked.writes.last().unwrap());
     assert_eq!(sent["request"]["subtype"], "set_permission_mode");
     assert_eq!(sent["request_id"], json!(asked.ask));
     assert_eq!(
@@ -459,7 +468,7 @@ fn a_line_that_is_no_frame_is_kept_for_what_its_end_says() {
 
 #[test]
 fn an_answer_to_a_card_says_what_was_chosen() {
-    let a = agent();
+    let mut a = agent();
     let base = AnswerPermission {
         agent: "a1".into(),
         request: "r1".into(),
@@ -471,7 +480,9 @@ fn an_answer_to_a_card_says_what_was_chosen() {
         call: "c1".into(),
         rules: Value::Null,
     };
-    let said = |p: &AnswerPermission| parsed(&a.answer_permission(p)[0])["response"].clone();
+    // Its answer comes last, after the rules of the mode a plan approved goes on in (ESC-962).
+    let mut said =
+        |p: &AnswerPermission| parsed(a.answer_permission(p).last().unwrap())["response"].clone();
     let allowed = said(&base);
     assert_eq!(allowed["request_id"], "r1");
     assert_eq!(allowed["response"]["behavior"], "allow");
@@ -972,4 +983,184 @@ fn the_view_tells_a_safeguards_refusal_from_its_transcript() {
     let mut out = Vec::new();
     v.line(&other.to_string(), &p, &mut out);
     assert!(!out.iter().any(|i| matches!(i, Item::Refused { .. })));
+}
+
+/// The rules « ask » a list of lines sets (`apply_flag_settings`), in order: `Value::Null` for none.
+fn rules_set(lines: &[String]) -> Vec<Value> {
+    lines
+        .iter()
+        .map(|l| parsed(l))
+        .filter(|l| l["request"]["subtype"] == "apply_flag_settings")
+        .map(|l| l["request"]["settings"]["permissions"].clone())
+        .collect()
+}
+
+/// Whether `set` asks before the tool `tool` of Escouade's server.
+fn asks_for(set: &Value, tool: &str) -> bool {
+    set["ask"].as_array().is_some_and(|a| {
+        a.iter()
+            .any(|r| r == &json!(format!("mcp__escouade__{tool}")))
+    })
+}
+
+/// The launch of an agent in `mode`, the squad lead of its project or not, through the plugin as the core calls it.
+fn launched(mode: &str, chef: bool) -> Vec<String> {
+    let mut plugin = crate::Plugin::default();
+    let mut attach = serde_json::to_value(Attach {
+        agent: "a1".into(),
+        mode: mode.into(),
+        ..Attach::default()
+    })
+    .unwrap();
+    let mut launch = serde_json::to_value(LaunchParams {
+        mode: mode.into(),
+        ..params()
+    })
+    .unwrap();
+    if chef {
+        attach["chef"] = json!(true);
+        launch["chef"] = json!(true);
+    }
+    plugin
+        .handle(escouade_plugin_protocol::engine::method::ATTACH, attach)
+        .unwrap();
+    let l = plugin
+        .handle(escouade_plugin_protocol::engine::method::LAUNCH, launch)
+        .unwrap();
+    serde_json::from_value::<Vec<String>>(l["writes"].clone()).unwrap()
+}
+
+#[test]
+fn in_plan_and_auto_an_agent_is_asked_before_each_tool_of_escouade_that_acts_and_never_before_a_read(
+) {
+    // ESC-962: Claude Code lets a read go in Plan and every tool in Auto, without a card. A rule « ask » holds there.
+    for mode in ["plan", "auto"] {
+        let writes = launched(mode, false);
+        assert_eq!(parsed(&writes[0])["request"]["subtype"], "initialize");
+        let set = rules_set(&writes);
+        assert_eq!(set.len(), 1, "{mode}: {writes:?}");
+        for tool in crate::acting::ACTING {
+            assert!(asks_for(&set[0], tool), "{mode}: {tool}");
+        }
+        for tool in crate::acting::NOT_ACTING {
+            assert!(!asks_for(&set[0], tool), "{mode}: {tool}");
+        }
+        // Only those: no rule of a file, nor of the whole server.
+        assert_eq!(
+            set[0]["ask"].as_array().unwrap().len(),
+            crate::acting::ACTING.len()
+        );
+    }
+}
+
+#[test]
+fn the_squad_lead_and_the_other_modes_have_no_rule_of_escouade() {
+    for mode in ["plan", "auto"] {
+        assert!(rules_set(&launched(mode, true)).is_empty(), "chef {mode}");
+    }
+    // Bypass: a rule « ask » would still ask. « Demander » and « Édits auto » ask already before every tool.
+    for mode in ["bypassPermissions", "default", "acceptEdits"] {
+        for chef in [false, true] {
+            assert!(rules_set(&launched(mode, chef)).is_empty(), "{mode} {chef}");
+        }
+    }
+}
+
+#[test]
+fn the_rules_follow_the_mode_set_and_go_first() {
+    let mut a = agent();
+    a.launch(&LaunchParams {
+        mode: "default".into(),
+        ..params()
+    });
+    // Into Auto: the rules before the mode, so no call of Auto goes without them.
+    let w = a.set_mode("auto").writes;
+    assert_eq!(w.len(), 2, "{w:?}");
+    assert!(asks_for(&rules_set(&w[..1])[0], "approve_ticket"));
+    assert_eq!(parsed(&w[1])["request"]["subtype"], "set_permission_mode");
+    // Plan keeps them, nothing to write again.
+    assert_eq!(a.set_mode("plan").writes.len(), 1);
+    // Bypass: taken away, before the mode.
+    let w = a.set_mode("bypassPermissions").writes;
+    assert_eq!(rules_set(&w[..1]), vec![Value::Null]);
+    assert_eq!(parsed(&w[1])["request"]["subtype"], "set_permission_mode");
+    // « Demander »: none needed.
+    assert_eq!(a.set_mode("default").writes.len(), 1);
+    // The squad lead has none in any mode.
+    let mut chef = agent();
+    chef.set_chef(true);
+    chef.launch(&LaunchParams {
+        mode: "default".into(),
+        ..params()
+    });
+    assert_eq!(chef.set_mode("auto").writes.len(), 1);
+}
+
+#[test]
+fn a_plan_approved_into_bypass_takes_the_rules_away_first() {
+    let mut a = agent();
+    a.launch(&LaunchParams {
+        mode: "plan".into(),
+        ..params()
+    });
+    let w = a.answer_permission(&plan_approved("bypassPermissions"));
+    assert_eq!(rules_set(&w[..1]), vec![Value::Null]);
+    assert_eq!(parsed(&w[1])["type"], "control_response");
+    // Into Auto: they stay as they are.
+    let mut b = agent();
+    b.launch(&LaunchParams {
+        mode: "plan".into(),
+        ..params()
+    });
+    let w = b.answer_permission(&plan_approved("auto"));
+    assert_eq!(w.len(), 1);
+}
+
+#[test]
+fn the_rules_of_a_configuration_folder_and_of_escouade_go_together() {
+    let mut a = agent();
+    a.launch(&params());
+    let (set, _) = hook_lines(
+        &mut a,
+        "auto",
+        "Write",
+        json!({ "file_path": "/w/.claude/settings.json" }),
+    );
+    assert!(set[0]["ask"].to_string().contains("Edit(**/.claude/"));
+    assert!(asks_for(&set[0], "delete_ticket"));
+    // A mode the hook tells, however it came: the rules follow it.
+    let (set, _) = hook_lines(&mut a, "default", "Write", json!({ "file_path": "/w/a" }));
+    assert!(set[0]["ask"].to_string().contains("Edit(**/.claude/"));
+    assert!(!asks_for(&set[0], "delete_ticket"));
+    // The squad lead, its plugin started again, is told it again.
+    let mut again = Agent::new(&Attach {
+        agent: "a1".into(),
+        cwd: "/w".into(),
+        mode: "auto".into(),
+        ..Attach::default()
+    });
+    again.set_chef(true);
+    let (set, _) = hook_lines(
+        &mut again,
+        "auto",
+        "Write",
+        json!({ "file_path": "/w/.claude/settings.json" }),
+    );
+    assert!(set[0]["ask"].to_string().contains("Edit(**/.claude/"));
+    assert!(!asks_for(&set[0], "delete_ticket"));
+}
+
+/// A plan approved, its work going on in `mode`.
+fn plan_approved(mode: &str) -> AnswerPermission {
+    AnswerPermission {
+        agent: "a1".into(),
+        request: "r1".into(),
+        allow: true,
+        always: false,
+        input: json!({}),
+        message: None,
+        resume: Some(mode.into()),
+        call: "c1".into(),
+        rules: Value::Null,
+    }
 }

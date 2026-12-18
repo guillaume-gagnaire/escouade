@@ -393,6 +393,51 @@ pub(super) fn names(tools: &[rmcp::model::Tool]) -> Vec<String> {
     names
 }
 
+/// The two lists of the plugin Claude Code (ESC-962): the tools that act, which it asks for in Plan and in Auto, and the
+/// others. Read from its source, which the plugin compiles alone.
+fn claude_plugin_lists() -> (Vec<String>, Vec<String>) {
+    let source = include_str!("../../../plugins/claude/src/acting.rs");
+    let list = |name: &str| -> Vec<String> {
+        let from = source
+            .find(&format!("pub const {name}:"))
+            .unwrap_or_else(|| panic!("{name} in acting.rs"));
+        let body = &source[from..];
+        let body = &body[body.find('[').unwrap() + 1..];
+        let body = &body[body.find('[').unwrap() + 1..body.find("];").unwrap()];
+        body.lines()
+            .map(str::trim)
+            .filter(|l| l.starts_with('"'))
+            .map(|l| l.trim_end_matches(',').trim_matches('"').to_string())
+            .collect()
+    };
+    (list("ACTING"), list("NOT_ACTING"))
+}
+
+#[test]
+fn every_tool_of_the_server_is_classed_by_the_plugin_claude_code_as_acting_or_not() {
+    // A new tool goes in one of the two lists of `plugins/claude/src/acting.rs`: whether Claude Code asks before it in
+    // Plan and in Auto is decided, never left to chance.
+    let (acting, not_acting) = claude_plugin_lists();
+    let both: Vec<&String> = acting.iter().filter(|t| not_acting.contains(t)).collect();
+    assert!(both.is_empty(), "in both lists: {both:?}");
+    let mut classed: Vec<String> = acting.iter().chain(&not_acting).cloned().collect();
+    classed.sort();
+    let served = names(&Tools::tool_router().list_all());
+    let unclassed: Vec<&String> = served.iter().filter(|t| !classed.contains(t)).collect();
+    assert!(
+        unclassed.is_empty(),
+        "to class in plugins/claude/src/acting.rs: {unclassed:?}"
+    );
+    let gone: Vec<&String> = classed.iter().filter(|t| !served.contains(t)).collect();
+    assert!(gone.is_empty(), "no longer served: {gone:?}");
+    // What it reads is never asked for by this rule.
+    for t in Tools::tool_router().list_all() {
+        if t.annotations.as_ref().and_then(|a| a.read_only_hint) == Some(true) {
+            assert!(!acting.contains(&t.name.to_string()), "{} reads", t.name);
+        }
+    }
+}
+
 #[tokio::test]
 async fn claude_outside_escouade_initializes_and_lists_the_tools_with_its_token() {
     let h = harness("mcp-initialize");
