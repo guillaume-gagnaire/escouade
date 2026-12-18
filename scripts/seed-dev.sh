@@ -22,5 +22,7 @@ for folder in $folders; do
   built="$built $folder"
 done
 
+# tsx from scripts/tools/package-lock.json, as the release runs it (ESC-938): installed once, without install scripts.
+[ -x scripts/tools/node_modules/.bin/tsx ] || npm ci --ignore-scripts --prefix scripts/tools
 # shellcheck disable=SC2086
-npx --yes tsx@4.23.15 store/scripts/seed.ts dev $built
+scripts/tools/node_modules/.bin/tsx store/scripts/seed.ts dev $built

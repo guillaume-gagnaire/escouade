@@ -20,6 +20,14 @@ soit contourné (dépendance retirée ou remplacée, `overrides` npm), dans les 
 l'application qui touche un poste part dans une version de correctif (2.2.x) ; celle du store ou du site est déployée
 dès sa fusion.
 
+## Les outils des jobs qui signent (ESC-938)
+
+Le code npm qui tourne dans un job qui signe ou publie vient d'un fichier de verrou, comme les actions tierces sont
+figées par leur commit : `tsx` et son `esbuild` de `scripts/tools/package-lock.json` (`npm ci --ignore-scripts --prefix
+scripts/tools`), la CLI Tauri qui signe les serveurs et le connecteur de celui de la racine. Jamais `npx --yes`, qui
+résout les dépendances d'un paquet au moment du run, sans empreinte. Dependabot met `scripts/tools` à jour chaque mois ;
+`scripts/workflows-publication.test.ts` le garde.
+
 ## zip 4.6.1, par tauri-plugin-updater (ESC-517, 2026-11-17)
 
 **Clos le 2026-12-03 (ESC-43)** : `tauri-plugin-updater` 2.14.1 passe à zip 9 ; zip 4 a quitté `Cargo.lock` et les

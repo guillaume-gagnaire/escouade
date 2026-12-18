@@ -10,6 +10,11 @@ name: Revocations
 # REVOCATIONS_FRESHNESS_KEY, given to that step alone) signs « the list n° N of fingerprint X still holds on <date> »
 # (store/scripts/attest-revocations.ts), served beside it as revocations-fresh.json. The app warns when what it holds
 # is more than 7 days old. Without the secret, the list stays as it was signed and the run's summary says so.
+#
+# The freshness key is a signing key: only the weekly job `attest` reads it, in the environment `revocations` (main
+# alone), never the copy of every 15 minutes. tsx and esbuild come from scripts/tools/package-lock.json, installed without
+# their install scripts: never `npx --yes`, which would resolve their dependencies at each run (ESC-938,
+# scripts/workflows-publication.test.ts).
 
 on:
   schedule:
@@ -43,28 +48,60 @@ jobs:
         with:
           node-version: 24
 
-      # The script imports node's modules alone (and minisign.ts): tsx, pinned, is all it needs.
+      # The script imports node's modules alone (and minisign.ts): tsx is all it needs, from its lockfile.
       - name: Copy the list if it changed
         id: copy
-        run: npx --yes tsx@4.23.15 store/scripts/copy-revocations.ts --out website/public --keys store/keys
-
-      # The weekly republication: an attestation of freshness, never a list. Asked by hand too.
-      - name: Attest that the list still holds
-        id: attest
-        if: github.event.schedule == '0 6 * * 1' || github.event_name == 'workflow_dispatch'
-        env:
-          REVOCATIONS_FRESHNESS_KEY: ${{ secrets.REVOCATIONS_FRESHNESS_KEY }}
-        run: npx --yes tsx@4.23.15 store/scripts/attest-revocations.ts --out website/public --keys store/keys --fresh store/freshness
+        run: |
+          npm ci --ignore-scripts --prefix scripts/tools
+          scripts/tools/node_modules/.bin/tsx store/scripts/copy-revocations.ts --out website/public --keys store/keys
 
       - name: Commit the copy on main
-        if: steps.copy.outputs.changed == 'true' || steps.attest.outputs.changed == 'true'
+        if: steps.copy.outputs.changed == 'true'
         run: |
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git add website/public/revocations.json website/public/revocations.json.minisig
-          if [ -f website/public/revocations-fresh.json ]; then
-            git add website/public/revocations-fresh.json website/public/revocations-fresh.json.minisig
-          fi
-          git commit -m "chore(site): la liste de révocation du store copiée ou attestée sur escouade.dev"
+          git commit -m "chore(site): la liste de révocation du store copiée sur escouade.dev"
+          for i in 1 2 3; do git pull --rebase origin main && git push origin HEAD:main && exit 0; sleep 5; done
+          exit 1
+
+  # The weekly republication: an attestation of freshness, never a list. Asked by hand too. After the copy, on the main
+  # it may have just moved.
+  attest:
+    name: Attest that the list still holds
+    needs: copy
+    if: github.repository == 'guillaume-gagnaire/escouade' && (github.event.schedule == '0 6 * * 1' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # The freshness key: the environment's (see the head of this file).
+    environment: revocations
+    # The commit on main is all it writes.
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+
+      - name: The pinned tools
+        run: npm ci --ignore-scripts --prefix scripts/tools
+
+      - name: Attest that the list still holds
+        id: attest
+        env:
+          REVOCATIONS_FRESHNESS_KEY: ${{ secrets.REVOCATIONS_FRESHNESS_KEY }}
+        run: scripts/tools/node_modules/.bin/tsx store/scripts/attest-revocations.ts --out website/public --keys store/keys --fresh store/freshness
+
+      - name: Commit the attestation on main
+        if: steps.attest.outputs.changed == 'true'
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add website/public/revocations-fresh.json website/public/revocations-fresh.json.minisig
+          git commit -m "chore(site): la liste de révocation du store attestée sur escouade.dev"
           for i in 1 2 3; do git pull --rebase origin main && git push origin HEAD:main && exit 0; sleep 5; done
           exit 1

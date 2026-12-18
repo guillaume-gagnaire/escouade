@@ -16,7 +16,8 @@
 #    together once the release is published, scripts/image-tags.mjs); without, built here and named
 #    <program>:<version>.
 #
-# DOCKER: docker (by default) or podman; TAURI_CLI: the CLI's version (package-lock.json's by default).
+# DOCKER: docker (by default) or podman. The Tauri CLI that signs is the root's, installed from package-lock.json
+# (`npm ci`, or `npm ci --ignore-scripts`): never one fetched by npx, which would read no lockfile (ESC-938).
 set -eu
 bin=${1:?usage: server-release.sh <program> <version> <x64|arm64> <seed> <out>}
 version=${2:?version}
@@ -40,15 +41,15 @@ case $product in
 esac
 : "${TAURI_SIGNING_PRIVATE_KEY:?the signing key of the updater (TAURI_SIGNING_PRIVATE_KEY)}"
 json() { node -p "JSON.parse(require('fs').readFileSync(process.argv[1], 'utf8'))$2" "$1"; }
-cli=${TAURI_CLI:-}
-[ -n "$cli" ] || cli=$(json "$root/package-lock.json" "['packages']['node_modules/@tauri-apps/cli'].version")
+tauri=$root/node_modules/.bin/tauri
+[ -x "$tauri" ] || { echo "$(basename "$0"): no Tauri CLI in node_modules, run npm ci first" >&2; exit 1; }
 
 mkdir -p "$out"
 sh "$root/scripts/server-package.sh" "$bin" "$version" "$arch" "$out" "$seed" >/dev/null
 archive=$(cd "$out" && pwd)/$product-$version-linux-$arch.tar.gz
 [ "$product" != escouade-server ] || [ "$arch" != x64 ] || cp "$root/deploy/install.sh" "$out/install.sh"
 
-npx --yes "@tauri-apps/cli@$cli" signer sign "$archive" >/dev/null
+"$tauri" signer sign "$archive" >/dev/null
 [ -s "$archive.sig" ] || { echo "::error::no signature for $archive" >&2; exit 1; }
 node "$root/scripts/minisign-verify.mjs" "$archive" "$archive.sig" ${RELEASE_PUBKEY:+"$RELEASE_PUBKEY"}
 

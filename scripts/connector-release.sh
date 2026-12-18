@@ -16,7 +16,8 @@
 #    <out>/escouade-connector-<arch>.digest (the Release's last job tags the two digests together once the release is
 #    published); without PUSH, built here and named escouade-connector:<version>; NO_IMAGE=1, none.
 #
-# DOCKER: docker (by default) or podman; TAURI_CLI: the CLI's version (package-lock.json's by default).
+# DOCKER: docker (by default) or podman. The Tauri CLI that signs is the root's, installed from package-lock.json
+# (`npm ci`, or `npm ci --ignore-scripts`): never one fetched by npx, which would read no lockfile (ESC-938).
 set -eu
 bin=${1:?usage: connector-release.sh <program> <version> <linux|macos|windows> <x64|arm64> <out>}
 version=${2:?version}
@@ -27,8 +28,8 @@ root=$(cd "$(dirname "$0")/.." && pwd)
 docker=${DOCKER:-docker}
 : "${TAURI_SIGNING_PRIVATE_KEY:?the signing key of the updater (TAURI_SIGNING_PRIVATE_KEY)}"
 json() { node -p "JSON.parse(require('fs').readFileSync(process.argv[1], 'utf8'))$2" "$1"; }
-cli=${TAURI_CLI:-}
-[ -n "$cli" ] || cli=$(json "$root/package-lock.json" "['packages']['node_modules/@tauri-apps/cli'].version")
+tauri=$root/node_modules/.bin/tauri
+[ -x "$tauri" ] || { echo "$(basename "$0"): no Tauri CLI in node_modules, run npm ci first" >&2; exit 1; }
 
 mkdir -p "$out"
 file=$(sh "$root/scripts/connector-package.sh" "$bin" "$version" "$os" "$arch" "$out" | head -1)
@@ -37,7 +38,7 @@ if [ "$os" = linux ] && [ "$arch" = x64 ]; then
   printf '{"version":"%s"}\n' "$version" >"$out/escouade-connector.json"
 fi
 
-npx --yes "@tauri-apps/cli@$cli" signer sign "$file" >/dev/null
+"$tauri" signer sign "$file" >/dev/null
 [ -s "$file.sig" ] || { echo "::error::no signature for $file" >&2; exit 1; }
 node "$root/scripts/minisign-verify.mjs" "$file" "$file.sig" ${RELEASE_PUBKEY:+"$RELEASE_PUBKEY"}
 # The trusted comment names the file: `escouade-connector update` refuses one signed under another name.

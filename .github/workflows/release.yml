@@ -12,8 +12,13 @@ name: Release
 # the in-app updater reads the latest release, so it never meets a half-built one. A failed build
 # just leaves the draft, and the previous release stays the latest.
 # It only builds: the tests run on each push to main (ci.yml), and a tag is put on a commit whose
-# CI is green. Every job runs in guillaume-gagnaire/escouade only: a fork or a copy has not the secrets,
-# and a private one would pay the build's minutes (ESC-483, scripts/workflows-origin.test.ts).
+# CI is green; the create job refuses a tag whose commit is on neither main nor a release/* branch.
+# The jobs that sign (build, server, connector) run in the environment `release`, which holds the keys and secrets that
+# sign and publish, for the tags `v*` alone and with a reviewer to approve them (ESC-938, scripts/workflows-publication.test.ts):
+# a workflow of a branch never gets them. The three wait for the same jobs, so one approval starts them all. The tools
+# they run come from a lockfile (scripts/tools, the root's), never from `npx --yes`.
+# Every job runs in guillaume-gagnaire/escouade only: a fork or a copy has not the secrets, and a private one would pay
+# the build's minutes (ESC-483, scripts/workflows-origin.test.ts).
 on:
   push:
     tags: ['v*']
@@ -32,13 +37,22 @@ jobs:
     outputs:
       release-id: ${{ steps.release.outputs.id }}
     steps:
+      # Every branch with its history (the blobs fetched only when read): the next step tells which ones hold the tag.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          filter: blob:none
 
       # Sets it in this checkout only: fails unless the tag is a version.
       - name: Check that the tag is a version
         env:
           TAG: ${{ github.ref_name }}
         run: node scripts/version.mjs "$TAG"
+
+      # Only a commit that went through main or a release/* branch is built and signed (ESC-938): a tag put on the
+      # commit of another branch, or of none, stops here, before any job reads a secret.
+      - name: Check that the tag is on main or a release/* branch
+        run: node scripts/tag-branch.mjs "$GITHUB_SHA"
 
       # Created before the long builds, while the tag is still the head of main: once main has
       # moved past it, GITHUB_TOKEN may no longer create the release ("Resource not accessible by
@@ -163,6 +177,8 @@ jobs:
             os: ubuntu-22.04
             args: --config src-tauri/tauri.ort-linux.conf.json
     runs-on: ${{ matrix.os }}
+    # The updater's key, Apple's and Azure's secrets: the environment's (see the head of this file).
+    environment: release
     # tauri-action uploads the installers to the draft: the one job that writes to it.
     permissions:
       contents: write
@@ -190,10 +206,13 @@ jobs:
 
       # The seed of the plugins (ESC-338, docs/PLUGINS-DESIGN.md §8.7): what plugins/seed.json names, the store's bytes, every
       # signature checked with the public keys of store/keys/. A version not published, not signed or revoked stops the
-      # release: the chef publishes first, the release comes after. Tauri packs src-tauri/seed/ in the installer.
+      # release: the chef publishes first, the release comes after. Tauri packs src-tauri/seed/ in the installer. tsx and
+      # esbuild from scripts/tools/package-lock.json (their checksums), without their install scripts.
       - name: Download and check the seed of the plugins
         shell: bash
-        run: npx --yes tsx@4.23.15 store/scripts/seed.ts fetch
+        run: |
+          npm ci --ignore-scripts --prefix scripts/tools
+          scripts/tools/node_modules/.bin/tsx store/scripts/seed.ts fetch
 
       - name: Rust toolchain (pinned in src-tauri/rust-toolchain.toml)
         working-directory: src-tauri
@@ -390,6 +409,8 @@ jobs:
             runner: ubuntu-22.04-arm
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
+    # The updater's key: the environment's (see the head of this file).
+    environment: release
     permissions:
       contents: write
       packages: write
@@ -406,8 +427,11 @@ jobs:
         with:
           node-version: 22
 
+      # As in the app's build: tsx from scripts/tools/package-lock.json, without the install scripts.
       - name: Download and check the seed of the plugins
-        run: npx --yes tsx@4.23.15 store/scripts/seed.ts fetch --to "$RUNNER_TEMP/seed"
+        run: |
+          npm ci --ignore-scripts --prefix scripts/tools
+          scripts/tools/node_modules/.bin/tsx store/scripts/seed.ts fetch --to "$RUNNER_TEMP/seed"
 
       - name: System libraries (whisper.cpp's tools; no WebKitGTK, no GTK, no sound)
         run: sh scripts/linux-deps.sh server
@@ -517,7 +541,9 @@ jobs:
   # and install-connector.sh. All go up to the draft; the attest job attests them with the rest.
   connector:
     name: Connector (${{ matrix.os }} ${{ matrix.arch }})
-    needs: [create]
+    # escouade-js is not used here: waiting for it as build and server do lets one approval of the environment start the
+    # three jobs together.
+    needs: [create, escouade-js]
     if: github.repository == 'guillaume-gagnaire/escouade'
     strategy:
       fail-fast: false
@@ -545,6 +571,8 @@ jobs:
             target: x86_64-apple-darwin
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
+    # The updater's key and Azure's secrets: the environment's (see the head of this file).
+    environment: release
     permissions:
       contents: write
       packages: write
@@ -557,6 +585,12 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 22
+          cache: npm
+
+      # The Tauri CLI that signs (scripts/connector-release.sh), from the root's package-lock.json, without the install
+      # scripts of the packages.
+      - name: The Tauri CLI of the lockfile
+        run: npm ci --ignore-scripts
 
       - name: GNU tar (macOS)
         if: matrix.os == 'macos'
