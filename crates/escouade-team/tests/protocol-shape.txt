@@ -14,6 +14,7 @@ additive ESC-906 : les jetons d'inscription d'une équipe listés et annulés pa
 additive ESC-909 : l'appareil ajouté au compte attend son admission (POST /v2/accounts/devices/entries/{grant}/admit et …/revoke, pending dans /v2/me et dans l'ouverture d'un code, admits dans la réponse scellée)
 additive ESC-914 : une personne retirée de l'équipe avec tous ses appareils (members/remove), et l'appareil dont une invitation est, au champ device de son enregistrement
 additive ESC-917 : l'entrée de chaque appareil dans la liste d'un administrateur, la révocation d'une entrée précise
+additive ESC-971 : POST /v2/claim/challenge lit l'adresse de la connexion (ClientIp) pour compter les défis par source ; rien de plus à envoyer, et le refus busy (429) existait déjà
 code address -
 code app_too_old -
 code asker_gone -
@@ -152,7 +153,7 @@ route POST /v2/accounts/devices/{device}/revoke 16ad1520f5fb89fe
 route POST /v2/auth/challenge 833846b37b88b8bc
 route POST /v2/auth/session 6560bba987e0966d
 route POST /v2/claim 839f4925e42bff69
-route POST /v2/claim/challenge 30cca1587699a1cb
+route POST /v2/claim/challenge 57725406c89bdbda
 route POST /v2/enroll d4b505be77c7cadf
 route POST /v2/pair/{slot}/take f17d6278a15b3f3d
 route POST /v2/pair/{slot}/try 5820027be589883f
