@@ -1015,8 +1015,14 @@ pub(crate) mod tests {
             for method in ["fs/read", "fs/stat", "fs/canon"] {
                 let r = b.call(method, json!({ "agent": "a", "path": path }));
                 let e = r.as_ref().expect_err(path);
+                // Outside Windows, a backslash is no separator: such a path is relative, refused as naming no root.
+                let why = if !cfg!(windows) && path.starts_with('\\') {
+                    "is relative, and names no root"
+                } else {
+                    "is on another machine"
+                };
                 assert_eq!(
-                    (e.0, e.1.ends_with("is on another machine")),
+                    (e.0, e.1.ends_with(why)),
                     (REFUSED, true),
                     "{method} {path}: {r:?}"
                 );
