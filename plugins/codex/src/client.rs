@@ -616,7 +616,15 @@ impl Agent {
         let Some(asked) = self.asked.remove(&a.request) else {
             return Vec::new();
         };
-        let result = if asked.method == "item/permissions/requestApproval" {
+        let result = if asked.method == "mcpServer/elicitation/request" {
+            // The call of an MCP server's tool, once: Codex keeps nothing of it (no `_meta.persist`), « Toujours »
+            // included (its card does not offer it).
+            if a.allow {
+                json!({ "action": "accept", "content": {} })
+            } else {
+                json!({ "action": "decline" })
+            }
+        } else if asked.method == "item/permissions/requestApproval" {
             if a.allow {
                 json!({
                     "permissions": asked.params["permissions"],

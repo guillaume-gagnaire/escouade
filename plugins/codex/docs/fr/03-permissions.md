@@ -34,7 +34,11 @@ Le plugin accepte sans carte une seule chose : **`git add` et `git commit` du wo
 
 Ces commandes tournent hors du bac à sable de Codex, qui n’écrit jamais dans `.git` : c’est pourquoi tout autre forme demande.
 
-Toute autre demande de Codex (une commande, une modification de fichiers, plus de permissions) est une carte. Ce que Codex fait sans demander dépend de son bac à sable :
+Toute autre demande de Codex (une commande, une modification de fichiers, plus de permissions, l’appel d’un outil d’un serveur MCP) est une carte. Celle d’un outil MCP le nomme et donne ses arguments ; elle vaut pour cet appel seul, sans « Toujours ».
+
+En Demander, Édits auto et Plan, le plugin lance Codex pour qu’il demande avant **chaque** outil d’Escouade (`default_tools_approval_mode = "prompt"` sur son serveur) : de lui-même, Codex ne demande que pour les outils annotés destructifs, et le bac à sable ne porte pas sur un serveur MCP. Le réglage est pris au lancement de Codex ; en Auto et en Bypass, il n’est pas donné.
+
+Ce que Codex fait sans demander dépend de son bac à sable :
 
 | Mode | Sans carte |
 |---|---|

@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.2.10
+
+- Codex’s request to run an MCP server’s tool is a card, which names the tool and its arguments, its answer given back for that call alone (ESC-960).
+- In Ask, Accept edits and Plan, Codex is launched so that it asks before every tool of Escouade’s server, not only those annotated destructive; nothing changes in Auto and Bypass. Tried on Codex 0.177.4.
+
 ## 2.2.9
 
 - A turn on GPT-6.3 Astra, GPT-6.2 Sol, GPT-6.2 Astra or GPT-6.1 Terra now shows its estimated cost, and GPT-5.6 Sol’s is at its listed price again.

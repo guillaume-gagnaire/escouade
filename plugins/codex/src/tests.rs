@@ -425,3 +425,6 @@ fn folders_are_the_same_whatever_their_slashes_and_case() {
 
 #[path = "rules_tests.rs"]
 mod rules;
+
+#[path = "mcp_approval_tests.rs"]
+mod mcp_approval;

@@ -34,7 +34,11 @@ The plugin accepts one thing without a card: **`git add` and `git commit` of the
 
 These commands run outside Codex’s sandbox, which never writes in `.git`: that is why any other form asks.
 
-Any other request of Codex (a command, a change of files, more permissions) is a card. What Codex does without asking depends on its sandbox:
+Any other request of Codex (a command, a change of files, more permissions, the call of an MCP server’s tool) is a card. That of an MCP tool names it and gives its arguments; it holds for that call alone, without « Always ».
+
+In Ask, Accept edits and Plan, the plugin launches Codex so that it asks before **every** tool of Escouade (`default_tools_approval_mode = "prompt"` on its server): by itself, Codex asks only for the tools annotated destructive, and its sandbox does not cover an MCP server. The setting is taken at Codex’s launch; in Auto and Bypass it is not given.
+
+What Codex does without asking depends on its sandbox:
 
 | Mode | Without a card |
 |---|---|

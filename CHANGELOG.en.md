@@ -6,6 +6,7 @@ To write an entry: one or two short sentences, for a human reader. What they can
 
 ## [Unreleased]
 
+- Security, Codex: in Ask, Accept edits and Plan, every Escouade tool a Codex agent calls waits for your answer on a card that names it with its arguments; until now, most went through without asking.
 - Security: a cloned or opened repository with its own agent settings (hooks, MCP servers, variables) no longer runs them without your trust; Claude Code and Vibe agents start without them, the other harnesses wait for it, a band says so, and the choice stays in Settings › Projects › Team. The mode and harness of its .escouade.yml wait for the same trust, and the API address is never taken from a repository.
 - Security: the app installs an update only if its signature names the version announced and the file downloaded; another program signed by Escouade, such as a server or the connector, is never taken for it any more.
 - Security: an image an agent’s message shows by a path to another machine (a network share) stays text, and a file sent by such a path is not read. Windows would have reached that machine with your identity, without a click.

@@ -191,13 +191,31 @@ pub fn granted_args(url: &str) -> Vec<String> {
     ]
 }
 
+/// Whether Codex asks before every tool of Escouade's server (ESC-960): out of Bypass, which asks nothing, and of
+/// Auto, whose reviewer is Codex's own. Codex asks by itself only for the tools annotated destructive; Escouade's
+/// annotations describe a tool, they are no line of defence: the card stands between an agent and each of its tools.
+/// Read at the launch: Codex takes the option for its process alone.
+pub fn asks_escouade_tools(mode: &str, read_only: bool) -> bool {
+    !matches!(sandboxed(mode, read_only), "bypassPermissions" | "auto")
+}
+
+/// The option that has Codex ask before each tool of Escouade's server (`default_tools_approval_mode`): each request
+/// is a card (`mcpServer/elicitation/request`, `translate`).
+pub fn prompt_args() -> Vec<String> {
+    vec![
+        "-c".into(),
+        format!("mcp_servers.{SERVER}.default_tools_approval_mode=\"prompt\""),
+    ]
+}
+
 /// Escouade's server refused: an entry of that name turned off, the user's own included.
 pub fn denied_args() -> Vec<String> {
     vec!["-c".into(), format!("mcp_servers.{SERVER}.enabled=false")]
 }
 
 /// The arguments of its app-server: the plan tool given to the model (it no longer has it by
-/// default, tried), its fence, then what it is given of Escouade's server. Refused, an entry of
+/// default, tried), its fence, then what it is given of Escouade's server, asked before each of its
+/// tools out of Bypass and Auto (`asks_escouade_tools`). Refused, an entry of
 /// the user's (`declared`) is turned off; with none, nothing is passed: an entry made of `enabled`
 /// alone has no transport, and Codex does not start (« invalid transport », tried on 0.163.0).
 pub fn app_server_args(
@@ -218,7 +236,12 @@ pub fn app_server_args(
         ));
     }
     match escouade {
-        Some(g) => a.extend(granted_args(&g.url)),
+        Some(g) => {
+            a.extend(granted_args(&g.url));
+            if asks_escouade_tools(mode, read_only) {
+                a.extend(prompt_args());
+            }
+        }
         None if declared() => a.extend(denied_args()),
         None => {}
     }

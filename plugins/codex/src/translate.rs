@@ -71,6 +71,9 @@ pub struct Translator {
     plan: Option<String>,
     /// The files of each `fileChange`, by call, for the card of its approval.
     changes: HashMap<String, Value>,
+    /// The calls of an MCP server's tool under way (`mcpToolCall`): their id, server and tool, for the card of their
+    /// approval, which does not name its call.
+    mcp_calls: Vec<(String, String, String)>,
     /// When a usage limit met resets (ms).
     limit_resets: Option<i64>,
     /// What went wrong in the turn, as Codex said it (`error`).
@@ -244,6 +247,7 @@ impl Translator {
             | "item/fileChange/requestApproval"
             | "item/permissions/requestApproval" => self.approval(method, f, parent, c, out),
             "item/tool/requestUserInput" => question(f, parent, out),
+            "mcpServer/elicitation/request" => self.mcp_approval(f, parent, out),
             // In Auto, Codex's automatic reviewer decided a request on its own: the conversation
             // says so, as it was asked of nobody.
             "guardianWarning" if !matches!(thread, Thread::Other) => {
@@ -429,11 +433,17 @@ impl Translator {
                 }
             }
             "mcpToolCall" => {
-                let name = mcp_name(
+                let (server, tool) = (
                     item["server"].as_str().unwrap_or_default(),
                     item["tool"].as_str().unwrap_or_default(),
                 );
+                let name = mcp_name(server, tool);
                 call(id, &name, item["arguments"].clone(), parent, c, out);
+                self.mcp_calls.retain(|(at, ..)| at != id);
+                if !done {
+                    self.mcp_calls
+                        .push((id.to_string(), server.to_string(), tool.to_string()));
+                }
                 if done {
                     let failed = !item["error"].is_null() || item["status"] == "failed";
                     let text = if failed {
@@ -641,6 +651,52 @@ impl Translator {
         });
     }
 
+    /// Codex asks before a call of an MCP server's tool (`mcpServer/elicitation/request` whose
+    /// `_meta.codex_approval_kind` is `mcp_tool_call`): the card of that call, which names the tool as
+    /// Claude Code does (`mcp__<server>__<tool>`) and gives its arguments. Its tool is in `_meta.tool_name`
+    /// (0.177.4), else in its message (0.144.5). « Toujours » is not offered: Codex would keep it for the
+    /// session or for good, which is not decided for Escouade's tools (ESC-960). Any other elicitation
+    /// of a server is not a tool's, and has no card here.
+    fn mcp_approval(&mut self, f: &Value, parent: Option<String>, out: &mut Vec<Item>) {
+        let p = &f["params"];
+        let meta = &p["_meta"];
+        if meta["codex_approval_kind"] != "mcp_tool_call" {
+            return;
+        }
+        let server = p["serverName"].as_str().unwrap_or_default();
+        let Some(tool) = meta["tool_name"]
+            .as_str()
+            .map(str::to_string)
+            .or_else(|| tool_of_message(p["message"].as_str().unwrap_or_default()))
+        else {
+            return;
+        };
+        // Its call: the last of that tool under way, which Codex started just before asking.
+        let call = self
+            .mcp_calls
+            .iter()
+            .rev()
+            .find(|(_, s, t)| s == server && *t == tool)
+            .map(|(id, ..)| id.clone())
+            .unwrap_or_default();
+        let input = match &meta["tool_params"] {
+            Value::Null => json!({}),
+            v => v.clone(),
+        };
+        out.push(Item::PermissionCard {
+            request: id_key(&f["id"]),
+            call,
+            tool: mcp_name(server, &tool),
+            input,
+            description: None,
+            reason: None,
+            hunks: Value::Null,
+            can_always: false,
+            always_scope: None,
+            parent,
+        });
+    }
+
     /// The end of the agent's turn (`turn/completed`, or a `turn/start` refused).
     pub fn turn_end(&mut self, turn: &Value, c: &Ctx, out: &mut Vec<Item>) {
         let status = turn["status"].as_str().unwrap_or("completed");
@@ -651,6 +707,7 @@ impl Translator {
             .filter(|_| status != "failed")
             .map(str::to_string);
         self.turn = None;
+        self.mcp_calls.clear();
         // The mode Plan's plan: the turn stays open on its card until it is approved, as Claude
         // Code's `ExitPlanMode` does (its work, or more planning, is the turn's next part).
         if status == "completed" && !interrupted {
@@ -817,6 +874,13 @@ fn question(f: &Value, parent: Option<String>, out: &mut Vec<Item>) {
         questions: Value::Array(questions),
         parent,
     });
+}
+
+/// The tool named by Codex's request to run it: « Allow the <server> MCP server to run tool "<tool>"? ».
+fn tool_of_message(message: &str) -> Option<String> {
+    let rest = message.split("run tool \"").nth(1)?;
+    let tool = rest.split('"').next()?;
+    (!tool.is_empty()).then(|| tool.to_string())
 }
 
 /// The name of a tool of an MCP server, as Claude Code gives it.
