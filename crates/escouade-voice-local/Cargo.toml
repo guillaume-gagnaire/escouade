@@ -34,7 +34,7 @@ whisper-rs = { version = "0.16", features = ["log_backend"] }
 hound = "3.5"
 # Piper's voices: the text becomes phonemes through eSpeak NG (its port to Rust, the data of French and English built
 # in), which the voice's VITS model, run by ONNX Runtime, turns into sound.
-espeak-ng = { version = "0.2", default-features = false, features = ["bundled-data-fr", "bundled-data-en"] }
+espeak-ng = { version = "0.3", default-features = false, features = ["bundled-data-fr", "bundled-data-en"] }
 
 [dev-dependencies]
 escouade-base = { path = "../escouade-base", features = ["testing"] }
