@@ -4,6 +4,7 @@ Escouade's visible changes, version by version, in English. The notes of each Gi
 
 To write an entry: one or two short sentences, for a human reader. What they can now see or do, and why it helps; the details (edge cases, settings, file names, tools, ticket numbers) go in the documentation, not here. Each entry of CHANGELOG.md has its English one here, under the same version and the same heading (`## [Unreleased]` for `## [Non publié]`). A beta has its own section, made when it goes out by `scripts/version.mjs`, with what came since the one before; the final version gathers them into one.
 
+- Security: only Escouade’s windows, on its own pages, reach its commands; an agent’s or a browser’s page is refused on two independent grounds, on macOS and Linux too, and can no longer tell which editor extensions are installed.
 ## [Unreleased]
 
 - Security, Codex: in Ask, Accept edits and Plan, every Escouade tool a Codex agent calls waits for your answer on a card that names it with its arguments; until now, most went through without asking.

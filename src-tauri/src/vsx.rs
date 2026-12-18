@@ -398,12 +398,21 @@ pub fn files(ext: &Extensions, layers: &[Layer], id: &str) -> Result<Vec<FileInf
 }
 
 /// The protocol's answer (`escouade-ext:`), read-only: never a file of an extension turned off or refused by the
-/// allowed list the core judges (ESC-648).
+/// allowed list the core judges (ESC-648). Only to the app's own webviews (`asked_by`, `windowthread::granted`): a
+/// launch's page, a browser's or an agent's gets 403 whatever it asks, and learns nothing of what is installed
+/// (ESC-940).
 pub fn protocol(
     core: Option<&Core>,
     ext: Option<&Extensions>,
+    asked_by: &str,
     request: &tauri::http::Request<Vec<u8>>,
 ) -> tauri::http::Response<Vec<u8>> {
+    if !crate::windowthread::granted(asked_by) {
+        return tauri::http::Response::builder()
+            .status(403)
+            .body(Vec::new())
+            .expect("a fixed response");
+    }
     match (core, ext) {
         (Some(core), Some(ext)) => escouade_vsx::serve::respond_allowed(
             &ext.store,

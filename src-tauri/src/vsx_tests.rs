@@ -233,7 +233,7 @@ async fn the_protocol_serves_an_installed_extension_and_nothing_else() {
             .uri(uri)
             .body(Vec::new())
             .unwrap();
-        protocol(Some(&h.core), Some(&ext), &req)
+        protocol(Some(&h.core), Some(&ext), "main", &req)
     };
     // Windows' form and the others'.
     for uri in [
@@ -286,9 +286,55 @@ async fn the_protocol_serves_an_installed_extension_and_nothing_else() {
         .any(|f| f.path == "themes/theme.json" && f.mime.starts_with("application/json")));
     assert!(escouade_vsx::serve::read(&ext.store, "acme.night", "../installed.json").is_err());
     assert_eq!(
-        protocol(Some(&h.core), None, &tauri::http::Request::new(Vec::new())).status(),
+        protocol(
+            Some(&h.core),
+            None,
+            "main",
+            &tauri::http::Request::new(Vec::new())
+        )
+        .status(),
         503
     );
+}
+
+/// The protocol answers the app's own webviews alone (ESC-940): a launch's page, a browser's, an agent's or a webview
+/// of another name gets the same 403 for an installed extension as for none, and learns nothing of what is installed.
+#[tokio::test]
+async fn the_protocol_answers_the_app_s_webviews_alone() {
+    let h = harness("vsx-asked-by");
+    let fake = FakeOpenVsx::start().await;
+    fake.add(theme());
+    let dir = tempfile::tempdir().unwrap();
+    let ext = Extensions::at(dir.path(), &fake.url);
+    let ctx = context(&h.core, &[]);
+    install(&ext, &h.core, &ctx, "acme.night", None, true)
+        .await
+        .unwrap();
+    let ask = |asked_by: &str, uri: &str| {
+        let req = tauri::http::Request::builder()
+            .method("GET")
+            .uri(uri)
+            .body(Vec::new())
+            .unwrap();
+        protocol(Some(&h.core), Some(&ext), asked_by, &req)
+    };
+    let installed = "http://escouade-ext.localhost/acme.night/package.json";
+    let absent = "http://escouade-ext.localhost/acme.nothing/package.json";
+    assert_eq!(ask("main", installed).status(), 200);
+    assert_eq!(ask("space-here", installed).status(), 200);
+    assert_eq!(ask("main", absent).status(), 404);
+    for asked_by in [
+        crate::devpage::page_label("a1"),
+        crate::devpage::popup_label("a1", 1),
+        crate::agentpage::label("p-1"),
+        "elsewhere".to_string(),
+    ] {
+        for uri in [installed, absent] {
+            let r = ask(&asked_by, uri);
+            assert_eq!(r.status(), 403, "{asked_by} {uri}");
+            assert!(r.body().is_empty(), "{asked_by} {uri}");
+        }
+    }
 }
 
 #[test]
@@ -374,7 +420,7 @@ async fn an_extension_turned_off_or_refused_is_no_longer_served() {
             .uri("http://escouade-ext.localhost/acme.night/package.json")
             .body(Vec::new())
             .unwrap();
-        protocol(Some(&h.core), Some(&ext), &req).status()
+        protocol(Some(&h.core), Some(&ext), "main", &req).status()
     };
     assert_eq!(get(), 200);
     assert!(files(&ext, &served_layers(&h.core), "acme.night").is_ok());

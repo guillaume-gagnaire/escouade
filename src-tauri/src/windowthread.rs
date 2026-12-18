@@ -215,8 +215,26 @@ pub fn ids_of(body: &InvokeBody) -> String {
     }
 }
 
+/// The webviews `capabilities/default.json` names: the main window and the spaces' own windows (ESC-539). They alone
+/// reach the app's commands (`off_the_window`) and the extensions' protocol; a trailing `*` stands for any end.
+pub const GRANTED: [&str; 2] = ["main", "space-*"];
+
+/// Whether the webview `label` is one of `GRANTED`. Any other, a launch's page, an agent's page or a webview made one
+/// day under a new name, is refused until it is named there.
+pub fn granted(label: &str) -> bool {
+    GRANTED.iter().any(|g| match g.strip_suffix('*') {
+        Some(prefix) => label.len() > prefix.len() && label.starts_with(prefix),
+        None => label == *g,
+    })
+}
+
 /// The app's handler of the commands, `handler`, run away from the window's thread: each call on
 /// the lane of its command (`lane_of`), timed there.
+///
+/// Two lines stand before every command, each enough alone (ESC-940): the webview must be one the capability names
+/// (`granted`), and its page must be the app's (`navigation::destination`). Tauri refuses a page of the web itself,
+/// but on macOS and Linux it takes a page of a custom scheme (an agent's page) for one of the app: the label would
+/// then be the only line, and a webview made under another name would reach every command.
 #[cfg(feature = "desktop")]
 pub fn off_the_window<R: Runtime>(
     lanes: Arc<Lanes>,
@@ -226,10 +244,26 @@ pub fn off_the_window<R: Runtime>(
     move |invoke: Invoke<R>| {
         let name = invoke.message.command().to_string();
         // A launch's page (ESC-311) is the developed app, not Escouade, and an agent's page
-        // (ESC-667) is an agent's HTML: no command answers either.
-        let label = invoke.message.webview_ref().label().to_string();
-        if crate::devpage::refuses(&label) || crate::agentpage::refuses(&label) {
-            log::warn!("the page {label} called {name}: refused");
+        // (ESC-667) is an agent's HTML: no command answers either, nor any webview the capability does not name.
+        let webview = invoke.message.webview_ref();
+        let label = webview.label().to_string();
+        let named = granted(&label)
+            && !crate::devpage::refuses(&label)
+            && !crate::agentpage::refuses(&label);
+        // Whatever its label, a webview off the app's pages: the dev server's are the app's when it runs from it.
+        let on_the_app = webview.url().is_ok_and(|url| {
+            let dev = tauri::Manager::try_state::<crate::navigation::Home>(webview)
+                .and_then(|home| home.dev.clone());
+            crate::navigation::destination(&url, dev.as_ref())
+                == crate::navigation::Destination::App
+        });
+        if !named || !on_the_app {
+            let why = if named {
+                "off the app's pages"
+            } else {
+                "not named by the capability"
+            };
+            log::warn!("the page {label} called {name}: refused ({why})");
             invoke
                 .resolver
                 .reject(format!("Command {name} not allowed by ACL"));

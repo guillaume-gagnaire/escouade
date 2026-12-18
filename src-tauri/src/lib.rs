@@ -878,7 +878,8 @@ pub fn run() {
     // Restarted by itself behind another app, it does not take the focus from it.
     #[cfg(target_os = "macos")]
     let builder = builder.activate_ignoring_other_apps(window == updates::Window::Front);
-    // The files of the editor's extensions (ESC-481), read-only: what `vsx` installed and checked, nothing else.
+    // The files of the editor's extensions (ESC-481), read-only: what `vsx` installed and checked, nothing else, to
+    // the app's own webviews alone (ESC-940).
     let builder =
         builder.register_uri_scheme_protocol(escouade_vsx::serve::SCHEME, |ctx, request| {
             let ext = ctx.app_handle().try_state::<Arc<vsx::Extensions>>();
@@ -886,6 +887,7 @@ pub fn run() {
             vsx::protocol(
                 core.as_deref().map(|c| c.as_ref()),
                 ext.as_deref().map(|e| e.as_ref()),
+                ctx.webview_label(),
                 &request,
             )
         });

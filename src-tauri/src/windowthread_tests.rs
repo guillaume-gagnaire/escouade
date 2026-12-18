@@ -295,3 +295,123 @@ fn an_unknown_command_is_refused() {
     let got = tauri::test::get_ipc_response(&webview, request("fast_command"));
     assert_eq!(got.unwrap().deserialize::<String>().unwrap(), "fast");
 }
+
+/// Whether a call of `fast_command` from the webview `label`, on the page `url`, reaches it. The call is made as a
+/// page of the app makes it (`request`): Tauri takes it for local, as it takes a page of a custom scheme on macOS
+/// and Linux, so only the app's own guard can refuse it. `dev`: the dev server's address, kept in `Home`.
+fn reached(label: &str, url: tauri::WebviewUrl, dev: Option<&str>) -> Result<(), String> {
+    let app = tauri::test::mock_builder()
+        .invoke_handler(off_the_window(
+            Lanes::new(Arc::default()),
+            tauri::generate_handler![fast_command],
+        ))
+        .build(tauri::test::mock_context(tauri::test::noop_assets()))
+        .unwrap();
+    let dev: Option<tauri::Url> = dev.map(|d| d.parse().unwrap());
+    tauri::Manager::manage(
+        &app,
+        crate::navigation::Home {
+            url: crate::navigation::home(dev.as_ref(), false),
+            dev,
+        },
+    );
+    let webview = tauri::WebviewWindowBuilder::new(&app, label, url)
+        .build()
+        .unwrap();
+    tauri::test::get_ipc_response(&webview, request("fast_command"))
+        .map(|body| assert_eq!(body.deserialize::<String>().unwrap(), "fast"))
+        .map_err(|e| e.to_string())
+}
+
+fn external(url: &str) -> tauri::WebviewUrl {
+    tauri::WebviewUrl::External(url.parse().unwrap())
+}
+
+/// The app's windows, on the app's pages, reach its commands: the main window and a space's (ESC-539), and the main
+/// window on the dev server's pages when the app runs from it.
+#[test]
+fn the_app_windows_on_the_app_pages_reach_the_commands() {
+    let app = tauri::WebviewUrl::App("index.html".into());
+    assert_eq!(reached("main", app.clone(), None), Ok(()));
+    assert_eq!(reached("space-here", app, None), Ok(()));
+    assert_eq!(
+        reached(
+            "main",
+            external("http://localhost:1420/"),
+            Some("http://localhost:1420")
+        ),
+        Ok(())
+    );
+}
+
+/// Two lines, each enough alone (ESC-940): a webview the capability does not name is refused whatever its page, and
+/// a webview whose page is not the app's is refused whatever its label. On macOS and Linux Tauri takes a page of a
+/// custom scheme (an agent's page) for one of the app: the label was then the only line. The first line alone: a
+/// label the capability does not name, on the app's page (a webview made one day under another name).
+#[test]
+fn a_webview_the_capability_does_not_name_is_refused_whatever_its_page() {
+    let app = tauri::WebviewUrl::App("index.html".into());
+    for label in ["agentpage-p-1", "devpage-a1", "devpage-a1:w1", "elsewhere"] {
+        let got = reached(label, app.clone(), None);
+        assert!(
+            got.as_ref().is_err_and(|e| e.contains("not allowed")),
+            "{label}: {got:?}"
+        );
+    }
+}
+
+/// The second line alone: a webview of the app's labels whose page is not the app's (an agent's page, a web page,
+/// the dev server's address when the app does not run from it) reaches no command.
+#[test]
+fn a_page_that_is_not_the_app_s_is_refused_whatever_its_label() {
+    for page in [
+        "escouade-page://p-1.localhost/",
+        "http://escouade-page.p-1.localhost/",
+        "https://example.com/",
+        "http://localhost:1420/",
+        "http://tauri.localhost.example.com/",
+    ] {
+        for label in ["main", "space-here"] {
+            let got = reached(label, external(page), None);
+            assert!(
+                got.as_ref().is_err_and(|e| e.contains("not allowed")),
+                "{label} on {page}: {got:?}"
+            );
+        }
+    }
+}
+
+/// The labels the guard lets through are those `capabilities/default.json` names, no more: a webview it grants is
+/// one the capability knows, and the spaces' windows are named as `servers::window` names them.
+#[test]
+fn the_granted_labels_are_the_capability_s() {
+    let capability: serde_json::Value =
+        serde_json::from_str(include_str!("../capabilities/default.json")).unwrap();
+    let named: Vec<&str> = capability["webviews"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| v.as_str().unwrap())
+        .collect();
+    assert_eq!(named, GRANTED.to_vec());
+    assert!(
+        capability.get("windows").is_none(),
+        "a window's capability would reach the webviews put in it"
+    );
+    assert!(GRANTED.contains(&format!("{}*", crate::servers::window::WINDOW_PREFIX).as_str()));
+    for label in ["main", "space-here", &crate::servers::window::label("ab12")] {
+        assert!(granted(label), "{label}");
+    }
+    for label in [
+        "",
+        "main2",
+        "mains",
+        "space",
+        "agentpage-p-1",
+        &crate::agentpage::label("p-1"),
+        &crate::devpage::page_label("a1"),
+        &crate::devpage::popup_label("a1", 1),
+    ] {
+        assert!(!granted(label), "{label}");
+    }
+}

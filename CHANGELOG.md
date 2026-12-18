@@ -4,6 +4,7 @@ Les changements visibles d'Escouade, version par version. Les notes de la mise �
 
 Pour écrire une entrée : une ou deux phrases courtes, pour un lecteur humain. Ce qu'il voit ou peut faire de nouveau, et pourquoi c'est utile ; le détail (cas limites, réglages, noms de fichiers, outils, numéros de ticket) va dans la documentation, pas ici. Chaque entrée a sa traduction anglaise dans CHANGELOG.en.md, sous la même version et le même titre (`## [Unreleased]` pour `## [Non publié]`) : un test de la CI refuse une version sans elle. Une bêta a sa propre section, faite à sa sortie par `scripts/version.mjs`, avec ce qui est venu depuis la précédente ; la version finale les rassemble en une.
 
+- Sécurité : seules les fenêtres d’Escouade, sur ses propres pages, atteignent ses commandes ; une page d’agent ou d’un navigateur est refusée sur deux critères indépendants, aussi sous macOS et Linux, et ne peut plus savoir quelles extensions de l’éditeur sont installées.
 ## [Non publié]
 
 - Sécurité, Codex : en Demander, Édits auto et Plan, chaque outil d’Escouade qu’un agent Codex appelle attend ta réponse sur une carte qui le nomme avec ses arguments ; jusqu’ici, la plupart passaient sans rien demander.
