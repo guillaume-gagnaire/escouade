@@ -7,6 +7,7 @@
   import type { Project } from '../../lib/types';
   import Group from './Group.svelte';
   import MemorySection from './MemorySection.svelte';
+  import RepoTrustSection from './RepoTrustSection.svelte';
   import Row from './Row.svelte';
   import SharedSection from './SharedSection.svelte';
   import Switch from './Switch.svelte';
@@ -87,6 +88,9 @@
     {/snippet}
   </Row>
 </Group>
+
+<!-- « Réglages d’agent du dépôt » (ESC-933): the trust of what the repository gives the agents' harnesses. -->
+<RepoTrustSection {project} />
 
 <!-- « Réglages partagés », .escouade.yml under its title: its commands that wait are also said on the Kanban. -->
 <SharedSection {project} />

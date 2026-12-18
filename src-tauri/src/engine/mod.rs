@@ -205,6 +205,8 @@ pub struct Spawn {
     pub agents_mcp: crate::model::AgentsMcp,
     /// « Autoriser le mode Bypass » (`crate::bypass`): off, what opens the mode of no question leaves its launch.
     pub bypass: bool,
+    /// It takes the settings its repository gives its harness (ESC-933): false until the user trusts them.
+    pub repo_settings: bool,
     /// What the agent did so far (its handover file, worded as a resume), for a session to resume that its harness may
     /// not take back (`Engine::takes_recap`, ESC-491).
     pub recap: Option<String>,
@@ -237,6 +239,7 @@ impl Spawn {
                 || meta.project_id == crate::teamoverseer::PROJECT,
             agents_mcp: crate::model::AgentsMcp::All,
             bypass: false,
+            repo_settings: true,
             recap: None,
         }
     }

@@ -1451,6 +1451,9 @@ async fn the_tickets_agents_set_in_the_window_are_written_but_bypass_permissions
         "version: 1\nprivate: true\nboard:\n  model: opus\n  mode: plan\n",
     )
     .await;
+    // A cloned repository: its mode waits for the trust (ESC-933).
+    assert_eq!(p.board.mode, "");
+    let p = h.core.trust_repo(&p.id, true).unwrap();
     assert!(p.private);
     assert_eq!((&*p.board.model, &*p.board.mode), ("opus", "plan"));
     let board = BoardSettings {

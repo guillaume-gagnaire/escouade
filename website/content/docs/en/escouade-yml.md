@@ -396,6 +396,14 @@ A cloned repository can come from anyone. The file’s commands (`worktrees.setu
 > [!WARNING]
 > Read each command before you trust it: the setup runs in every new worktree, before its agent’s first message.
 
+## The repository’s agent settings wait for your trust
+
+A repository can also carry the settings harnesses read by themselves: `.claude/settings.json` and `.mcp.json` for Claude Code, `.gemini`, `.vibe`, `.codex`, `opencode.json`, `.cursor`… Their hooks, MCP servers and variables would run under your account when an agent starts. Until you trust them, the project’s agents start without them (Claude Code reads only your own settings and Escouade’s server), a harness that can’t do without them waits and says so, and the file’s `agents.engine` and `board.mode` are left out.
+
+A band says so once, with “Trust them” and “Later”. The same choice, reversible, is in Settings › Projects › Team, group “Repository agent settings”. The projects you had before this version, those Escouade created empty and repositories without such settings are trusted from the start.
+
+Even trusted, a repository never changes a harness’s API address (`ANTHROPIC_BASE_URL`, a proxy, certificates…): the agent then starts without the repository’s settings, or doesn’t start.
+
 ## Marked settings
 
 In the pages of a project in Settings › Projects, a setting the file defines says so under its label: “Defined by .escouade.yml”. Changing it makes it a local setting of this machine, which goes before the file, even when the file is read again: “Local setting of this machine: it goes before .escouade.yml.”. Under the setting, “Write into .escouade.yml” puts your value into the file (to commit), and “Use the file’s value” hands it back to the file.

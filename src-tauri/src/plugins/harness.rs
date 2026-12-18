@@ -283,6 +283,8 @@ pub struct Preparing<'a> {
     pub env: &'a [(String, String)],
     /// « Serveurs MCP des agents » (ESC-417).
     pub agents_mcp: crate::model::AgentsMcp,
+    /// It takes the settings its repository gives the harness (ESC-933): false until the user trusts them.
+    pub repo_settings: bool,
 }
 
 /// What the core writes in the agent's own folder before its harness is launched, and the arguments that adds to the
@@ -2901,6 +2903,7 @@ impl ProcessEngineProcess {
                 read_only: spawn.read_only,
                 env: &spawn.env,
                 agents_mcp: spawn.agents_mcp,
+                repo_settings: spawn.repo_settings,
             })?,
             None => Vec::new(),
         };

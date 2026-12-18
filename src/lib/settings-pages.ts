@@ -404,6 +404,7 @@ export const SETTINGS_ROWS: RowInfo[] = [
   row('sharedFile', 'team', 'share.settings.files'),
   row('memory', 'team', 'memory.settings.title'),
   row('chef', 'team', 'mcp.section.chef', { project: ['chef'] }),
+  row('repoTrust', 'team', 'settings.repoTrust.label'),
 
   // Confidentialité.
   row('private', 'privacy', 'settings.project.private', { project: ['private'] }),

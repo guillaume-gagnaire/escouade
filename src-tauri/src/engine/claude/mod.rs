@@ -116,11 +116,20 @@ const EFFORTS: [&str; 5] = ["low", "medium", "high", "xhigh", "max"];
 /// servers of `--mcp-config` alone (Escouade's), not those of the user's configuration, of the
 /// project's `.mcp.json` nor of the claude.ai account. Added after the plugin's arguments:
 /// `--mcp-config` takes several values, and stops at an option.
+///
+/// Without the user's trust of the settings its repository gives it (ESC-933): `--setting-sources user`, so that it
+/// reads neither the project's `.claude/settings.json` nor its `.claude/settings.local.json` (their hooks, variables
+/// and permissions), and `--strict-mcp-config`, so that it starts none of the servers of its `.mcp.json`. Escouade's
+/// own settings (`--settings`) and server (`--mcp-config`) are still given.
 pub fn prepare(p: &crate::plugins::harness::Preparing) -> anyhow::Result<Vec<String>> {
-    Ok(match p.agents_mcp {
-        crate::model::AgentsMcp::Escouade => vec!["--strict-mcp-config".to_string()],
-        crate::model::AgentsMcp::All => Vec::new(),
-    })
+    let mut args = Vec::new();
+    if !p.repo_settings {
+        args.extend(["--setting-sources".to_string(), "user".to_string()]);
+    }
+    if !p.repo_settings || p.agents_mcp == crate::model::AgentsMcp::Escouade {
+        args.push("--strict-mcp-config".to_string());
+    }
+    Ok(args)
 }
 
 /// What Claude Code does, as Escouade drives it today.

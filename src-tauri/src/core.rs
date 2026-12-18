@@ -4874,6 +4874,9 @@ impl Core {
                 dir = spawn.cwd
             ));
         }
+        // The settings its repository gives its harness (ESC-933): without the user's trust, left out, or it waits.
+        spawn.repo_settings = self.repo_take(engine.id(), &spawn.project, &spawn.cwd)?
+            == crate::reposettings::Take::All;
         self.ready_for_wsl(&spawn.program, h);
         // The folder of the files joined to its messages, which it reads without a question
         // (`attachfiles`).
@@ -10492,10 +10495,18 @@ impl Core {
         let several = !crate::repos::detect(Path::new(&path), &paths::worktrees_root(&path, ""))
             .await
             .is_empty();
-        if !several && git::toplevel(&path).await.is_none() {
+        let made_here = !several && git::toplevel(&path).await.is_none();
+        if made_here {
             git::init_repo(&path).await.context("git init")?;
         }
-        let fresh = Project {
+        // The settings a repository gives the harnesses wait for the user's trust (ESC-933): trusted at once, only the
+        // project Escouade made a repository of, whose folder carries none (a folder of before with its own, an archive
+        // say, waits too). A repository that carries none is trusted as it is at each start (`reposettings::decide`).
+        let repo_untrusted = !(made_here
+            && crate::reposettings::of_folder(Path::new(&path))
+                .files
+                .is_empty());
+        let mut fresh = Project {
             id: new_id(),
             name: if name.trim().is_empty() {
                 Path::new(&path)
@@ -10512,6 +10523,7 @@ impl Core {
             private: self.settings.read().private_projects,
             ..blank_project(&path)
         };
+        fresh.shared.repo_untrusted = repo_untrusted;
         let accounts: Vec<String> = self
             .settings
             .read()

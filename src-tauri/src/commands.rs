@@ -2454,6 +2454,19 @@ pub fn update_project(core: CoreState, project: Project) -> Res<()> {
     Ok(())
 }
 
+/// « Faire confiance aux réglages d’agent du dépôt » (ESC-933), on or off: the settings the project's repository gives
+/// its agents' harnesses, and the mode and harness of its `.escouade.yml`.
+#[tauri::command(async)]
+pub fn project_repo_trust(core: CoreState, project_id: String, trusted: bool) -> Res<Project> {
+    core.trust_repo(&project_id, trusted).map_err(err)
+}
+
+/// « Plus tard » on the band that asks for that trust (ESC-933).
+#[tauri::command(async)]
+pub fn project_repo_band_dismiss(core: CoreState, project_id: String) -> Res<Project> {
+    core.dismiss_repo_band(&project_id).map_err(err)
+}
+
 /// « Faire confiance à ces commandes »: those of the project's `.escouade.yml` the user read.
 #[tauri::command(async)]
 pub fn shared_trust(core: CoreState, project_id: String, hash: String) -> Res<Project> {

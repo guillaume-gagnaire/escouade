@@ -70,6 +70,32 @@ pub struct ProjectShared {
     /// device, `defaults` after the repository (`crate::parts::state`). Never saved: read again with the file.
     #[serde(skip_deserializing, skip_serializing_if = "Option::is_none")]
     pub team_parts: Option<TeamPlugins>,
+    /// The settings its repository gives the harnesses (hooks, MCP servers, variables, permissions) wait for the user's
+    /// trust (ESC-933): its agents start without them, and the mode and harness of its file are left out. False for a
+    /// project of before (it had them already), one Escouade made empty, and once the user trusts them. A boolean, never
+    /// written when false: the versions of before ignore it, and read the state as it was.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub repo_untrusted: bool,
+    /// « Plus tard » on the band that asks for that trust: the band is not shown again (the choice stays in
+    /// Réglages › Projets › Équipe).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub repo_band_dismissed: bool,
+    /// What of those settings its folder carries now, by path (`.claude/settings.json`, `.mcp.json`…), and the address of
+    /// an API they would set: what the band and the settings say. Never read back: read again with the file.
+    #[serde(skip_deserializing, skip_serializing_if = "Option::is_none")]
+    pub repo_settings: Option<RepoSettings>,
+}
+
+/// The settings a project's repository gives the harnesses (ESC-933), as found in its folder.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct RepoSettings {
+    /// Their paths, relative to the folder, `/` between their parts.
+    pub files: Vec<String>,
+    /// The keys of its `.escouade.yml` left out until the trust (`board.mode`, `agents.engine`).
+    pub held_keys: Vec<String>,
+    /// A setting that would change the address of the API (`ANTHROPIC_BASE_URL`…), as `file: NAME`: never taken.
+    pub api_address: Option<String>,
 }
 
 /// The keys `plugins.<id>.<key>` a team's file sets on its projects (TS-13, ESC-532), by their whole key: `defaults`

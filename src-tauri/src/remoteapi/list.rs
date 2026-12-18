@@ -352,6 +352,8 @@ escouade_command::commands! {
         commands::vectors_model_delete,
         commands::project_logo,
         commands::shared_trust,
+        commands::project_repo_trust,
+        commands::project_repo_band_dismiss,
         commands::memory_list,
         commands::memory_forget,
         commands::claude_memory_offer,

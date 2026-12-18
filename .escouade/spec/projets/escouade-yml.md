@@ -58,7 +58,7 @@ Chaque cas est tranché :
 - le remote control : il ouvre les sessions de quelqu'un à son propre claude.ai, un choix personnel ;
 - en parallèle et le pilote auto : ils dépensent le quota de chacun, que l'équipe ne partage pas ; une personne qui ne fait que relire ne veut pas que des tickets démarrent seuls chez elle ;
 - la clé des tickets et le numéro suivant : chaque machine a son Kanban et numérote ses tickets ; une clé partagée ferait croire à une numérotation commune, et elle est fixée par le premier ticket, que le fichier ne pourrait plus changer ;
-- le mode `bypassPermissions` : un dépôt ne lève pas les autorisations de qui l'ouvre. Refusé à la lecture (« bypassPermissions ne se partage pas : il se règle sur chaque machine »), jamais écrit, gardé sur la machine ;
+- le mode `bypassPermissions` : un dépôt ne lève pas les autorisations de qui l'ouvre. Refusé à la lecture (« bypassPermissions ne se partage pas : il se règle sur chaque machine »), jamais écrit, gardé sur la machine. Les autres modes et le harness (`board.mode`, `agents.engine`) attendent la confiance du projet (voir *Réglages d'agent du dépôt*) ;
 - les intégrations : liées aux comptes connectés de chacun ;
 - les workflows supprimés d'un projet : retenus par chaque machine (voir *Workflows*) ;
 - les chemins absolus, les jetons, les empreintes approuvées ; les secrets d'un plugin (ils vont au trousseau du système, par sa page) ; la confiance accordée au projet pour ses serveurs de langage (de chaque machine) ; les extensions installées et les éditeurs d'extensions approuvés (de chaque machine) ;
@@ -130,6 +130,23 @@ Chaque cas est tranché :
 
 - À chaque passage de la surveillance du dossier (après un `git pull`, un changement de branche, une modification), le fichier est relu s'il a changé (l'empreinte de son texte n'est jamais enregistrée : il est relu à chaque démarrage). Les réglages changés s'appliquent : « demo : .escouade.yml relu, 2 réglages appliqués. ». Un `workflows.enabled` changé est suivi tout de suite : les agents ne sont plus suivis dans les workflows, ou le sont à nouveau.
 - Un fichier supprimé laisse au projet ses réglages ; plus rien n'est marqué.
+
+### Réglages d'agent du dépôt : la confiance du projet
+
+Un dépôt porte aussi les réglages que les harness lisent d'eux-mêmes dans leur dossier : `.claude/settings.json`, `.claude/settings.local.json` et `.mcp.json` (Claude Code), `.gemini`, `.vibe`, `.codex`, `opencode.json`, `opencode.jsonc` et `.opencode`, `.cursor`, `.github/copilot`, `.github/hooks`, `.vscode/mcp.json`, `.agent`, `.agents`, `.grok`. Leurs hooks, leurs serveurs MCP et leurs variables tournent sous le compte de l'utilisateur dès qu'un agent démarre : ils attendent sa confiance, comme les commandes du fichier.
+
+- **Sans la confiance**, l'agent démarre quand même, sans eux :
+  - Claude Code reçoit `--setting-sources user` et `--strict-mcp-config` : ni les réglages du projet (hooks, `env`, permissions), ni les serveurs de son `.mcp.json`. Les réglages d'Escouade (`--settings`) et son serveur (`--mcp-config`) restent donnés. Dans la vue Claude Code aussi.
+  - Mistral Vibe : son dossier n'est pas écrit dans les dossiers de confiance de son `VIBE_HOME` ; il ne lit pas `.vibe/`.
+  - Les harness qui ne savent pas démarrer sans les réglages de leur dossier (Gemini CLI, Codex, OpenCode, Cursor, Copilot CLI, Antigravity, Grok Build, ceux d'un tiers) attendent, si le dépôt en porte pour eux, et le disent : « Gemini CLI attend ta confiance : ce dépôt a ses propres réglages d'agent (.gemini). Fais-leur confiance dans Réglages › Projets › Équipe, ou choisis Claude Code. ». Un harness d'un tiers est jugé sur toute la liste.
+  - `board.mode` et `agents.engine` du fichier sont laissés de côté, et dits parmi ce qui est à vérifier dans le fichier (« board.mode : attend ta confiance dans les réglages d'agent du dépôt »). Le reste du fichier s'applique.
+- **Dans tous les cas**, un réglage du dépôt ne change jamais l'adresse de l'API d'un harness : une variable comme `ANTHROPIC_BASE_URL`, `GOOGLE_GEMINI_BASE_URL`, `OPENAI_BASE_URL`, un proxy, les certificats (`NODE_EXTRA_CA_CERTS`…), un autre fournisseur (`CLAUDE_CODE_USE_BEDROCK`…), ou un `baseURL` de fournisseur. Claude Code et Vibe démarrent alors sans les réglages du dépôt, même de confiance ; les autres ne démarrent pas, et le disent (« ses réglages changent l'adresse de l'API (…), ce qu'Escouade ne prend jamais d'un dépôt »). La conversation et la clé ne partent qu'à l'adresse que l'utilisateur a réglée.
+- **Ont la confiance d'office** : les projets présents avant la 2.3.0 (l'état sans le champ `repoUntrusted` la donne) ; un projet dont Escouade a fait le dépôt (`git init` d'un dossier sans réglages) ; et, à chaque démarrage, un dépôt qui ne porte aucun de ces réglages pour le harness lancé : rien de lui ne tournerait.
+- **Ne l'ont pas** : un projet ajouté sur un dépôt qui existe (cloné, ouvert), un clone d'un projet d'équipe, un projet reçu d'un autre poste. Si son dépôt n'a rien de tout cela, rien ne change ; des réglages arrivés plus tard (un `git pull`) attendent.
+- **La demande**, une fois : une bande dans la fenêtre, sur le projet actif, « Le dépôt de demo a ses propres réglages d'agent (.claude/settings.json, .mcp.json) : ses agents démarrent sans eux. », avec « Leur faire confiance » et « Plus tard ». « Plus tard » ne la montre plus.
+- **Le choix**, réversible : Réglages › Projets › Équipe › « Réglages d'agent du dépôt », « Faire confiance aux réglages d'agent du dépôt » (un interrupteur), avec ce que le dépôt porte et, s'il y en a un, le réglage qui changerait l'adresse de l'API. Il vaut au prochain démarrage de chaque agent. Repris, le mode et le harness que le fichier avait posés reviennent à leur défaut (une valeur choisie sur la machine reste).
+- **L'état** : un booléen de chaque projet, `shared.repoUntrusted`, écrit seulement quand il est vrai, et `shared.repoBandDismissed`. La version d'avant les ignore et lit l'état tel quel. La liste de ce que le dépôt porte (`shared.repoSettings`) n'est jamais reprise de l'état : relue à l'ouverture, à chaque relecture du fichier et à chaque démarrage d'agent d'un projet qui n'a pas la confiance.
+- Pas encore : la liste de ce qui tournerait (commandes des hooks, serveurs, variables), et une confiance qui tient à l'empreinte de ces fichiers et se redemande quand un `git pull` les change.
 
 ### Commandes : l'accord de chaque machine
 

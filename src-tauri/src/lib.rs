@@ -351,6 +351,10 @@ mod projectfile;
 mod projectfile_tests;
 mod projectlogo;
 mod proxysecret;
+// The settings a repository gives the harnesses, and the trust they wait for (ESC-933).
+mod reposettings;
+#[cfg(test)]
+mod reposettings_tests;
 // The gate of escouade-server in the core (RP-1): the variables of the agents, terminals, launches and git.
 pub mod privatenet;
 #[cfg(test)]

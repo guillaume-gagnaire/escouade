@@ -59,6 +59,7 @@ Ces process arrêtés, ce qu'ils faisaient reprend au lancement suivant (voir *D
 
 - Réglages › Agents › Avancé › « Serveurs MCP des agents » : « Tous les miens » (par défaut, comme avant) ou « Seulement Escouade ».
 - Tous les miens : Claude Code ajoute le serveur d'Escouade (`--mcp-config`) à sa configuration ; chaque agent lance donc aussi les serveurs MCP stdio de l'utilisateur, ceux du `.mcp.json` du projet et les connecteurs du compte claude.ai.
+- Sans la confiance des réglages d'agent du dépôt (ESC-933, voir `projets/escouade-yml.md`), Claude Code reçoit `--setting-sources user` et `--strict-mcp-config` quel que soit ce réglage : ni les serveurs du `.mcp.json` du projet, ni ses réglages ; le serveur d'Escouade reste donné.
 - Seulement Escouade : Claude Code reçoit aussi `--strict-mcp-config`, après les arguments que décrit son plugin, et ne charge que le serveur d'Escouade : ni la configuration de l'utilisateur, ni le `.mcp.json` du projet, ni les connecteurs du compte. Si le serveur d'Escouade est refusé à l'agent, il n'a aucun serveur MCP. Cela vaut pour le flux de l'agent et pour son interface en vue Claude Code, à leur prochain lancement.
 - Les autres harness n'ont pas d'équivalent : Codex lit les `mcp_servers` de son `config.toml`, OpenCode son `opencode.json`, Copilot CLI son `mcp-config.json`, sans option pour n'en garder qu'un. Ils gardent leur configuration, et la rangée ne se montre qu'avec Claude Code installé.
 

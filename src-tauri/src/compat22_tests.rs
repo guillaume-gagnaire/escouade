@@ -28,7 +28,9 @@ fn state(repo: &Path) -> PersistedState {
         "projects": [
             { "id": PROJECT, "name": "compat", "path": path, "color": "", "ticketPrefix": "CMP",
               "team": TEAM, "teamProject": "fedcba9876543210fedcba9876543210", "memoryReviewOff": true },
-            { "id": "p-plain", "name": "plain", "path": format!("{path}-plain"), "color": "" }
+            { "id": "p-plain", "name": "plain", "path": format!("{path}-plain"), "color": "",
+              // The trust of its repository's agent settings (ESC-933): two booleans the versions of before ignore.
+              "shared": { "local": [], "trusted": "", "repoUntrusted": true, "repoBandDismissed": true } }
         ],
         "agents": [
             { "id": "a-1", "projectId": PROJECT, "name": "Agent un", "engine": "claude", "createdAt": 1_763_700_000_000i64 },

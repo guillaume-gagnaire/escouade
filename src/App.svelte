@@ -105,6 +105,7 @@
   import TeamSettingsBand from './components/team/TeamSettingsBand.svelte';
   import BreakerBand from './components/team/BreakerBand.svelte';
   import TeamHintBand from './components/team/TeamHintBand.svelte';
+  import RepoTrustBand from './components/RepoTrustBand.svelte';
   import DemoBand from './components/onboarding/DemoBand.svelte';
   import TeamPourModal from './components/board/TeamPourModal.svelte';
   import TeamHandoffModal from './components/board/TeamHandoffModal.svelte';
@@ -390,6 +391,7 @@
       <BreakerBand />
       <TeamSettingsBand />
       <TeamHintBand />
+      <RepoTrustBand />
       <DemoBand />
       {#if !onboarding.shown}
         <NewBand />

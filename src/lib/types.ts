@@ -1182,6 +1182,22 @@ export interface ProjectShared {
   teamPlugins?: TeamPlugins | null;
   /** What the project's team says of its parts (ESC-658): the keys `parts.<id>` of its file. */
   teamParts?: TeamPlugins | null;
+  /** The settings its repository gives the harnesses wait for the user's trust (ESC-933): absent, trusted. */
+  repoUntrusted?: boolean;
+  /** « Plus tard » on the band that asks for that trust. */
+  repoBandDismissed?: boolean;
+  /** What of those settings its folder carries, as the backend read it; absent when there is nothing to say. */
+  repoSettings?: RepoSettings | null;
+}
+
+/** The settings a project's repository gives the harnesses (ESC-933, `escouade_model::projectfile::RepoSettings`). */
+export interface RepoSettings {
+  /** Their paths, relative to the repository (`.claude/settings.json`, `.mcp.json`…). */
+  files: string[];
+  /** The keys of its `.escouade.yml` held until the trust (`board.mode`, `agents.engine`). */
+  heldKeys: string[];
+  /** A setting that would change the address of the API, as `file: NAME`: never taken. */
+  apiAddress?: string | null;
 }
 
 /** A part of a project that may be switched off (ESC-658, `escouade_model::parts::Part`). */

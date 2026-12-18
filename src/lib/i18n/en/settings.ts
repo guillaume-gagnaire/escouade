@@ -730,6 +730,22 @@ export default defineZone('settings', {
     downN: 'Move command {n} down',
     deleteN: 'Delete command {n}',
   },
+  repoTrust: {
+    title: 'Repository agent settings',
+    label: 'Trust the repository’s agent settings',
+    descOn:
+      'This project’s agents take the settings the repository gives their harness (hooks, MCP servers, variables, permissions), and the mode and harness of .escouade.yml.',
+    descOff: 'This project’s agents start without the repository’s settings. A harness that can’t do without them waits for your trust.',
+    found: 'In this repository: {files}.',
+    none: 'This repository has none for now.',
+    address: '{setting} changes the API address: Escouade never takes it from a repository, even a trusted one.',
+    trusted: 'The repository’s settings apply from each agent’s next start.',
+    untrusted: 'Agents will start without the repository’s settings.',
+    band: 'The repository of {name} has its own agent settings ({files}): its agents start without them.',
+    more: { one: 'and {count} more', other: 'and {count} more' },
+    trust: 'Trust them',
+    later: 'Later',
+  },
   shared: {
     title: 'Shared settings',
     /** Under the title: the file they are in. */

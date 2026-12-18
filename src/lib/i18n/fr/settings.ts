@@ -835,6 +835,24 @@ export default {
     downN: 'Descendre la commande {n}',
     deleteN: 'Supprimer la commande {n}',
   },
+  // The settings a repository gives the harnesses (ESC-933): their trust, in Réglages › Projets › Équipe and on a band.
+  repoTrust: {
+    title: 'Réglages d’agent du dépôt',
+    label: 'Faire confiance aux réglages d’agent du dépôt',
+    descOn:
+      'Les agents de ce projet prennent les réglages que le dépôt donne à leur harness (hooks, serveurs MCP, variables, permissions), ainsi que le mode et le harness de .escouade.yml.',
+    descOff: 'Les agents de ce projet démarrent sans les réglages du dépôt. Un harness qui ne sait pas s’en passer attend ta confiance.',
+    found: 'Dans ce dépôt : {files}.',
+    none: 'Ce dépôt n’en a pas pour l’instant.',
+    address: '{setting} change l’adresse de l’API : Escouade ne le prend jamais d’un dépôt, même de confiance.',
+    trusted: 'Réglages du dépôt pris au prochain démarrage de chaque agent.',
+    untrusted: 'Les agents démarreront sans les réglages du dépôt.',
+    /** The band, once, on a project whose repository carries settings not trusted yet. */
+    band: 'Le dépôt de {name} a ses propres réglages d’agent ({files}) : ses agents démarrent sans eux.',
+    more: { one: 'et {count} autre', other: 'et {count} autres' },
+    trust: 'Leur faire confiance',
+    later: 'Plus tard',
+  },
   // The project’s .escouade.yml (ESC-146): what it sets, its commands waiting, the settings kept on this machine.
   shared: {
     title: 'Réglages partagés',

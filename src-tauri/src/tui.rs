@@ -1722,6 +1722,9 @@ impl Core {
                 dir = cwd
             ));
         }
+        // The settings its repository gives its harness (ESC-933), as for its conversation.
+        let repo_settings =
+            self.repo_take(harness.id(), &meta.project_id, &cwd)? == crate::reposettings::Take::All;
         self.ready_for_wsl(&program, h);
         let access = self.agent_access(id, harness);
         // « Projet privé »: the paths its tools are refused.
@@ -1775,6 +1778,7 @@ impl Core {
                     read_only: false,
                     env: &env,
                     agents_mcp: self.settings.read().agents_mcp,
+                    repo_settings,
                 });
                 match prepared {
                     Ok(more) => more,

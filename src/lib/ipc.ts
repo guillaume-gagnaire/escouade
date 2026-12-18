@@ -489,6 +489,10 @@ export const api = {
   claudeMemoryOffer: (projectId: string) => invoke<OfferedMemory[]>('claude_memory_offer', { projectId }),
   /** « Reprendre » the memories ticked (none: « Pas maintenant »): the offer is not made again. */
   claudeMemoryTake: (projectId: string, names: string[]) => invoke<Project>('claude_memory_take', { projectId, names }),
+  /** « Réglages d’agent du dépôt » (ESC-933): the trust of the settings the project’s repository gives the harnesses, given or taken back. */
+  projectRepoTrust: (projectId: string, trusted: boolean) => invoke<Project>('project_repo_trust', { projectId, trusted }),
+  /** « Plus tard » on the band that asks for that trust. */
+  projectRepoBandDismiss: (projectId: string) => invoke<Project>('project_repo_band_dismiss', { projectId }),
   /** « Faire confiance à ces commandes »: those of the project’s `.escouade.yml` read (`hash`). */
   sharedTrust: (projectId: string, hash: string) => invoke<Project>('shared_trust', { projectId, hash }),
   /** « Exporter vers .escouade.yml » (no `keys`), or « Écrire dans .escouade.yml » of the keys given. */

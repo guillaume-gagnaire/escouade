@@ -396,6 +396,14 @@ Un dépôt cloné peut venir de n’importe qui. Les commandes du fichier (`work
 > [!WARNING]
 > Lis chaque commande avant de lui faire confiance : la préparation tourne dans chaque nouveau worktree, avant le premier message de son agent.
 
+## Les réglages d’agent du dépôt attendent ta confiance
+
+Un dépôt peut aussi porter les réglages que les harness lisent d’eux-mêmes : `.claude/settings.json` et `.mcp.json` pour Claude Code, `.gemini`, `.vibe`, `.codex`, `opencode.json`, `.cursor`… Leurs hooks, leurs serveurs MCP et leurs variables tourneraient sous ton compte au démarrage d’un agent. Tant que tu ne leur fais pas confiance, les agents du projet démarrent sans eux (Claude Code ne lit que tes propres réglages et le serveur d’Escouade), un harness qui ne sait pas s’en passer attend et le dit, et `agents.engine` et `board.mode` du fichier sont laissés de côté.
+
+Une bande le dit une fois, avec « Leur faire confiance » et « Plus tard ». Le même choix, réversible, est dans Réglages › Projets › Équipe, groupe « Réglages d’agent du dépôt ». Les projets que tu avais avant cette version, ceux qu’Escouade a créés vides et les dépôts sans tels réglages ont la confiance d’office.
+
+Même de confiance, un dépôt ne change jamais l’adresse de l’API d’un harness (`ANTHROPIC_BASE_URL`, un proxy, les certificats…) : l’agent démarre alors sans les réglages du dépôt, ou ne démarre pas.
+
 ## Les réglages marqués
 
 Dans les pages d’un projet de Réglages › Projets, un réglage défini par le fichier le dit sous son libellé : « Défini par .escouade.yml ». Le modifier en fait un réglage local de cette machine, qui passe devant le fichier, même quand il est relu : « Réglage local de cette machine : il passe devant .escouade.yml. ». Sous le réglage, « Écrire dans .escouade.yml » met ta valeur dans le fichier (à commiter), et « Reprendre la valeur du fichier » rend la main au fichier.

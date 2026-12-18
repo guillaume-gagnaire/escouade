@@ -525,8 +525,14 @@ pub(crate) fn prepare(p: &crate::plugins::harness::Preparing) -> Result<Vec<Stri
             "Mistral Vibe has no configuration folder where to refuse the private projects’ paths: the agent doesn’t start."
         ));
     };
-    if let Err(e) = trust(home, cwd) {
-        log::warn!("vibe: the trust of {cwd} not written: {e}");
+    // Without the user's trust of the settings its repository gives it (ESC-933), its folder is not trusted: Vibe does
+    // not read its `.vibe/`.
+    if p.repo_settings {
+        if let Err(e) = trust(home, cwd) {
+            log::warn!("vibe: the trust of {cwd} not written: {e}");
+        }
+    } else {
+        let _ = std::fs::remove_file(home.join(TRUSTED_FOLDERS));
     }
     terminal::forget_hooks(home);
     fence_config(home, fence).map_err(|e| {

@@ -574,6 +574,9 @@ async fn the_mode_of_a_shared_file_its_harness_lacks_runs_as_the_closest_that_al
         .create_project(&r.to_string_lossy(), "demo", "", false, None, true)
         .await
         .unwrap();
+    // A cloned repository: its mode waits for the trust (ESC-933).
+    assert_eq!(p.board.mode, "");
+    let p = h.core.trust_repo(&p.id, true).unwrap();
     assert_eq!(p.board.mode, "auto");
     let e = with_account(&h, &NO_ASK);
     h.set_board(&p.id, |s| s.autopilot = false);
