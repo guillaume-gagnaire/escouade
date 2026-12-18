@@ -181,7 +181,16 @@ test.describe('through MCP', () => {
     expect(folders[0].agents.map((x: { id: string }) => x.id)).toEqual([mine, one.id, two.id]);
 
     // An empty `folder`: out of any folder. The limit of agents at work at once is lifted: `one` and `two` may still run.
-    await call('set_board', { project: 'demo-api', maxParallel: 6 });
+    // Setting the Kanban is the squad lead's alone (ESC-934): the user names the agent first, from its menu.
+    await side.locator(`.agent[data-agent="${mine}"]`).click({ button: 'right' });
+    const menu = page.getByRole('menu').first();
+    await menu.getByRole('menuitem', { name: 'Nommer chef d’escouade', exact: true }).click();
+    await expect(menu).toBeHidden();
+    const board = async () => {
+      const answer = await rpc(agent, ++n, 'tools/call', { name: 'set_board', arguments: { project: 'demo-api', maxParallel: 6 } });
+      return String(answer.json.result.content[0].text);
+    };
+    await expect.poll(board).not.toMatch(/^Seul le chef/);
     const loose = await call('create_agent', { project: 'demo-api', message: 'bonjour', folder: '' });
     expect(loose.folder).toBeNull();
     await expect(side.locator(`.agent[data-agent="${loose.id}"]`)).toHaveCount(1);
