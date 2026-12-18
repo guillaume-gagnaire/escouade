@@ -37,7 +37,7 @@ log = "0.4"
 tokio = { version = "1", features = ["process", "io-util", "time", "rt", "sync"] }
 portable-pty = "0.9"
 # What a watcher of files was told (`git::is_read`).
-notify = "8"
+notify = "9"
 # A decision's slug.
 unicode-normalization = "0.1"
 # The proxy of the settings, as an address (`tls::proxy_url`: reqwest's `Url`).
@@ -46,7 +46,7 @@ url = "2"
 schemars = "1"
 
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_System_Diagnostics_ToolHelp", "Win32_System_JobObjects", "Win32_System_ProcessStatus", "Win32_System_Registry", "Win32_System_Threading", "Win32_UI_WindowsAndMessaging"] }
+windows-sys = { version = "0.101", features = ["Win32_Foundation", "Win32_Security", "Win32_System_Diagnostics_ToolHelp", "Win32_System_JobObjects", "Win32_System_ProcessStatus", "Win32_System_Registry", "Win32_System_Threading", "Win32_UI_WindowsAndMessaging"] }
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
