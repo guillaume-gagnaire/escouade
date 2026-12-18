@@ -6,6 +6,7 @@ Pour écrire une entrée : une ou deux phrases courtes, pour un lecteur humain. 
 
 ## [Non publié]
 
+- Plugins : le démarrage d’un plugin a le même temps qu’un de ses tours, et ses tables et mémoires sont bornées avec sa mémoire ; au-delà, il est arrêté sans retenir un processeur ni la mémoire de l’app.
 - Sécurité : seul le chef d’escouade choisi pour un projet valide, renvoie, reprend, débloque ou supprime ses tickets et règle son Kanban ; un autre agent est refusé et le geste reste à toi. Un agent ne met plus en pause ni ne supprime une tâche programmée hors de son projet.
 
 ## [2.3.0-beta.25] — 2026-12-17

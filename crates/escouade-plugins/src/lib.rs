@@ -139,6 +139,9 @@ pub mod plugins_reactor_tests;
 #[cfg(any(test, feature = "testing"))]
 #[cfg_attr(not(test), allow(dead_code, unused_imports))]
 pub mod plugins_runtime_tests;
+// What a module may take when it is instantiated: the time of its start, its tables and memories (ESC-931).
+#[cfg(test)]
+mod plugins_bounds_tests;
 // The jokers of `permissions.commands` and their hostile cases (ESC-528).
 #[cfg(test)]
 mod plugins_fresh_tests;

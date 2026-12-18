@@ -15,7 +15,9 @@
 //!   never blocks; a turn (`escouade-turn`) hands the plugin what came, and ends when QuickJS has nothing left to
 //!   run. 64 MiB of memory; 2 s a turn, 500 ms when it holds a decision, in processor time of its thread (host calls
 //!   included) with a ceiling of 10 s in real time ([`Turn`], ESC-650: the epoch, ticked every 10 ms, then the thread's
-//!   time); what a turn
+//!   time); its start (the instantiation, its `start` function included) under the time of a turn as well (ESC-931);
+//!   its memory one budget for all its memories, 4 memories and 4 tables at most, 10,000 elements in all its tables
+//!   ([`Bounds`], ESC-931); what a turn
 //!   writes, no more than its memory (SEC-11): past them the instance is done, and the runtime makes a new one with
 //!   its budget of restarts (`runtime.rs`).
 //! - **What it is served.** The runtime's methods (`secrets/get`, `settings/get`, `log`), and two that Node gave
@@ -50,12 +52,10 @@ use serde_json::{json, Value};
 use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
-use wasmtime::{
-    Caller, Config, Engine, Extern, Linker, Module, Store, StoreLimits, StoreLimitsBuilder,
-    TypedFunc,
-};
+use wasmtime::{Caller, Config, Engine, Extern, Linker, Module, Store, TypedFunc};
 use wasmtime_wasi::cli::{IsTerminal, StdinStream, StdoutStream};
 use wasmtime_wasi::p1::WasiP1Ctx;
 use wasmtime_wasi::p2::{InputStream, OutputStream, Pollable, StreamResult};
@@ -101,6 +101,106 @@ pub const MEMORY_MAX: u64 = 256 << 20;
 
 /// The longest turn `limits.turnSeconds` gets a plugin.
 pub const TURN_MAX: Duration = Duration::from_secs(10);
+
+/// The elements of an instance's tables, all of them together (ESC-931). Measured on what the app runs: 738 in a bundle
+/// compiled with escouade-js (QuickJS's own, the same whatever the bundle), 49 to 361 in the Rust modules of the first
+/// hand; each of them of a fixed size. Without a bound, a table grew in the app's memory outside the module's.
+pub const TABLE_ELEMENTS: usize = 10_000;
+
+/// How many tables, and how many memories, an instance may have (ESC-931): one of each in every module measured. Its
+/// linear memory (`Limits::memory`) is one budget for all its memories together.
+pub const TABLES: usize = 4;
+pub const MEMORIES: usize = 4;
+
+/// What an instance's store may take of the machine (ESC-931): its linear memory and the elements of its tables, each
+/// counted for all its memories, or all its tables, together; how many it has of each; one instance. What it was granted
+/// is never given back: a growth that fails after it counts all the same, which only errs on the safe side.
+struct Bounds {
+    memory: usize,
+    memory_taken: usize,
+    elements_taken: usize,
+}
+
+impl Bounds {
+    fn new(memory: usize) -> Self {
+        Self {
+            memory,
+            memory_taken: 0,
+            elements_taken: 0,
+        }
+    }
+}
+
+impl wasmtime::ResourceLimiter for Bounds {
+    fn memory_growing(
+        &mut self,
+        current: usize,
+        desired: usize,
+        _maximum: Option<usize>,
+    ) -> wasmtime::Result<bool> {
+        let taken = self
+            .memory_taken
+            .saturating_add(desired.saturating_sub(current));
+        if taken > self.memory {
+            return Ok(false);
+        }
+        self.memory_taken = taken;
+        Ok(true)
+    }
+
+    fn table_growing(
+        &mut self,
+        current: usize,
+        desired: usize,
+        _maximum: Option<usize>,
+    ) -> wasmtime::Result<bool> {
+        let taken = self
+            .elements_taken
+            .saturating_add(desired.saturating_sub(current));
+        if taken > TABLE_ELEMENTS {
+            return Ok(false);
+        }
+        self.elements_taken = taken;
+        Ok(true)
+    }
+
+    fn instances(&self) -> usize {
+        1
+    }
+
+    fn tables(&self) -> usize {
+        TABLES
+    }
+
+    fn memories(&self) -> usize {
+        MEMORIES
+    }
+}
+
+/// How many instances are being made, their start running (ESC-931).
+static STARTING: AtomicUsize = AtomicUsize::new(0);
+
+/// One instance being made, counted until it is made or refused, whatever ends it.
+struct Starting;
+
+impl Starting {
+    fn new() -> Self {
+        STARTING.fetch_add(1, Ordering::AcqRel);
+        Self
+    }
+}
+
+impl Drop for Starting {
+    fn drop(&mut self) {
+        STARTING.fetch_sub(1, Ordering::AcqRel);
+    }
+}
+
+/// How many instances are being made now, their start running: none once each is made or refused.
+#[cfg(any(test, feature = "testing"))]
+pub fn starting() -> usize {
+    STARTING.load(Ordering::Acquire)
+}
 
 /// What a plugin's instance may take.
 #[derive(Debug, Clone, Copy)]
@@ -639,7 +739,7 @@ impl StdoutStream for Outbox {
 
 struct State {
     wasi: WasiP1Ctx,
-    limits: StoreLimits,
+    limits: Bounds,
     calls: Option<Calls>,
     /// The last answer that did not fit, and the request it answers: the same request comes for it, not to be served
     /// twice (a write).
@@ -849,6 +949,16 @@ impl Instance {
         limits: Limits,
         calls: Option<Calls>,
     ) -> Result<Instance, Fault> {
+        let _starting = Starting::new();
+        Self::make(module, files, limits, calls)
+    }
+
+    fn make(
+        module: &Module,
+        files: &BTreeMap<String, String>,
+        limits: Limits,
+        calls: Option<Calls>,
+    ) -> Result<Instance, Fault> {
         let crashed = Fault::Crashed;
         let mut linker: Linker<State> = Linker::new(engine());
         w(wasmtime_wasi::p1::add_to_linker_sync(
@@ -872,10 +982,7 @@ impl Instance {
             engine(),
             State {
                 wasi,
-                limits: StoreLimitsBuilder::new()
-                    .memory_size(limits.memory)
-                    .instances(1)
-                    .build(),
+                limits: Bounds::new(limits.memory),
                 calls,
                 too_big: None,
                 turn: None,
@@ -903,8 +1010,17 @@ impl Instance {
             None => Err(wasmtime::Trap::Interrupt.into()),
         });
         store.limiter(|s| &mut s.limits);
+        // Its instantiation runs its start function (ESC-931): under the time of a turn, as every call after it. Past
+        // it, the epoch interrupts it and the instance is refused: its thread is given back, nothing of it runs on.
+        store.set_epoch_deadline(ticks_of(limits.turn));
+        store.data_mut().turn = Some(Turn::new(limits.turn, limits.ceiling));
+        let instance = linker.instantiate(&mut store, module);
+        store.data_mut().turn = None;
         store.set_epoch_deadline(u64::MAX / 2);
-        let instance = w(linker.instantiate(&mut store, module)).map_err(crashed)?;
+        let instance = instance.map_err(|e| match e.downcast_ref::<wasmtime::Trap>() {
+            Some(wasmtime::Trap::Interrupt) => Fault::Timeout(limits.turn),
+            _ => Fault::Crashed(format!("{e:#}")),
+        })?;
         let turn =
             w(instance.get_typed_func::<(), ()>(&mut store, "escouade-turn")).map_err(crashed)?;
         let bundle = exports(module, "_start");
