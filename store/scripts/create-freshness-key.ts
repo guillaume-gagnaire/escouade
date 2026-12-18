@@ -3,7 +3,7 @@
 //   cd store && npx tsx scripts/create-freshness-key.ts [--dir ~/.escouade-signing] [--fresh freshness]
 //
 // The secret goes to `<dir>/freshness.key` (owner only, never printed, never overwritten); the public half to
-// `store/freshness/freshness.pub`. Then, as it prints: `gh secret set REVOCATIONS_FRESHNESS_KEY < <dir>/freshness.key`
+// `store/freshness/freshness.pub`. Then, as it prints: `gh secret set REVOCATIONS_FRESHNESS_KEY --env revocations < <dir>/freshness.key`
 // gives it to the workflow `revocations.yml`, and its public line goes into `FRESHNESS_KEYS`
 // (crates/escouade-plugins/src/store_keys.rs), which a test compares with store/freshness/*.pub.
 //
@@ -38,7 +38,7 @@ console.log(`- its secret: ${secretFile} (owner only; not shown)`);
 console.log(`- its public half: ${pubFile}`);
 console.log('');
 console.log('Then:');
-console.log(`1. gh secret set REVOCATIONS_FRESHNESS_KEY < "${secretFile}"`);
+console.log(`1. gh secret set REVOCATIONS_FRESHNESS_KEY --env revocations < "${secretFile}"`);
 console.log(
   `2. add { file: "freshness.pub", public: "${line}", roles: &[Role::Freshness] } to FRESHNESS_KEYS in crates/escouade-plugins/src/store_keys.rs, and commit it with ${pubFile}`,
 );

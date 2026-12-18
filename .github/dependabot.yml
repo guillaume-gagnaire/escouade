@@ -71,6 +71,16 @@ updates:
         patterns: ['*']
     open-pull-requests-limit: 2
 
+  # The tools of the jobs that sign and of the copy of the revocation list (tsx and its esbuild, ESC-938).
+  - package-ecosystem: npm
+    directory: /scripts/tools
+    schedule:
+      interval: monthly
+    groups:
+      npm-tools:
+        patterns: ['*']
+    open-pull-requests-limit: 1
+
   - package-ecosystem: github-actions
     directory: /
     schedule:
