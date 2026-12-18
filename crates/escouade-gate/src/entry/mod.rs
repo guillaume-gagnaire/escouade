@@ -23,6 +23,7 @@ pub use escouade_connector_proto as proto;
 pub use registry::{NewCode, Registry, State, VersionState, View};
 pub use store::{MemoryStore, Paired, Pending, Removed, Saved, Store};
 
+use crate::turns::{Turn, Turns};
 use escouade_connector_proto::channel::AcceptError;
 use escouade_connector_proto::pairing::{self, CodeKey, PairAcceptError};
 use escouade_connector_proto::{accept_connector, Keypair, PublicKey, Version};
@@ -44,8 +45,12 @@ pub const UPGRADE_WITHIN: Duration = Duration::from_secs(10);
 /// The time a pairing has, its four messages.
 pub const PAIR_WITHIN: Duration = Duration::from_secs(30);
 
-/// The connections whose upgrade or handshake is under way at once: past them, a new one is closed.
+/// The connections whose upgrade or handshake is under way at once: past them, the oldest is let go for the newest
+/// (SR8G-03, [`crate::turns`]).
 pub const PENDING_AT_ONCE: usize = 64;
+/// Of them, those of one source (an address, a network of /64; a proxy declared is bounded by the first alone): past
+/// them, that source's oldest is let go, never another's.
+pub const PENDING_PER_SOURCE: usize = 8;
 
 /// What the entry starts with.
 pub struct Config {
@@ -68,7 +73,7 @@ struct Inner {
     bounds: Bounds,
     channel: escouade_connector_proto::Limits,
     tls: Option<TlsAcceptor>,
-    pending: Arc<tokio::sync::Semaphore>,
+    pending: Turns,
     stopped: watch::Receiver<bool>,
 }
 
@@ -110,7 +115,7 @@ impl Entry {
             bounds: Bounds::new(config.bounds),
             channel: config.channel,
             tls: config.tls,
-            pending: Arc::new(tokio::sync::Semaphore::new(PENDING_AT_ONCE)),
+            pending: Turns::new(PENDING_AT_ONCE, PENDING_PER_SOURCE),
             stopped,
         });
         let serving = tokio::spawn(serve(listener, inner.clone()));
@@ -187,10 +192,13 @@ async fn serve(listener: TcpListener, inner: Arc<Inner>) {
         if !trusted && inner.bounds.closed(&source) {
             continue;
         }
-        let Ok(turn) = inner.pending.clone().try_acquire_owned() else {
-            log::debug!("connectors' entry: too many handshakes under way, {source} closed");
-            continue;
-        };
+        // Always a place: past the bounds, the oldest handshake under way is let go for this one (SR8G-03).
+        let (turn, gone) = inner.pending.take((!trusted).then(|| from.ip()));
+        if gone > 0 {
+            log::debug!(
+                "connectors' entry: too many handshakes under way, the oldest let go for {source}"
+            );
+        }
         let inner = inner.clone();
         tokio::spawn(async move {
             let mut stopped = inner.stopped.clone();
@@ -209,17 +217,19 @@ struct Asked {
     forwarded: Option<IpAddr>,
 }
 
-async fn handle(
-    inner: &Arc<Inner>,
-    s: TcpStream,
-    from: SocketAddr,
-    turn: tokio::sync::OwnedSemaphorePermit,
-) {
+async fn handle(inner: &Arc<Inner>, s: TcpStream, from: SocketAddr, turn: Turn) {
     let _ = s.set_nodelay(true);
     let peer = from.ip().to_string();
     match &inner.tls {
-        Some(tls) => match tokio::time::timeout(UPGRADE_WITHIN, tls.accept(s)).await {
-            Ok(Ok(s)) => upgrade(inner, s, from, turn).await,
+        Some(tls) => match turn
+            .hold(tokio::time::timeout(UPGRADE_WITHIN, tls.accept(s)))
+            .await
+        {
+            Some(Ok(Ok(s))) => upgrade(inner, s, from, turn).await,
+            // Let go for a newer handshake: it guessed nothing.
+            None => {
+                log::debug!("connectors' entry: a TLS handshake from {peer} let go for a newer one")
+            }
             _ => {
                 log::debug!("connectors' entry: no TLS from {peer}");
                 inner.bounds.failed(&peer);
@@ -229,12 +239,8 @@ async fn handle(
     }
 }
 
-async fn upgrade<S>(
-    inner: &Arc<Inner>,
-    s: S,
-    from: SocketAddr,
-    turn: tokio::sync::OwnedSemaphorePermit,
-) where
+async fn upgrade<S>(inner: &Arc<Inner>, s: S, from: SocketAddr, turn: Turn)
+where
     S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
 {
     let asked = Arc::new(Mutex::new(Asked::default()));
@@ -266,15 +272,24 @@ async fn upgrade<S>(
             }
         }
     };
-    let upgraded = tokio::time::timeout(
-        UPGRADE_WITHIN,
-        tokio_tungstenite::accept_hdr_async_with_config(
-            s,
-            check,
-            Some(escouade_connector_proto::transport::ws_config()),
-        ),
-    )
-    .await;
+    let Some(upgraded) = turn
+        .hold(tokio::time::timeout(
+            UPGRADE_WITHIN,
+            tokio_tungstenite::accept_hdr_async_with_config(
+                s,
+                check,
+                Some(escouade_connector_proto::transport::ws_config()),
+            ),
+        ))
+        .await
+    else {
+        // Let go for a newer handshake: it guessed nothing.
+        log::debug!(
+            "connectors' entry: an upgrade from {} let go for a newer one",
+            from.ip()
+        );
+        return;
+    };
     let source = {
         let a = asked.lock();
         a.forwarded.unwrap_or(from.ip()).to_string()
@@ -293,7 +308,9 @@ async fn upgrade<S>(
     }
     let path = asked.lock().path.clone();
     if path == pair {
-        pairing_of(inner, ws, &source).await;
+        if turn.hold(pairing_of(inner, ws, &source)).await.is_none() {
+            log::debug!("connectors' entry: a pairing from {source} let go for a newer handshake");
+        }
         drop(turn);
     } else {
         channel_of(inner, ws, &source, turn).await;
@@ -304,7 +321,7 @@ async fn channel_of<S>(
     inner: &Arc<Inner>,
     ws: tokio_tungstenite::WebSocketStream<S>,
     source: &str,
-    turn: tokio::sync::OwnedSemaphorePermit,
+    turn: Turn,
 ) where
     S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
 {
@@ -316,7 +333,21 @@ async fn channel_of<S>(
         ok
     };
     let version = inner.registry.version();
-    let accepted = accept_connector(ws, &inner.keys, known, version, inner.channel).await;
+    let Some(accepted) = turn
+        .hold(accept_connector(
+            ws,
+            &inner.keys,
+            known,
+            version,
+            inner.channel,
+        ))
+        .await
+    else {
+        log::debug!(
+            "connectors' entry: a channel's handshake from {source} let go for a newer one"
+        );
+        return;
+    };
     let found = found.lock().take();
     drop(turn);
     match accepted {

@@ -26,6 +26,7 @@ pub mod outside;
 pub mod pipe;
 pub mod reason;
 mod socks;
+pub mod turns;
 pub mod via;
 
 pub use connectors::{Ask, Connectors, Failed, Flow, Known, NoConnectors, Reach};

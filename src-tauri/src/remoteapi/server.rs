@@ -8,7 +8,8 @@
 //!   mode's). No TLS here.
 //! - **Before the WebSocket opens**: the path, a `Host` of the loopback (DNS rebinding), and no `Origin` but the one of
 //!   Escouade's own window (a web page of the machine is refused). Bounded ([`Limits`]): the handshakes under way (all
-//!   taken, the oldest is let go for the newest: connections that say nothing never hold the door, ESC-654), and the
+//!   taken, the oldest is let go for the newest: connections that say nothing never hold the door, ESC-654; the TLS
+//!   handshakes of its own socket the same, in all and by source, SR8G-03), and the
 //!   failed ones of a minute, counted by source (its address, the tunnel's peer, the client a declared proxy forwards):
 //!   past them, the pairing codes of that source are refused unread for the rest of the minute; past the wrong codes of
 //!   a minute from elsewhere in all, those from elsewhere, never those of this machine; a right token always passes
@@ -61,9 +62,14 @@ pub const TEST_TOKEN_VAR: &str = "ESCOUADE_REMOTE_API_TOKEN";
 
 /// How often the devices' file is looked at, for a device another process revoked (`escouade-server devices`).
 const DEVICES_EVERY: Duration = Duration::from_secs(2);
-/// The TLS handshakes under way at once on its own socket (EX-0): one that does not end holds its place for
-/// [`proto::HELLO_WAIT`] at most.
+/// The TLS handshakes under way at once on its own socket (EX-0): past them, the oldest is let go for the newest, never
+/// the newest refused (SR8G-03, `escouade_gate::turns`).
 const TLS_HANDSHAKES: usize = 64;
+/// Of them, those of one source (an address, a network of /64; a proxy declared is bounded by the first alone): past
+/// them, that source's oldest is let go, never another's.
+const TLS_HANDSHAKES_PER_SOURCE: usize = 8;
+/// The time a TLS handshake has: a client that speaks ends it in a round trip or two.
+const TLS_WAIT: Duration = Duration::from_secs(5);
 
 /// The largest answer a phone is sent (ESC-99): a part of a request's file (`inbox_file`, 4 MB in base64) passes, a
 /// conversation read whole does not (`conversation_page` reads it by pages).
@@ -331,7 +337,8 @@ pub struct Counts {
     pub peak_queued: AtomicUsize,
     /// The connections closed because they read too slowly.
     pub closed_slow: AtomicU64,
-    /// The handshakes let go for newer ones, all places of a handshake taken (ESC-654).
+    /// The handshakes let go for newer ones, all places of a handshake taken (ESC-654), the TLS ones of its own socket
+    /// with them (SR8G-03).
     pub turned_away: AtomicU64,
 }
 
@@ -1731,8 +1738,10 @@ impl RemoteApi {
             Tls(tokio::net::TcpStream, tokio_rustls::TlsAcceptor),
         }
         let mut devices = tokio::time::interval(DEVICES_EVERY);
-        // The TLS handshakes under way at once (EX-0): past them, a new connection is closed at once.
-        let tls_handshakes = Arc::new(tokio::sync::Semaphore::new(TLS_HANDSHAKES));
+        // The TLS handshakes under way at once (EX-0), in all and by source: past them, the oldest is let go for the
+        // newest (SR8G-03): connections that say nothing never close the door to a client that speaks.
+        let tls_handshakes =
+            escouade_gate::turns::Turns::new(TLS_HANDSHAKES, TLS_HANDSHAKES_PER_SOURCE);
         loop {
             let accepting = async {
                 match &listener {
@@ -1766,19 +1775,26 @@ impl RemoteApi {
                     }
                     // TLS (EX-0): its handshake in a task of its own, within the handshake's time, so many at once.
                     Ok((Accepted::Tls(stream, acceptor), from)) => {
-                        let Ok(permit) = tls_handshakes.clone().try_acquire_owned() else {
-                            self.counts.turned_away.fetch_add(1, Ordering::Relaxed);
-                            continue;
-                        };
+                        // A proxy declared carries many clients: bounded by the bound of all alone.
+                        let source = from.filter(|ip| !self.proxies.lock().contains(ip));
+                        let (turn, gone) = tls_handshakes.take(source);
+                        if gone > 0 {
+                            self.counts.turned_away.fetch_add(gone as u64, Ordering::Relaxed);
+                        }
                         let me = self.clone();
                         tokio::spawn(async move {
-                            let _permit = permit;
-                            match tokio::time::timeout(proto::HELLO_WAIT, acceptor.accept(stream)).await {
-                                Ok(Ok(tls)) => {
+                            let shaken = turn
+                                .hold(tokio::time::timeout(TLS_WAIT, acceptor.accept(stream)))
+                                .await;
+                            // Its place is free once the TLS is done, whatever comes next.
+                            drop(turn);
+                            match shaken {
+                                Some(Ok(Ok(tls))) => {
                                     let _ = me.serve_stream_from(Box::new(tls), Via::Loopback, from);
                                 }
-                                Ok(Err(e)) => log::debug!("remote API: a TLS handshake refused: {e}"),
-                                Err(_) => log::debug!("remote API: a TLS handshake not ended in time"),
+                                Some(Ok(Err(e))) => log::debug!("remote API: a TLS handshake refused: {e}"),
+                                Some(Err(_)) => log::debug!("remote API: a TLS handshake not ended in time"),
+                                None => log::debug!("remote API: a TLS handshake let go for a newer one"),
                             }
                         });
                     }

@@ -600,3 +600,69 @@ async fn http_elsewhere_than_the_loopback_is_refused_before_anything_leaves() {
     assert!(servers.view().servers.is_empty());
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// A TLS handshake with the server at `addr`, its own certificate pinned: done, or why not.
+async fn tls_handshake(addr: std::net::SocketAddr, own: &OwnCert) -> Result<(), String> {
+    // The public verifier needs a root; the certificate is taken by its pin.
+    let mut roots = rustls::RootCertStore::empty();
+    roots.add(own.cert_der().into()).unwrap();
+    let config = escouade_cert::verify::client_config(
+        escouade_cert::verify::public_verifier(roots),
+        escouade_cert::Accept::Pinned(own.fingerprint()),
+        Arc::new(std::sync::Mutex::new(None)),
+    );
+    let tcp = tokio::net::TcpStream::connect(addr)
+        .await
+        .map_err(|e| e.to_string())?;
+    let name = rustls::pki_types::ServerName::try_from("127.0.0.1").unwrap();
+    tokio::time::timeout(
+        Duration::from_secs(4),
+        tokio_rustls::TlsConnector::from(Arc::new(config)).connect(name, tcp),
+    )
+    .await
+    .map_err(|_| "no answer".to_string())?
+    .map(|_| ())
+    .map_err(|e| e.to_string())
+}
+
+/// Connections that open and say nothing, `n` of them, from this machine.
+async fn mute(addr: std::net::SocketAddr, n: usize) -> Vec<tokio::net::TcpStream> {
+    let mut all = Vec::with_capacity(n);
+    for _ in 0..n {
+        all.push(tokio::net::TcpStream::connect(addr).await.unwrap());
+    }
+    // The server has accepted them all.
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    all
+}
+
+/// SR8G-03: the TLS handshakes under way are bounded, in all and by source; past a bound, the oldest is let go for the
+/// newest, never the newest refused. Connections that say nothing, past the bound, and renewed, never keep a client
+/// out of the server's https socket.
+#[tokio::test(flavor = "multi_thread")]
+async fn connections_that_say_nothing_past_the_tls_bound_never_keep_a_client_out() {
+    let (dir, _h, api, own) = own_tls("sr8g03-mute", None, None).await;
+    let addr = api.addr();
+    tls_handshake(addr, &own)
+        .await
+        .expect("a handshake at rest");
+    let first = mute(addr, 100).await;
+    for i in 0..3 {
+        tls_handshake(addr, &own).await.unwrap_or_else(|e| {
+            panic!("handshake {i} under 100 connections that say nothing: {e}")
+        });
+    }
+    // Renewed: as many again, the first still open.
+    let again = mute(addr, 100).await;
+    tls_handshake(addr, &own)
+        .await
+        .expect("a handshake under renewed connections that say nothing");
+    assert!(
+        api.counts()
+            .turned_away
+            .load(std::sync::atomic::Ordering::Relaxed)
+            > 0
+    );
+    drop((first, again));
+    let _ = std::fs::remove_dir_all(&dir);
+}

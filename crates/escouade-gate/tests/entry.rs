@@ -661,3 +661,27 @@ async fn gate_connect(gate: &Gate, token: &str, target: &str) -> (u16, String, T
     }
     (status, String::from_utf8(body).unwrap(), s)
 }
+
+/// SR8G-03: the connections whose upgrade is under way are bounded, in all and by source; past a bound, the oldest is
+/// let go for the newest, never the newest refused. Connections that say nothing, past the bound, never keep a paired
+/// connector out.
+#[tokio::test]
+async fn connections_that_say_nothing_past_the_bound_never_keep_a_connector_out() {
+    let f = fixture().await;
+    let (keys, server) = paired(&f, "atelier").await;
+    let mut mute = Vec::new();
+    for _ in 0..100 {
+        mute.push(TcpStream::connect(f.entry.addr()).await.unwrap());
+    }
+    // The entry has accepted them all.
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    let ch = connect(&f, &keys, &server, SERVER)
+        .await
+        .map_err(|e| format!("{e:?}"))
+        .expect("a paired connector under 100 connections that say nothing");
+    until("connected", || {
+        view(&f, "atelier").state == State::Connected
+    })
+    .await;
+    drop((ch, mute));
+}
