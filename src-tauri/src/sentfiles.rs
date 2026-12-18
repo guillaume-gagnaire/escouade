@@ -653,15 +653,21 @@ pub(crate) fn local_image(cwd: &str, src: &str, fence: &Fence) -> Option<String>
 /// machine: None when the fence refuses it, or for a path to another machine (`this_machine`), refused
 /// as the message writes it, before the disk is asked anything.
 fn local_path(cwd: &str, src: &str, fence: &Fence) -> Option<PathBuf> {
-    let src = src.trim();
-    let src = src
-        .strip_prefix("file:///")
-        .or_else(|| src.strip_prefix("file://"))
-        .unwrap_or(src);
-    let written = percent_decode(src);
+    let written = percent_decode(&file_url_path(src.trim()));
     let path = resolve(cwd, &written);
     (this_machine(cwd, Some(&written), &path) && !fence.covers(&path.to_string_lossy()))
         .then_some(path)
+}
+
+/// The path a `file:` address names, as written: `file:///C:/a.png` is `C:/a.png`; outside Windows, the third slash
+/// is the root (`file:///tmp/a.png` is `/tmp/a.png`). A fourth separator or more stays as written, for `this_machine`
+/// to refuse. Anything that is no `file:` address, as it is.
+fn file_url_path(src: &str) -> String {
+    match src.strip_prefix("file:///") {
+        Some(rest) if !cfg!(windows) && !rest.starts_with(['/', '\\']) => format!("/{rest}"),
+        Some(rest) => rest.to_string(),
+        None => src.strip_prefix("file://").unwrap_or(src).to_string(),
+    }
 }
 
 /// The image a message shows by a local path, to open or show in its folder (the image viewer):
