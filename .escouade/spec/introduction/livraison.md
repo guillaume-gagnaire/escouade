@@ -1,8 +1,8 @@
 ---
 title: "Livraison et mises à jour"
 subject: "Introduction"
-sources: ["docs/SPEC.md",".github/workflows/release.yml",".github/workflows/discord.yml",".github/workflows/ci.yml",".github/dependabot.yml","scripts/beta-channel.mjs","scripts/beta-notes.mjs","scripts/image-tags.mjs","scripts/server-release.sh","scripts/team-server-trial.sh","scripts/compat-2.2.sh","docs/BETA-2.3.md","src-tauri/src/updates.rs","src-tauri/src/server/update.rs","src/components/modals/UpdateModal.svelte","src-tauri/windows/installer-hooks.nsh","tests/e2e/fixture.ts","tests/e2e/update-guard.ts",".github/workflows/advisories.yml","scripts/release-sums.mjs","scripts/no-testing.mjs","docs/SECURITY-DEPENDENCIES.md","deny.toml","src-tauri/.cargo/audit.toml","docs/security/audit-2026-11/rapport.md (SEC-04, SEC-16, SEC-18)","Revue de sécurité de la 2.3 (ESC-624), rapport privé SR-1, constats SR1-07, SR1-12, SR1-14 (ESC-640)","docs/WHATS-UP.md","src/lib/whats-up.ts","public/whats-up/whats-up.js","PR 51 (OshOEz)"]
-tickets: ["ESC-871","ESC-374","ESC-380","ESC-533","ESC-543","ESC-586","ESC-594","ESC-640","ESC-699"]
+sources: ["docs/SPEC.md",".github/workflows/release.yml",".github/workflows/discord.yml",".github/workflows/ci.yml",".github/dependabot.yml","scripts/beta-channel.mjs","scripts/beta-notes.mjs","scripts/image-tags.mjs","scripts/server-release.sh","scripts/team-server-trial.sh","scripts/compat-2.2.sh","docs/BETA-2.3.md","src-tauri/src/updates.rs","src-tauri/src/server/update.rs","src/components/modals/UpdateModal.svelte","src-tauri/windows/installer-hooks.nsh","tests/e2e/fixture.ts","tests/e2e/update-guard.ts",".github/workflows/advisories.yml","scripts/release-sums.mjs","scripts/release-signatures.mjs","scripts/no-testing.mjs","docs/SECURITY-DEPENDENCIES.md","deny.toml","src-tauri/.cargo/audit.toml","docs/security/audit-2026-11/rapport.md (SEC-04, SEC-16, SEC-18)","Revue de sécurité de la 2.3 (ESC-624), rapport privé SR-1, constats SR1-07, SR1-12, SR1-14 (ESC-640)","docs/WHATS-UP.md","src/lib/whats-up.ts","public/whats-up/whats-up.js","PR 51 (OshOEz)"]
+tickets: ["ESC-936","ESC-871","ESC-374","ESC-380","ESC-533","ESC-543","ESC-586","ESC-594","ESC-640","ESC-699"]
 decisions: [114,244,251,369,300,331,"what-s-up-fiches-en-francais-et-en-angla"]
 compared: null
 ---
@@ -161,7 +161,17 @@ Ce qui la borne :
 - **le retour en arrière se voit** : au démarrage qui suit, l'app compare la version qu'elle croyait installer (`update.json`) à la sienne ; une version différente dit « La mise à jour vers X n'a pas pu s'installer. », et cette version n'est plus retentée d'elle-même pendant la session ;
 - **il ne tient pas** : la recherche suivante (toutes les 5 minutes) repart de la version réellement installée, et un `latest.json` remis en état propose aussitôt la vraie version.
 
-L'app n'est pas changée par ESC-640, qui la documente. La correction possible, pour un ticket à venir : entre le téléchargement et l'installation (l'app garde les octets jusque-là), lire le commentaire de confiance de la signature que donne le plugin (`Update.signature`) et refuser un installeur dont le nom de fichier ne porte pas la version annoncée. `escouade-server update`, qui fait sa propre vérification, est corrigé (voir *Le mode serveur*, « La mise à jour ») : jamais plus ancien sans `--to X.Y.Z --downgrade`, et le commentaire de confiance doit nommer l'archive attendue.
+L'app n'est pas changée par ESC-640, qui la documente. `escouade-server update`, qui fait sa propre vérification, est corrigé (voir *Le mode serveur*, « La mise à jour ») : jamais plus ancien sans `--to X.Y.Z --downgrade`, et le commentaire de confiance doit nommer l'archive attendue.
+
+### Depuis ESC-936 : une mise à jour est l'app, pour la version annoncée
+
+La même clé signe l'app, `escouade-server`, `escouade-team-server` et `escouade-connector`. Une signature valide dit donc qui a signé, pas que le fichier est l'app. Trois règles le lient :
+
+- **L'app** (`plugins.updater.requireSignedVersion: true`, `src-tauri/tauri.conf.json`) : le plugin refuse une signature qui ne porte pas de version, ou une autre que celle qu'annonce `latest.json` ou `beta.json`. Après le téléchargement, `updates.rs` (`signed_for`) relit le commentaire de confiance une fois la signature vérifiée : la version annoncée, et le nom du fichier téléchargé (le dernier segment de son lien ; pour l'archive macOS, aussi `Escouade.app.tar.gz`, le nom que signe le bundler avant que la release ne la renomme). Sinon, le téléchargement échoue avec la raison, et rien n'est gardé ni installé.
+- **La release** (`scripts/release-signatures.mjs`, dans le dernier job, avant de publier) : chaque signature de `latest.json` porte la version du tag et nomme le fichier de son lien ; chaque `.sig` de l'app porte la version du tag ; ceux des serveurs et du connecteur n'en portent **jamais** (signés avec une version, ils passeraient pour l'app de cette version) et nomment leur propre fichier. Chaque `beta.json` est vérifié de même, pour la version qu'il annonce, avant d'être déposé. Testé par `scripts/workflows-signatures.test.ts`, dont un essai sur les fichiers publiés de la 2.3.0-beta.24.
+- **Les scripts des serveurs et du connecteur** (`server-release.sh`, `connector-release.sh`) signent sans `--app-version` (testé).
+
+Toutes les signatures de l'app publiées portent leur version depuis la 0.1.4 : une 2.2.x qui monte en 2.3.0, et une bêta qui monte à la suivante, ne voient aucun changement. Une version publiée sans ces règles les applique dès qu'elle est mise à jour.
 
 ### Les images des serveurs
 

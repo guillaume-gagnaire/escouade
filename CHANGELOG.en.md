@@ -6,6 +6,7 @@ To write an entry: one or two short sentences, for a human reader. What they can
 
 ## [Unreleased]
 
+- Security: the app installs an update only if its signature names the version announced and the file downloaded; another program signed by Escouade, such as a server or the connector, is never taken for it any more.
 - Security: an image an agent’s message shows by a path to another machine (a network share) stays text, and a file sent by such a path is not read. Windows would have reached that machine with your identity, without a click.
 - Plugins: starting a plugin gets the same time as one of its turns, and its tables and memories are bounded along with its memory; past them, it is stopped without holding on to a processor or the app’s memory.
 - Security: only the squad lead chosen for a project approves, sends back, resumes, unblocks or deletes its tickets and sets its Kanban; any other agent is refused and the gesture stays yours. An agent no longer pauses or deletes a scheduled task outside its own project.

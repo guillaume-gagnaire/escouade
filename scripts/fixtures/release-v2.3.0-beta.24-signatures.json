@@ -1,0 +1,116 @@
+{
+  "source": "https://github.com/guillaume-gagnaire/escouade/releases/tag/v2.3.0-beta.24 (latest.json without its notes, and the .sig files; beta.json of v2.2.29)",
+  "latest": {
+    "version": "2.3.0-beta.24",
+    "platforms": {
+      "linux-x86_64": {
+        "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUMi9JTGk0eE56Vi8rbEdVTDYwbEdpSzBEa0ZVUUdPWmNxcjZwRlJPWSt0alltUWFEamVpeWhlU2NRVmQyNUkxb2kwZW9EY080cmdpS0NNK25PTk8zZklBaGY4SURNbHdnPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MjA1OTk2CWZpbGU6RXNjb3VhZGVfMi4zLjAtYmV0YS4yNF9hbWQ2NC5BcHBJbWFnZQl2ZXJzaW9uOjIuMy4wLWJldGEuMjQKZEw0aWVLbnJqMndZcFZjOHh5UlpUU3RnSWkrSmJyZW1IajYySExyZmdTRmFRM1A3ZHFuWXA0YkRFNEdXeE8weWYrWGZ0T1pSZXhVd0dwM01KR1BDRFE9PQo=",
+        "url": "https://github.com/guillaume-gagnaire/escouade/releases/download/v2.3.0-beta.24/Escouade_2.3.0-beta.24_amd64.AppImage"
+      },
+      "linux-x86_64-appimage": {
+        "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUMi9JTGk0eE56Vi8rbEdVTDYwbEdpSzBEa0ZVUUdPWmNxcjZwRlJPWSt0alltUWFEamVpeWhlU2NRVmQyNUkxb2kwZW9EY080cmdpS0NNK25PTk8zZklBaGY4SURNbHdnPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MjA1OTk2CWZpbGU6RXNjb3VhZGVfMi4zLjAtYmV0YS4yNF9hbWQ2NC5BcHBJbWFnZQl2ZXJzaW9uOjIuMy4wLWJldGEuMjQKZEw0aWVLbnJqMndZcFZjOHh5UlpUU3RnSWkrSmJyZW1IajYySExyZmdTRmFRM1A3ZHFuWXA0YkRFNEdXeE8weWYrWGZ0T1pSZXhVd0dwM01KR1BDRFE9PQo=",
+        "url": "https://github.com/guillaume-gagnaire/escouade/releases/download/v2.3.0-beta.24/Escouade_2.3.0-beta.24_amd64.AppImage"
+      },
+      "linux-x86_64-deb": {
+        "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUMi9JTGk0eE56VjFjbTJEOHRSYXZDMTVvd2dXdVpFU0lRY3dXYStrNjlxbGw2b2xUc2Q3RlVJN0wwYnFPRWVMckdhQjhTUHViczZ5aUNNQzE2NjkybmhnTmk0c25BT2c0PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MjA1OTk2CWZpbGU6RXNjb3VhZGVfMi4zLjAtYmV0YS4yNF9hbWQ2NC5kZWIJdmVyc2lvbjoyLjMuMC1iZXRhLjI0CnlmajA1Y240Y3F4M0JOdlJSa2V6bFZQcUtUZlhKVGZhaW5xQWFYWlZlNEQ1Z2k2NFpQa3NCYXFaSFlCcEIxc1V0WXN5a3JaSHFlYStFQzRaMW15VURnPT0K",
+        "url": "https://github.com/guillaume-gagnaire/escouade/releases/download/v2.3.0-beta.24/Escouade_2.3.0-beta.24_amd64.deb"
+      },
+      "windows-x86_64": {
+        "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUMi9JTGk0eE56VnpMeHF0ZEZLd2dVNTVHa3d3QUVXSXdZWm9sQXdqZTlLeUV3RGxwRHZsYWNwdmtkS3dlejFkWEt6SzR1aHRtTWN3aXdxd3pSU01YVU0zWjRtZmo4SEFJPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MjA3NzQ2CWZpbGU6RXNjb3VhZGVfMi4zLjAtYmV0YS4yNF94NjQtc2V0dXAuZXhlCXZlcnNpb246Mi4zLjAtYmV0YS4yNApyMTRNaTh4WU5HMmxNLzJJZFdMN2pOekFCQ09xT2M5Sk92UXI0dUxGMm5KZUpVemlZRWsxMTRROHBkNHNwK25jVVpyTkt5b3FmUjA0SVowcDhHL01EZz09Cg==",
+        "url": "https://github.com/guillaume-gagnaire/escouade/releases/download/v2.3.0-beta.24/Escouade_2.3.0-beta.24_x64-setup.exe"
+      },
+      "windows-x86_64-nsis": {
+        "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUMi9JTGk0eE56VnpMeHF0ZEZLd2dVNTVHa3d3QUVXSXdZWm9sQXdqZTlLeUV3RGxwRHZsYWNwdmtkS3dlejFkWEt6SzR1aHRtTWN3aXdxd3pSU01YVU0zWjRtZmo4SEFJPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MjA3NzQ2CWZpbGU6RXNjb3VhZGVfMi4zLjAtYmV0YS4yNF94NjQtc2V0dXAuZXhlCXZlcnNpb246Mi4zLjAtYmV0YS4yNApyMTRNaTh4WU5HMmxNLzJJZFdMN2pOekFCQ09xT2M5Sk92UXI0dUxGMm5KZUpVemlZRWsxMTRROHBkNHNwK25jVVpyTkt5b3FmUjA0SVowcDhHL01EZz09Cg==",
+        "url": "https://github.com/guillaume-gagnaire/escouade/releases/download/v2.3.0-beta.24/Escouade_2.3.0-beta.24_x64-setup.exe"
+      },
+      "darwin-aarch64": {
+        "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUMi9JTGk0eE56VnpSS0FhRU1VT1BnZE1QTWRveWNra0JRVkd4bjVudytrYllWelZCM29lUGxlVE5MZUdhQjhvWlRhYmdueG5HemdsNFYyVFEvTm1IQkhQY0M0L2FJc0FVPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MjEwOTIyCWZpbGU6RXNjb3VhZGUuYXBwLnRhci5negl2ZXJzaW9uOjIuMy4wLWJldGEuMjQKbk9PYUxZMlZkUXJUTnkwQ2ZIeDlteS9UenhaeHJWTS9NQ0NJcXpaeCs0Z0NjUnVHcUhKTm5hZVlIM0djbm5ZbndHVUh1TExqT2JsL2tQNytqa0RWQmc9PQo=",
+        "url": "https://github.com/guillaume-gagnaire/escouade/releases/download/v2.3.0-beta.24/Escouade_2.3.0-beta.24_universal.app.tar.gz"
+      },
+      "darwin-x86_64": {
+        "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUMi9JTGk0eE56VnpSS0FhRU1VT1BnZE1QTWRveWNra0JRVkd4bjVudytrYllWelZCM29lUGxlVE5MZUdhQjhvWlRhYmdueG5HemdsNFYyVFEvTm1IQkhQY0M0L2FJc0FVPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MjEwOTIyCWZpbGU6RXNjb3VhZGUuYXBwLnRhci5negl2ZXJzaW9uOjIuMy4wLWJldGEuMjQKbk9PYUxZMlZkUXJUTnkwQ2ZIeDlteS9UenhaeHJWTS9NQ0NJcXpaeCs0Z0NjUnVHcUhKTm5hZVlIM0djbm5ZbndHVUh1TExqT2JsL2tQNytqa0RWQmc9PQo=",
+        "url": "https://github.com/guillaume-gagnaire/escouade/releases/download/v2.3.0-beta.24/Escouade_2.3.0-beta.24_universal.app.tar.gz"
+      },
+      "darwin-universal": {
+        "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUMi9JTGk0eE56VnpSS0FhRU1VT1BnZE1QTWRveWNra0JRVkd4bjVudytrYllWelZCM29lUGxlVE5MZUdhQjhvWlRhYmdueG5HemdsNFYyVFEvTm1IQkhQY0M0L2FJc0FVPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MjEwOTIyCWZpbGU6RXNjb3VhZGUuYXBwLnRhci5negl2ZXJzaW9uOjIuMy4wLWJldGEuMjQKbk9PYUxZMlZkUXJUTnkwQ2ZIeDlteS9UenhaeHJWTS9NQ0NJcXpaeCs0Z0NjUnVHcUhKTm5hZVlIM0djbm5ZbndHVUh1TExqT2JsL2tQNytqa0RWQmc9PQo=",
+        "url": "https://github.com/guillaume-gagnaire/escouade/releases/download/v2.3.0-beta.24/Escouade_2.3.0-beta.24_universal.app.tar.gz"
+      },
+      "darwin-aarch64-app": {
+        "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUMi9JTGk0eE56VnpSS0FhRU1VT1BnZE1QTWRveWNra0JRVkd4bjVudytrYllWelZCM29lUGxlVE5MZUdhQjhvWlRhYmdueG5HemdsNFYyVFEvTm1IQkhQY0M0L2FJc0FVPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MjEwOTIyCWZpbGU6RXNjb3VhZGUuYXBwLnRhci5negl2ZXJzaW9uOjIuMy4wLWJldGEuMjQKbk9PYUxZMlZkUXJUTnkwQ2ZIeDlteS9UenhaeHJWTS9NQ0NJcXpaeCs0Z0NjUnVHcUhKTm5hZVlIM0djbm5ZbndHVUh1TExqT2JsL2tQNytqa0RWQmc9PQo=",
+        "url": "https://github.com/guillaume-gagnaire/escouade/releases/download/v2.3.0-beta.24/Escouade_2.3.0-beta.24_universal.app.tar.gz"
+      },
+      "darwin-x86_64-app": {
+        "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUMi9JTGk0eE56VnpSS0FhRU1VT1BnZE1QTWRveWNra0JRVkd4bjVudytrYllWelZCM29lUGxlVE5MZUdhQjhvWlRhYmdueG5HemdsNFYyVFEvTm1IQkhQY0M0L2FJc0FVPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MjEwOTIyCWZpbGU6RXNjb3VhZGUuYXBwLnRhci5negl2ZXJzaW9uOjIuMy4wLWJldGEuMjQKbk9PYUxZMlZkUXJUTnkwQ2ZIeDlteS9UenhaeHJWTS9NQ0NJcXpaeCs0Z0NjUnVHcUhKTm5hZVlIM0djbm5ZbndHVUh1TExqT2JsL2tQNytqa0RWQmc9PQo=",
+        "url": "https://github.com/guillaume-gagnaire/escouade/releases/download/v2.3.0-beta.24/Escouade_2.3.0-beta.24_universal.app.tar.gz"
+      },
+      "darwin-universal-app": {
+        "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUMi9JTGk0eE56VnpSS0FhRU1VT1BnZE1QTWRveWNra0JRVkd4bjVudytrYllWelZCM29lUGxlVE5MZUdhQjhvWlRhYmdueG5HemdsNFYyVFEvTm1IQkhQY0M0L2FJc0FVPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MjEwOTIyCWZpbGU6RXNjb3VhZGUuYXBwLnRhci5negl2ZXJzaW9uOjIuMy4wLWJldGEuMjQKbk9PYUxZMlZkUXJUTnkwQ2ZIeDlteS9UenhaeHJWTS9NQ0NJcXpaeCs0Z0NjUnVHcUhKTm5hZVlIM0djbm5ZbndHVUh1TExqT2JsL2tQNytqa0RWQmc9PQo=",
+        "url": "https://github.com/guillaume-gagnaire/escouade/releases/download/v2.3.0-beta.24/Escouade_2.3.0-beta.24_universal.app.tar.gz"
+      }
+    }
+  },
+  "beta": {
+    "version": "2.3.0-beta.24",
+    "platforms": {
+      "linux-x86_64": {
+        "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUMi9JTGk0eE56Vi8rbEdVTDYwbEdpSzBEa0ZVUUdPWmNxcjZwRlJPWSt0alltUWFEamVpeWhlU2NRVmQyNUkxb2kwZW9EY080cmdpS0NNK25PTk8zZklBaGY4SURNbHdnPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MjA1OTk2CWZpbGU6RXNjb3VhZGVfMi4zLjAtYmV0YS4yNF9hbWQ2NC5BcHBJbWFnZQl2ZXJzaW9uOjIuMy4wLWJldGEuMjQKZEw0aWVLbnJqMndZcFZjOHh5UlpUU3RnSWkrSmJyZW1IajYySExyZmdTRmFRM1A3ZHFuWXA0YkRFNEdXeE8weWYrWGZ0T1pSZXhVd0dwM01KR1BDRFE9PQo=",
+        "url": "https://github.com/guillaume-gagnaire/escouade/releases/download/v2.3.0-beta.24/Escouade_2.3.0-beta.24_amd64.AppImage"
+      },
+      "linux-x86_64-appimage": {
+        "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUMi9JTGk0eE56Vi8rbEdVTDYwbEdpSzBEa0ZVUUdPWmNxcjZwRlJPWSt0alltUWFEamVpeWhlU2NRVmQyNUkxb2kwZW9EY080cmdpS0NNK25PTk8zZklBaGY4SURNbHdnPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MjA1OTk2CWZpbGU6RXNjb3VhZGVfMi4zLjAtYmV0YS4yNF9hbWQ2NC5BcHBJbWFnZQl2ZXJzaW9uOjIuMy4wLWJldGEuMjQKZEw0aWVLbnJqMndZcFZjOHh5UlpUU3RnSWkrSmJyZW1IajYySExyZmdTRmFRM1A3ZHFuWXA0YkRFNEdXeE8weWYrWGZ0T1pSZXhVd0dwM01KR1BDRFE9PQo=",
+        "url": "https://github.com/guillaume-gagnaire/escouade/releases/download/v2.3.0-beta.24/Escouade_2.3.0-beta.24_amd64.AppImage"
+      },
+      "linux-x86_64-deb": {
+        "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUMi9JTGk0eE56VjFjbTJEOHRSYXZDMTVvd2dXdVpFU0lRY3dXYStrNjlxbGw2b2xUc2Q3RlVJN0wwYnFPRWVMckdhQjhTUHViczZ5aUNNQzE2NjkybmhnTmk0c25BT2c0PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MjA1OTk2CWZpbGU6RXNjb3VhZGVfMi4zLjAtYmV0YS4yNF9hbWQ2NC5kZWIJdmVyc2lvbjoyLjMuMC1iZXRhLjI0CnlmajA1Y240Y3F4M0JOdlJSa2V6bFZQcUtUZlhKVGZhaW5xQWFYWlZlNEQ1Z2k2NFpQa3NCYXFaSFlCcEIxc1V0WXN5a3JaSHFlYStFQzRaMW15VURnPT0K",
+        "url": "https://github.com/guillaume-gagnaire/escouade/releases/download/v2.3.0-beta.24/Escouade_2.3.0-beta.24_amd64.deb"
+      },
+      "windows-x86_64": {
+        "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUMi9JTGk0eE56VnpMeHF0ZEZLd2dVNTVHa3d3QUVXSXdZWm9sQXdqZTlLeUV3RGxwRHZsYWNwdmtkS3dlejFkWEt6SzR1aHRtTWN3aXdxd3pSU01YVU0zWjRtZmo4SEFJPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MjA3NzQ2CWZpbGU6RXNjb3VhZGVfMi4zLjAtYmV0YS4yNF94NjQtc2V0dXAuZXhlCXZlcnNpb246Mi4zLjAtYmV0YS4yNApyMTRNaTh4WU5HMmxNLzJJZFdMN2pOekFCQ09xT2M5Sk92UXI0dUxGMm5KZUpVemlZRWsxMTRROHBkNHNwK25jVVpyTkt5b3FmUjA0SVowcDhHL01EZz09Cg==",
+        "url": "https://github.com/guillaume-gagnaire/escouade/releases/download/v2.3.0-beta.24/Escouade_2.3.0-beta.24_x64-setup.exe"
+      },
+      "windows-x86_64-nsis": {
+        "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUMi9JTGk0eE56VnpMeHF0ZEZLd2dVNTVHa3d3QUVXSXdZWm9sQXdqZTlLeUV3RGxwRHZsYWNwdmtkS3dlejFkWEt6SzR1aHRtTWN3aXdxd3pSU01YVU0zWjRtZmo4SEFJPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MjA3NzQ2CWZpbGU6RXNjb3VhZGVfMi4zLjAtYmV0YS4yNF94NjQtc2V0dXAuZXhlCXZlcnNpb246Mi4zLjAtYmV0YS4yNApyMTRNaTh4WU5HMmxNLzJJZFdMN2pOekFCQ09xT2M5Sk92UXI0dUxGMm5KZUpVemlZRWsxMTRROHBkNHNwK25jVVpyTkt5b3FmUjA0SVowcDhHL01EZz09Cg==",
+        "url": "https://github.com/guillaume-gagnaire/escouade/releases/download/v2.3.0-beta.24/Escouade_2.3.0-beta.24_x64-setup.exe"
+      },
+      "darwin-aarch64": {
+        "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUMi9JTGk0eE56VnpSS0FhRU1VT1BnZE1QTWRveWNra0JRVkd4bjVudytrYllWelZCM29lUGxlVE5MZUdhQjhvWlRhYmdueG5HemdsNFYyVFEvTm1IQkhQY0M0L2FJc0FVPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MjEwOTIyCWZpbGU6RXNjb3VhZGUuYXBwLnRhci5negl2ZXJzaW9uOjIuMy4wLWJldGEuMjQKbk9PYUxZMlZkUXJUTnkwQ2ZIeDlteS9UenhaeHJWTS9NQ0NJcXpaeCs0Z0NjUnVHcUhKTm5hZVlIM0djbm5ZbndHVUh1TExqT2JsL2tQNytqa0RWQmc9PQo=",
+        "url": "https://github.com/guillaume-gagnaire/escouade/releases/download/v2.3.0-beta.24/Escouade_2.3.0-beta.24_universal.app.tar.gz"
+      },
+      "darwin-x86_64": {
+        "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUMi9JTGk0eE56VnpSS0FhRU1VT1BnZE1QTWRveWNra0JRVkd4bjVudytrYllWelZCM29lUGxlVE5MZUdhQjhvWlRhYmdueG5HemdsNFYyVFEvTm1IQkhQY0M0L2FJc0FVPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MjEwOTIyCWZpbGU6RXNjb3VhZGUuYXBwLnRhci5negl2ZXJzaW9uOjIuMy4wLWJldGEuMjQKbk9PYUxZMlZkUXJUTnkwQ2ZIeDlteS9UenhaeHJWTS9NQ0NJcXpaeCs0Z0NjUnVHcUhKTm5hZVlIM0djbm5ZbndHVUh1TExqT2JsL2tQNytqa0RWQmc9PQo=",
+        "url": "https://github.com/guillaume-gagnaire/escouade/releases/download/v2.3.0-beta.24/Escouade_2.3.0-beta.24_universal.app.tar.gz"
+      },
+      "darwin-universal": {
+        "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUMi9JTGk0eE56VnpSS0FhRU1VT1BnZE1QTWRveWNra0JRVkd4bjVudytrYllWelZCM29lUGxlVE5MZUdhQjhvWlRhYmdueG5HemdsNFYyVFEvTm1IQkhQY0M0L2FJc0FVPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MjEwOTIyCWZpbGU6RXNjb3VhZGUuYXBwLnRhci5negl2ZXJzaW9uOjIuMy4wLWJldGEuMjQKbk9PYUxZMlZkUXJUTnkwQ2ZIeDlteS9UenhaeHJWTS9NQ0NJcXpaeCs0Z0NjUnVHcUhKTm5hZVlIM0djbm5ZbndHVUh1TExqT2JsL2tQNytqa0RWQmc9PQo=",
+        "url": "https://github.com/guillaume-gagnaire/escouade/releases/download/v2.3.0-beta.24/Escouade_2.3.0-beta.24_universal.app.tar.gz"
+      },
+      "darwin-aarch64-app": {
+        "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUMi9JTGk0eE56VnpSS0FhRU1VT1BnZE1QTWRveWNra0JRVkd4bjVudytrYllWelZCM29lUGxlVE5MZUdhQjhvWlRhYmdueG5HemdsNFYyVFEvTm1IQkhQY0M0L2FJc0FVPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MjEwOTIyCWZpbGU6RXNjb3VhZGUuYXBwLnRhci5negl2ZXJzaW9uOjIuMy4wLWJldGEuMjQKbk9PYUxZMlZkUXJUTnkwQ2ZIeDlteS9UenhaeHJWTS9NQ0NJcXpaeCs0Z0NjUnVHcUhKTm5hZVlIM0djbm5ZbndHVUh1TExqT2JsL2tQNytqa0RWQmc9PQo=",
+        "url": "https://github.com/guillaume-gagnaire/escouade/releases/download/v2.3.0-beta.24/Escouade_2.3.0-beta.24_universal.app.tar.gz"
+      },
+      "darwin-x86_64-app": {
+        "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUMi9JTGk0eE56VnpSS0FhRU1VT1BnZE1QTWRveWNra0JRVkd4bjVudytrYllWelZCM29lUGxlVE5MZUdhQjhvWlRhYmdueG5HemdsNFYyVFEvTm1IQkhQY0M0L2FJc0FVPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MjEwOTIyCWZpbGU6RXNjb3VhZGUuYXBwLnRhci5negl2ZXJzaW9uOjIuMy4wLWJldGEuMjQKbk9PYUxZMlZkUXJUTnkwQ2ZIeDlteS9UenhaeHJWTS9NQ0NJcXpaeCs0Z0NjUnVHcUhKTm5hZVlIM0djbm5ZbndHVUh1TExqT2JsL2tQNytqa0RWQmc9PQo=",
+        "url": "https://github.com/guillaume-gagnaire/escouade/releases/download/v2.3.0-beta.24/Escouade_2.3.0-beta.24_universal.app.tar.gz"
+      },
+      "darwin-universal-app": {
+        "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUMi9JTGk0eE56VnpSS0FhRU1VT1BnZE1QTWRveWNra0JRVkd4bjVudytrYllWelZCM29lUGxlVE5MZUdhQjhvWlRhYmdueG5HemdsNFYyVFEvTm1IQkhQY0M0L2FJc0FVPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MjEwOTIyCWZpbGU6RXNjb3VhZGUuYXBwLnRhci5negl2ZXJzaW9uOjIuMy4wLWJldGEuMjQKbk9PYUxZMlZkUXJUTnkwQ2ZIeDlteS9UenhaeHJWTS9NQ0NJcXpaeCs0Z0NjUnVHcUhKTm5hZVlIM0djbm5ZbndHVUh1TExqT2JsL2tQNytqa0RWQmc9PQo=",
+        "url": "https://github.com/guillaume-gagnaire/escouade/releases/download/v2.3.0-beta.24/Escouade_2.3.0-beta.24_universal.app.tar.gz"
+      }
+    }
+  },
+  "sigs": {
+    "Escouade_2.3.0-beta.24_amd64.AppImage.sig": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUMi9JTGk0eE56Vi8rbEdVTDYwbEdpSzBEa0ZVUUdPWmNxcjZwRlJPWSt0alltUWFEamVpeWhlU2NRVmQyNUkxb2kwZW9EY080cmdpS0NNK25PTk8zZklBaGY4SURNbHdnPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MjA1OTk2CWZpbGU6RXNjb3VhZGVfMi4zLjAtYmV0YS4yNF9hbWQ2NC5BcHBJbWFnZQl2ZXJzaW9uOjIuMy4wLWJldGEuMjQKZEw0aWVLbnJqMndZcFZjOHh5UlpUU3RnSWkrSmJyZW1IajYySExyZmdTRmFRM1A3ZHFuWXA0YkRFNEdXeE8weWYrWGZ0T1pSZXhVd0dwM01KR1BDRFE9PQo=",
+    "Escouade_2.3.0-beta.24_amd64.deb.sig": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUMi9JTGk0eE56VjFjbTJEOHRSYXZDMTVvd2dXdVpFU0lRY3dXYStrNjlxbGw2b2xUc2Q3RlVJN0wwYnFPRWVMckdhQjhTUHViczZ5aUNNQzE2NjkybmhnTmk0c25BT2c0PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MjA1OTk2CWZpbGU6RXNjb3VhZGVfMi4zLjAtYmV0YS4yNF9hbWQ2NC5kZWIJdmVyc2lvbjoyLjMuMC1iZXRhLjI0CnlmajA1Y240Y3F4M0JOdlJSa2V6bFZQcUtUZlhKVGZhaW5xQWFYWlZlNEQ1Z2k2NFpQa3NCYXFaSFlCcEIxc1V0WXN5a3JaSHFlYStFQzRaMW15VURnPT0K",
+    "Escouade_2.3.0-beta.24_universal.app.tar.gz.sig": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUMi9JTGk0eE56VnpSS0FhRU1VT1BnZE1QTWRveWNra0JRVkd4bjVudytrYllWelZCM29lUGxlVE5MZUdhQjhvWlRhYmdueG5HemdsNFYyVFEvTm1IQkhQY0M0L2FJc0FVPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MjEwOTIyCWZpbGU6RXNjb3VhZGUuYXBwLnRhci5negl2ZXJzaW9uOjIuMy4wLWJldGEuMjQKbk9PYUxZMlZkUXJUTnkwQ2ZIeDlteS9UenhaeHJWTS9NQ0NJcXpaeCs0Z0NjUnVHcUhKTm5hZVlIM0djbm5ZbndHVUh1TExqT2JsL2tQNytqa0RWQmc9PQo=",
+    "Escouade_2.3.0-beta.24_x64-setup.exe.sig": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUMi9JTGk0eE56VnpMeHF0ZEZLd2dVNTVHa3d3QUVXSXdZWm9sQXdqZTlLeUV3RGxwRHZsYWNwdmtkS3dlejFkWEt6SzR1aHRtTWN3aXdxd3pSU01YVU0zWjRtZmo4SEFJPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MjA3NzQ2CWZpbGU6RXNjb3VhZGVfMi4zLjAtYmV0YS4yNF94NjQtc2V0dXAuZXhlCXZlcnNpb246Mi4zLjAtYmV0YS4yNApyMTRNaTh4WU5HMmxNLzJJZFdMN2pOekFCQ09xT2M5Sk92UXI0dUxGMm5KZUpVemlZRWsxMTRROHBkNHNwK25jVVpyTkt5b3FmUjA0SVowcDhHL01EZz09Cg==",
+    "escouade-connector-2.3.0-beta.24-linux-arm64.tar.gz.sig": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUMi9JTGk0eE56Vng0NUJsYXlLTEtoYmVzOFM0MUdDaGkwNGc1L1FmM2NUQkhQLzQzY3JwQ2hKT3JwRHNSWnY0aW8yRVc0TVhNajJhRjRmc0cwWlRMd0dkZ2ZEQ0pFYndFPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MjA0MTg3CWZpbGU6ZXNjb3VhZGUtY29ubmVjdG9yLTIuMy4wLWJldGEuMjQtbGludXgtYXJtNjQudGFyLmd6CmNUMThEQVFSb2ZTMmxvd1BlQVc3UyszbFRJZUdpNmVkcUdOVW5QLy9pNDBuZzhOMUQ0cUVzQ0tXajhLWDdDc1V6dTF6cUcyZ3phd1FxelBHN3VWR0F3PT0K",
+    "escouade-connector-2.3.0-beta.24-linux-x64.tar.gz.sig": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUMi9JTGk0eE56VjFjM1oxWXZaS1F3RWg1OGdCT2R3UzhXOVp6MkpFckc2dklxdys4djNUc1E3STlLa2k0MTRDTmpETmZqMFJLankyL1NJaUMzWExaS3dZSWJLYmVXU0FBPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MjA0MjAyCWZpbGU6ZXNjb3VhZGUtY29ubmVjdG9yLTIuMy4wLWJldGEuMjQtbGludXgteDY0LnRhci5negpFQVo1bHFFeVJldUVCNUNtQkEwc1JJYXUzSE9GVE5scDc1QUJMMTIydEZKOHRhRW4rWlNsUVgwNHlVdk8wTHdHeGVBQ2IwcXlpWnZtNmcrZFF2L0JBZz09Cg==",
+    "escouade-connector-2.3.0-beta.24-macos-arm64.tar.gz.sig": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUMi9JTGk0eE56VitMeTFxaGNzWC9HRjdDdGYvTXZqdXJCMC9IR000WTBrNitlVGVZWTdnNzU2Q2lEdUZCQSt2YmFHUGwvOXJhTWNWWFdxRkhacTREaXBWTWxVVU03MUFFPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MjA0MjM5CWZpbGU6ZXNjb3VhZGUtY29ubmVjdG9yLTIuMy4wLWJldGEuMjQtbWFjb3MtYXJtNjQudGFyLmd6CjJwcG04SDdJbno3bVJONysxWDFEbGpjcU5Ec0haK3lxTnVrWTRvalV5djJTWk1GamRzL0x1QmE4Uy9ZSFFkb3h0azNtd3BSWkFTS3NpdzBxS2xaeUN3PT0K",
+    "escouade-connector-2.3.0-beta.24-macos-x64.tar.gz.sig": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUMi9JTGk0eE56VjgyL3FyU1ZtdXV3bzN5dHBBZzhWV1Z3eDNZMVpKcUlsMmtIOWxnc3JJMFdPSlc4Q0dJYjNiSExMTnZqUEdHL2hiNllzYU1hQUtmZlo5Y1FHSS80dGdVPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MjA0MjI2CWZpbGU6ZXNjb3VhZGUtY29ubmVjdG9yLTIuMy4wLWJldGEuMjQtbWFjb3MteDY0LnRhci5negoxVldRVlBaV1dOVXNRRW9sOC9RZEQ0ZnRzRWUxZDU2aHZ1cnhleWZyalFYazhRRG5QMkRrOWhxeG9Ic1lSeXFkYXZJRHVLQlgvSTJ1OEVkeWVDdDlCUT09Cg==",
+    "escouade-connector-2.3.0-beta.24-windows-x64.exe.sig": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUMi9JTGk0eE56VnpCSmhEcEhObVRvZEMxaXJPZDQwalJwb0VtL3h2ZVd6WEtDOUg3emJONmpBVXBRbmVEZGV0YnNkUHJWV1pCRjRaUUhRT3dLUDB2aTRlRlAxUFlxVlFRPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MjA0MjE5CWZpbGU6ZXNjb3VhZGUtY29ubmVjdG9yLTIuMy4wLWJldGEuMjQtd2luZG93cy14NjQuZXhlCjZacUxrU0RNZ2JtNHRHRk9mZjI3NUpWbTQ0NXUzZ2p1M0NtUkdraEJzck9sSEN0bGIwUkJTcG0yREdpNFNoODNDd2I2TGY2djJYakVRVE5FUisvaEJ3PT0K",
+    "escouade-server-2.3.0-beta.24-linux-arm64.tar.gz.sig": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUMi9JTGk0eE56VndXWGtXZVJWYnF1OStIOHgrRWNXOFpCd05PTnRTbWtXUHBxZWFqd2RwbFdZSWVqZ25MbUdrY0UzS0tqL3BGTDRGNCtiNnlTalFDaHNiZThzeHRCM3c4PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MjA1MDkzCWZpbGU6ZXNjb3VhZGUtc2VydmVyLTIuMy4wLWJldGEuMjQtbGludXgtYXJtNjQudGFyLmd6CldwL2R3NGdQZnFLeWprUU9vZFVtamxIMFNhdmFlK0piNXlXYWpEcDZ1Ym15Yk1jYnRUUXUyZ1NGZ2JNZXh4Q0haS1ZsT1NnblJ2QVVHN29HUzJDZkFRPT0K",
+    "escouade-server-2.3.0-beta.24-linux-x64.tar.gz.sig": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUMi9JTGk0eE56VjRUTjBOcDhXeUJreEF0Rnh6SG02NXc5Y3RNNHNRSHd3UHk0VHdpSHBoWEhuVnZzb2hIMGI4WHFrMDJnK2RRZWhIZjRyQmFKeHd6RHhkUmM2V0pjZGdVPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MjA0ODg1CWZpbGU6ZXNjb3VhZGUtc2VydmVyLTIuMy4wLWJldGEuMjQtbGludXgteDY0LnRhci5negp1c3JrK1VaUFlyYUJxeXVuQkk0NVdGS0tsQ1JudDRBV1pmM3c2K2ZVc3pOUHc3ZHIwMTlUVEwzK3ZMemJUYUpxTFpEM1BZUHlyWHRQck9ibEUwWmNBQT09Cg==",
+    "escouade-team-server-2.3.0-beta.24-linux-arm64.tar.gz.sig": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUMi9JTGk0eE56Vjdxb3laZkVpKzNTRkkyb0RyTFBtQ09KM3lFTnBESG5LT1V4eDdwOHovdWtwSXRJdUprdkJwMEZXMlN2Nmhmc0RSdmhqV2ZSam9aNVIrUWlnVVhuY1FVPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MjA1MTIyCWZpbGU6ZXNjb3VhZGUtdGVhbS1zZXJ2ZXItMi4zLjAtYmV0YS4yNC1saW51eC1hcm02NC50YXIuZ3oKQ3Fzc2xTVGcrRmhramxxYng1MFY1REFpazJFS1Z6NG82c2RRUDc5dTk1czR4bFNSRWxmRWRSdW9YSnNQakJ2UzRmZWdyUTJnUlRQV0w0K1VzZ1RnQ0E9PQo=",
+    "escouade-team-server-2.3.0-beta.24-linux-x64.tar.gz.sig": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUMi9JTGk0eE56VndPWXQwb0FISGhGM29POHVIb2gwb0ZtMFl4bHhyZWdzb1lSZkR3N1FjRlNDNTdENjV0NHhmdUo0blZncWIxNDVGOVhaU0dkZ1d3MmI1YlIxNFpNRUEwPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MjA0OTA5CWZpbGU6ZXNjb3VhZGUtdGVhbS1zZXJ2ZXItMi4zLjAtYmV0YS4yNC1saW51eC14NjQudGFyLmd6CmpDZWlCOXVlTENjRmVpR3d6by9KZEttcTZFZmNGOVNHU00rL1hhclRtVUl5MWlGRVpVRTBaTUY0Qi9kQy9zVjZRSktYYXJmNzNXWHFwV3ZlbitGa0RRPT0K"
+  }
+}

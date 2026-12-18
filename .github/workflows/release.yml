@@ -725,6 +725,14 @@ jobs:
           gh api -H "Accept: application/octet-stream" "repos/$GITHUB_REPOSITORY/releases/assets/$asset" > "$RUNNER_TEMP/latest.json"
           jq -e '.notes | length > 0' "$RUNNER_TEMP/latest.json" > /dev/null
           node scripts/release-check.mjs "$RUNNER_TEMP/latest.json" "$RUNNER_TEMP/assets.json" "$TAG"
+          # Each signature is signed for what it is (ESC-936): those of the app carry the tag's version and name their file,
+          # those of the servers and of the connector carry no version, or one would pass for the app of that version.
+          mkdir -p "$RUNNER_TEMP/sigs"
+          jq -r '.[] | select(.name | endswith(".sig")) | "\(.id) \(.name)"' "$RUNNER_TEMP/assets.json" > "$RUNNER_TEMP/sigs.txt"
+          while read -r id name; do
+            gh api -H "Accept: application/octet-stream" "repos/$GITHUB_REPOSITORY/releases/assets/$id" > "$RUNNER_TEMP/sigs/$name"
+          done < "$RUNNER_TEMP/sigs.txt"
+          node scripts/release-signatures.mjs "$RUNNER_TEMP/latest.json" "$RUNNER_TEMP/sigs" "$TAG"
 
       # The SHA-256 of each installer and package, in SHA256SUMS.txt beside them (SEC-16 of the security audit, ESC-594):
       # what the site's Installation page tells to compare (`sha256sum -c`, Get-FileHash, `shasum -a 256`). Computed here,
@@ -782,6 +790,7 @@ jobs:
           }
           beta_now
           node scripts/beta-channel.mjs pick "$TAG" "$RUNNER_TEMP/latest.json" "$RUNNER_TEMP/beta-now.json" > "$RUNNER_TEMP/beta.json"
+          node scripts/release-signatures.mjs --channel "$RUNNER_TEMP/beta.json"
           put_beta "$RELEASE_ID"
 
       # By id, as the draft is not found by tag. A pre-release cannot be the latest release. If
@@ -830,6 +839,7 @@ jobs:
             exit 1
           fi
           node scripts/beta-channel.mjs pick "$TAG" "$RUNNER_TEMP/latest.json" "$RUNNER_TEMP/beta-now.json" > "$RUNNER_TEMP/beta.json"
+          node scripts/release-signatures.mjs --channel "$RUNNER_TEMP/beta.json"
           put_beta "$latest_release"
 
       # What the in-app updater downloads: the latest release's, or the pre-release's own (it is

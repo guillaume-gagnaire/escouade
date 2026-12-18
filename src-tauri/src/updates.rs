@@ -36,6 +36,8 @@ use escouade_updates::net;
 use net::{probe, Failure, Network, Route, Via, What, RELEASES_URL};
 #[cfg(test)]
 mod flow_tests;
+#[cfg(test)]
+mod test_key;
 
 /// How long a check may take.
 const TIMEOUT: Duration = Duration::from_secs(20);
@@ -233,14 +235,82 @@ struct PluginRelease<R: Runtime> {
     checker: Arc<Checker<R>>,
 }
 
+/// The update downloaded from `url` is the app, for `version`: once the signature holds over `bytes` under `key`, its
+/// trusted comment (which the signature covers) must name that version and the file downloaded. The same key signs the
+/// servers and the connector, without a version: a valid signature alone says who signed, not what was signed. The
+/// macOS archive is signed as `<product>.app.tar.gz`, the bundler's name, before the release renames it.
+#[cfg(any(feature = "desktop", test))]
+pub fn signed_for(
+    bytes: &[u8],
+    signature: &str,
+    key: &str,
+    url: &Url,
+    version: &str,
+    product: &str,
+) -> Result<()> {
+    let comment = crate::server::update::verify(bytes, signature, key)?;
+    let field = |name: &str| {
+        comment
+            .split('\t')
+            .find_map(|f| f.strip_prefix(name))
+            .map(str::to_string)
+    };
+    let semver = |v: &str| semver::Version::parse(v.trim_start_matches('v')).ok();
+    let signed = field("version:").unwrap_or_default();
+    let same = !signed.is_empty()
+        && match (semver(&signed), semver(version)) {
+            (Some(a), Some(b)) => a == b,
+            _ => signed == version,
+        };
+    if !same {
+        bail!(tr!(
+            "la mise à jour {version} est signée pour « {signed} », pas pour elle",
+            "the update {version} is signed for “{signed}”, not for it"
+        ));
+    }
+    let name = url
+        .path_segments()
+        .and_then(|mut s| s.next_back())
+        .unwrap_or_default();
+    let file = field("file:").unwrap_or_default();
+    let bundle = format!("{product}.app.tar.gz");
+    let named =
+        !name.is_empty() && (file == name || (name.ends_with(".app.tar.gz") && file == bundle));
+    if !named {
+        bail!(tr!(
+            "la signature de la mise à jour nomme « {file} », pas {name}, le fichier téléchargé",
+            "the update's signature names “{file}”, not {name}, the file downloaded"
+        ));
+    }
+    Ok(())
+}
+
 #[cfg(feature = "desktop")]
 impl<R: Runtime> PluginRelease<R> {
-    fn package(&self, update: Update, bytes: Vec<u8>) -> Box<dyn Package> {
-        Box::new(PluginPackage {
+    /// The update downloaded, once it is shown to be the app for its version (`signed_for`).
+    fn package(&self, update: Update, bytes: Vec<u8>) -> Result<Box<dyn Package>> {
+        let config = self.checker.app.config();
+        let key = config
+            .plugins
+            .0
+            .get("updater")
+            .and_then(|u| u.get("pubkey"))
+            .and_then(|k| k.as_str())
+            .ok_or_else(|| anyhow!("no public key for the updates"))?;
+        let product = config.product_name.as_deref().unwrap_or("Escouade");
+        signed_for(
+            &bytes,
+            &update.signature,
+            key,
+            &update.download_url,
+            &update.version,
+            product,
+        )?;
+        Ok(Box::new(PluginPackage {
             update,
             bytes,
             slot: self.slot.clone(),
-        })
+        }))
     }
 
     /// The download failed: what answered is read (`net::probe`), and a proxy that is not there is
@@ -271,7 +341,7 @@ impl<R: Runtime> PluginRelease<R> {
             match update.download(|_, _| {}, || {}).await {
                 Ok(bytes) => {
                     log::warn!("download through the proxy failed ({failure}), direct worked");
-                    return Ok(self.package(update, bytes));
+                    return self.package(update, bytes);
                 }
                 Err(e) => {
                     let direct = probe(
@@ -311,7 +381,7 @@ impl<R: Runtime> Release for PluginRelease<R> {
             let mut update = self.update.clone();
             update.timeout = Some(DOWNLOAD_TIMEOUT);
             match update.download(|_, _| {}, || {}).await {
-                Ok(bytes) => Ok(self.package(update, bytes)),
+                Ok(bytes) => self.package(update, bytes),
                 Err(e) => self.refused(update, e).await,
             }
         })
@@ -3383,5 +3453,63 @@ mod tests {
         let sending: Vec<_> = seen.iter().filter(|(_, sending, _)| *sending).collect();
         assert!(!sending.is_empty(), "the message was never seen under way");
         assert!(sending.iter().all(|(_, _, then)| then.is_some()));
+    }
+}
+
+/// `signed_for`, with a key made by the test (`test_key`): the update is the app's file, for the version announced.
+#[cfg(test)]
+mod signed_for_tests {
+    use super::test_key::TestKey;
+    use super::*;
+
+    const DATA: &[u8] = b"an installer";
+    const BASE: &str = "https://github.com/me/app/releases/download/v2.3.0/";
+
+    fn check(key: &TestKey, sig: &str, file: &str, version: &str) -> Result<()> {
+        let url = Url::parse(&format!("{BASE}{file}")).unwrap();
+        signed_for(DATA, sig, &key.public(), &url, version, "Escouade")
+    }
+
+    #[test]
+    fn the_apps_file_signed_for_its_version_passes() {
+        let key = TestKey::new();
+        let exe = "Escouade_2.3.0_x64-setup.exe";
+        assert!(check(&key, &key.sign(DATA, exe, Some("2.3.0")), exe, "2.3.0").is_ok());
+        // The macOS archive is signed under the bundler's name, then renamed by the release.
+        let mac = "Escouade_2.3.0_universal.app.tar.gz";
+        let sig = key.sign(DATA, "Escouade.app.tar.gz", Some("2.3.0"));
+        assert!(check(&key, &sig, mac, "2.3.0").is_ok());
+        assert!(check(&key, &sig, mac, "v2.3.0").is_ok());
+    }
+
+    #[test]
+    fn a_file_signed_without_a_version_or_for_another_is_refused() {
+        let key = TestKey::new();
+        let exe = "Escouade_2.3.0_x64-setup.exe";
+        let none = check(&key, &key.sign(DATA, exe, None), exe, "2.3.0").unwrap_err();
+        assert!(none.to_string().contains("2.3.0"), "{none}");
+        let other = check(&key, &key.sign(DATA, exe, Some("2.2.29")), exe, "2.3.0").unwrap_err();
+        assert!(other.to_string().contains("2.2.29"), "{other}");
+    }
+
+    #[test]
+    fn a_file_signed_under_another_name_is_refused() {
+        let key = TestKey::new();
+        let connector = "escouade-connector-2.3.0-macos-arm64.tar.gz";
+        let sig = key.sign(DATA, connector, Some("2.3.0"));
+        let e = check(&key, &sig, "Escouade_2.3.0_universal.app.tar.gz", "2.3.0").unwrap_err();
+        assert!(e.to_string().contains(connector), "{e}");
+        // The bundler's macOS name is never taken for another kind of file.
+        let mac = key.sign(DATA, "Escouade.app.tar.gz", Some("2.3.0"));
+        assert!(check(&key, &mac, "Escouade_2.3.0_x64-setup.exe", "2.3.0").is_err());
+        assert!(check(&key, &mac, connector, "2.3.0").is_err());
+    }
+
+    #[test]
+    fn a_signature_of_another_key_or_of_other_bytes_is_refused() {
+        let (key, other) = (TestKey::new(), TestKey::new());
+        let exe = "Escouade_2.3.0_x64-setup.exe";
+        assert!(check(&key, &other.sign(DATA, exe, Some("2.3.0")), exe, "2.3.0").is_err());
+        assert!(check(&key, &key.sign(b"else", exe, Some("2.3.0")), exe, "2.3.0").is_err());
     }
 }

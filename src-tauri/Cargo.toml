@@ -376,6 +376,8 @@ strip = true
 # The team server, started by the core's tests of its client (`teams_tests`).
 escouade-team-server = { path = "../crates/escouade-team-server", features = ["test-support"] }
 tempfile = "3"
+# The minisign signatures of the updates tests, made with a key of their own (`updates/test_key.rs`).
+blake2 = "0.10"
 # The shape of the remote API's protocol read from the sources (`remoteapi_protocol_tests`, ESC-834).
 syn = { version = "2", features = ["full"] }
 quote = "1"
