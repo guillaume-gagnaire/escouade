@@ -988,6 +988,8 @@ pub struct Web {
 
 /// `escouade-server` with `args`, and the page `web` it serves with `--browser`: its exit code.
 pub fn main_with(args: Vec<String>, web: Web) -> i32 {
+    // As the app's (`run`): no program of a child's current folder run by its name alone, before any launch.
+    crate::proc::no_current_dir_in_exe_path();
     // No box of the system for a child that cannot start (git, `0xc0000142`), before any child (ESC-40, ESC-68).
     #[cfg(windows)]
     crate::crashlog::quiet_child_errors();

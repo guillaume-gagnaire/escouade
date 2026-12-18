@@ -1808,8 +1808,13 @@ pub(crate) fn command_of(
     for k in remove {
         cmd.env_remove(k);
     }
+    // Under Windows, the harness's launcher (often an npm shim) never runs a program of the agent's folder in place of
+    // the `PATH`'s: set here too, after what the launch takes off, whatever the app's environment holds.
     #[cfg(windows)]
-    cmd.creation_flags(crate::proc::CREATE_NO_WINDOW);
+    {
+        cmd.env(crate::proc::NO_CURRENT_DIR, "1");
+        cmd.creation_flags(crate::proc::CREATE_NO_WINDOW);
+    }
     crate::job::isolate(&mut cmd);
     crate::proc::no_inherited_fds(&mut cmd);
     Ok(cmd)

@@ -11,6 +11,7 @@ Pour écrire une entrée : une ou deux phrases courtes, pour un lecteur humain. 
 - Sécurité : une image qu’un message d’agent montre par un chemin vers une autre machine (un partage réseau) reste du texte, et un fichier envoyé par un tel chemin n’est pas lu. Windows aurait joint cette machine avec ton identité, sans un clic.
 - Plugins : le démarrage d’un plugin a le même temps qu’un de ses tours, et ses tables et mémoires sont bornées avec sa mémoire ; au-delà, il est arrêté sans retenir un processeur ni la mémoire de l’app.
 - Sécurité : seul le chef d’escouade choisi pour un projet valide, renvoie, reprend, débloque ou supprime ses tickets et règle son Kanban ; un autre agent est refusé et le geste reste à toi. Un agent ne met plus en pause ni ne supprime une tâche programmée hors de son projet.
+- Sécurité, sous Windows : un programme posé à la racine d’un projet ne peut plus remplacer celui du système qu’un agent, un terminal ou un outil lancé par Escouade appelle par son nom (`node`, par exemple). Escouade ne prend plus que ceux du `PATH`.
 
 ## [2.3.0-beta.25] — 2026-12-17
 

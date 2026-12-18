@@ -28,6 +28,27 @@ pub fn no_console(cmd: &mut std::process::Command) -> &mut std::process::Command
     cmd
 }
 
+/// The variable that keeps `cmd` (and every program that asks Windows with `NeedCurrentDirectoryForExePathW`) from
+/// looking for a program named without its path in its current folder before the `PATH`.
+///
+/// Escouade starts its children in a project's folder or a ticket's worktree: a harness, a terminal, a language server,
+/// a launch command. Many of them are npm shims (`claude.cmd`, `gemini.cmd`), which call `node` by its name: without the
+/// variable, a `node.exe`, `node.cmd` or `node.bat` at the root of a cloned repository would run in place of the
+/// `PATH`'s, before any check of the project. Its value does not count, only that it is set.
+pub const NO_CURRENT_DIR: &str = "NoDefaultCurrentDirectoryInExePath";
+
+/// Sets `NO_CURRENT_DIR` for this process under Windows, so that every child inherits it: the first thing at the start
+/// of the app and of the server, before any launch. Nothing elsewhere (macOS and Linux never look in the current folder
+/// for a program named without its path).
+///
+/// Safe at any moment under Windows: Rust's `set_var` takes the lock of its own reads and writes of the environment and
+/// calls `SetEnvironmentVariableW`, which the system serializes; a child started by `Command` inherits the block of the
+/// moment, or gets it whole when its own variables are set. Called before any thread anyway.
+pub fn no_current_dir_in_exe_path() {
+    #[cfg(windows)]
+    std::env::set_var(NO_CURRENT_DIR, "1");
+}
+
 /// The creation flag that starts a console program of Windows with no console at all, for one
 /// whose input and outputs are redirected (git): unlike `CREATE_NO_WINDOW`, no `conhost.exe` is
 /// started for it, nor the desktop heap it takes. Measured (ESC-40): five `git checkout` running a

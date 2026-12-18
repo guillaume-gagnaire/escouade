@@ -1,8 +1,8 @@
 ---
 title: "Process des agents"
 subject: "harness"
-sources: ["https://github.com/guillaume-gagnaire/escouade/issues/26","src-tauri/src/agentgroups.rs","src-tauri/src/core.rs","src-tauri/src/engine/claude/mod.rs","crates/escouade-model/src/job.rs"]
-tickets: ["ESC-417","ESC-431","ESC-544","ESC-656","ESC-81"]
+sources: ["https://github.com/guillaume-gagnaire/escouade/issues/26","src-tauri/src/agentgroups.rs","src-tauri/src/core.rs","src-tauri/src/engine/claude/mod.rs","crates/escouade-model/src/job.rs","crates/escouade-model/src/proc.rs"]
+tickets: ["ESC-417","ESC-431","ESC-544","ESC-656","ESC-81","ESC-935"]
 decisions: [147,254,312]
 compared: null
 ---
@@ -62,6 +62,14 @@ Ces process arrêtés, ce qu'ils faisaient reprend au lancement suivant (voir *D
 - Sans la confiance des réglages d'agent du dépôt (ESC-933, voir `projets/escouade-yml.md`), Claude Code reçoit `--setting-sources user` et `--strict-mcp-config` quel que soit ce réglage : ni les serveurs du `.mcp.json` du projet, ni ses réglages ; le serveur d'Escouade reste donné.
 - Seulement Escouade : Claude Code reçoit aussi `--strict-mcp-config`, après les arguments que décrit son plugin, et ne charge que le serveur d'Escouade : ni la configuration de l'utilisateur, ni le `.mcp.json` du projet, ni les connecteurs du compte. Si le serveur d'Escouade est refusé à l'agent, il n'a aucun serveur MCP. Cela vaut pour le flux de l'agent et pour son interface en vue Claude Code, à leur prochain lancement.
 - Les autres harness n'ont pas d'équivalent : Codex lit les `mcp_servers` de son `config.toml`, OpenCode son `opencode.json`, Copilot CLI son `mcp-config.json`, sans option pour n'en garder qu'un. Ils gardent leur configuration, et la rangée ne se montre qu'avec Claude Code installé.
+
+### Un programme nommé sans son chemin vient du `PATH` (Windows, ESC-935)
+
+- Sous Windows, `cmd` cherche d'abord dans son dossier courant un programme nommé sans son chemin. Or Escouade lance ses enfants dans le dossier d'un projet ou le worktree d'un ticket, et beaucoup d'entre eux sont des lanceurs npm (`claude.cmd`, `gemini.cmd`) qui appellent `node` par son nom : un `node.exe`, `node.cmd` ou `node.bat` à la racine d'un dépôt cloné tournerait à la place de celui du `PATH`.
+- L'app et `escouade-server` posent donc `NoDefaultCurrentDirectoryInExePath=1` pour leur propre processus, en tout premier au démarrage : tout ce qu'ils lancent en hérite (harness, git, commandes de lancement, serveurs de langage, sous-process des plugins).
+- Elle est posée aussi sur chaque lancement qui ne reprend pas l'environnement de l'app tel quel : le programme d'un harness (après les variables que son lancement retire) et un terminal, dont l'environnement est refait à partir des variables du compte. Les serveurs de langage la posaient déjà.
+- Le lanceur de la barrière Windows (`escouade-fence-run`) cherche le programme dans le `PATH` seul, et ses commandes héritent de la variable.
+- macOS et Linux ne cherchent jamais un programme nommé seul dans le dossier courant : rien n'y change.
 
 ## Réglages
 

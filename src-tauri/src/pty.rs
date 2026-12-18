@@ -1256,6 +1256,10 @@ impl PtyManager {
         for (k, v) in env {
             cmd.env(k, v);
         }
+        // Under Windows, portable-pty lays the account's variables of the registry over the app's: the app's own is
+        // not enough. No program of the terminal's folder (a project's, a worktree's) runs by its name alone.
+        #[cfg(windows)]
+        cmd.env(crate::proc::NO_CURRENT_DIR, "1");
 
         let mut child = pair
             .slave

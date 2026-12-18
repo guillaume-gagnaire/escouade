@@ -11,6 +11,7 @@ To write an entry: one or two short sentences, for a human reader. What they can
 - Security: an image an agent’s message shows by a path to another machine (a network share) stays text, and a file sent by such a path is not read. Windows would have reached that machine with your identity, without a click.
 - Plugins: starting a plugin gets the same time as one of its turns, and its tables and memories are bounded along with its memory; past them, it is stopped without holding on to a processor or the app’s memory.
 - Security: only the squad lead chosen for a project approves, sends back, resumes, unblocks or deletes its tickets and sets its Kanban; any other agent is refused and the gesture stays yours. An agent no longer pauses or deletes a scheduled task outside its own project.
+- Security, under Windows: a program placed at the root of a project can no longer stand in for the system’s one that an agent, a terminal or a tool started by Escouade calls by its name (`node`, for instance). Escouade only takes those of the `PATH`.
 
 ## [2.3.0-beta.25] — 2026-12-17
 

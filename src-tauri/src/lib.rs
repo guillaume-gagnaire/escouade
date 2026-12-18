@@ -337,6 +337,8 @@ mod plugins_wasm_hosts_parity_tests;
 mod plugins_wasm_parity_tests;
 #[cfg(test)]
 use escouade_plugins::plugins_wasm_tests;
+#[cfg(all(test, windows))]
+mod cwd_exe_tests;
 mod offline;
 mod pragent;
 #[cfg(test)]
@@ -801,6 +803,9 @@ pub fn agentbrowser_probe_cli(args: Vec<String>) -> i32 {
 
 #[cfg(feature = "desktop")]
 pub fn run() {
+    // Under Windows, no program named without its path is looked for in a child's current folder (a project's, a
+    // worktree's): every child inherits it. First, before any thread and any launch.
+    proc::no_current_dir_in_exe_path();
     // A debug build told `--sandbox-keychain …` takes back the keychain's entries of sandboxed runs, then stops: the
     // end-to-end fixture's, at its start and its end (ESC-584). Before anything, which would touch the user's folders.
     #[cfg(debug_assertions)]
