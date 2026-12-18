@@ -4,7 +4,7 @@ Les changements visibles d'Escouade, version par version. Les notes de la mise �
 
 Pour écrire une entrée : une ou deux phrases courtes, pour un lecteur humain. Ce qu'il voit ou peut faire de nouveau, et pourquoi c'est utile ; le détail (cas limites, réglages, noms de fichiers, outils, numéros de ticket) va dans la documentation, pas ici. Chaque entrée a sa traduction anglaise dans CHANGELOG.en.md, sous la même version et le même titre (`## [Unreleased]` pour `## [Non publié]`) : un test de la CI refuse une version sans elle.
 
-## [Non publié]
+## [2.2.30] — 2026-12-18
 
 - Sécurité : les plugins tournent sur wasmtime 50.0.5, qui corrige les avis publiés le 17 décembre (RUSTSEC-2026-0691, 0692 et 0693) ; leurs modules précompilés sont refaits une fois.
 - Plugins : la compilation d’un plugin en Rust ne prend plus que son propre paquet. Un plugin qui déclare un espace de travail avec d’autres paquets est refusé, et chaque paquet compilé passe par la liste relue du code natif.

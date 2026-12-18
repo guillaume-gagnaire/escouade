@@ -4,7 +4,7 @@ Escouade's visible changes, version by version, in English. The notes of each Gi
 
 To write an entry: one or two short sentences, for a human reader. What they can now see or do, and why it helps; the details (edge cases, settings, file names, tools, ticket numbers) go in the documentation, not here. Each entry of CHANGELOG.md has its English one here, under the same version and the same heading (`## [Unreleased]` for `## [Non publié]`).
 
-## [Unreleased]
+## [2.2.30] — 2026-12-18
 
 - Security: plugins run on wasmtime 50.0.5, which fixes the advisories published on December 17 (RUSTSEC-2026-0691, 0692 and 0693); their precompiled modules are made again once.
 - Plugins: compiling a plugin in Rust now takes its own package alone. A plugin that declares a workspace with other packages is refused, and every package compiled goes through the reviewed list of native code.
