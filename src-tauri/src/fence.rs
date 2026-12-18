@@ -537,14 +537,9 @@ pub(crate) fn git_parts(
     (Vec::new(), Vec::new())
 }
 
-/// Whether `path` is `root` or under it, by their names (case ignored, as Windows).
+/// Whether `path` is `root` or under it, as the disk names them (`real`; case ignored, as Windows).
 fn barrier_under(path: &std::path::Path, root: &std::path::Path) -> bool {
-    let k = |p: &std::path::Path| {
-        resolved(p)
-            .to_string_lossy()
-            .replace('\\', "/")
-            .to_lowercase()
-    };
+    let k = |p: &std::path::Path| real(p).to_string_lossy().replace('\\', "/").to_lowercase();
     let (p, r) = (k(path), k(root));
     let r = r.trim_end_matches('/');
     p == r || p.starts_with(&format!("{r}/"))
@@ -580,6 +575,37 @@ fn worktree_parts(wt: &std::path::Path) -> Option<(Vec<PathBuf>, Vec<PathBuf>)> 
         common.join("objects").join("info"),
     ];
     Some((low, kept))
+}
+
+/// `path` as the disk names it (ESC-974): its `..` resolved, and its short names (`RUNNER~1`) and the links of the
+/// folders above it followed, as git writes the `gitdir` of a worktree. Two spellings of one folder (a `TEMP` in short
+/// names, a project opened through a junction) compare alike. Only a folder that is no link is followed at `path`
+/// itself: a `.git` the agent replaced by a link (symbolic or hard) to another worktree's keeps its own name. Without
+/// `\\?\`; by its names where nothing exists.
+pub(crate) fn real(path: &std::path::Path) -> PathBuf {
+    let p = resolved(path);
+    let folder = std::fs::symlink_metadata(&p).is_ok_and(|m| m.is_dir());
+    if folder {
+        if let Ok(c) = std::fs::canonicalize(&p) {
+            return plain(c);
+        }
+    }
+    match (p.parent(), p.file_name()) {
+        (Some(up), Some(name)) => real(up).join(name),
+        _ => p,
+    }
+}
+
+/// A canonical path of Windows without its `\\?\` (`\\?\UNC\…` as `\\…`).
+fn plain(p: PathBuf) -> PathBuf {
+    let s = p.to_string_lossy();
+    if let Some(rest) = s.strip_prefix(r"\\?\UNC\") {
+        return PathBuf::from(format!(r"\\{rest}"));
+    }
+    match s.strip_prefix(r"\\?\") {
+        Some(rest) => PathBuf::from(rest),
+        None => p,
+    }
 }
 
 /// `path` with its `..` resolved by its names (no `\\?\` of a canonical path of Windows), as the
@@ -674,6 +700,124 @@ pub(crate) fn claude_settings(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A repository `<test dir>/<name>/projet-au-nom-long/repo`, a worktree of it made by git through `through(project
+    /// folder)` (another spelling of that folder), and what `git_parts` says of the worktree under that spelling: git
+    /// writes the `gitdir` of each side by its real path.
+    fn worktree_spelled(
+        name: &str,
+        through: impl Fn(&std::path::Path) -> Option<PathBuf>,
+    ) -> Option<(PathBuf, Vec<PathBuf>, Vec<PathBuf>)> {
+        let dir = crate::paths::test_dir(name);
+        let long = dir.join("projet-au-nom-long");
+        crate::core_tests::repo(&long);
+        let other = through(&long)?;
+        let (repo, wt) = (other.join("repo"), other.join("dem-1"));
+        crate::core_tests::git(&repo, &["worktree", "add", "-q", &wt.to_string_lossy()]);
+        let common = long.join("repo").join(".git");
+        let text = std::fs::read_to_string(wt.join(".git")).unwrap();
+        assert!(
+            text.contains("projet-au-nom-long"),
+            "git wrote it by its real path: {text}"
+        );
+        let (low, kept) = git_parts(&wt, &repo);
+        Some((common, low, kept))
+    }
+
+    /// What a worktree's commit writes is labeled, whatever spelling its folder is reached by; its configuration and
+    /// `objects/info` stay kept, the common configuration and hooks are not labeled.
+    fn assert_worktree_parts(common: &std::path::Path, low: &[PathBuf], kept: &[PathBuf]) {
+        let key = |p: &PathBuf| on_disk(p);
+        let keys: Vec<String> = low.iter().map(key).collect();
+        let want = |p: PathBuf| key(&p);
+        assert_eq!(
+            keys,
+            vec![
+                want(common.join("worktrees").join("dem-1")),
+                want(common.join("objects")),
+                want(common.join("refs")),
+                want(common.join("logs")),
+            ],
+            "{low:?}"
+        );
+        let kept: Vec<String> = kept.iter().map(key).collect();
+        assert_eq!(
+            kept,
+            vec![
+                want(common.join("worktrees/dem-1/config.worktree")),
+                want(common.join("objects").join("info")),
+            ]
+        );
+    }
+
+    /// `p` as the disk names it, case ignored (a file not there by its parent's).
+    fn on_disk(p: &std::path::Path) -> String {
+        let c = std::fs::canonicalize(p).unwrap_or_else(|_| {
+            std::fs::canonicalize(p.parent().unwrap())
+                .unwrap()
+                .join(p.file_name().unwrap())
+        });
+        c.to_string_lossy().to_lowercase()
+    }
+
+    /// ESC-974 : un worktree que git a fait par une jonction (ou un lien) vers le dossier du projet : git écrit son
+    /// `gitdir` par le chemin réel, Escouade l'atteint par la jonction. Sans ses parties de git étiquetées, ni l'agent
+    /// ni le git de l'app sous sa barrière ne commitent (« Permission denied » sur son `index.lock`).
+    #[test]
+    fn a_worktree_reached_through_a_junction_keeps_what_its_commit_writes() {
+        let (common, low, kept) = worktree_spelled("esc974-jonction", |long| {
+            let link = long.with_file_name("acces");
+            crate::paths::make_dir_link(long, &link).then_some(link)
+        })
+        .expect("a junction");
+        assert_worktree_parts(&common, &low, &kept);
+    }
+
+    /// ESC-974 : le `TEMP` des runners Windows est en nom court (`C:\Users\RUNNER~1\…`), le `gitdir` que git écrit en
+    /// nom long. Passé (avec un mot) sur un volume qui ne crée pas de noms courts.
+    #[cfg(windows)]
+    #[test]
+    fn a_worktree_reached_by_its_short_name_keeps_what_its_commit_writes() {
+        let found = worktree_spelled("esc974-nom-court", |long| {
+            use std::os::windows::ffi::{OsStrExt, OsStringExt};
+            let wide: Vec<u16> = long.as_os_str().encode_wide().chain([0]).collect();
+            let mut buf = vec![0u16; 1024];
+            // SAFETY: `wide` ends with a zero; `buf` has its length.
+            let n = unsafe {
+                windows_sys::Win32::Storage::FileSystem::GetShortPathNameW(
+                    wide.as_ptr(),
+                    buf.as_mut_ptr(),
+                    buf.len() as u32,
+                )
+            } as usize;
+            let short = PathBuf::from(std::ffi::OsString::from_wide(buf.get(..n)?));
+            (n > 0 && short.is_dir() && short.file_name() != long.file_name()).then_some(short)
+        });
+        match found {
+            Some((common, low, kept)) => assert_worktree_parts(&common, &low, &kept),
+            None => eprintln!("no short names on this volume: not checked"),
+        }
+    }
+
+    /// Un `.git` que l'agent remplace par un lien vers celui du worktree d'un autre ne lui ouvre pas le dossier git de
+    /// cet autre : le lien n'est pas suivi.
+    #[test]
+    fn a_git_file_linked_to_another_worktree_s_opens_nothing() {
+        let dir = crate::paths::test_dir("esc974-lien-git");
+        let repo = crate::core_tests::repo(&dir);
+        let (mine, theirs) = (dir.join("dem-1"), dir.join("dem-2"));
+        for wt in [&mine, &theirs] {
+            crate::core_tests::git(&repo, &["worktree", "add", "-q", &wt.to_string_lossy()]);
+        }
+        std::fs::remove_file(mine.join(".git")).unwrap();
+        if !crate::paths::make_file_link(&theirs.join(".git"), &mine.join(".git")) {
+            eprintln!("no file link on this machine: not checked");
+            return;
+        }
+        let (low, kept) = git_parts(&mine, &repo);
+        assert!(low.is_empty() && kept.is_empty(), "{low:?} {kept:?}");
+        assert!(!git_parts(&theirs, &repo).0.is_empty());
+    }
 
     #[test]
     fn claude_code_reads_a_path_from_the_root_in_its_form() {

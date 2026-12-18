@@ -72,10 +72,13 @@ impl Core {
     }
 
     /// The agent whose folder holds `cwd`, or the repository of `cwd` (its `.git` folder, or the common folder of a
-    /// worktree): the one whose folder is the deepest.
+    /// worktree): the one whose folder is the deepest. Each by its names and as the disk names it (`fence::real`,
+    /// ESC-974): git spells a worktree's folders by their real paths, the agent's may be a short name or a junction.
     fn agent_holding(&self, cwd: &Path) -> Option<String> {
         let mut places = vec![cwd.to_path_buf()];
         places.extend(repository_of(cwd));
+        let real: Vec<PathBuf> = places.iter().map(|p| crate::fence::real(p)).collect();
+        places.extend(real);
         let handles: Vec<crate::agent::AgentHandle> =
             self.agents.read().values().cloned().collect();
         let mut best: Option<(usize, String)> = None;
@@ -93,10 +96,12 @@ impl Core {
                 continue;
             }
             let key = crate::paths::folder_key(&folder);
-            if places.iter().any(|p| under(&p.to_string_lossy(), &key))
-                && best.as_ref().is_none_or(|(len, _)| key.len() > *len)
-            {
-                best = Some((key.len(), id));
+            let real_key =
+                crate::paths::folder_key(&crate::fence::real(Path::new(&folder)).to_string_lossy());
+            let held = |k: &str| places.iter().any(|p| under(&p.to_string_lossy(), k));
+            let len = key.len().max(real_key.len());
+            if (held(&key) || held(&real_key)) && best.as_ref().is_none_or(|(l, _)| len > *l) {
+                best = Some((len, id));
             }
         }
         best.map(|(_, id)| id)
