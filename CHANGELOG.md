@@ -6,6 +6,7 @@ Pour écrire une entrée : une ou deux phrases courtes, pour un lecteur humain. 
 
 ## [Non publié]
 
+- Sécurité et dépendances : wasmtime 51.0.2, qui fait tourner les plugins, corrige une faille par laquelle un plugin pouvait faire tomber l’app ; et les correctifs de rmcp (le serveur MCP d’Escouade), tokio, serde, hyper et d’autres, dans l’app comme dans les plugins.
 - Sécurité : avant de faire confiance aux réglages d’agent d’un dépôt, tu vois harness par harness ce qui se lancerait sous ton compte (hooks, serveurs MCP, variables), et la question revient quand un `git pull` change ces fichiers.
 - Plugins : la compilation d’un plugin en Rust ne prend plus que son propre paquet. Un plugin qui déclare un espace de travail avec d’autres paquets est refusé, et chaque paquet compilé passe par la liste relue du code natif.
 - Sécurité : un serveur qui sert son propre certificat https, et l'entrée des connecteurs, restent joignables quand des connexions ouvertes ne disent rien : la plus ancienne en attente est fermée pour la nouvelle, et une adresse n'en tient qu'une petite part.

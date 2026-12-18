@@ -3,6 +3,6 @@
   "private": true,
   "description": "The tools the jobs that sign and the copy of the revocation list run, from this lockfile (npm ci --ignore-scripts --prefix scripts/tools): never npx --yes (ESC-938).",
   "devDependencies": {
-    "tsx": "4.23.15"
+    "tsx": "4.23.16"
   }
 }

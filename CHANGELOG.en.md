@@ -6,6 +6,7 @@ To write an entry: one or two short sentences, for a human reader. What they can
 
 ## [Unreleased]
 
+- Security and dependencies: wasmtime 51.0.2, which runs the plugins, fixes a flaw through which a plugin could bring the app down; and the fixes of rmcp (Escouade’s MCP server), tokio, serde, hyper and others, in the app as in the plugins.
 - Security: before trusting a repository’s agent settings, you see harness by harness what would start under your account (hooks, MCP servers, variables), and you’re asked again when a `git pull` changes these files.
 - Plugins: compiling a plugin in Rust now takes its own package alone. A plugin that declares a workspace with other packages is refused, and every package compiled goes through the reviewed list of native code.
 - Security: a server serving its own https certificate, and the connectors' entry, stay reachable when open connections say nothing: the oldest one waiting is closed for the newest, and one address only holds a small share.
