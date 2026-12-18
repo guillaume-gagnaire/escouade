@@ -4,7 +4,6 @@ Les changements visibles d'Escouade, version par version. Les notes de la mise �
 
 Pour écrire une entrée : une ou deux phrases courtes, pour un lecteur humain. Ce qu'il voit ou peut faire de nouveau, et pourquoi c'est utile ; le détail (cas limites, réglages, noms de fichiers, outils, numéros de ticket) va dans la documentation, pas ici. Chaque entrée a sa traduction anglaise dans CHANGELOG.en.md, sous la même version et le même titre (`## [Unreleased]` pour `## [Non publié]`) : un test de la CI refuse une version sans elle. Une bêta a sa propre section, faite à sa sortie par `scripts/version.mjs`, avec ce qui est venu depuis la précédente ; la version finale les rassemble en une.
 
-- Sécurité : seules les fenêtres d’Escouade, sur ses propres pages, atteignent ses commandes ; une page d’agent ou d’un navigateur est refusée sur deux critères indépendants, aussi sous macOS et Linux, et ne peut plus savoir quelles extensions de l’éditeur sont installées.
 ## [Non publié]
 
 - Plugins : la compilation d’un plugin en Rust ne prend plus que son propre paquet. Un plugin qui déclare un espace de travail avec d’autres paquets est refusé, et chaque paquet compilé passe par la liste relue du code natif.
@@ -18,6 +17,8 @@ Pour écrire une entrée : une ou deux phrases courtes, pour un lecteur humain. 
 - Plugins : le démarrage d’un plugin a le même temps qu’un de ses tours, et ses tables et mémoires sont bornées avec sa mémoire ; au-delà, il est arrêté sans retenir un processeur ni la mémoire de l’app.
 - Sécurité : seul le chef d’escouade choisi pour un projet valide, renvoie, reprend, débloque ou supprime ses tickets et règle son Kanban ; un autre agent est refusé et le geste reste à toi. Un agent ne met plus en pause ni ne supprime une tâche programmée hors de son projet.
 - Sécurité, sous Windows : un programme posé à la racine d’un projet ne peut plus remplacer celui du système qu’un agent, un terminal ou un outil lancé par Escouade appelle par son nom (`node`, par exemple). Escouade ne prend plus que ceux du `PATH`.
+- Sécurité : un agent n’écrit plus que dans son propre projet ; dans un autre, il lit mais ne crée, ne lance, n’écrit et n’arrête rien, sauf s’il est le chef d’escouade que tu as choisi pour ce projet-là. Le chef d’un projet peut seulement écrire un message, signé de son projet, au chef d’un autre projet.
+- Sécurité : seules les fenêtres d’Escouade, sur ses propres pages, atteignent ses commandes ; une page d’agent ou d’un navigateur est refusée sur deux critères indépendants, aussi sous macOS et Linux, et ne peut plus savoir quelles extensions de l’éditeur sont installées.
 
 ## [2.3.0-beta.25] — 2026-12-17
 

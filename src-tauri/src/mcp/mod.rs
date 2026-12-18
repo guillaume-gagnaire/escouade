@@ -109,6 +109,8 @@ mod wait;
 mod workflow;
 #[cfg(test)]
 mod workflow_tests;
+#[cfg(test)]
+mod write_rights_tests;
 
 use crate::core::Core;
 use crate::engine::Escouade;

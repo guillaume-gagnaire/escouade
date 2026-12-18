@@ -627,12 +627,16 @@ async fn a_ticket_that_has_started_is_refused_before_any_file_is_read_or_referen
 }
 
 #[tokio::test]
-async fn an_agent_changes_the_files_of_a_ticket_of_another_project_unless_it_is_private() {
+async fn the_lead_of_another_project_changes_the_files_of_its_tickets_unless_it_is_private() {
     let h = harness("mcp-files-update-other");
     let p = project(&h).await;
     let other = other_project(&h, "autre").await;
     let theirs = made(&h, &other, "Le leur", &[("a.zip", b"a"), ("b.zip", b"b")]).await;
     let agent = put_agent(&h, &p, "chef", 1);
+    // Out of its project, an agent writes only as the lead the user chose for that project (ESC-942).
+    let mut lead = h.core.project(&other.id).unwrap();
+    lead.chef = Some(agent.id.clone());
+    h.core.update_project(lead).unwrap();
     let c = as_agent(&h, &agent.id).await;
     // Another project that is not private: as in its own.
     read(

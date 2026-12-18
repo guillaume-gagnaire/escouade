@@ -620,6 +620,7 @@ pub(super) async fn stop(
             "An agent cannot stop its own background tasks."
         ),
     )?;
+    super::act::may_write_in(core, caller, &found.project_id)?;
     if found.archived {
         let name = &found.name;
         return Err(ToolError::Refused(tr!(
@@ -679,6 +680,7 @@ pub(super) async fn message(
             "An agent does not write to its own subagents."
         ),
     )?;
+    super::act::may_write_in(core, caller, &found.project_id)?;
     if found.archived {
         let name = &found.name;
         return Err(ToolError::Refused(tr!(

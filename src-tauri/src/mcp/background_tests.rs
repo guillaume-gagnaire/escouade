@@ -1443,7 +1443,7 @@ async fn work_that_cannot_be_stopped_is_refused_in_the_words_of_the_window() {
 }
 
 #[tokio::test]
-async fn an_agent_of_escouade_stops_the_work_of_the_agents_it_sees_and_never_its_own() {
+async fn an_agent_of_escouade_stops_the_work_of_the_agents_it_may_write_to_and_never_its_own() {
     let h = harness("mcp-bg-stop-callers");
     let (p, r) = h.project(false).await;
     let other = other_project(&h, "autre").await;
@@ -1486,7 +1486,14 @@ async fn an_agent_of_escouade_stops_the_work_of_the_agents_it_sees_and_never_its
     );
     h.core.agent(&worker.id).unwrap().lock().tui = None;
     assert!(stops(&h, &r).is_empty(), "nothing was asked of Claude Code");
-    // An agent of another project that is not private stops it, as one of its own would.
+    // An agent of another project that is not private: refused, unless it is the lead the user chose for this one
+    // (ESC-942); then it stops it, as one of its own would.
+    let why = refused(&far, "stop_background_work", ask.clone()).await;
+    assert!(why.contains("n’écrit que dans son propre projet"), "{why}");
+    assert!(stops(&h, &r).is_empty(), "nothing was asked of Claude Code");
+    let mut lead = h.core.project(&p.id).unwrap();
+    lead.chef = Some(neighbour.id.clone());
+    h.core.update_project(lead).unwrap();
     let v = read(&far, "stop_background_work", ask).await;
     assert_eq!(
         (&v["stopped"], &v["type"], &v["id"]),
@@ -1984,7 +1991,7 @@ async fn a_message_to_a_subagent_is_32000_characters_at_most_counted_as_characte
 }
 
 #[tokio::test]
-async fn an_agent_writes_to_the_subagents_it_sees_and_never_to_its_own() {
+async fn an_agent_writes_to_the_subagents_of_the_projects_it_writes_in_and_never_to_its_own() {
     let h = harness("mcp-bg-message-callers");
     let (p, r) = h.project(false).await;
     let other = other_project(&h, "autre").await;
@@ -2017,9 +2024,15 @@ async fn an_agent_writes_to_the_subagents_it_sees_and_never_to_its_own() {
     );
     assert_eq!(last_entry(&h).3, "error");
     assert!(passed_on(&h, &r).is_empty());
-    // An agent of another project that is not private: its words reach the subagent under its
-    // name, as those of an agent of its own project would.
+    // An agent of another project that is not private: refused, unless it is the lead the user chose for this one
+    // (ESC-942); then its words reach the subagent under its name, as those of an agent of its own project would.
     let far = as_agent(&h, &neighbour.id).await;
+    let why = refused(&far, "message_subagent", ask.clone()).await;
+    assert!(why.contains("n’écrit que dans son propre projet"), "{why}");
+    assert!(passed_on(&h, &r).is_empty());
+    let mut lead = h.core.project(&p.id).unwrap();
+    lead.chef = Some(neighbour.id.clone());
+    h.core.update_project(lead).unwrap();
     let v = read(&far, "message_subagent", ask).await;
     assert_eq!(v["subagent"], row.id.as_str());
     h.wait("the message", |h| !passed_on(h, &r).is_empty())

@@ -790,7 +790,7 @@ async fn marked_lines(
     }
     if let Some(asked) = t.ticket {
         let found = resolve::ticket(core, caller, asked)?;
-        may_act_on(core, caller, &found.project_id)?;
+        super::act::may_write_in(core, caller, &found.project_id)?;
         super::act::not_own_ticket(
             core,
             caller,
@@ -815,7 +815,7 @@ async fn marked_lines(
     }
     if let Some(asked) = t.agent {
         let found = resolve::agent(core, caller, asked, None)?;
-        may_act_on(core, caller, &found.project_id)?;
+        super::act::may_write_in(core, caller, &found.project_id)?;
         if matches!(caller, Caller::Agent(id) if *id == found.id) {
             return Err(ToolError::Refused(tr!(
                 "Un agent ne prend pas en charge ses propres demandes : elles attendent l’utilisateur ou le chef.",
@@ -842,7 +842,7 @@ async fn marked_lines(
         return Ok(keys);
     }
     let project = resolve::project_or_own(core, caller, t.project)?;
-    may_act_on(core, caller, &project.id)?;
+    super::act::may_write_in(core, caller, &project.id)?;
     if t.docs {
         return Err(user_gesture(ViewSource::Docs));
     }

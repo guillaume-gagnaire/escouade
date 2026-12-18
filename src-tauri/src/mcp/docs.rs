@@ -124,6 +124,8 @@ pub(super) async fn write(
     args: WriteSpecArgs,
 ) -> Result<String, ToolError> {
     let (project, space) = open(core, caller, &args.project).await?;
+    // Out of its project, an agent reads the spec but writes it only as that project's lead (ESC-942).
+    super::act::may_write_in(core, caller, &project.id)?;
     // A path with no folder goes under its subject.
     let mut path = docs::page_path(&args.path).ok_or_else(|| {
         failed(anyhow::anyhow!(tr!(

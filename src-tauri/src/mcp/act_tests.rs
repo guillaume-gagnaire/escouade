@@ -2052,9 +2052,10 @@ async fn a_ticket_edited_through_the_server_says_who_edited_it_without_stacking_
 }
 
 #[tokio::test]
-async fn an_agent_acts_on_another_project_that_is_not_private_as_on_its_own() {
+async fn the_lead_of_another_project_that_is_not_private_acts_on_it_as_on_its_own() {
     // Cédric's case (Discord): the agent of his back end makes, edits and starts a ticket of his
-    // front end, another project of Escouade, and writes to its agent.
+    // front end, another project of Escouade, and writes to its agent: as the squad lead the user
+    // chose for the front end, since an agent writes in another project only as its lead (ESC-942).
     let h = harness("mcp-act-other-project");
     let p = project(&h).await;
     // A repository of its own, which a ticket started there can branch from.
@@ -2072,6 +2073,9 @@ async fn an_agent_acts_on_another_project_that_is_not_private_as_on_its_own() {
         .unwrap();
     let other = still(&h, &other);
     let mine = put_agent(&h, &p, "agent-root", 1);
+    let mut lead = h.core.project(&other.id).unwrap();
+    lead.chef = Some(mine.id.clone());
+    h.core.update_project(lead).unwrap();
     let theirs = h
         .core
         .create_agent_with(
@@ -2152,11 +2156,8 @@ async fn an_agent_acts_on_another_project_that_is_not_private_as_on_its_own() {
     .await;
     logged_ok(&h, "send_message");
     turn_over(&h, &theirs.id).await;
-    assert!(h
-        .items(&theirs.id)
-        .iter()
-        .any(|i| i["kind"] == "user"
-            && i["text"] == "Message de agent-root : Le contrat d’API change"));
+    assert!(h.items(&theirs.id).iter().any(|i| i["kind"] == "user"
+        && i["text"] == "Message de agent-root, du projet « demo » : Le contrat d’API change"));
     // Interrupts it (it is at rest: nothing to interrupt) and makes an agent there.
     let v = read(&c, "stop_agent", json!({ "agent": theirs.id })).await;
     assert_eq!(v["interrupted"], false);
@@ -6165,7 +6166,10 @@ async fn no_folder_in_another_project_nor_from_outside() {
     let p = project(&h).await;
     let q = other_project(&h, "autre").await;
     let boss = put_agent(&h, &p, "boss", 1);
-    // An agent of another project makes an agent here: no folder, and none made for it.
+    // An agent of another project, its lead (ESC-942), makes an agent here: no folder, and none made for it.
+    let mut lead = h.core.project(&q.id).unwrap();
+    lead.chef = Some(boss.id.clone());
+    h.core.update_project(lead).unwrap();
     let c = as_agent(&h, &boss.id).await;
     let v = read(
         &c,

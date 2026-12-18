@@ -11,9 +11,10 @@
 //!   exceeded by a ticket launched, nor its most agents working at once by an agent created;
 //! - a ticket that comes after tickets not done is launched by hand only once the user agreed in
 //!   the window (a confirmation): here it is refused, and the refusal says which tickets;
-//! - an agent never writes to nor stops itself, and acts where it sees (`resolve::Sight`): the
-//!   agent of a project that is not private on every project that is not private; a private
-//!   project is not found by the agents of the others, and its own agents find no other;
+//! - an agent never writes to nor stops itself, and reads where it sees (`resolve::Sight`): the
+//!   agent of a project that is not private reads every project that is not private; a private
+//!   project is not found by the agents of the others, and its own agents find no other. It
+//!   writes in its own project, in another only as the lead the user chose for it (`may_write_in`);
 //! - a project's Kanban settings are set as the window's form sets them (`set_board`, the same
 //!   function of the core), under its checks; what runs without a question stays the user's, given
 //!   in the window: the mode `bypassPermissions` (kept when the Kanban is on it already) and the
@@ -128,6 +129,79 @@ pub(super) fn may_act_on(core: &Core, caller: &Caller, project_id: &str) -> Resu
         "L’agent {name} n’agit pas sur ce projet : il ne le voit pas.",
         "The agent {name} does not act on this project: it does not see it."
     )))
+}
+
+/// Whether the caller may write in `project_id` (ESC-942): make, start, change or delete a ticket, an agent, a folder,
+/// a memory or a spec page there, write to one of its agents or their subagents, stop one, move it to another account,
+/// mark a line of the user's box. An agent reads every project it sees (`may_act_on`), but writes in its own; in
+/// another one only as the squad lead the user chose for that project (`Project::chef`, the choice `may_steer` reads,
+/// never the principal of a folder), whatever « Les agents peuvent répondre… » says. Claude outside Escouade, the
+/// user's own token, always; the Overseer, under its own guards. The project is one the caller sees, and may be named.
+pub(super) fn may_write_in(
+    core: &Core,
+    caller: &Caller,
+    project_id: &str,
+) -> Result<(), ToolError> {
+    may_act_on(core, caller, project_id)?;
+    let Caller::Agent(id) = caller else {
+        return Ok(());
+    };
+    if core.overseer_calls(caller) {
+        return Ok(());
+    }
+    let name = {
+        let h = core.agent(id).map_err(failure)?;
+        let rt = h.lock();
+        if rt.meta.project_id == project_id {
+            return Ok(());
+        }
+        rt.meta.name.clone()
+    };
+    let (chef, project) = core
+        .project(project_id)
+        .map(|p| (p.chef, p.name))
+        .map_err(failure)?;
+    if chef.as_deref() == Some(id.as_str()) {
+        return Ok(());
+    }
+    Err(ToolError::Refused(tr!(
+        "L’agent {name} n’écrit que dans son propre projet : dans « {project} », il lit, mais n’y crée, n’y lance, n’y change, n’y supprime et n’y arrête rien, et n’y écrit ni message ni souvenir. Seul le chef d’escouade que l’utilisateur a choisi pour « {project} » le peut, ou l’utilisateur. Le chef se choisit dans Réglages › Projets › Équipe.",
+        "The agent {name} writes only in its own project: in “{project}” it reads, but makes, starts, changes, deletes and stops nothing there, and writes no message and no memory there. Only the squad lead the user chose for “{project}” may, or the user. The lead is chosen in Settings › Projects › Team."
+    )))
+}
+
+/// Whether the caller may send a message to `to` (`send_message`): where it may write (`may_write_in`), and one link more
+/// between neighbour projects: the squad lead the user chose for its own project writes to the lead the user chose for
+/// another one, nothing else of that project. Answers the name of the caller's project when the message comes from
+/// another one, for its heading.
+fn may_message(
+    core: &Core,
+    caller: &Caller,
+    to: &resolve::AgentRef,
+) -> Result<Option<String>, ToolError> {
+    let Caller::Agent(id) = caller else {
+        return Ok(None);
+    };
+    let own = core
+        .agent(id)
+        .map(|h| h.lock().meta.project_id.clone())
+        .ok()
+        .filter(|p| *p != to.project_id && !core.overseer_calls(caller))
+        .and_then(|p| core.project(&p).ok());
+    let refused = match may_write_in(core, caller, &to.project_id) {
+        Ok(()) => return Ok(own.map(|p| p.name)),
+        Err(e) => e,
+    };
+    let lead_of = |project: &str| core.project(project).ok().and_then(|p| p.chef);
+    match own {
+        Some(p)
+            if p.chef.as_deref() == Some(id.as_str())
+                && lead_of(&to.project_id).as_deref() == Some(to.id.as_str()) =>
+        {
+            Ok(Some(p.name))
+        }
+        _ => Err(refused),
+    }
 }
 
 /// Whether the caller may steer the Kanban of `project_id` (ESC-934): approve, send back, resume, resolve a
@@ -443,7 +517,7 @@ pub(super) async fn create_ticket(
     a: CreateTicketArgs,
 ) -> Result<String, ToolError> {
     let project = resolve::project(core, caller, &a.project)?;
-    may_act_on(core, caller, &project.id)?;
+    may_write_in(core, caller, &project.id)?;
     // The copies of the drafts the core does not move into the ticket go once the call is over.
     let mut drafted = Drafted::new(core);
     // The harness it is set on (ESC-13), one the project may use; the model and the effort fit the harness that will
@@ -533,7 +607,7 @@ pub(super) async fn update_ticket(
     a: UpdateTicketArgs,
 ) -> Result<String, ToolError> {
     let t = resolve::ticket(core, caller, &a.ticket)?;
-    may_act_on(core, caller, &t.project_id)?;
+    may_write_in(core, caller, &t.project_id)?;
     // The team's Overseer never touches what a member holds (OE-3, §5.1).
     core.overseers_bound(caller, &t)?;
     // An empty list is none given.
@@ -704,7 +778,7 @@ pub(super) fn move_ticket(
     a: MoveTicketArgs,
 ) -> Result<String, ToolError> {
     let t = resolve::ticket(core, caller, &a.ticket)?;
-    may_act_on(core, caller, &t.project_id)?;
+    may_write_in(core, caller, &t.project_id)?;
     // The team's Overseer never touches what a member holds (OE-3, §5.1).
     core.overseers_bound(caller, &t)?;
     let before = a.before.as_deref().map(str::trim).filter(|b| !b.is_empty());
@@ -745,7 +819,7 @@ pub(super) async fn start_ticket(
     a: StartTicketArgs,
 ) -> Result<String, ToolError> {
     let t = resolve::ticket(core, caller, &a.ticket)?;
-    may_act_on(core, caller, &t.project_id)?;
+    may_write_in(core, caller, &t.project_id)?;
     // Another one's shared ticket is started by hand alone (ESC-190, choice 130).
     if let Some(why) = crate::sharing::start_refusal(i18n::ui(), &t) {
         return Err(ToolError::Refused(why));
@@ -2065,7 +2139,7 @@ pub(super) async fn create_agent(
     a: CreateAgentArgs,
 ) -> Result<String, ToolError> {
     let project = resolve::project(core, caller, &a.project)?;
-    may_act_on(core, caller, &project.id)?;
+    may_write_in(core, caller, &project.id)?;
     let message = a.message.trim();
     if message.is_empty() {
         return Err(ToolError::Failed(tr!(
@@ -2249,6 +2323,7 @@ pub(super) async fn send_message(
             "An agent does not send a message to itself."
         ),
     )?;
+    let from = may_message(core, caller, &found)?;
     if found.archived {
         let name = &found.name;
         return Err(ToolError::Refused(tr!(
@@ -2286,7 +2361,15 @@ pub(super) async fn send_message(
         }
     }
     // Under its author's name: the agent and the conversation tell it from the user's words.
-    let origin = activity::caller_name(core, Some(caller));
+    let name = activity::caller_name(core, Some(caller));
+    // From another project, the project it comes from: the agent reads it as news from there, not as its own work.
+    let origin = match from {
+        Some(project) => tr!(
+            "{name}, du projet « {project} »",
+            "{name}, of the project “{project}”"
+        ),
+        None => name,
+    };
     core.send_message_from(&found.id, Some(&origin), text.to_string(), vec![])
         .await
         .map_err(failure)?;
@@ -2309,6 +2392,7 @@ pub(super) async fn stop_agent(
             "An agent cannot stop its own turn."
         ),
     )?;
+    may_write_in(core, caller, &found.project_id)?;
     let interrupted = core
         .agent(&found.id)
         .is_ok_and(|h| h.lock().meta.status.is_active());
@@ -2330,7 +2414,7 @@ pub(super) async fn switch_agent_account(
         .map(|p| resolve::project(core, caller, p))
         .transpose()?;
     let found = resolve::agent(core, caller, &a.agent, scope.as_ref())?;
-    may_act_on(core, caller, &found.project_id)?;
+    may_write_in(core, caller, &found.project_id)?;
     // `auto`: empty, the account a new agent of its project would go to.
     let account = account_setting(core, Some(&a.account)).unwrap_or_default();
     let state = core
@@ -2376,6 +2460,7 @@ pub(super) async fn delete_agent(
             "An agent cannot ask for its own deletion."
         ),
     )?;
+    may_write_in(core, caller, &found.project_id)?;
     let made_by = core
         .agent(&found.id)
         .ok()
@@ -3002,7 +3087,7 @@ pub(super) fn create_folder(
     a: CreateFolderArgs,
 ) -> Result<(String, String), ToolError> {
     let project = resolve::project_or_own(core, caller, a.project.as_deref())?;
-    may_act_on(core, caller, &project.id)?;
+    may_write_in(core, caller, &project.id)?;
     let named = |asked: &String| resolve::agent(core, caller, asked, Some(&project)).map(|f| f.id);
     let agents = a
         .agents
@@ -3039,7 +3124,7 @@ pub(super) fn update_folder(
     a: UpdateFolderArgs,
 ) -> Result<(String, String), ToolError> {
     let project = resolve::project_or_own(core, caller, a.project.as_deref())?;
-    may_act_on(core, caller, &project.id)?;
+    may_write_in(core, caller, &project.id)?;
     let folder = resolve::folder(core, caller, &a.folder, &project)?;
     let name = a.name.as_deref().map(str::trim);
     if name == Some("") {
@@ -3102,7 +3187,7 @@ pub(super) fn delete_folder(
     a: DeleteFolderArgs,
 ) -> Result<(String, String), ToolError> {
     let project = resolve::project_or_own(core, caller, a.project.as_deref())?;
-    may_act_on(core, caller, &project.id)?;
+    may_write_in(core, caller, &project.id)?;
     let folder = resolve::folder(core, caller, &a.folder, &project)?;
     core.folder_delete(&project.id, &folder.id)
         .map_err(failure)?;
@@ -3131,7 +3216,7 @@ pub(super) fn move_agent(
         .map(|p| resolve::project(core, caller, p))
         .transpose()?;
     let found = resolve::agent(core, caller, &a.agent, scope.as_ref())?;
-    may_act_on(core, caller, &found.project_id)?;
+    may_write_in(core, caller, &found.project_id)?;
     let project = core.project(&found.project_id).map_err(failure)?;
     let target: Option<String> = match a.folder.as_deref().map(str::trim) {
         None => folders::folder_of(&project, &found.id).map(|f| f.id.clone()),

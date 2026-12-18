@@ -4,7 +4,6 @@ Escouade's visible changes, version by version, in English. The notes of each Gi
 
 To write an entry: one or two short sentences, for a human reader. What they can now see or do, and why it helps; the details (edge cases, settings, file names, tools, ticket numbers) go in the documentation, not here. Each entry of CHANGELOG.md has its English one here, under the same version and the same heading (`## [Unreleased]` for `## [Non publié]`). A beta has its own section, made when it goes out by `scripts/version.mjs`, with what came since the one before; the final version gathers them into one.
 
-- Security: only Escouade’s windows, on its own pages, reach its commands; an agent’s or a browser’s page is refused on two independent grounds, on macOS and Linux too, and can no longer tell which editor extensions are installed.
 ## [Unreleased]
 
 - Plugins: compiling a plugin in Rust now takes its own package alone. A plugin that declares a workspace with other packages is refused, and every package compiled goes through the reviewed list of native code.
@@ -18,6 +17,8 @@ To write an entry: one or two short sentences, for a human reader. What they can
 - Plugins: starting a plugin gets the same time as one of its turns, and its tables and memories are bounded along with its memory; past them, it is stopped without holding on to a processor or the app’s memory.
 - Security: only the squad lead chosen for a project approves, sends back, resumes, unblocks or deletes its tickets and sets its Kanban; any other agent is refused and the gesture stays yours. An agent no longer pauses or deletes a scheduled task outside its own project.
 - Security, under Windows: a program placed at the root of a project can no longer stand in for the system’s one that an agent, a terminal or a tool started by Escouade calls by its name (`node`, for instance). Escouade only takes those of the `PATH`.
+- Security: an agent now writes only in its own project; in another one it reads but makes, starts, writes and stops nothing, unless it is the squad lead you chose for that project. The lead of a project may only write a message, signed with its project, to the lead of another project.
+- Security: only Escouade’s windows, on its own pages, reach its commands; an agent’s or a browser’s page is refused on two independent grounds, on macOS and Linux too, and can no longer tell which editor extensions are installed.
 
 ## [2.3.0-beta.25] — 2026-12-17
 

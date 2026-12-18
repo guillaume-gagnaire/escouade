@@ -1186,12 +1186,16 @@ async fn empty_lists_alone_are_nothing_to_change() {
 }
 
 #[tokio::test]
-async fn an_agent_changes_the_images_of_a_ticket_of_another_project_unless_it_is_private() {
+async fn the_lead_of_another_project_changes_the_images_of_its_tickets_unless_it_is_private() {
     let h = harness("mcp-images-update-other");
     let p = project(&h).await;
     let other = other_project(&h, "autre").await;
     let t = made(&h, &p, "Chez nous", &[("a.png", PNG)]).await;
     let agent = put_agent(&h, &other, "voisin", 1);
+    // Out of its project, an agent writes only as the lead the user chose for that project (ESC-942).
+    let mut lead = h.core.project(&p.id).unwrap();
+    lead.chef = Some(agent.id.clone());
+    h.core.update_project(lead).unwrap();
     let c = as_agent(&h, &agent.id).await;
     // Another project that is not private: as in its own.
     for args in [

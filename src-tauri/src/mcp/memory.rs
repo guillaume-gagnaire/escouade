@@ -245,7 +245,7 @@ pub(crate) async fn write(
 ) -> Result<(String, String), ToolError> {
     let p = place_of(core, caller, project)?;
     if let Some(id) = p.project_id() {
-        super::act::may_act_on(core, caller, id)?;
+        super::act::may_write_in(core, caller, id)?;
     } else {
         std::fs::create_dir_all(&p.dir).map_err(|e| failed(e.into()))?;
     }
@@ -302,7 +302,7 @@ pub(crate) async fn forget(
 ) -> Result<(String, String), ToolError> {
     let p = place_of(core, caller, project)?;
     if let Some(id) = p.project_id() {
-        super::act::may_act_on(core, caller, id)?;
+        super::act::may_write_in(core, caller, id)?;
     }
     let name = memory::name_of(name).map_err(failed)?;
     // A tool never forgets what a human accepted in the team's memory: it proposes its removal (ESC-647).
