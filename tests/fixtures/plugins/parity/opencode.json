@@ -591,6 +591,11 @@
               "action": "ask",
               "pattern": "*",
               "permission": "external_directory"
+            },
+            {
+              "action": "ask",
+              "pattern": "*",
+              "permission": "escouade_*"
             }
           ],
           "title": "Escouade"
@@ -2733,6 +2738,11 @@
               "action": "ask",
               "pattern": "*",
               "permission": "external_directory"
+            },
+            {
+              "action": "ask",
+              "pattern": "*",
+              "permission": "escouade_*"
             }
           ]
         },
@@ -3262,6 +3272,11 @@
               "action": "ask",
               "pattern": "*",
               "permission": "external_directory"
+            },
+            {
+              "action": "ask",
+              "pattern": "*",
+              "permission": "escouade_*"
             }
           ]
         },
@@ -4449,6 +4464,11 @@
               "action": "ask",
               "pattern": "*",
               "permission": "external_directory"
+            },
+            {
+              "action": "ask",
+              "pattern": "*",
+              "permission": "escouade_*"
             }
           ]
         },
@@ -5055,6 +5075,11 @@
               "action": "ask",
               "pattern": "*",
               "permission": "external_directory"
+            },
+            {
+              "action": "ask",
+              "pattern": "*",
+              "permission": "escouade_*"
             }
           ]
         },
