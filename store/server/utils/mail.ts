@@ -71,6 +71,7 @@ export type AuthorEvent =
   | 'transfer-refused'
   | 'transferred-in'
   | 'transferred-out'
+  | 'repository-moved'
   | 'deleted'
   | 'restored';
 
@@ -152,6 +153,12 @@ export function authorMail(
       `${w.plugin} est maintenant au compte de ${o}. Ses publications sont gelées jusqu'au ${dateFr(u)}.`,
       `${w.plugin} transferred to ${o}`,
       `${w.plugin} now belongs to ${o}'s account. Its publications are frozen until ${dateEn(u)}.`,
+    ],
+    'repository-moved': [
+      `Le dépôt de ${w.plugin} a changé de propriétaire`,
+      `GitHub dit que le dépôt de ${w.plugin} est maintenant ${o}. Tant que personne ne tient à la fois le plugin et son dépôt, ses publications sont gelées jusqu'au ${dateFr(u)}, ses nouvelles étiquettes ne paraissent plus seules, et sa page dit le transfert. Si tu n'as pas transféré ce dépôt, ton compte GitHub est peut-être entre d'autres mains.`,
+      `The repository of ${w.plugin} changed owners`,
+      `GitHub says the repository of ${w.plugin} is now ${o}. While nobody holds both the plugin and its repository, its publications are frozen until ${dateEn(u)}, its new tags no longer come out on their own, and its page tells the transfer. If you did not transfer this repository, your GitHub account may be in other hands.`,
     ],
     deleted: [
       `${w.plugin} supprimé`,

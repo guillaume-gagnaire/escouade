@@ -2,7 +2,7 @@ import { unlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import { and, desc, eq, gte, inArray, isNotNull, isNull, lt, ne, sql } from 'drizzle-orm';
 import { accountInstallations, accounts, installationRepos, installsDaily, plugins, versions } from '../db/schema';
-import { note, type Account } from './accounts';
+import { FREEZE_DAYS, note, type Account } from './accounts';
 import { forgetCatalog } from './catalog';
 import { CHECK_NAMES, DOCS, textOf, type CheckResult, type Text } from './checks';
 import type { Env } from './config';
@@ -19,8 +19,6 @@ import type { Icon } from '../../shared/tile';
 // lands in the journal and is told by e-mail to the author who gave an address: an account in other hands shows.
 
 const DAY = 86_400_000;
-/** A transfer freezes the plugin's publications this long: the time for a report (docs/STORE.md, §7). */
-export const FREEZE_DAYS = 7;
 /** A plugin deleted keeps its page and archives this long: the time to think again, and the backups'. */
 export const DELETE_DAYS = 30;
 /** The weeks the installs chart shows. */

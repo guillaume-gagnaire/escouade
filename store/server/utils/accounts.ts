@@ -10,8 +10,11 @@ import {
   sessions,
   webhookDeliveries,
 } from '../db/schema';
+import { forgetCatalog } from './catalog';
+import type { Env } from './config';
 import type { Db } from './db';
 import type { GithubInstallation, GithubRepo, GithubUser, UserToken } from './github';
+import { authorMail, sendMail } from './mail';
 import { randomToken, seal, tokenHash, unseal } from './tokens';
 
 // The accounts of the store (docs/STORE.md, §2): an author signs in with GitHub, keeps a session 30 days, may give an
@@ -20,6 +23,8 @@ import { randomToken, seal, tokenHash, unseal } from './tokens';
 
 const DAY = 86_400_000;
 export const SESSION_DAYS = 30;
+/** A plugin that changes hands freezes its publications this long: the time for a report (docs/STORE.md, §2.2 and §7). */
+export const FREEZE_DAYS = 7;
 /** The user's GitHub token is kept 8 hours at most, whatever GitHub says (docs/STORE.md, §2.3). */
 export const GITHUB_TOKEN_HOURS = 8;
 export const EMAIL_LINK_HOURS = 24;
@@ -317,6 +322,47 @@ export async function purge(db: Db, now = new Date()) {
 
 // ---- The App's webhooks ----
 
+/**
+ * The plugins of a repository GitHub moved to another owner: frozen 7 days (a longer freeze stays), auto-publish off,
+ * the move kept for their page and their author's space, and their author told by e-mail if they gave an address.
+ */
+async function repositoryMoved(db: Db, repoId: number, fullName: string, how: { env: Env; site: string } | null, now: Date) {
+  const until = new Date(now.getTime() + FREEZE_DAYS * DAY);
+  const moved = await db
+    .update(plugins)
+    .set({
+      repoMovedAt: now,
+      repoFullName: fullName,
+      autoPublish: false,
+      frozenUntil: sql`greatest(${plugins.frozenUntil}, ${until.toISOString()}::timestamptz)`,
+    })
+    .where(eq(plugins.repoId, repoId))
+    .returning({ id: plugins.id, accountId: plugins.accountId, frozenUntil: plugins.frozenUntil });
+  if (!moved.length) return;
+  forgetCatalog();
+  for (const m of moved) {
+    await note(
+      db,
+      'plugin.repository_moved',
+      { accountId: m.accountId },
+      { plugin: m.id, repository: fullName, frozenUntil: m.frozenUntil },
+      now,
+    );
+    if (!how || !m.accountId) continue;
+    const [a] = await db.select({ email: accounts.email, at: accounts.emailVerifiedAt }).from(accounts).where(eq(accounts.id, m.accountId));
+    if (a?.email && a.at)
+      await sendMail(
+        how.env,
+        authorMail(a.email, 'repository-moved', {
+          plugin: m.id,
+          other: fullName,
+          until: m.frozenUntil ?? until,
+          page: `${how.site}/account?plugin=${encodeURIComponent(m.id)}`,
+        }),
+      );
+  }
+}
+
 interface Payload {
   action?: string;
   sender?: { id?: number };
@@ -356,7 +402,14 @@ export type Handled = 'handled' | 'duplicate' | 'ignored';
  * GitHub says, and the journal notes it. The tags (`create`, `release`, `push` of a tag) are noted here, and read by
  * the submissions (`tagOfWebhook`, server/utils/submissions.ts).
  */
-export async function applyWebhook(db: Db, event: string, delivery: string, p: Payload, now = new Date()): Promise<Handled> {
+export async function applyWebhook(
+  db: Db,
+  event: string,
+  delivery: string,
+  p: Payload,
+  now = new Date(),
+  how: { env: Env; site: string } | null = null,
+): Promise<Handled> {
   const fresh = await db
     .insert(webhookDeliveries)
     .values({ id: delivery, event, action: p.action ?? null, receivedAt: now })
@@ -407,9 +460,10 @@ export async function applyWebhook(db: Db, event: string, delivery: string, p: P
       // a transfer comes back by the new owner's installation (docs/STORE.md, §2.2).
       await db.delete(installationRepos).where(eq(installationRepos.repoId, r.id));
       // A plugin published from a repository that changed owners: the new owner may take it over from their account,
-      // once they installed the App there (server/utils/author.ts, repoClaims). Its name follows GitHub's.
-      if (p.action === 'transferred')
-        await db.update(plugins).set({ repoMovedAt: now, repoFullName: r.full_name }).where(eq(plugins.repoId, r.id));
+      // once they installed the App there (server/utils/author.ts, repoClaims). Its name follows GitHub's. Until then
+      // nobody holds both the plugin and its repository: like any transfer, its publications freeze 7 days, its new
+      // tags wait for a click (auto-publish off), its page says so, and its author is told.
+      if (p.action === 'transferred') await repositoryMoved(db, r.id, r.full_name, how, now);
     } else if (p.action === 'renamed' || p.action === 'publicized') {
       await db.update(installationRepos).set({ fullName: r.full_name, private: r.private }).where(eq(installationRepos.repoId, r.id));
       if (p.action === 'renamed') await db.update(plugins).set({ repoFullName: r.full_name }).where(eq(plugins.repoId, r.id));

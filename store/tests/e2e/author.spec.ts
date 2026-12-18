@@ -245,6 +245,42 @@ test('a plugin offered to another account is theirs once they accept, its public
   await other.close();
 });
 
+test('a repository moved to other hands on GitHub freezes its plugin, stops its tags publishing alone, and says so', async ({ page }) => {
+  const lea = who('lea-moved');
+  const repo = `beacon-${RUN}`;
+  const id = `io.github.${lea}.${repo}`.toLowerCase();
+  const email = `${lea}@exemple.dev`;
+  await author(page, lea, repo);
+  await keepEmail(page, email);
+  await submit(page, `${lea}/${repo}`);
+  await page.goto(`/account?plugin=${id}`);
+  const modal = page.getByRole('dialog', { name: repo });
+  await modal.getByRole('button', { name: 'Les publier seules' }).click();
+  await expect(modal).toContainText('Publiées seules, dès que les contrôles passent.');
+
+  // GitHub tells the store, by the App's signed webhook, that the repository is now another account's.
+  const res = await fetch(`${FAKE_GITHUB}/_fake/transfer`, {
+    method: 'POST',
+    body: JSON.stringify({ repo: `${lea}/${repo}`, to: who('mal') }),
+  });
+  expect(res.status).toBe(200);
+  await expect
+    .poll(async () => {
+      await page.goto(`/plugins/${id}`);
+      return page.locator('.band', { hasText: 'Son dépôt est passé à' }).count();
+    })
+    .toBe(1);
+  await expect(page.locator('.band', { hasText: 'Son dépôt est passé à' })).toContainText(`${who('mal')}/${repo}`);
+  await page.goto(`/account?plugin=${id}`);
+  await expect(modal.locator('.notice.warn')).toContainText('Publications gelées jusqu’au');
+  await expect(modal).toContainText('Elles attendent ton clic, ici et par e-mail.');
+  await expect
+    .poll(async () =>
+      (await mails()).some((m) => m.to.includes(email) && mailText(m.raw).includes('Tant que personne ne tient à la fois le plugin')),
+    )
+    .toBe(true);
+});
+
 test('another account cannot act on a plugin, and a form from another site is refused', async ({ page, browser }) => {
   const lea = who('lea-mine');
   const repo = `bell-${RUN}`;

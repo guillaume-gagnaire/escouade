@@ -25,7 +25,8 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, statusMessage: 'Not JSON' });
   }
   if (name === 'ping') return { ok: true, handled: 'ignored' };
-  const handled = await applyWebhook(service.db, name, delivery, payload as Parameters<typeof applyWebhook>[3]);
+  const tell = service.deps ? { env: service.deps.env, site: service.deps.site } : null;
+  const handled = await applyWebhook(service.db, name, delivery, payload as Parameters<typeof applyWebhook>[3], new Date(), tell);
   const tag = handled === 'handled' ? tagOfWebhook(name, payload as Parameters<typeof tagOfWebhook>[1]) : null;
   if (tag && service.boss && service.deps) await service.boss.send(TAG, tag);
   setResponseStatus(event, 202);

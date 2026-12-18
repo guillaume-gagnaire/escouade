@@ -591,6 +591,53 @@ describe.skipIf(!url)('the submission', () => {
     expect(await checkVersion(db, deps, below.check!)).toBe('rejected');
   });
 
+  it('a repository moved to other hands on GitHub freezes its plugin 7 days and stops its tags publishing alone', async () => {
+    const ID = 'io.github.sroux.escouade-ntfy';
+    const MOVED = 'q7x/escouade-ntfy';
+    gh.push(REPO, 'v0.3.0', pluginFiles(REPO));
+    const first = await submit(sam, REPO, 'v0.3.0');
+    await publishVersion(db, sam, first.id!, { categories: ['notifications'], autoPublish: true });
+    expect((await q('select auto_publish from plugins'))[0].auto_publish).toBe(true);
+
+    // GitHub says the repository changed owners: the plugin follows its name, frozen 7 days, its tags no longer
+    // published without a click, and its page says so (docs/STORE.md §2.2).
+    gh.add(MOVED, 77);
+    await applyWebhook(
+      db,
+      'repository',
+      'moved-1',
+      { action: 'transferred', repository: { id: 77, full_name: MOVED, private: false } },
+      T0,
+    );
+    const [p] = await q('select repo_full_name, auto_publish, frozen_until, repo_moved_at from plugins');
+    expect(p).toMatchObject({ repo_full_name: MOVED, auto_publish: false, repo_moved_at: T0 });
+    expect(p.frozen_until).toEqual(new Date(T0.getTime() + 7 * 86_400_000));
+    expect((await q(`select action from audit where action = 'plugin.repository_moved'`)).length).toBe(1);
+    expect((await pluginPage(db, dir, ID))!.status).toMatchObject({ repoMovedAt: T0.toISOString(), repoMovedTo: MOVED });
+
+    // A tag pushed through the new owner's installation makes nothing in the author's name.
+    const theirs = { repoId: 77, fullName: MOVED, installationId: 99_990 };
+    gh.push(MOVED, 'v0.4.0', pluginFiles(REPO, { manifest: { version: '0.4.0' } }));
+    expect(await onTag(db, deps, { ...theirs, tag: 'v0.4.0' }, T0)).toEqual({});
+    expect(await q(`select id from versions where tag = 'v0.4.0'`)).toEqual([]);
+
+    // The same when GitHub's word of the move never came: the installation the tag came by is not the author's.
+    await q('update plugins set frozen_until = null, repo_moved_at = null, auto_publish = true');
+    expect(await onTag(db, deps, { ...theirs, tag: 'v0.4.0' }, T0)).toEqual({});
+    expect(await q(`select id from versions where tag = 'v0.4.0'`)).toEqual([]);
+
+    // A version found by another installation before this rule is not published on its own either.
+    gh.push(REPO, 'v0.5.0', pluginFiles(REPO, { manifest: { version: '0.5.0' } }));
+    const old = await onTag(db, deps, { repoId: 77, fullName: REPO, installationId: 42420, tag: 'v0.5.0' }, T0);
+    await q('update versions set installation_id = 99990 where id = $1', [old.check]);
+    expect(await checkVersion(db, deps, old.check!)).toBe('ready');
+
+    // The author's own installation still publishes alone.
+    gh.push(REPO, 'v0.6.0', pluginFiles(REPO, { manifest: { version: '0.6.0' } }));
+    const own = await onTag(db, deps, { repoId: 77, fullName: REPO, installationId: 42420, tag: 'v0.6.0' }, T0);
+    expect(await checkVersion(db, deps, own.check!)).toBe('published');
+  });
+
   it('takes dev.escouade.* from the app’s repository alone, by its GitHub id, and refuses it to a fork (ESC-314)', async () => {
     const APP = 'guillaume-gagnaire/escouade';
     const FORK = 'sroux/escouade';

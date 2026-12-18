@@ -101,6 +101,15 @@ export function seedRepo(r) {
 
 export const repoOf = (fullName) => code.get(fullName);
 
+/** Moves a repository to another owner, as a transfer on GitHub does: same id, new name. */
+export function moveRepo(from, to) {
+  const r = code.get(from);
+  if (!r) return null;
+  code.delete(from);
+  code.set(to, r);
+  return r;
+}
+
 /** Answers what the App asks of the repositories; false if `path` is none of it. */
 export function serveRepos(req, res, { path, q, port, installations, json, redirect }) {
   const access = path.match(/^\/app\/installations\/(\d+)\/access_tokens$/);

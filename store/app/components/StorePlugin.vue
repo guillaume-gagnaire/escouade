@@ -101,6 +101,9 @@ async function copyRepo() {
       {{ words.plugin.removed(words.date(purgeOn(page.status.deletedAt))) }}
     </p>
     <p v-else-if="page.status?.unlisted" class="band" role="status">{{ words.plugin.unlisted }}</p>
+    <p v-if="page.status?.repoMovedAt && page.status.repoMovedTo" class="band" role="status">
+      {{ words.plugin.repoMoved(page.status.repoMovedTo, words.date(page.status.repoMovedAt)) }}
+    </p>
     <p v-if="page.status?.transferredAt && page.status.transferredFrom" class="band">
       {{ words.plugin.transferred(page.status.transferredFrom, words.date(page.status.transferredAt)) }}
     </p>

@@ -476,9 +476,10 @@ export async function checkVersion(db: Db, deps: Deps, id: number, now = () => n
     await note(db, `version.${state}`, { accountId: v.accountId }, { version: id, plugin: pluginId, sha256: file.sha256 });
     if (state === 'held') void announce({ kind: 'held', version: id });
     if (state === 'ready' && v.origin === 'webhook' && existing) {
-      // A transfer freezes the publications 7 days: the version waits for a click once the freeze is over.
+      // A transfer freezes the publications 7 days: the version waits for a click once the freeze is over. A tag read
+      // through an installation that is not its author's (a repository moved to other hands) never goes out alone.
       const frozen = !!existing.frozenUntil && existing.frozenUntil > now();
-      if (existing.autoPublish && !frozen && !existing.deletedAt) {
+      if (existing.autoPublish && !frozen && !existing.deletedAt && (await ownersInstallation(db, existing, v.installationId))) {
         await markPublished(db, id, now());
         await note(db, 'version.published', { accountId: v.accountId }, { version: id, plugin: pluginId, by: 'auto' });
         await tellAuthor(db, deps, v.accountId, 'auto-published', pluginId!, base.version!);
@@ -709,6 +710,25 @@ function ambiguousChecks(tag: string, folders: string[]): CheckResult[] {
 }
 
 /**
+ * Whether `installationId` is one of the plugin's owner: the plugin's own, or one their account is attached to. A
+ * repository moved to other hands on GitHub comes back through its new owner's installation; until they take the plugin
+ * over (« Reprendre », docs/STORE.md §2.2), nothing is made in the old owner's name from what it reads.
+ */
+async function ownersInstallation(
+  db: Db,
+  plugin: Pick<Plugin, 'accountId' | 'installationId'>,
+  installationId: number | null,
+): Promise<boolean> {
+  if (installationId === null || installationId === plugin.installationId) return true;
+  if (!plugin.accountId) return false;
+  const [held] = await db
+    .select({ id: accountInstallations.installationId })
+    .from(accountInstallations)
+    .where(and(eq(accountInstallations.accountId, plugin.accountId), eq(accountInstallations.installationId, installationId)));
+  return !!held;
+}
+
+/**
  * A tag pushed or released on a repository the App reads (webhooks `create`, `release`, `push` of a tag). On the
  * repository of a plugin of the store: a tag of a version published (or waiting) that now names another commit is
  * noted as moved, nothing else changes; a new tag becomes a version to check of the plugin whose folder it names, by
@@ -724,7 +744,8 @@ export async function onTag(
   const all = await db.select().from(plugins).where(eq(plugins.repoId, hook.repoId));
   const matched = pluginsOfTag(all, hook.tag);
   if (matched.length > 1) {
-    const live = matched.filter((p) => !p.deletedAt);
+    const live: Plugin[] = [];
+    for (const p of matched) if (!p.deletedAt && (await ownersInstallation(db, p, hook.installationId))) live.push(p);
     const first = live[0] ?? matched[0]!;
     const installationId = hook.installationId ?? first.installationId;
     if (!installationId) return {};
@@ -788,6 +809,17 @@ export async function onTag(
   if (known.length) {
     const moved = await noteMoved(db, deps, known, commit, now);
     return moved ? { moved } : {};
+  }
+  // A tag read through an installation its author does not hold makes no version in their name.
+  if (!(await ownersInstallation(db, plugin, hook.installationId))) {
+    await note(
+      db,
+      'version.tag_ignored',
+      { accountId: plugin.accountId },
+      { plugin: plugin.id, tag: hook.tag, installation: hook.installationId },
+      now,
+    );
+    return {};
   }
   // A tag whose version number is already taken goes through the checks all the same: they say why it is refused.
   const id = await insertVersion(db, {

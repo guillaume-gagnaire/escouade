@@ -5,7 +5,7 @@ import { eq } from 'drizzle-orm';
 import pg from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { accountInstallations, accounts, installationRepos, installations, installsDaily, plugins, versions } from '../../server/db/schema';
-import { applyWebhook, type Account } from '../../server/utils/accounts';
+import { applyWebhook, FREEZE_DAYS, type Account } from '../../server/utils/accounts';
 import {
   answerTransfer,
   askTransfer,
@@ -14,7 +14,6 @@ import {
   claimPlugin,
   deletePlugin,
   dismissVersion,
-  FREEZE_DAYS,
   pendingVersions,
   pluginDetail,
   pluginsInTheWay,

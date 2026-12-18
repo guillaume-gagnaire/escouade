@@ -3,7 +3,8 @@
 // and their repositories, the token's revocation), installs the App as GitHub does (with or without the store's
 // state), and signs the installation's webhook as GitHub does. The SMTP server keeps the mails it receives.
 // The repositories it installs on hold test plugins, served as the App reads them (tests/fake/repos.mjs);
-// `POST /_fake/tag` pushes a tag (a new one, or one moved; `extra` files, `manifest` fields) and sends its `create` webhook. What it saw is read at
+// `POST /_fake/tag` pushes a tag (a new one, or one moved; `extra` files, `manifest` fields) and sends its `create` webhook;
+// `POST /_fake/transfer` moves a repository to another owner's account and sends `repository.transferred`. What it saw is read at
 // /_fake/state.
 //
 //   FAKE_GITHUB_PORT, FAKE_SMTP_PORT: its ports; STORE_URL: the store, for the webhooks;
@@ -11,7 +12,7 @@
 import { createHash, createHmac, randomBytes, randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';
 import { SMTPServer } from 'smtp-server';
-import { pushTag, repoOf, seedRepo, serveRepos } from './repos.mjs';
+import { moveRepo, pushTag, repoOf, seedRepo, serveRepos } from './repos.mjs';
 
 const port = Number(process.env.FAKE_GITHUB_PORT ?? 3010);
 const smtpPort = Number(process.env.FAKE_SMTP_PORT ?? 3025);
@@ -199,6 +200,23 @@ const server = createServer(async (req, res) => {
       sender: { id: inst.account.id },
     });
     return json(res, 200, { sha });
+  }
+  if (path === '/_fake/transfer' && req.method === 'POST') {
+    // A repository moved to another owner: it leaves the installations of the one it was on, under its new name.
+    const b = JSON.parse((await body(req)) || '{}');
+    const inst = [...installations.values()].find((i) => i.repos.some((r) => r.full_name === b.repo));
+    const to = `${b.to}/${String(b.repo).split('/')[1]}`;
+    const repo = moveRepo(b.repo, to);
+    if (!repo || !inst) return json(res, 404, { message: 'Not Found' });
+    inst.repos = inst.repos.filter((r) => r.full_name !== b.repo);
+    const { repos: _r, ...installation } = inst;
+    await sendWebhook('repository', {
+      action: 'transferred',
+      repository: { id: repo.id, full_name: to, private: repo.private },
+      installation,
+      sender: { id: inst.account.id },
+    });
+    return json(res, 200, { repository: to });
   }
   if (path === '/_fake/state') return json(res, 200, { revoked, mails, exchanged });
   json(res, 404, { message: 'Not Found' });

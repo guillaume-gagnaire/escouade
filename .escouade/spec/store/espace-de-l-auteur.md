@@ -2,7 +2,7 @@
 title: "L'espace de l'auteur du store (/account)"
 subject: "store"
 sources: ["docs/STORE.md §2.2","design/store-account/INVENTAIRE.md","design/store-account/a-modal.png","store/app/components/StoreAccount.vue","store/app/components/StoreDialog.vue"]
-tickets: ["ESC-229","ESC-232","ESC-318"]
+tickets: ["ESC-229","ESC-232","ESC-318","ESC-929"]
 decisions: [28]
 compared: null
 ---
@@ -17,6 +17,11 @@ Détail des actions : `docs/STORE.md` §2.2 (il fait foi). Inventaire des états
 - Sous la liste, **l'App sur tes dépôts**.
 - À droite, **le compte seul** : avis par e-mail, « Applications connectées » (ESC-317, le MCP du store, entre l'e-mail et les données), Mes données (export, déconnexion, suppression du compte, refusée tant qu'il reste des plugins).
 - Sur un téléphone (≤ 720 px), une colonne : la colonne du compte passe sous la liste.
+
+## Le dépôt qui change de mains sur GitHub (ESC-929)
+
+- Dès que GitHub dit le dépôt d'un plugin transféré à un autre compte, et avant toute reprise : le plugin est gelé 7 jours, ses nouvelles étiquettes ne paraissent plus seules (« Publication » repasse à « Elles attendent ton clic »), son auteur reçoit un e-mail, et sa page publique dit « Son dépôt est passé à … sur GitHub le … ».
+- Une étiquette lue par une installation de l'App que l'auteur du plugin ne tient pas ne crée aucune version à son nom, même sans ce webhook ; une version trouvée ainsi ne paraît jamais seule. Le nouveau propriétaire reprend d'abord le plugin (« Reprendre »), ce qui pose le gel du transfert.
 
 ## La modale d'un plugin (ESC-318)
 

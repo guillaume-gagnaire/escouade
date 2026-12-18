@@ -437,6 +437,9 @@ export async function pluginPage(db: Db | null, dir: string, id: string) {
       deletedAt: plugin.deletedAt?.toISOString() ?? null,
       transferredAt: plugin.transferredAt?.toISOString() ?? null,
       transferredFrom: plugin.transferredFrom,
+      // Its repository moved to other hands on GitHub, not yet taken over on the store: its publications are frozen.
+      repoMovedAt: plugin.repoMovedAt?.toISOString() ?? null,
+      repoMovedTo: plugin.repoMovedAt ? plugin.repoFullName : null,
       sourceChangedAt: plugin.sourceChangedAt?.toISOString() ?? null,
       sourceFrom: plugin.sourceFrom,
     },
