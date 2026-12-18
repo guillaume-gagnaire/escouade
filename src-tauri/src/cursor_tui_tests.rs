@@ -345,6 +345,8 @@ async fn a_relay_left_by_an_app_that_stopped_goes_at_the_next_start_and_a_folder
     let rules = repo.join(".cursor").join("rules");
     std::fs::create_dir_all(&rules).unwrap();
     std::fs::write(rules.join("mine.mdc"), "x").unwrap();
+    // Its repository now carries agent settings of its own: the user trusts them (ESC-933).
+    h.core.trust_repo(&h.agent(&id).project_id, true).unwrap();
     h.core.set_agent_view(&id, true).await.unwrap();
     open_cursor(&h, &id, "fake-cursor-trust").await;
     let rule = rules.join("escouade-relais.mdc");
