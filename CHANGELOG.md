@@ -4,6 +4,14 @@ Les changements visibles d'Escouade, version par version. Les notes de la mise �
 
 Pour écrire une entrée : une ou deux phrases courtes, pour un lecteur humain. Ce qu'il voit ou peut faire de nouveau, et pourquoi c'est utile ; le détail (cas limites, réglages, noms de fichiers, outils, numéros de ticket) va dans la documentation, pas ici. Chaque entrée a sa traduction anglaise dans CHANGELOG.en.md, sous la même version et le même titre (`## [Unreleased]` pour `## [Non publié]`) : un test de la CI refuse une version sans elle.
 
+## [Non publié]
+
+- Sécurité : les plugins tournent sur wasmtime 50.0.5, qui corrige les avis publiés le 17 décembre (RUSTSEC-2026-0691, 0692 et 0693) ; leurs modules précompilés sont refaits une fois.
+- Plugins : la compilation d’un plugin en Rust ne prend plus que son propre paquet. Un plugin qui déclare un espace de travail avec d’autres paquets est refusé, et chaque paquet compilé passe par la liste relue du code natif.
+- Plugins : le démarrage d’un plugin a le même temps qu’un de ses tours, et ses tables et mémoires sont bornées avec sa mémoire ; au-delà, il est arrêté sans retenir un processeur ni la mémoire de l’app.
+- Sécurité : l’app n’installe une mise à jour que si sa signature nomme la version annoncée et le fichier téléchargé ; un fichier signé pour une autre version ou sous un autre nom est refusé.
+- Sécurité : une image qu’un message d’agent montre par un chemin vers une autre machine (un partage réseau) reste du texte, et un fichier envoyé par un tel chemin n’est pas lu. Windows aurait joint cette machine avec ton identité, sans un clic.
+
 ## [2.2.29] — 2026-12-17
 
 - Claude Code : un tour qui finit normalement n’est plus pris pour une erreur, avec la réponse de l’agent pour cause, dans une conversation comme dans un ticket. Si des actions n’ont pas pu être vérifiées et n’ont pas tourné, un avertissement ambre dit combien et « Reprendre » demande de les refaire ; un ticket se bloque avec cette raison. Merci à @OshOEz.

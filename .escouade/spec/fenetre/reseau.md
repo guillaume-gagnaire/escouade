@@ -2,7 +2,7 @@
 title: "Réseau : proxy et certificats"
 subject: "fenetre"
 sources: ["docs/security/audit-2026-11/rapport.md (branche ticket/esc-418), fiches SEC-07 et SEC-28","website/content/docs/fr/settings-network.md","crates/escouade-plugins/src/tls.rs","src-tauri/src/tls_tests.rs","docs/security/audit-2026-11/rapport.md, SEC-18 (recommandations appliquées, accord a-7 du 2026-11-21)","src-tauri/src/offline.rs","src-tauri/src/sentfiles.rs","docs/TEAM-SERVER.md §6.3 (branche release/2.3)","docs/security/audit-2026-11/rapport.md, fiches SEC-10 et SEC-14 (ESC-595)","src-tauri/src/proxysecret.rs","crates/escouade-updates/src/net.rs"]
-tickets: ["ESC-425","ESC-435","ESC-596","ESC-595"]
+tickets: ["ESC-425","ESC-435","ESC-596","ESC-595","ESC-969"]
 decisions: [154,214,306,302]
 compared: null
 ---
@@ -64,5 +64,6 @@ Réglages › Avancé › Réseau : le proxy HTTP(S), ses exclusions, et à qui 
 ## Les images distantes (ESC-596, audit SEC-18)
 
 - Une image distante (« Afficher l'image ») n'est jamais téléchargée depuis la machine ni le réseau local : une adresse écrite (`127.0.0.1`, `[::1]`, `10.…`, `192.168.…`, `169.254.…`), un nom de la machine (`localhost`), ou un nom que cette machine résout vers une telle adresse, même derrière un proxy (qui résoudrait lui-même). Chaque redirection est jugée de même. Le message : « Une image de cette machine ou du réseau local ne s'affiche pas ».
+- **Un chemin vers une autre machine n'est jamais lu** (ESC-930, ESC-969) : une image qu'un message d'agent montre par son chemin, et un fichier qu'un agent envoie (`SendUserFile`). Un chemin qui commence par deux séparateurs (`\\hôte\partage`, `//hôte/…`, `\\?\UNC\…`, `\\.\…`, aussi en `file://` ou en `%2F`) ou par `\??\` est refusé tel qu'il est écrit, avant toute question au disque : Windows joindrait cette machine, avec l'identité de l'utilisateur, sans un clic. L'image reste son texte (infobulle « Image d'une autre machine, non lue : <chemin> ») et la fenêtre ne demande rien au cœur ; le fichier envoyé dit « Fichier d'une autre machine, non lu », ne s'ouvre ni ne s'affiche dans son dossier. Le chemin Linux d'un agent sous WSL, que l'app convertit en `\\wsl.localhost\…`, reste lu. La même règle garde les fichiers de sortie, les plans, les ouvertures, les outils MCP, les fichiers que l'hôte lit pour un plugin (`fs/*`) : `escouade_base::paths::safe_origin`.
 - Le mot de passe du proxy reste dans les variables d'environnement des agents (`HTTPS_PROXY`) : leurs harness en ont besoin pour s'authentifier.
 - Sur la ligne 2.2, « Ne jamais sortir sans le proxy » ne s'impose pas encore par un poste géré : la liste des politiques est celle de la 2.3.

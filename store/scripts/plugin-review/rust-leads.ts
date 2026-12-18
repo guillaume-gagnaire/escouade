@@ -95,10 +95,18 @@ function sourceLeads(file: string, text: string): Lead[] {
 /** What a `Cargo.toml` of the plugin says that would run or come from elsewhere; the store refuses it all. */
 function manifestLeads(file: string, text: string): Lead[] {
   const out: Lead[] = [];
+  let section = '';
   text.split('\n').forEach((raw, i) => {
     const s = raw.replace(/#.*$/, '');
     const line = i + 1;
     const say = (kind: Lead['kind'], why: string) => out.push({ kind, file, line, text: cut(raw), why });
+    const header = /^\s*\[\[?\s*([^\]]+?)\s*\]\]?/.exec(s);
+    if (header) section = header[1]!.replace(/\s+/g, '');
+    // A plugin is one package (ESC-937): a workspace that names members would compile what the closed list does not read.
+    const members = /^\s*(?:workspace\s*\.\s*)?(default-members|members)\s*=\s*(.*)$/.exec(s);
+    const inWorkspace = section === 'workspace' || /^\s*workspace\s*\./.test(s);
+    if (!header && members && inWorkspace && !/^\[\s*\]\s*$/.test(members[2]!.trim()))
+      say('native', `\`workspace.${members[1]}\` : l’espace de travail nomme d’autres paquets, le store le refuse`);
     if (/^\s*proc-macro\s*=\s*true/.test(s)) say('native', 'macro procédurale : elle tourne en natif à la compilation');
     if (/^\s*build\s*=/.test(s)) say('native', 'script de compilation nommé par le manifeste');
     if (/^\s*\[\s*(?:target\..*\.)?build-dependencies/.test(s)) say('native', 'dépendances d’un script de compilation');

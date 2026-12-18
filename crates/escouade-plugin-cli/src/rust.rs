@@ -11,7 +11,8 @@
 //!   must be in `rust_native.json`, by name, version and checksum.
 //! - **The compilation**, in a copy of the plugin's folder, so that nothing around it counts (a workspace, a
 //!   `[patch.crates-io]` at the root of a repository, a `.cargo/config.toml`), with a `CARGO_HOME` of its own, `--locked`,
-//!   the profile of [`crate::canon::PROFILE`] and [`crate::canon`] as its `RUSTC_WRAPPER`.
+//!   the profile of [`crate::canon::PROFILE`] and [`crate::canon`] as its `RUSTC_WRAPPER`, of the plugin's package alone
+//!   (`-p`): a plugin is one package, and its `[workspace]` names no other (ESC-937).
 
 use crate::i18n::Lang;
 use crate::{canon, wasm};
@@ -143,6 +144,8 @@ pub enum Refusal {
     Config(String),
     /// A `[profile.*.package.*]` or a `build-override`, which the compilation cannot pass over.
     Profile(String),
+    /// A `[workspace]` that names members: its key. A plugin is one package (ESC-937).
+    Workspace(String),
 }
 
 /// How a crate runs in native.
@@ -241,6 +244,11 @@ impl Refusal {
                 lang,
                 "[{table}] n'est pas permis : le profil d'un module est imposé",
                 "[{table}] is not allowed: the profile of a module is imposed"
+            ),
+            Refusal::Workspace(key) => tr_in!(
+                lang,
+                "{key} n'est pas permis : un plugin est un seul paquet, le store ne compile que lui ([workspace] reste permis vide)",
+                "{key} is not allowed: a plugin is one package, the store compiles it alone ([workspace] stays allowed empty)"
             ),
         }
     }
@@ -750,17 +758,13 @@ pub fn check(folder: &Path, cargo_file: &str) -> Result<toml::Table, Refusal> {
     for deps in dependency_tables(&manifest) {
         check_dependencies(Some(deps), &dir, folder)?;
     }
-    if let Some(members) = table(&manifest, "workspace")
-        .and_then(|w| w.get("members"))
-        .and_then(toml::Value::as_array)
-    {
-        for member in members.iter().filter_map(toml::Value::as_str) {
-            if !stays_in(member, &dir, folder) {
-                return Err(Refusal::PathOutside(
-                    "workspace.members".into(),
-                    member.to_string(),
-                ));
-            }
+    // A plugin is one package (ESC-937). Members named by its `[workspace]` would be compiled by cargo beside it while
+    // being no dependency of it: the closed list would not read them. An empty `[workspace]` (the plugin stands alone,
+    // as the SDK's template has it) goes through.
+    for key in ["members", "default-members"] {
+        let named = table(&manifest, "workspace").and_then(|w| w.get(key));
+        if named.is_some_and(|v| v.as_array().is_none_or(|a| !a.is_empty())) {
+            return Err(Refusal::Workspace(format!("workspace.{key}")));
         }
     }
     let package = table(&manifest, "package");
@@ -814,7 +818,8 @@ pub fn check(folder: &Path, cargo_file: &str) -> Result<toml::Table, Refusal> {
 
 /// The rest of the closed list, on `cargo metadata`: what a package of the plugin holds, and every crate that would run
 /// in native, which are those with a build script, the procedural macros, and all that these two depend on. What
-/// compiles to the module runs in WASM alone: it needs no list.
+/// compiles to the module runs in WASM alone: it needs no list. It reads from every package of the workspace, not only
+/// from the root of the resolution: a package cargo would compile without the plugin naming it is read too (ESC-937).
 pub fn check_packages(
     metadata: &Value,
     lock: &toml::Table,
@@ -861,7 +866,12 @@ pub fn check_packages(
     let Some(start) = metadata["resolve"]["root"].as_str() else {
         return Err(Refusal::BadManifest("cargo metadata: no root".into()));
     };
-    let (mut seen, mut stack) = (HashSet::new(), vec![(start, false)]);
+    let mut stack = vec![(start, false)];
+    for key in ["workspace_members", "workspace_default_members"] {
+        let ids = metadata[key].as_array().into_iter().flatten();
+        stack.extend(ids.filter_map(Value::as_str).map(|id| (id, false)));
+    }
+    let mut seen = HashSet::new();
     while let Some((id, under)) = stack.pop() {
         if !seen.insert((id, under)) {
             continue;
@@ -1129,6 +1139,15 @@ pub fn build(
     let read: Value =
         serde_json::from_slice(&o.stdout).map_err(|e| Failure::Tools(e.to_string()))?;
     check_packages(&read, &lock, &src, &native_list())?;
+    // The plugin's package alone, named: nothing else of a workspace is compiled (ESC-937).
+    let root_id = read["resolve"]["root"].as_str().unwrap_or_default();
+    let package = read["packages"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find(|p| p["id"].as_str() == Some(root_id))
+        .and_then(|p| p["name"].as_str())
+        .ok_or_else(|| Failure::Refused(Refusal::BadManifest("no package.name".into())))?;
 
     let mut compile = command();
     compile
@@ -1139,6 +1158,8 @@ pub fn build(
             "--quiet",
             "--target",
             TARGET,
+            "-p",
+            package,
         ])
         .env("CARGO_TARGET_DIR", &target);
     let o = compile.output().map_err(tool)?;

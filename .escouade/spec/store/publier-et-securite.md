@@ -2,7 +2,7 @@
 title: "Publier sur le store, la sécurité des plugins et l'essai réel"
 subject: "store"
 sources: ["docs/STORE.md","store/server/utils/access.ts","website/content/docs/fr/plugins/publishing.md","website/content/docs/fr/plugins/security.md","store/server/utils/checks.ts","store/server/utils/folder.ts","store/shared/folder.ts","store/server/utils/submissions.ts","store/server/utils/builtin.ts","store/tests/unit/trial.test.ts","store/deploy/seccomp-bubblewrap.json","store/deploy/apparmor-bubblewrap","store/server/utils/readme.ts","store/app/components/StorePlugin.vue"]
-tickets: ["ESC-237","ESC-313","ESC-314","ESC-323","ESC-184","ESC-336","ESC-356","ESC-366","ESC-592","ESC-952","ESC-953"]
+tickets: ["ESC-237","ESC-313","ESC-314","ESC-323","ESC-184","ESC-336","ESC-356","ESC-366","ESC-592","ESC-952","ESC-953","ESC-969"]
 decisions: [21,25,43,72,86,91,301]
 compared: "2026-10-31T19:50:09+01:00"
 ---
@@ -62,7 +62,7 @@ Cette partie l'emporte sur ce qui précède pour le contrôle des binaires : la 
 - **Aucun plugin ne fournit plus de programme.** Le contrôle « Binaires » passe pour un `run.js`, un `run.wasm` ou un plugin sans programme. `run.command`, `run.windows`, `run.macos` et `run.linux` sont refusés à tout plugin, la première main comprise, chacun à son champ, avec la raison et le correctif. Le store ne lit plus les releases. Les versions publiées avant gardent leurs binaires, servis tels quels.
 - **Le contrôle « Compilation » compile un `run.wasm`**, une fois tous les autres contrôles passés. Il prend tous les fichiers du dossier dans l'archive figée, sans lien ni fichier spécial, et il compile deux fois, chaque fois dans un dossier neuf. Deux empreintes différentes refusent la version. Le module est gardé sous son SHA-256, noté dans `version.json` (`wasm`, avec `compiler` : `rust`, `target`, `canon`, `lock`), couvert par la signature, et servi comme celui d'un `run.js`.
 - **Les dépendances viennent de crates.io, dans une étape à part.** `escouade-plugin fetch` juge d'abord le dossier sans rien lancer, puis fait `cargo fetch --locked` avec réseau ; rien du plugin ne s'exécute dans cette étape. La compilation tourne ensuite sans réseau. Le réseau de cette étape n'est pas filtré par hôte : ce sont ces refus qui gardent cargo sur crates.io.
-- **Refusée, avec la raison** : tout ce qu'`escouade-plugin` refuse, dont un `build.rs` ou une macro hors de la liste relue, un `Cargo.lock` qui ne correspond pas, une erreur de compilation, ou le dépassement d'une limite.
+- **Refusée, avec la raison** : tout ce qu'`escouade-plugin` refuse, dont un `build.rs` ou une macro hors de la liste relue, un espace de travail qui nomme d'autres paquets (un plugin est un seul paquet), un `Cargo.lock` qui ne correspond pas, une erreur de compilation, ou le dépassement d'une limite.
 - **En attente en `error`, à relancer** : un réseau en panne, un compilateur absent, ou pas de bac à sable.
 - **Le bac à sable est bubblewrap**, en plus de la liste relue, qui reste la première défense. Une racine à part, sans Node ni le store ; nouveaux espaces de noms, nouvelle session, aucune variable du store, pas de `HOME`, un `/etc` vide, le seul dossier de la compilation. Un `include_bytes!` avec un chemin absolu ne trouve rien. La compilation n'a pas de réseau.
 - **Sans repli, et sans exception pour la première main.** Là où bubblewrap ne peut pas tourner, une version `run.wasm` attend, et le journal de démarrage le dit. `STORE_COMPILE_ISOLATION=none` n'est entendu que hors production.

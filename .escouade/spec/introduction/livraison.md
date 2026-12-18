@@ -1,8 +1,8 @@
 ---
 title: "Livraison et mises à jour"
 subject: "Introduction"
-sources: ["docs/SPEC.md",".github/workflows/release.yml",".github/workflows/discord.yml",".github/workflows/advisories.yml","scripts/beta-channel.mjs","scripts/release-sums.mjs","scripts/no-testing.mjs","docs/SECURITY-DEPENDENCIES.md","docs/security/audit-2026-11/rapport.md (SEC-04, SEC-16, SEC-18)","src-tauri/src/updates.rs","src-tauri/windows/installer-hooks.nsh","tests/e2e/fixture.ts","tests/e2e/update-guard.ts","docs/WHATS-UP.md","src/lib/whats-up.ts","public/whats-up/whats-up.js","PR 51 (OshOEz)"]
-tickets: ["ESC-374","ESC-380","ESC-533","ESC-543","ESC-594","ESC-699"]
+sources: ["docs/SPEC.md",".github/workflows/release.yml",".github/workflows/discord.yml",".github/workflows/advisories.yml","scripts/beta-channel.mjs","scripts/release-sums.mjs","scripts/no-testing.mjs","docs/SECURITY-DEPENDENCIES.md","docs/security/audit-2026-11/rapport.md (SEC-04, SEC-16, SEC-18)","src-tauri/src/updates.rs","src-tauri/windows/installer-hooks.nsh","tests/e2e/fixture.ts","tests/e2e/update-guard.ts","docs/WHATS-UP.md","src/lib/whats-up.ts","public/whats-up/whats-up.js","PR 51 (OshOEz)","scripts/release-signatures.mjs","src-tauri/src/updates.rs"]
+tickets: ["ESC-374","ESC-380","ESC-533","ESC-543","ESC-594","ESC-699","ESC-969"]
 decisions: [114,244,251,300,"what-s-up-fiches-en-francais-et-en-angla"]
 compared: null
 ---
@@ -137,6 +137,15 @@ Sur GitHub Actions :
 - **Les secrets Apple** ne sont donnés qu'à l'étape qui construit et signe l'app macOS, comme la clé des mises à jour et les secrets Azure ; plus rien ne les pose dans l'environnement du job. Le job ne sait que s'il y a un certificat (`APPLE_SIGNING`, `true` ou `false`) : avec, la construction signée par Developer ID et notarisée ; sans, la même construction que Windows et Linux, l'app macOS signée sur place. Les deux formes de l'étape restent pareilles (un test le vérifie).
 - **Les avis des dépendances** (`advisories.yml`) : l'app échoue sur tout avis, le store et le site sur un avis élevé ou critique (`npm audit --omit=dev --audit-level=high`), leurs avis faibles et moyens restant dits dans le run. Les délais de correction sont dans `docs/SECURITY-DEPENDENCIES.md` : 7 jours pour un avis élevé ou critique.
 - **Trois variables lues par l'app** : `ESCOUADE_TERM_TRACE` (les temps des terminaux au journal) n'est lue que par un build de développement ; `ESCOUADE_ORT_DYLIB` (une autre bibliothèque ONNX Runtime) que par un build qui a la fonction `ort-dynamic`, que la release n'a pas ; `ESCOUADE_JAVY` reste lue partout, l'image du store nommant ainsi sa Javy (voir *Les programmes JS/TS des plugins*).
+
+## Une mise à jour est l'app, pour la version annoncée (ESC-936, report ESC-969)
+
+La signature de l'updater (minisign, la clé de `plugins.updater.pubkey`) couvre les octets de l'installeur, pas ce que dit `latest.json` ou `beta.json`. Une signature valide dit donc qui a signé, pas quel fichier ni pour quelle version. Deux règles les lient :
+
+- **L'app** (`plugins.updater.requireSignedVersion: true`, `src-tauri/tauri.conf.json`) : le plugin refuse une signature qui ne porte pas de version, ou une autre que celle qu'annonce `latest.json` ou `beta.json`. Après le téléchargement, `updates.rs` (`signed_for`) relit le commentaire de confiance une fois la signature vérifiée : la version annoncée, et le nom du fichier téléchargé (le dernier segment de son lien ; pour l'archive macOS, aussi `Escouade.app.tar.gz`, le nom que signe le bundler avant que la release ne la renomme). Sinon, le téléchargement échoue avec la raison, et rien n'est gardé ni installé.
+- **La release** (`scripts/release-signatures.mjs`, dans le job `publish`, avant de publier) : chaque signature de `latest.json` porte la version du tag et nomme le fichier de son lien ; chaque `.sig` de l'app porte la version du tag ; un `.sig` d'un autre programme signé de la même clé n'en porte jamais. Chaque `beta.json` est vérifié de même, pour la version qu'il annonce, avant d'être déposé. Testé par `scripts/workflows-signatures.test.ts`, dont un essai sur les fichiers publiés de la 2.2.29.
+
+Les signatures de l'app publiées portent déjà leur version et leur fichier (le bundler de Tauri les écrit) : une 2.2.29, qui ne demande pas la version, prend la 2.2.30 comme avant ; une 2.2.30 prend la 2.2.31 que signe le même workflow, et les bêtas de la 2.3 sur le canal bêta.
 
 ## La fenêtre des nouveautés : What's up ? (PR 51, ESC-699)
 

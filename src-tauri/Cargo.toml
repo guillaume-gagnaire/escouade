@@ -49,6 +49,8 @@ notify = "8"
 rusqlite = { version = "0.41", features = ["bundled"] }
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "rustls-tls-native-roots", "json"] }
 base64 = "0.23"
+# The signature of an update read again once it holds: the version and the file it was signed for (`updates::signed_for`).
+minisign-verify = "0.3"
 # The captures of `capture_browser` (ESC-670): decoded, reduced and written in JPEG, 600 KB at most.
 image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
 log = "0.4"
@@ -241,6 +243,9 @@ opt-level = 3
 strip = true
 
 [dev-dependencies]
+# The minisign signatures of the updates tests, made with a key of their own (`updates/test_key.rs`): never a real one.
+blake2 = "0.10"
+ring = "0.17"
 # The WAV files of the tests of the voice.
 hound = "3.5"
 # Each test process's temporary folder of its own, given before `main` (`src/test_tmp.rs`).
@@ -257,7 +262,7 @@ escouade-model = { path = "../crates/escouade-model", features = ["testing"] }
 # The harnesses as the tests have them: no program of the machine found, no keychain read (`locate`, `signin`).
 escouade-engines = { path = "../crates/escouade-engines", features = ["testing"] }
 # The modules and the archives the tests of the plugins make by hand (those that stay here: a `core`, the fake services).
-wasmtime = { version = "=50.0.4", default-features = false, features = ["cranelift", "runtime", "std", "parallel-compilation", "call-hook"] }
+wasmtime = { version = "=50.0.5", default-features = false, features = ["cranelift", "runtime", "std", "parallel-compilation", "call-hook"] }
 flate2 = "1"
 tar = { version = "0.4", default-features = false }
 # The host as the tests start it (the secrets in memory, the runtime of the workspace's plugins, the fake isola).

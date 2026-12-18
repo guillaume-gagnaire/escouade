@@ -4,6 +4,14 @@ Escouade's visible changes, version by version, in English. The notes of each Gi
 
 To write an entry: one or two short sentences, for a human reader. What they can now see or do, and why it helps; the details (edge cases, settings, file names, tools, ticket numbers) go in the documentation, not here. Each entry of CHANGELOG.md has its English one here, under the same version and the same heading (`## [Unreleased]` for `## [Non publié]`).
 
+## [Unreleased]
+
+- Security: plugins run on wasmtime 50.0.5, which fixes the advisories published on December 17 (RUSTSEC-2026-0691, 0692 and 0693); their precompiled modules are made again once.
+- Plugins: compiling a plugin in Rust now takes its own package alone. A plugin that declares a workspace with other packages is refused, and every package compiled goes through the reviewed list of native code.
+- Plugins: starting a plugin gets the same time as one of its turns, and its tables and memories are bounded along with its memory; past them, it is stopped without holding on to a processor or the app’s memory.
+- Security: the app installs an update only if its signature names the version announced and the file downloaded; a file signed for another version or under another name is refused.
+- Security: an image an agent’s message shows by a path to another machine (a network share) stays text, and a file sent by such a path is not read. Windows would have reached that machine with your identity, without a click.
+
 ## [2.2.29] — 2026-12-17
 
 - Claude Code: a turn that ends normally is no longer taken for an error, with the agent’s reply as its cause, in a conversation or in a ticket. If some actions couldn’t be checked and didn’t run, an amber notice says how many and “Resume” asks for them again; a ticket is blocked with that reason. Thanks to @OshOEz.

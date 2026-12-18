@@ -8,20 +8,27 @@
 
 use super::fake_server::{closed_port, hangs_up, Reply, Server};
 use super::net::{self, Network};
+use super::test_key::TestKey;
 use super::*;
 use crate::model::Settings;
 use serde_json::json;
+use std::sync::LazyLock;
 use tauri::test::MockRuntime;
 
-/// The public key of a key pair made for these tests (`tauri signer generate`, no password): the
-/// private key is not kept anywhere.
-const PUBKEY: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDlBNTU1OUUxRDYzNzRENTcKUldSWFRUZlc0VmxWbWw1ZjRUWWVadEZ1bnZPVkVUODhFcTA0YjBCcmJlT01qSUFjQWpBdWlZeEcK";
+/// A key made by these tests at each run (`test_key`): never a real one.
+static KEY: LazyLock<TestKey> = LazyLock::new(TestKey::new);
 
-/// What the fake installer holds, and its signature (`tauri signer sign --app-version 99.0.0`,
-/// the content of the `.sig` file): the plugin checks them, so a download that returns anything else
-/// fails.
+/// What the fake installer holds: the plugin checks its signature, so a download that returns
+/// anything else fails.
 const INSTALLER: &[u8] = b"escouade-test-installer";
-const SIGNATURE: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSWFRUZlc0VmxWbXJJRzcrRnRJVWQycFB1UFJWTmhxNW94ejNGWHN3UlI5UnNrK21TV2IxaEpSVHN0eUM1djhoak9qT3JCYWhRcUlCTkJUOE9ERW51RldhaWZrTnRnTGdnPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzkyMDgxMTYwCWZpbGU6aW5zdGFsbGVyLmJpbgl2ZXJzaW9uOjk5LjAuMApGcjdMdG9najJ4YlRQSU1KRVAwRkVDb3BJbW9RRlNFdGE1UWx3ZGZoY2NZcXBsWHczU0JUeGpPNm1mT3Q2Q0c5LzRtVUQ0blJlTWQ0R3N3bE45REhBUT09Cg==";
+
+/// The name the installer is signed under: the last part of its link (`SETUP`), as for the app's.
+const SIGNED_AS: &str = "app-setup.exe";
+
+/// The installer's signature as latest.json carries it: for `NEW`, under its own name.
+fn signature() -> String {
+    KEY.sign(INSTALLER, SIGNED_AS, Some(NEW))
+}
 
 /// The version the signature was made for, and the fake latest.json announces.
 const NEW: &str = "99.0.0";
@@ -32,7 +39,12 @@ const SETUP: &str = "/me/app/releases/download/v99.0.0/app-setup.exe";
 /// A latest.json that gives `url` for every platform the app is released for, so that these tests
 /// run the same on Windows, macOS and Linux.
 fn manifest(version: &str, url: &str) -> serde_json::Value {
-    let platform = json!({ "signature": SIGNATURE, "url": url });
+    manifest_signed(version, url, &signature())
+}
+
+/// A latest.json as `manifest` makes one, each platform with `signature`.
+fn manifest_signed(version: &str, url: &str, signature: &str) -> serde_json::Value {
+    let platform = json!({ "signature": signature, "url": url });
     let platforms: serde_json::Map<String, serde_json::Value> = [
         "windows-x86_64",
         "windows-aarch64",
@@ -69,8 +81,11 @@ fn app(endpoints: &[String]) -> tauri::App<MockRuntime> {
     context.config_mut().plugins.0.insert(
         "updater".into(),
         json!({
-            "pubkey": PUBKEY,
+            "pubkey": KEY.public(),
             "endpoints": endpoints,
+            // As the app ships it (src-tauri/tauri.conf.json): these tests check what it does.
+            // Absent, the plugin's default is false.
+            "requireSignedVersion": shipped_updater()["requireSignedVersion"].as_bool().unwrap_or(false),
             "dangerousInsecureTransportProtocol": true,
         }),
     );
@@ -859,6 +874,66 @@ async fn a_download_that_goes_through_is_checked_by_the_plugin_and_kept() {
     assert_eq!(rig.updates.ready().unwrap().version, NEW);
     assert_eq!(rig.origin.hits(SETUP).len(), 1);
     assert_eq!(rig.origin.hits(LATEST).len(), 1);
+}
+
+// ---------- the update is the app, for the version announced ----------
+
+/// `plugins.updater` of the app's configuration, as it ships (src-tauri/tauri.conf.json).
+fn shipped_updater() -> serde_json::Value {
+    let conf: serde_json::Value =
+        serde_json::from_str(include_str!("../../tauri.conf.json")).unwrap();
+    conf["plugins"]["updater"].clone()
+}
+
+/// What a download of the installer signed with `signature` comes to, latest.json announcing `NEW`.
+async fn download_signed(signature: &str) -> (Rig, Downloaded) {
+    let rig = Rig::new().await;
+    let latest = manifest_signed(NEW, &rig.origin.url(SETUP), signature);
+    rig.origin
+        .script(LATEST, vec![Reply::json(200, &latest.to_string())]);
+    let found = rig.found(&rig.checker(None)).await;
+    let downloaded = rig.downloaded(&found, true).await;
+    (rig, downloaded)
+}
+
+#[test]
+fn the_app_wants_its_updates_signed_for_the_version_announced() {
+    assert_eq!(shipped_updater()["requireSignedVersion"], json!(true));
+}
+
+#[tokio::test]
+async fn a_file_signed_without_a_version_is_not_taken_for_the_app() {
+    // A file signed without a version, by the same key, is never installed in place of the app,
+    // whatever version latest.json announces.
+    let (rig, downloaded) = download_signed(&KEY.sign(INSTALLER, SIGNED_AS, None)).await;
+    let t = failed(downloaded);
+    assert!(t.message.contains("version"), "{}", t.message);
+    assert!(rig.updates.ready().is_none());
+}
+
+#[tokio::test]
+async fn an_installer_signed_for_another_version_is_refused() {
+    let (rig, downloaded) = download_signed(&KEY.sign(INSTALLER, SIGNED_AS, Some("98.0.0"))).await;
+    let t = failed(downloaded);
+    assert!(t.message.contains("98.0.0"), "{}", t.message);
+    assert!(rig.updates.ready().is_none());
+}
+
+#[tokio::test]
+async fn a_file_signed_under_another_name_than_the_one_downloaded_is_refused() {
+    let other = "app-99.0.0-other.exe";
+    let (rig, downloaded) = download_signed(&KEY.sign(INSTALLER, other, Some(NEW))).await;
+    let t = failed(downloaded);
+    assert!(t.message.contains(other), "{}", t.message);
+    assert!(t.message.contains(SIGNED_AS), "{}", t.message);
+    assert!(rig.updates.ready().is_none());
+}
+
+#[tokio::test]
+async fn the_installer_signed_for_its_version_and_under_its_name_is_kept() {
+    let (rig, downloaded) = download_signed(&signature()).await;
+    assert_eq!(downloaded, Downloaded::Ready);
+    assert_eq!(rig.updates.ready().unwrap().version, NEW);
 }
 
 // ---------- who the app says it is ----------

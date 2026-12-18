@@ -420,15 +420,13 @@ pub(super) fn open_file(
 /// `open_file`, whatever the length of the file: the other files of a ticket (`files`) have the
 /// limit of the settings, checked by their caller.
 pub(super) fn open_within(raw: &str, within: Option<&Path>) -> Result<(File, u64), ToolError> {
-    let is_slash = |c: char| c == '/' || c == '\\';
-    let mut start = raw.chars();
-    if let (Some(a), Some(b)) = (start.next(), start.next()) {
-        if is_slash(a) && is_slash(b) {
-            return Err(failed(tr!(
-                "Un chemin réseau ou de périphérique (qui commence par deux barres) n’est pas accepté : donne le chemin d’un fichier local.",
-                "A network or device path (one that starts with two slashes) isn’t accepted: give the path of a local file."
-            )));
-        }
+    // The rule of every path an agent writes (`safe_origin`): Windows would join another machine with the user's
+    // credentials before the file is even found.
+    if !escouade_base::paths::safe_origin(raw) {
+        return Err(failed(tr!(
+            "Un chemin réseau ou de périphérique (qui commence par deux barres) n’est pas accepté : donne le chemin d’un fichier local.",
+            "A network or device path (one that starts with two slashes) isn’t accepted: give the path of a local file."
+        )));
     }
     let path = Path::new(raw);
     if !path.is_absolute() {

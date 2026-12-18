@@ -3,19 +3,25 @@
 
 use std::path::{Path, PathBuf};
 
-/// A path, as Claude Code's frames tell it, that does not lead to another machine: Windows opens a
-/// UNC path (`\\server\share\…`), a verbatim one (`\\?\UNC\…`) or a device (`\\.\…`) over the
-/// network, and sends the credentials of the user along. False for any path that starts with two
-/// separators, whatever their kind (`\\`, `//`, `\/`, `/\`) and whatever the platform this runs on
-/// (the same text is on its way to another one, and a Linux path never begins so). True for
-/// everything else, the empty path and a relative one included: they reach no other machine.
+/// A path, as Claude Code's frames or an agent's text tell it, that does not lead to another machine:
+/// Windows opens a UNC path (`\\server\share\…`), a verbatim one (`\\?\UNC\…`), a device
+/// (`\\.\…`) or a path of its object manager (`\??\UNC\…`) over the network, and sends the
+/// credentials of the user along. False for any path that starts with two separators, whatever their
+/// kind (`\\`, `//`, `\/`, `/\`), or with `\??\`, whatever the platform this runs on (the same
+/// text is on its way to another one, and a Linux path never begins so). True for everything else,
+/// the empty path and a relative one included: they reach no other machine.
 ///
 /// It is asked of the path as the frames say it, before any conversion: the path of a `claude`
 /// under WSL (`/tmp/claude/…`) is turned into `\\wsl.localhost\<distribution>\…` by our own
 /// `Wsl::windows_path`, which is a path to a machine we started, of a path already accepted here.
 pub fn safe_origin(path: &str) -> bool {
+    let sep = |c: Option<char>| matches!(c, Some('\\' | '/'));
     let mut chars = path.chars();
-    !(matches!(chars.next(), Some('\\' | '/')) && matches!(chars.next(), Some('\\' | '/')))
+    let (first, second) = (chars.next(), chars.next());
+    if sep(first) && sep(second) {
+        return false;
+    }
+    !(sep(first) && second == Some('?') && chars.next() == Some('?') && sep(chars.next()))
 }
 
 /// Refused: `rel` leads out of the folder it is asked inside of.
@@ -155,6 +161,10 @@ mod tests {
             r"\\",
             "//",
             r"\\wsl.localhost\Ubuntu\tmp\claude\tasks\b1.output",
+            // A path of Windows' object manager: its `UNC` reaches a share as `\\` does.
+            r"\??\UNC\server\share\tasks\b1.output",
+            r"\??\C:\Users\x\tasks\b1.output",
+            "/??/UNC/server/share/tasks/b1.output",
         ] {
             assert!(!safe_origin(refused), "{refused:?}");
         }

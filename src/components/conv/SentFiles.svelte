@@ -128,6 +128,8 @@
                 <span class="warn" use:tip={t('conv.sent.missingHint')}>{t('conv.sent.missing')}</span>
               {:else if v.state === 'fenced'}
                 <span class="warn"><Icon name="lock" size={11} />{t('conv.sent.fenced')}</span>
+              {:else if v.state === 'network'}
+                <span class="warn">{t('conv.sent.network')}</span>
               {:else}
                 {#if v.size != null}<span class="size">{fSize(v.size)}</span>{/if}
                 {#if v.big}<span>· {t('conv.sent.big')}</span>{/if}

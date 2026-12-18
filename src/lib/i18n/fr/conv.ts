@@ -183,6 +183,8 @@ export default {
     missing: 'Fichier introuvable',
     missingHint: 'Effacé ou déplacé depuis son envoi',
     fenced: 'Fichier d’un projet privé, non affiché',
+    /** A file an agent sends by a path to another machine: never read (Windows would join that machine with the user’s credentials). */
+    network: 'Fichier d’une autre machine, non lu',
     big: 'Image trop lourde pour l’aperçu',
     loading: 'Chargement…',
     /** A thumbnail, as a button: it opens the viewer. */
@@ -210,6 +212,8 @@ export default {
     thumb: 'Image {n} sur {count} : {name}',
     /** An image of a message, by a path the agent wrote, that cannot be shown. */
     imageMissing: 'Image introuvable : {src}',
+    /** An image of a message by a path to another machine: never read, its text alone. */
+    imageOtherMachine: 'Image d’une autre machine, non lue : {src}',
     /** An image of the web in a message: not loaded until asked (its address could carry a secret out). */
     remoteOf: 'image de {host}',
     remoteShow: 'Afficher l’image',

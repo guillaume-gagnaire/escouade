@@ -74,10 +74,11 @@ describe('SentFiles', () => {
   });
 
   it('says a file gone, one of a private project, an image too heavy, without actions on what is not there', async () => {
-    show({ files: ['C:/w/gone.pdf', 'D:/secret/x.png', 'C:/w/huge.png'] }, [
+    show({ files: ['C:/w/gone.pdf', 'D:/secret/x.png', 'C:/w/huge.png', '//server/share/y.png'] }, [
       { name: 'gone.pdf', kind: 'file', state: 'missing' },
       { name: 'x.png', kind: 'file', state: 'fenced' },
       { name: 'huge.png', kind: 'file', state: 'ok', size: 12 * 1024 * 1024, big: true },
+      { name: 'y.png', kind: 'file', state: 'network' },
     ]);
     await waitFor(() => expect(screen.getByText('Fichier introuvable')).toBeInTheDocument());
     expect(screen.getByText('Fichier d’un projet privé, non affiché')).toBeInTheDocument();
@@ -85,6 +86,10 @@ describe('SentFiles', () => {
     expect(screen.queryByRole('button', { name: 'Ouvrir gone.pdf' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Ouvrir x.png' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Ouvrir huge.png' })).toBeInTheDocument();
+    // A file on another machine: never read, nothing to open nor to show in its folder.
+    expect(screen.getByText('Fichier d’une autre machine, non lu')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Ouvrir y.png' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Afficher y.png dans le dossier' })).not.toBeInTheDocument();
     expect(screen.queryByRole('img')).not.toBeInTheDocument();
   });
 
