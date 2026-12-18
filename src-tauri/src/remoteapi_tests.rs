@@ -2720,12 +2720,14 @@ async fn a_line_of_three(
 }
 
 /// ESC-892: a device that forgets the server of itself (`Unpair` with its own token, « Oublier ce serveur », an espace
-/// removed in the app) goes alone. The devices paired from it stay, the one it paired now paired from what paired it
-/// (here nothing); the revoked journal holds it alone.
+/// removed in the app) goes alone: the devices paired from it stay paired, and the revoked journal holds it alone.
+/// SR8G-01: they stay of its line: their `paired_by` still names it, and the list shows it, gone (`leftAt`).
 #[tokio::test(flavor = "multi_thread")]
-async fn a_device_that_forgets_the_server_goes_alone_and_the_devices_paired_from_it_stay() {
+async fn a_device_that_forgets_the_server_goes_alone_and_the_devices_paired_from_it_stay_of_its_line(
+) {
     let (_dir, h, api, token) = served("remote-unpair-alone").await;
     let (phone, tablet, tablet_token, laptop, laptop_token) = a_line_of_three(&api, &h).await;
+    let (_, owner_token) = api.devices().add("PC du propriétaire").unwrap();
     let ws = open(api.addr(), proto::PATH, None, None).await.unwrap();
     let mut c = Client {
         ws,
@@ -2742,12 +2744,12 @@ async fn a_device_that_forgets_the_server_goes_alone_and_the_devices_paired_from
     assert!(!api.devices().holds(&phone));
     let left = api.devices().list();
     let names: Vec<&str> = left.iter().map(|d| d.name.as_str()).collect();
-    assert_eq!(names, ["Tablette", "Portable"]);
+    assert_eq!(names, ["Tablette", "Portable", "PC du propriétaire"]);
     let of = |id: &str| left.iter().find(|d| d.id == id).unwrap().clone();
     assert_eq!(
-        of(&tablet.id).paired_by,
-        None,
-        "the tablet is paired from nothing now"
+        of(&tablet.id).paired_by.as_deref(),
+        Some(phone.as_str()),
+        "the tablet is still born of the phone gone"
     );
     assert_eq!(
         of(&laptop.id).paired_by.as_deref(),
@@ -2767,20 +2769,108 @@ async fn a_device_that_forgets_the_server_goes_alone_and_the_devices_paired_from
     )
     .unwrap();
     assert_eq!(traces.len(), 1, "{traces:?}");
+    // What the window lists: the phone gone too, said so, for the devices born of it.
+    let mut owner = Client::connect(&api, &owner_token).await;
+    let listed = owner.ok("remote_devices", json!({})).await;
+    let gone = listed
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|d| d["id"] == json!(phone))
+        .cloned()
+        .expect("the phone gone is listed for the devices born of it");
+    assert_eq!(gone["name"], json!("Téléphone"));
+    assert!(gone["leftAt"].is_i64(), "{gone}");
+    // Gone, it connects no more, whatever the list says.
+    let (_, refused) = Client::hello(&api, VERSION, &token).await;
+    assert_eq!(code_of(&refused), Some(codes::TOKEN), "{refused:?}");
     h.stop();
 }
 
-/// ESC-892: the device left keeps the devices it paired under what paired it.
+/// SR8G-01: the cascade holds when a device leaves of itself first. Revoking it then (the window, the console) takes
+/// the devices born of it, their connections closed; and so does revoking what paired it.
 #[tokio::test(flavor = "multi_thread")]
-async fn a_device_that_leaves_hands_the_devices_it_paired_to_what_paired_it() {
-    let (_dir, h, api, _token) = served("remote-leave-above").await;
-    let (phone, tablet, _, laptop, _) = a_line_of_three(&api, &h).await;
+async fn a_device_gone_of_itself_still_takes_with_its_revocation_the_devices_born_of_it() {
+    let (_dir, h, api, _token) = served("remote-leave-cascade").await;
+    let (phone, tablet, tablet_token, laptop, laptop_token) = a_line_of_three(&api, &h).await;
+    let (_, owner_token) = api.devices().add("PC du propriétaire").unwrap();
+    // The tablet leaves of itself: the laptop stays, born of it.
     let gone = api.devices().leave(&tablet.id, Some("Tablette")).unwrap();
     assert_eq!(gone.map(|d| d.name).as_deref(), Some("Tablette"));
-    let laptop = api.devices().get(&laptop.id).expect("the laptop stays");
-    assert_eq!(laptop.paired_by.as_deref(), Some(phone.as_str()));
-    assert!(api.devices().holds(&phone));
+    assert_eq!(
+        api.devices()
+            .get(&laptop.id)
+            .expect("the laptop stays")
+            .paired_by
+            .as_deref(),
+        Some(tablet.id.as_str())
+    );
+    assert_eq!(
+        api.devices()
+            .born_of(&phone)
+            .into_iter()
+            .map(|d| d.name)
+            .collect::<Vec<_>>(),
+        ["Portable"],
+        "the phone's line goes through the tablet gone"
+    );
     assert!(api.devices().leave("nobody", None).unwrap().is_none());
+    // The tablet revoked, gone already: the laptop goes, its connection closed.
+    let mut connected = Client::connect(&api, &laptop_token).await;
+    assert!(api.revoke(&tablet.id).unwrap());
+    assert!(
+        connected.closed().await,
+        "a device born of one gone of itself stays connected"
+    );
+    let (_, refused) = Client::hello(&api, VERSION, &laptop_token).await;
+    assert_eq!(code_of(&refused), Some(codes::TOKEN), "{refused:?}");
+    assert!(api.devices().revoked(&laptop_token).is_some());
+    assert!(api.devices().revoked(&tablet_token).is_some());
+    // Its line is over: the tablet is listed no more.
+    let mut owner = Client::connect(&api, &owner_token).await;
+    let listed = owner.ok("remote_devices", json!({})).await;
+    let names: Vec<&str> = listed
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|d| d["name"].as_str())
+        .collect();
+    assert_eq!(names, ["Téléphone", "PC du propriétaire"]);
+    h.stop();
+}
+
+/// SR8G-01: revoked from above (what paired the device gone), the cascade goes through it.
+#[tokio::test(flavor = "multi_thread")]
+async fn revoking_what_paired_a_device_gone_of_itself_takes_the_devices_born_of_it() {
+    let (_dir, h, api, token) = served("remote-leave-above").await;
+    let (phone, tablet, _, laptop, laptop_token) = a_line_of_three(&api, &h).await;
+    api.devices().leave(&tablet.id, Some("Tablette")).unwrap();
+    assert!(api.devices().holds(&laptop.id));
+    assert!(api.revoke(&phone).unwrap());
+    for presented in [&token, &laptop_token] {
+        let (_, refused) = Client::hello(&api, VERSION, presented).await;
+        assert_eq!(code_of(&refused), Some(codes::TOKEN), "{refused:?}");
+    }
+    assert!(api.devices().list().is_empty());
+    assert!(
+        api.devices().shown().is_empty(),
+        "no line left: nothing gone is listed"
+    );
+    h.stop();
+}
+
+/// SR8G-01: a device gone of itself with nothing born of it is not listed: only a line keeps it.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_device_gone_of_itself_with_nothing_born_of_it_is_not_listed() {
+    let (_dir, h, api, _token) = served("remote-leave-alone").await;
+    let (_phone, _tablet, _, laptop, _) = a_line_of_three(&api, &h).await;
+    api.devices().leave(&laptop.id, Some("Portable")).unwrap();
+    let shown: Vec<String> = api.devices().shown().into_iter().map(|d| d.name).collect();
+    assert_eq!(shown, ["Téléphone", "Tablette"]);
+    // Read again by another process: the same.
+    let devices = remoteapi::devices::Devices::load(&h.core.data, h.core.secrets.clone());
+    let shown: Vec<String> = devices.shown().into_iter().map(|d| d.name).collect();
+    assert_eq!(shown, ["Téléphone", "Tablette"]);
     h.stop();
 }
 
@@ -2812,8 +2902,8 @@ async fn revoked_by_another_device_a_device_still_takes_the_devices_paired_from_
     h.stop();
 }
 
-/// ESC-892: a loop in `paired_by` (a file written by hand, or of before) does not stop a device leaving: the devices
-/// it paired stay, paired from nothing rather than from themselves or from one born of the device gone.
+/// ESC-892: a loop in `paired_by` (a file written by hand, or of before) does not stop a device leaving, nor its line
+/// being revoked: the walk stops at the loop.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_loop_in_paired_by_does_not_stop_a_device_leaving() {
     let (_dir, h, api, _token) = served("remote-leave-loop").await;
@@ -2833,10 +2923,10 @@ async fn a_loop_in_paired_by_does_not_stop_a_device_leaving() {
     );
     let gone = devices.leave(&phone, Some("Téléphone")).unwrap();
     assert_eq!(gone.map(|d| d.id), Some(phone.clone()));
-    let tablet = devices.get(&tablet.id).expect("the tablet stays");
-    assert_eq!(tablet.paired_by, None);
-    let laptop = devices.get(&laptop.id).expect("the laptop stays");
-    assert_eq!(laptop.paired_by.as_deref(), Some(tablet.id.as_str()));
+    let tablet_now = devices.get(&tablet.id).expect("the tablet stays");
+    assert_eq!(tablet_now.paired_by.as_deref(), Some(phone.as_str()));
+    let laptop_now = devices.get(&laptop.id).expect("the laptop stays");
+    assert_eq!(laptop_now.paired_by.as_deref(), Some(tablet.id.as_str()));
     // A device said paired from itself leaves as well.
     let mut all: Vec<serde_json::Value> =
         serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
@@ -2854,6 +2944,9 @@ async fn a_loop_in_paired_by_does_not_stop_a_device_leaving() {
             .collect::<Vec<_>>(),
         ["Tablette"]
     );
+    // The phone gone revoked: its line, through the loop, ends.
+    assert!(devices.revoke(&phone).unwrap());
+    assert!(devices.list().is_empty());
     h.stop();
 }
 
@@ -6008,5 +6101,125 @@ async fn an_account_removed_at_a_distance_is_purged_only_when_the_client_asks_an
         .accounts
         .iter()
         .all(|a| !["absent", "non", "dehors"].contains(&a.id.as_str())));
+    h.stop();
+}
+
+// ---------- HSTS, a phone's folders (SR8G-07) ----------
+
+/// On: the page served at a declared name (https, behind a proxy or by the server's own certificate) tells the browser
+/// to come back in https alone (`Strict-Transport-Security`); on the loopback, in http, it does not.
+#[tokio::test(flavor = "multi_thread")]
+async fn on_the_page_of_a_declared_name_asks_https_from_now_on_and_the_loopback_s_does_not() {
+    let (_dir, _h, api, _token) = served("remote-page-hsts").await;
+    api.allow_hosts(vec!["escouade.example.org".to_string()]);
+    api.serve_page(Some(test_page()));
+    let named = raw_answer(
+        &api,
+        Via::Loopback,
+        "GET / HTTP/1.1\r\nHost: escouade.example.org\r\n\r\n",
+    )
+    .await
+    .expect("an answer");
+    assert_eq!(named.status, 200);
+    let hsts = named
+        .header("strict-transport-security")
+        .expect("HSTS on the declared name");
+    assert!(hsts.starts_with("max-age="), "{hsts}");
+    let age: u64 = hsts["max-age=".len()..]
+        .split(';')
+        .next()
+        .unwrap()
+        .parse()
+        .unwrap();
+    assert!(age >= 180 * 24 * 3600, "{hsts}");
+    // Its refusals too: the browser learns it whatever it asked.
+    let refused = raw_answer(
+        &api,
+        Via::Loopback,
+        "POST / HTTP/1.1\r\nHost: escouade.example.org\r\n\r\n",
+    )
+    .await
+    .unwrap();
+    assert_eq!(refused.status, 405);
+    assert!(refused.header("strict-transport-security").is_some());
+    let local = raw_answer(
+        &api,
+        Via::Loopback,
+        "GET / HTTP/1.1\r\nHost: 127.0.0.1:8765\r\n\r\n",
+    )
+    .await
+    .unwrap();
+    assert_eq!(local.status, 200);
+    assert!(local.header("strict-transport-security").is_none());
+}
+
+/// A phone lists the folders of its home and of the projects alone (SR8G-07): the root of the machine is refused to it,
+/// served to a computer.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_phone_lists_the_folders_of_the_home_and_the_projects_alone() {
+    let (_dir, h, api, token) = served("remote-phone-browse").await;
+    let (_, phone_token) = api
+        .devices()
+        .add_as("Pixel", None, remoteapi::Scope::Phone, None)
+        .unwrap();
+    let root = if cfg!(windows) {
+        // The disk of the data folder, whatever the letter.
+        let data = h.core.data.root().to_string_lossy().to_string();
+        format!("{}\\", &data[..2])
+    } else {
+        "/".to_string()
+    };
+    let mut phone = Client::connect(&api, &phone_token).await;
+    let refused = phone.call("fs_browse", json!({ "path": root })).await;
+    assert!(
+        matches!(&refused, ToClient::Reply { error: Some(_), .. }),
+        "the root served to a phone: {refused:?}"
+    );
+    // A project's folder outside the home is its, and what is inside it.
+    let project = crate::paths::test_dir("remote-phone-browse-project");
+    std::fs::create_dir_all(project.join("src")).unwrap();
+    h.core
+        .add_project(
+            &project.to_string_lossy(),
+            "Projet",
+            "#336699",
+            false,
+            None,
+            false,
+            None,
+        )
+        .await
+        .unwrap();
+    let listed = phone
+        .ok("fs_browse", json!({ "path": project.to_string_lossy() }))
+        .await;
+    assert_eq!(listed["entries"][0]["name"], json!("src"));
+    phone
+        .ok(
+            "fs_browse",
+            json!({ "path": project.join("src").to_string_lossy() }),
+        )
+        .await;
+    // Above it, refused, `..` and all (unless the folder of the tests is in the home, as on some runners).
+    let in_home = dirs::home_dir()
+        .and_then(|home| std::fs::canonicalize(home).ok())
+        .zip(std::fs::canonicalize(project.join("..")).ok())
+        .is_some_and(|(home, above)| above.starts_with(home));
+    if !in_home {
+        let above = phone
+            .call(
+                "fs_browse",
+                json!({ "path": project.join("..").to_string_lossy() }),
+            )
+            .await;
+        assert!(
+            matches!(&above, ToClient::Reply { error: Some(_), .. }),
+            "{above:?}"
+        );
+    }
+    // A computer lists the root.
+    let mut laptop = Client::connect(&api, &token).await;
+    let served = laptop.ok("fs_browse", json!({ "path": root })).await;
+    assert!(served["entries"].is_array());
     h.stop();
 }

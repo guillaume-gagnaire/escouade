@@ -10,7 +10,9 @@
 //! - **The claim code of the log** (P5), without `ESCOUADE_OWNER`: 10 letters drawn at each start while no device
 //!   is paired, written in the log on one line with the short fingerprint of its own certificate
 //!   (`Code de prise : H4NQ-7X2K-PM · AB3D-EF5G-HJ6K-MN7P`). One try a minute ([`CODE_EVERY`]), and after
-//!   [`CODE_WRONG_MAX`] wrong ones a pause ([`CODE_PAUSE`]); 32¹⁰ = 2⁵⁰ codes.
+//!   [`CODE_WRONG_MAX`] wrong ones a pause ([`CODE_PAUSE`]), **by source** (ESC-951: a stranger's wrong codes never
+//!   make the owner's right one refused), under a wide ceiling of all sources ([`CODE_WRONG_ALL`] in a pause);
+//!   32¹⁰ = 2⁵⁰ codes.
 //! - **The fingerprint proved** (§ 4.5): when `ESCOUADE_CLAIM_KEY` is set (32 bytes Escouade drew and gave in its
 //!   second line), the challenge carries the HMAC-SHA-256 of the fingerprint under it (`escouade_cert::proof::claim_mac`):
 //!   the client checks it against the certificate it sees **before** it signs or pins anything.
@@ -23,6 +25,7 @@ use base64::Engine as _;
 use ed25519_dalek::{Signature, Signer, SigningKey, VerifyingKey};
 use escouade_cert::ServerId;
 use sha2::{Digest, Sha256};
+use std::collections::{HashMap, VecDeque};
 use std::path::Path;
 use std::time::{Duration, Instant};
 
@@ -42,12 +45,17 @@ pub const ID_FILE: &str = "server-id";
 const ALPHABET: &[u8; 32] = b"ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 /// The letters of a claim code: 50 bits.
 pub const CODE_LETTERS: usize = 10;
-/// One try of the claim code a minute, whoever makes it.
+/// One try of the claim code a minute, by source.
 pub const CODE_EVERY: Duration = Duration::from_secs(60);
-/// The wrong codes before a pause.
+/// The wrong codes of a source before its pause.
 pub const CODE_WRONG_MAX: u32 = 5;
-/// The pause after [`CODE_WRONG_MAX`] wrong codes.
+/// The pause of a source after [`CODE_WRONG_MAX`] wrong codes; the window of [`CODE_WRONG_ALL`].
 pub const CODE_PAUSE: Duration = Duration::from_secs(15 * 60);
+/// The wrong codes of all sources in a [`CODE_PAUSE`], past which none is read until the oldest of them is that old: a
+/// wide ceiling, against many sources at once (2⁵⁰ codes, 400 tries an hour at most).
+pub const CODE_WRONG_ALL: usize = 100;
+/// The sources whose tries are kept: past them, the one that tried longest ago is forgotten (the ceiling still holds).
+pub const CODE_SOURCES: usize = 512;
 
 /// An owner's key: Ed25519's public half.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -216,8 +224,10 @@ fn hash(code: &str) -> String {
 pub enum CodeRefusal {
     /// A try came less than [`CODE_EVERY`] ago: not read.
     Wait,
-    /// [`CODE_WRONG_MAX`] wrong codes: none is read until the pause ends.
+    /// [`CODE_WRONG_MAX`] wrong codes of this source: none of it is read until its pause ends.
     Paused,
+    /// [`CODE_WRONG_ALL`] wrong codes of all sources: none is read for a while.
+    Crowded,
     Wrong,
 }
 
@@ -225,7 +235,8 @@ impl CodeRefusal {
     pub fn reason(self) -> &'static str {
         match self {
             CodeRefusal::Wait => "wait",
-            CodeRefusal::Paused => "paused",
+            // The clients of before know `paused`: the same wait for them.
+            CodeRefusal::Paused | CodeRefusal::Crowded => "paused",
             CodeRefusal::Wrong => "code",
         }
     }
@@ -240,6 +251,10 @@ impl CodeRefusal {
                 "Cinq codes de prise faux : le serveur n’en lit plus pendant 15 minutes.",
                 "Five wrong claim codes: the server reads none for 15 minutes."
             ),
+            CodeRefusal::Crowded => tr!(
+                "Trop de codes de prise faux de toutes parts : le serveur n’en lit plus pendant quelques minutes. La prise par la clé de ton poste (ESCOUADE_OWNER) n’est pas touchée.",
+                "Too many wrong claim codes from everywhere: the server reads none for a few minutes. The claim by your computer's key (ESCOUADE_OWNER) is not affected."
+            ),
             CodeRefusal::Wrong => tr!(
                 "Ce n’est pas le code de prise de ce serveur : recopie la ligne de son journal au dernier démarrage.",
                 "This is not this server's claim code: copy the line of its log at its last start again."
@@ -248,12 +263,22 @@ impl CodeRefusal {
     }
 }
 
-/// The claim code that waits, and its tries: one a minute, a pause after five wrong ones. Its hash alone is kept.
+/// The claim code that waits, and its tries: by source, one a minute and a pause after five wrong ones; of all sources,
+/// a ceiling. Its hash alone is kept.
 #[derive(Debug)]
 pub struct CodeGate {
     /// The code as the log shows it (the log is where it is read: P5).
     shown: String,
     hash: String,
+    /// The tries of each source (its address, the client a declared proxy forwards).
+    sources: HashMap<String, Tries>,
+    /// When the wrong codes of the last [`CODE_PAUSE`] came, all sources together.
+    wrong_all: VecDeque<Instant>,
+}
+
+/// The tries of one source.
+#[derive(Debug, Default)]
+struct Tries {
     last_try: Option<Instant>,
     wrong: u32,
     paused_until: Option<Instant>,
@@ -264,9 +289,8 @@ impl CodeGate {
         CodeGate {
             shown: code.to_string(),
             hash: hash(&normalize_code(code).unwrap_or_default()),
-            last_try: None,
-            wrong: 0,
-            paused_until: None,
+            sources: HashMap::new(),
+            wrong_all: VecDeque::new(),
         }
     }
 
@@ -275,28 +299,56 @@ impl CodeGate {
         &self.shown
     }
 
-    /// `presented` tried at `now`: Ok when it is the code.
-    pub fn try_at(&mut self, presented: &str, now: Instant) -> Result<(), CodeRefusal> {
-        if self.paused_until.is_some_and(|until| now < until) {
+    /// `presented` tried at `now` by `source`: Ok when it is the code. Another source's tries never refuse it, under
+    /// the ceiling of all sources.
+    pub fn try_at(
+        &mut self,
+        source: &str,
+        presented: &str,
+        now: Instant,
+    ) -> Result<(), CodeRefusal> {
+        while self
+            .wrong_all
+            .front()
+            .is_some_and(|at| now.saturating_duration_since(*at) >= CODE_PAUSE)
+        {
+            self.wrong_all.pop_front();
+        }
+        if self.wrong_all.len() >= CODE_WRONG_ALL {
+            return Err(CodeRefusal::Crowded);
+        }
+        if !self.sources.contains_key(source) && self.sources.len() >= CODE_SOURCES {
+            let oldest = self
+                .sources
+                .iter()
+                .min_by_key(|(_, t)| t.last_try)
+                .map(|(k, _)| k.clone());
+            if let Some(oldest) = oldest {
+                self.sources.remove(&oldest);
+            }
+        }
+        let tries = self.sources.entry(source.to_string()).or_default();
+        if tries.paused_until.is_some_and(|until| now < until) {
             return Err(CodeRefusal::Paused);
         }
-        if self
+        if tries
             .last_try
             .is_some_and(|last| now.saturating_duration_since(last) < CODE_EVERY)
         {
             return Err(CodeRefusal::Wait);
         }
-        self.last_try = Some(now);
+        tries.last_try = Some(now);
         let right = normalize_code(presented)
             .is_some_and(|code| escouade_mcp::same_token(&hash(&code), &self.hash));
         if right {
             return Ok(());
         }
-        self.wrong += 1;
-        if self.wrong >= CODE_WRONG_MAX {
-            self.wrong = 0;
-            self.paused_until = Some(now + CODE_PAUSE);
+        tries.wrong += 1;
+        if tries.wrong >= CODE_WRONG_MAX {
+            tries.wrong = 0;
+            tries.paused_until = Some(now + CODE_PAUSE);
         }
+        self.wrong_all.push_back(now);
         Err(CodeRefusal::Wrong)
     }
 }
@@ -441,26 +493,96 @@ mod tests {
     }
 
     #[test]
-    fn one_try_a_minute_and_a_pause_after_five_wrong_codes() {
+    fn one_try_a_minute_and_a_pause_after_five_wrong_codes_of_a_source() {
         let code = "H4NQ-7X2K-PM";
+        let me = "198.51.100.7";
         let mut gate = CodeGate::shown(code);
         let t0 = Instant::now();
-        assert_eq!(gate.try_at("H4NQ-7X2K-PN", t0), Err(CodeRefusal::Wrong));
-        // The right code within the minute: not even read.
+        assert_eq!(gate.try_at(me, "H4NQ-7X2K-PN", t0), Err(CodeRefusal::Wrong));
+        // The right code within the minute, of the same source: not even read.
         assert_eq!(
-            gate.try_at(code, t0 + Duration::from_secs(30)),
+            gate.try_at(me, code, t0 + Duration::from_secs(30)),
             Err(CodeRefusal::Wait)
         );
         let mut t = t0;
         for _ in 1..CODE_WRONG_MAX {
             t += CODE_EVERY;
-            assert_eq!(gate.try_at("AAAA-AAAA-AA", t), Err(CodeRefusal::Wrong));
+            assert_eq!(gate.try_at(me, "AAAA-AAAA-AA", t), Err(CodeRefusal::Wrong));
         }
-        // Five wrong: the right one waits for the pause's end.
+        // Five wrong: its right one waits for the pause's end.
         t += CODE_EVERY;
-        assert_eq!(gate.try_at(code, t), Err(CodeRefusal::Paused));
+        assert_eq!(gate.try_at(me, code, t), Err(CodeRefusal::Paused));
         t += CODE_PAUSE;
-        assert_eq!(gate.try_at(code, t), Ok(()));
+        assert_eq!(gate.try_at(me, code, t), Ok(()));
+    }
+
+    /// ESC-951: a stranger's wrong codes, one a minute or paused, never make another source's right code refused.
+    #[test]
+    fn a_stranger_s_wrong_codes_never_refuse_the_owner_s_right_one() {
+        let code = "H4NQ-7X2K-PM";
+        let (stranger, owner) = ("203.0.113.9", "198.51.100.7 (forwarded)");
+        let mut gate = CodeGate::shown(code);
+        let t0 = Instant::now();
+        assert_eq!(
+            gate.try_at(stranger, "AAAA-AAAA-AA", t0),
+            Err(CodeRefusal::Wrong)
+        );
+        assert_eq!(
+            gate.try_at(owner, code, t0 + Duration::from_secs(2)),
+            Ok(())
+        );
+        // Paused, the stranger: the owner still reads.
+        let mut gate = CodeGate::shown(code);
+        let mut t = t0;
+        for _ in 0..CODE_WRONG_MAX {
+            assert_eq!(
+                gate.try_at(stranger, "AAAA-AAAA-AA", t),
+                Err(CodeRefusal::Wrong)
+            );
+            t += CODE_EVERY;
+        }
+        assert_eq!(gate.try_at(stranger, code, t), Err(CodeRefusal::Paused));
+        assert_eq!(
+            gate.try_at(owner, "BBBB-BBBB-BB", t),
+            Err(CodeRefusal::Wrong)
+        );
+        assert_eq!(gate.try_at(owner, code, t + CODE_EVERY), Ok(()));
+    }
+
+    /// ESC-951: of all sources, a ceiling: past it, no code is read until the oldest wrong one is a pause old.
+    #[test]
+    fn many_sources_at_once_meet_a_wide_ceiling() {
+        let code = "H4NQ-7X2K-PM";
+        let mut gate = CodeGate::shown(code);
+        let t0 = Instant::now();
+        for i in 0..CODE_WRONG_ALL {
+            assert_eq!(
+                gate.try_at(&format!("203.0.113.{i}"), "AAAA-AAAA-AA", t0),
+                Err(CodeRefusal::Wrong)
+            );
+        }
+        assert_eq!(
+            gate.try_at("198.51.100.7", code, t0 + Duration::from_secs(1)),
+            Err(CodeRefusal::Crowded)
+        );
+        assert_eq!(CodeRefusal::Crowded.reason(), "paused");
+        assert_eq!(gate.try_at("198.51.100.7", code, t0 + CODE_PAUSE), Ok(()));
+    }
+
+    /// The sources kept are bounded: past them, the one that tried longest ago is forgotten.
+    #[test]
+    fn the_sources_kept_are_bounded() {
+        let mut gate = CodeGate::shown("H4NQ-7X2K-PM");
+        let t0 = Instant::now();
+        for i in 0..CODE_SOURCES + 10 {
+            let _ = gate.try_at(
+                &format!("source {i}"),
+                "H4NQ-7X2K-PM",
+                t0 + Duration::from_millis(i as u64),
+            );
+        }
+        assert_eq!(gate.sources.len(), CODE_SOURCES);
+        assert!(!gate.sources.contains_key("source 0"));
     }
 
     #[test]

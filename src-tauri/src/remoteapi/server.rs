@@ -668,6 +668,28 @@ impl RemoteApi {
         Ok(!gone.is_empty())
     }
 
+    /// The device `device` gone of itself (ESC-892, ESC-951): said in the log and in the journal of the
+    /// administration, with the devices born of it that stay, of its line (revoking it later takes them).
+    fn left(&self, device: &super::devices::Device) {
+        let born: Vec<String> = self
+            .devices
+            .born_of(&device.id)
+            .into_iter()
+            .map(|d| d.name)
+            .collect();
+        log::info!(
+            "remote API: device « {} » forgot this server: revoked alone, {} device(s) born of it kept, of its line",
+            device.name,
+            born.len()
+        );
+        crate::server::admin::journal(
+            self.services.core().data.root(),
+            "left",
+            &device.name,
+            serde_json::json!({ "device": device.id, "kept": born }),
+        );
+    }
+
     /// The connections of the devices `gone` (revoked with `id`) closed, their sessions forgotten.
     fn cut(&self, id: &str, gone: &[super::devices::Device]) {
         let ids: Vec<&str> = std::iter::once(id)
@@ -1005,14 +1027,11 @@ impl RemoteApi {
                 return None;
             }
         }
-        // It alone goes (ESC-892): the devices paired from it stay, paired from its own `paired_by`.
+        // It alone goes (ESC-892): the devices paired from it stay, of its line (ESC-951).
         match self.devices.leave(&device.id, Some(&device.name)) {
             Ok(gone) => {
                 self.cut(&device.id, gone.as_slice());
-                log::info!(
-                    "remote API: device « {} » forgot this server: revoked alone, the devices paired from it kept",
-                    device.name
-                );
+                self.left(&device);
                 Some(device)
             }
             Err(e) => {
@@ -1241,7 +1260,10 @@ impl RemoteApi {
                 let Some(gate) = claim.code.as_ref() else {
                     return refused("way", CodeRefusal::Wrong.text(), "no claim code drawn");
                 };
-                let tried = gate.lock().try_at(code, Instant::now());
+                // By source (ESC-951): another's wrong codes never refuse this one.
+                let tried = gate
+                    .lock()
+                    .try_at(&source.to_string(), code, Instant::now());
                 if let Err(r) = tried {
                     if r == CodeRefusal::Wrong {
                         self.failed(source);
@@ -1677,7 +1699,7 @@ impl RemoteApi {
                 } else {
                     format!("wss://{host}")
                 };
-                let answer = if req.method() != tauri::http::Method::GET && !head_only {
+                let mut answer = if req.method() != tauri::http::Method::GET && !head_only {
                     let mut a = Page::refusal(405, "GET or HEAD", "");
                     a.headers.push(("Allow", "GET, HEAD".into()));
                     a
@@ -1719,6 +1741,13 @@ impl RemoteApi {
                         .and_then(|v| v.to_str().ok());
                     page.answer(req.uri().path(), &socket, gzip, if_none_match)
                 };
+                // Under a declared name, in https (a proxy, the server's own certificate): the browser comes back in https
+                // alone, even typed without it (ESC-951). Never on the loopback, in http.
+                if socket.starts_with("wss://") {
+                    answer
+                        .headers
+                        .push(("Strict-Transport-Security", super::page::HSTS.into()));
+                }
                 log::debug!(
                     "remote API: the page: {} {} ({})",
                     req.method(),
@@ -2116,10 +2145,7 @@ impl RemoteApi {
                         let messages = match self.devices.leave(&device.id, Some(&device.name)) {
                             Ok(gone) => {
                                 self.cut(&device.id, gone.as_slice());
-                                log::info!(
-                                    "remote API: device « {} » forgot this server: revoked alone, the devices paired from it kept",
-                                    device.name
-                                );
+                                self.left(&device);
                                 let mut out = Vec::new();
                                 if let Ok(text) = serde_json::to_string(&ToClient::Unpaired {}) {
                                     out.push(Message::text(text));

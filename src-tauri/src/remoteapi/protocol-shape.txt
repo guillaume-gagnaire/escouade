@@ -5,6 +5,7 @@
 protocol 3
 additive ESC-910 : le lien du code dit de quelle équipe il est (compare sur la carte), un code tapé part avec les six mots comparés (words), et un administrateur retire quelqu'un (team_member_remove, du poste seulement)
 additive project_repo_trust and project_repo_band_dismiss, the trust of a repository’s agent settings (ESC-933)
+additive ESC-951 : leftAt, facultatif, d'un appareil parti de lui-même gardé pour sa lignée (remote_devices, Paired)
 command account_add_machine computer served e79224ec433547ee
 command account_create computer served b7dd6b68b1d1d571
 command account_key computer served beadf2a621e906e8
@@ -403,7 +404,7 @@ command refresh_usage computer served 47458047ddbd9503
 command refresh_workflows computer served 2fa2038cf6b2a7d6
 command refuse_delete computer served c44ee7375d661852
 command remote_device_revoke computer served 49c94b964b0fc287
-command remote_devices computer served 7f891d36747b5b57
+command remote_devices computer served f2c2e5e700620646
 command remote_image phone served cf250bbe40c2fce5
 command remote_pair_code computer served 1cb085ea643ba304
 command remove_project computer served f0ca2fed7518d1e0
@@ -762,7 +763,7 @@ message ToClient::Gap 2d393999685edc6f
 message ToClient::Host d5234040f5fd14a4
 message ToClient::Lost a8bdbc5f44233bb0
 message ToClient::Mark c5b192a66978cde7
-message ToClient::Paired 91e514dae6f6cffc
+message ToClient::Paired 0ae01dac10337b9c
 message ToClient::Pong 4ef0ccd07cab144d
 message ToClient::Refused e273e72b702c7b9b
 message ToClient::Reply f71307ebe2d39350

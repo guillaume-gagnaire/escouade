@@ -4,8 +4,10 @@
 //! whether it is a project already, and the room left on its disk.
 //!
 //! Bounded to what the server allows: folders only (never a file's name nor its content), the hidden ones left out, at
-//! most [`MAX_ENTRIES`] of them, an absolute path that is a folder the server's account can read. A paired device has
-//! the server's shell already (its terminals): the listing gives it nothing more, only a picker.
+//! most [`MAX_ENTRIES`] of them, an absolute path that is a folder the server's account can read. A computer's device
+//! has the server's shell already (its terminals): the listing gives it nothing more, only a picker. A phone has no
+//! shell: it lists the home folder and the projects' folders alone ([`list_within`], ESC-951), each path resolved by
+//! the system (links and `..` too).
 
 use anyhow::{bail, Result};
 use serde::Serialize;
@@ -186,6 +188,48 @@ pub fn list(path: &Path, home: &Path, projects: &[(String, String)]) -> Result<L
         free,
         total,
     })
+}
+
+/// The folders a phone may list (ESC-951): the home folder and each project's, as the system resolves them; those it
+/// cannot resolve left out.
+pub fn roots_of(home: &Path, projects: &[(String, String)]) -> Vec<PathBuf> {
+    std::iter::once(home.to_path_buf())
+        .chain(projects.iter().map(|(at, _)| PathBuf::from(at)))
+        .filter_map(|p| std::fs::canonicalize(p).ok())
+        .collect()
+}
+
+/// Whether `path`, resolved by the system, is one of `roots` or within one.
+fn within(path: &Path, roots: &[PathBuf]) -> bool {
+    std::fs::canonicalize(path).is_ok_and(|real| roots.iter().any(|root| real.starts_with(root)))
+}
+
+/// The folder `path` listed as [`list`] does, within `roots` alone (ESC-951, a phone's): a folder outside them is
+/// refused, and none above them is given as the parent.
+pub fn list_within(
+    path: &Path,
+    home: &Path,
+    projects: &[(String, String)],
+    roots: &[PathBuf],
+) -> Result<Listing> {
+    if !path.is_absolute() || !within(path, roots) {
+        let lang = crate::i18n::ui();
+        let shown = path.display().to_string();
+        bail!(tr_in!(
+            lang,
+            "« {shown} » n’est pas un dossier que ce téléphone parcourt : le dossier personnel du serveur et ses projets seulement.",
+            "“{shown}” isn’t a folder this phone browses: the server’s home folder and its projects only."
+        ));
+    }
+    let mut listing = list(path, home, projects)?;
+    if listing
+        .parent
+        .as_deref()
+        .is_some_and(|p| !within(Path::new(p), roots))
+    {
+        listing.parent = None;
+    }
+    Ok(listing)
 }
 
 /// The room left and the size of the disk of `path`, in bytes.

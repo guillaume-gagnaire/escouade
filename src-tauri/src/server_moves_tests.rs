@@ -122,6 +122,49 @@ fn a_listing_is_bounded_and_refuses_what_is_no_folder_of_the_server() {
     assert!(branch_of(&root).is_none());
 }
 
+/// A phone lists the home folder and the projects' alone (ESC-951): resolved by the system, `..` too; no parent above
+/// them.
+#[test]
+fn a_phone_s_listing_stays_within_the_home_and_the_projects() {
+    let root = crate::paths::test_dir("moves-browse-within");
+    let home = dir(&root.join("home"));
+    dir(&home.join("projets").join("api"));
+    let elsewhere = dir(&root.join("ailleurs").join("client"));
+    dir(&elsewhere.join("src"));
+    let outside = dir(&root.join("secret"));
+    let projects = vec![(
+        elsewhere.to_string_lossy().to_string(),
+        "Client".to_string(),
+    )];
+    let roots = serverfolders::roots_of(&home, &projects);
+    assert_eq!(roots.len(), 2);
+    let within = |p: &Path| serverfolders::list_within(p, &home, &projects, &roots);
+    // In the home: listed, its parent given while it is within.
+    let l = within(&home.join("projets")).unwrap();
+    assert_eq!(l.entries[0].name, "api");
+    assert!(l.parent.is_some());
+    // At the home itself: nothing above.
+    assert!(within(&home).unwrap().parent.is_none());
+    // A project outside the home, and inside it.
+    assert!(within(&elsewhere).unwrap().parent.is_none());
+    assert_eq!(
+        within(&elsewhere.join("src")).unwrap().parent.as_deref(),
+        Some(&*elsewhere.to_string_lossy())
+    );
+    // Elsewhere, above, by `..`, relative: refused.
+    for bad in [
+        outside.clone(),
+        root.clone(),
+        home.join(".."),
+        home.join("projets").join("..").join("..").join("secret"),
+        PathBuf::from("projets"),
+    ] {
+        assert!(within(&bad).is_err(), "{bad:?}");
+    }
+    // A computer lists them all.
+    assert!(serverfolders::list(&outside, &home, &projects).is_ok());
+}
+
 #[test]
 fn folders_compare_as_written_and_a_clone_is_named_as_git_names_it() {
     assert!(same_folder(

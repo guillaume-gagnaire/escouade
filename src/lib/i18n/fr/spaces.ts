@@ -116,6 +116,16 @@ export default {
       other: '{device} et {count} appareils appairés depuis lui retirés de {name}',
     },
     pairedFrom: 'appairé depuis {device}',
+    // Un appareil parti de lui-même reste dans la liste tant que des appareils nés de lui restent : sa lignée tient.
+    pairedFromLeft: 'appairé depuis {device} (parti le {date})',
+    left: 'parti de lui-même le {date}',
+    revokeLeft: 'Retirer ce qui est né de lui',
+    revokeLeftTitle: 'Retirer ce qui est né de {device} ?',
+    revokeLeftText: {
+      one: '{device} s’est retiré de lui-même. {count} appareil appairé depuis lui reste ; il sera déconnecté aussitôt : {names}.',
+      other:
+        '{device} s’est retiré de lui-même. {count} appareils appairés depuis lui restent ; ils seront déconnectés aussitôt : {names}.',
+    },
     none: 'Aucun appareil appairé.',
     pairTitle: 'Appairer un appareil',
     pairText: 'Pour un poste, crée un code et tape-le dans « Ajouter un serveur ». Pour un téléphone, scanne le QR code.',

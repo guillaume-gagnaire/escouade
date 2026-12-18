@@ -15,7 +15,7 @@
   import Icon from '../Icon.svelte';
   import PairQr from './PairQr.svelte';
 
-  import { bornOf as bornIn, type Device } from '../../lib/devices';
+  import { pairedBornOf, type Device } from '../../lib/devices';
 
   const server = $derived(connection.server);
   let devices = $state<Device[] | null>(null);
@@ -51,12 +51,35 @@
   });
 
   /** This computer, as the server knows it: by the name it was paired under. */
-  const mine = (d: Device) => !!server && d.name === server.device;
+  const mine = (d: Device) => !!server && !d.leftAt && d.name === server.device;
 
-  /** The devices paired from `d`, and from them: revoked by this window, it takes them with it (ESC-892: not when it leaves of itself). */
-  const bornOf = (d: Device): Device[] => bornIn(devices ?? [], d.id);
+  /**
+   * The devices still paired from `d`, and from them: revoked by this window, it takes them with it. Leaving of itself,
+   * it went alone, and stays listed for them (SR8G-01): removing it then removes them.
+   */
+  const bornOf = (d: Device): Device[] => pairedBornOf(devices ?? [], d.id);
 
-  const nameOf = (id: string) => devices?.find((x) => x.id === id)?.name;
+  const parentOf = (d: Device) => (d.pairedBy ? devices?.find((x) => x.id === d.pairedBy) : undefined);
+
+  /** Its second line: seen (or left of itself), paired on, and the device it was paired from, left of itself or not. */
+  function lineOf(d: Device): string {
+    const parts = [
+      d.leftAt
+        ? t('spaces.devices.left', { date: fDate(d.leftAt) })
+        : d.lastSeen
+          ? t('spaces.devices.seen', { date: fDate(d.lastSeen) })
+          : t('spaces.devices.never'),
+      t('spaces.devices.added', { date: fDate(d.createdAt) }),
+    ];
+    const p = parentOf(d);
+    if (p)
+      parts.push(
+        p.leftAt
+          ? t('spaces.devices.pairedFromLeft', { device: p.name, date: fDate(p.leftAt) })
+          : t('spaces.devices.pairedFrom', { device: p.name }),
+      );
+    return parts.join(' · ');
+  }
 
   async function revoke(d: Device) {
     confirm = null;
@@ -104,18 +127,13 @@
                 {isPhone(d) ? t('spaces.devices.scopePhone') : t('spaces.devices.scopeComputer')}
               </span>
             </div>
-            <span class="l2">
-              {d.lastSeen ? t('spaces.devices.seen', { date: fDate(d.lastSeen) }) : t('spaces.devices.never')} · {t(
-                'spaces.devices.added',
-                {
-                  date: fDate(d.createdAt),
-                },
-              )}{#if d.pairedBy && nameOf(d.pairedBy)}{' · '}{t('spaces.devices.pairedFrom', {
-                  device: nameOf(d.pairedBy) ?? '',
-                })}{/if}
-            </span>
+            <span class="l2" data-testid={d.leftAt ? 'device-left' : undefined}>{lineOf(d)}</span>
           </div>
-          {#if mine(d)}
+          {#if d.leftAt}
+            <button class="btn ghost danger" disabled={busy} onclick={() => (confirm = d)} data-testid="device-revoke-left">
+              {t('spaces.devices.revokeLeft')}
+            </button>
+          {:else if mine(d)}
             <button class="btn" onclick={() => (app.modal = { kind: 'settings', page: 'servers' })}>
               {t('spaces.devices.disconnect')}
             </button>
@@ -130,20 +148,34 @@
   {/if}
   {#if confirm}
     {@const c = confirm}
-    <div class="confirm" role="alertdialog" aria-label={t('spaces.devices.revokeTitle', { device: c.name, name: server.name })}>
-      <b>{t('spaces.devices.revokeTitle', { device: c.name, name: server.name })}</b>
-      <p>{t('spaces.devices.revokeText')}</p>
-      {#if bornOf(c).length}
-        {@const born = bornOf(c)}
+    {#if c.leftAt}
+      {@const born = bornOf(c)}
+      <div class="confirm" role="alertdialog" aria-label={t('spaces.devices.revokeLeftTitle', { device: c.name })}>
+        <b>{t('spaces.devices.revokeLeftTitle', { device: c.name })}</b>
         <p data-testid="device-born">
-          {t('spaces.devices.revokeAlso', { count: born.length, names: born.map((x) => x.name).join(', ') })}
+          {t('spaces.devices.revokeLeftText', { device: c.name, count: born.length, names: born.map((x) => x.name).join(', ') })}
         </p>
-      {/if}
-      <div class="acts">
-        <button class="btn" onclick={() => (confirm = null)}>{t('common.cancel')}</button>
-        <button class="btn primary danger-bg" onclick={() => void revoke(c)}>{t('spaces.devices.revoke')}</button>
+        <div class="acts">
+          <button class="btn" onclick={() => (confirm = null)}>{t('common.cancel')}</button>
+          <button class="btn primary danger-bg" onclick={() => void revoke(c)}>{t('spaces.devices.revoke')}</button>
+        </div>
       </div>
-    </div>
+    {:else}
+      <div class="confirm" role="alertdialog" aria-label={t('spaces.devices.revokeTitle', { device: c.name, name: server.name })}>
+        <b>{t('spaces.devices.revokeTitle', { device: c.name, name: server.name })}</b>
+        <p>{t('spaces.devices.revokeText')}</p>
+        {#if bornOf(c).length}
+          {@const born = bornOf(c)}
+          <p data-testid="device-born">
+            {t('spaces.devices.revokeAlso', { count: born.length, names: born.map((x) => x.name).join(', ') })}
+          </p>
+        {/if}
+        <div class="acts">
+          <button class="btn" onclick={() => (confirm = null)}>{t('common.cancel')}</button>
+          <button class="btn primary danger-bg" onclick={() => void revoke(c)}>{t('spaces.devices.revoke')}</button>
+        </div>
+      </div>
+    {/if}
   {/if}
   <div class="pair">
     <div>

@@ -2170,12 +2170,24 @@ pub async fn fs_browse(
         .iter()
         .map(|p| (p.path.clone(), p.name.clone()))
         .collect();
+    // A phone (or a device no longer known) lists the home and the projects alone (ESC-951); the window and a
+    // computer, the whole machine.
+    let bounded = crate::remoteapi::current_device().is_some_and(|id| {
+        crate::remoteapi::devices::Devices::load(&core.data, core.secrets.clone())
+            .get(&id)
+            .is_none_or(|d| d.scope != crate::remoteapi::Scope::Computer)
+    });
     tokio::task::spawn_blocking(move || {
         let at = match path.as_deref().map(str::trim).filter(|p| !p.is_empty()) {
             Some(p) => std::path::PathBuf::from(p),
             None => crate::serverfolders::start(&home),
         };
-        crate::serverfolders::list(&at, &home, &projects)
+        if bounded {
+            let roots = crate::serverfolders::roots_of(&home, &projects);
+            crate::serverfolders::list_within(&at, &home, &projects, &roots)
+        } else {
+            crate::serverfolders::list(&at, &home, &projects)
+        }
     })
     .await
     .map_err(|e| e.to_string())?
@@ -9235,10 +9247,11 @@ pub fn board_glance(core: CoreState, project_id: Option<String>) -> crate::glanc
     core.board_glance(project_id.as_deref())
 }
 
-/// The devices paired to this core's remote API (Réglages de l'espace › Appareils).
+/// The devices paired to this core's remote API (Réglages de l'espace › Appareils), then those gone of themselves
+/// whose line remains (ESC-951: `leftAt`), each `pairedBy` naming one of the list.
 #[tauri::command(async)]
 pub fn remote_devices(core: CoreState) -> Vec<crate::remoteapi::devices::Device> {
-    crate::remoteapi::devices::Devices::load(&core.data, core.secrets.clone()).list()
+    crate::remoteapi::devices::Devices::load(&core.data, core.secrets.clone()).shown()
 }
 
 /// Who asks a revocation, as its trace keeps it (SR1-02): the device of the connection that called, by its name, or
@@ -9257,7 +9270,12 @@ pub fn remote_device_revoke(core: CoreState, id: String) -> Res<bool> {
     admin_caller(&core, "remote_device_revoke")?;
     let devices = crate::remoteapi::devices::Devices::load(&core.data, core.secrets.clone());
     let by = revoker(&devices);
-    let name = devices.get(&id).map(|d| d.name);
+    // A device gone of itself is revoked for its line (ESC-951): its name is in what is shown.
+    let name = devices
+        .shown()
+        .into_iter()
+        .find(|d| d.id == id)
+        .map(|d| d.name);
     let revoked = devices.revoke_by(&id, Some(&by)).map_err(err)?;
     // Its phone's peer goes at once (ESC-570), not at the tunnel's next look.
     if revoked {
@@ -9906,8 +9924,9 @@ pub fn push_web_unsubscribe(core: CoreState) -> Res<bool> {
     crate::webpush::unsubscribe(&*core.secrets, &id).map_err(err)
 }
 
-/// A pairing code (S5): ten minutes, one device; it takes the place of the one that waited. Asked by the window alone:
-/// a device paired to the API is refused, so that a leaked token cannot make devices of its own (SR1-02).
+/// A pairing code (S5): ten minutes, one device; it takes the place of the one that waited. Asked by the window or a
+/// device of the scope `computer` (`admin_caller`), never a phone; the device born of it is of the asker's line
+/// (`paired_by`), revoked with it, even once the asker left of itself (SR1-02, ESC-951).
 #[derive(serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PairCode {

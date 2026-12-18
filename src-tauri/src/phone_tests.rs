@@ -1927,3 +1927,46 @@ async fn a_phone_reads_a_big_state_by_pages_through_the_tunnel_and_is_never_clos
     assert!(code.is_none() && glance.is_some());
     h.stop();
 }
+
+/// SR8G-06: the connections of the tunnel are shared by peer. A phone that opens all it can keeps a part of them alone;
+/// another phone still reaches the API and shakes hands.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_phone_that_opens_all_it_can_leaves_room_to_another_phone() {
+    let (h, _api, token) = core("phone-share", Listen::Nothing).await;
+    let udp = turn_on(&h).await;
+    let greedy = Phone::new(udp, core_key(&h), Ipv4Addr::new(10, 77, 0, 2));
+    h.core.phone.add_peer("Pixel avide", &greedy.key()).unwrap();
+    let other = Phone::new(udp, core_key(&h), Ipv4Addr::new(10, 77, 0, 3));
+    h.core.phone.add_peer("Pixel", &other.key()).unwrap();
+    // All it can at once: held open, nothing sent (the API waits 10 s for a handshake).
+    let tries = (0..stack::MAX_CONNECTIONS).map(|_| greedy.reach(5));
+    let held: Vec<_> = futures_util::future::join_all(tries)
+        .await
+        .into_iter()
+        .flatten()
+        .collect();
+    assert!(!held.is_empty());
+    let tunnel = h.core.phone.tunnel().unwrap();
+    // Let the core take or refuse each of them.
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    let accepted = tunnel.counts().accepted.load(Ordering::Relaxed);
+    assert!(
+        accepted <= stack::PEER_CONNECTIONS as u64,
+        "{accepted} connections of one peer taken"
+    );
+    let stream = other
+        .reach(10)
+        .await
+        .expect("the other phone reaches the API");
+    let mut ws = open(
+        stream,
+        &TUNNEL_ADDRESS.to_string(),
+        Some("capacitor://localhost"),
+    )
+    .await
+    .expect("the other phone's WebSocket opens");
+    let welcome = hello(&mut ws, &token).await;
+    assert!(matches!(welcome, ToClient::Welcome { .. }), "{welcome:?}");
+    drop(held);
+    h.stop();
+}

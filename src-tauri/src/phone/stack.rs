@@ -12,7 +12,8 @@
 //!   connection a peer opens is handed out as a [`TunnelStream`] (tokio's `AsyncRead`/`AsyncWrite`) with the peer it
 //!   comes from. The same stack connects out ([`Tunnel::connect`]): the tests' phone, and later the phone's own side.
 //! - **Bounded**: a connection's bytes wait in two channels of [`CHUNKS`] chunks; when the reader lags, the stack stops
-//!   reading and TCP's window holds the sender back. [`MAX_CONNECTIONS`] connections at once.
+//!   reading and TCP's window holds the sender back. [`MAX_CONNECTIONS`] connections at once, [`PEER_CONNECTIONS`] of
+//!   them at most for one peer (ESC-951): a peer that opens all it can leaves room to the others.
 
 use anyhow::{anyhow, Result};
 use boringtun::noise::handshake::parse_handshake_anon;
@@ -41,6 +42,9 @@ pub const MTU: usize = 1420;
 pub const CHUNKS: usize = 32;
 /// The connections at once, all peers together.
 pub const MAX_CONNECTIONS: usize = 64;
+/// The connections at once of one peer (ESC-951): a phone needs a few (its WebSocket, a file, a page); one that holds
+/// more, or whoever holds its key, never takes the place of the other phones.
+pub const PEER_CONNECTIONS: usize = 16;
 /// The sockets kept listening, for connections that open together.
 const LISTENING: usize = 4;
 /// The bytes of a chunk, at most.
@@ -941,6 +945,14 @@ impl Pump {
             };
             if self.conns.len() >= MAX_CONNECTIONS {
                 log::warn!("phone tunnel: {MAX_CONNECTIONS} connections already: one refused");
+                self.sockets.get_mut::<tcp::Socket>(handle).abort();
+                self.sockets.remove(handle);
+                continue;
+            }
+            if self.conns.iter().filter(|c| c.peer == peer).count() >= PEER_CONNECTIONS {
+                log::warn!(
+                    "phone tunnel: {PEER_CONNECTIONS} connections of one peer already: one more of it refused"
+                );
                 self.sockets.get_mut::<tcp::Socket>(handle).abort();
                 self.sockets.remove(handle);
                 continue;

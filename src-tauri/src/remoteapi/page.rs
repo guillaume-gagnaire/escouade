@@ -613,6 +613,10 @@ impl Page {
     }
 }
 
+/// `Strict-Transport-Security` of the page under a declared name, in https (ESC-951): a year, without
+/// `includeSubDomains`, which would reach the other names of the domain.
+pub const HSTS: &str = "max-age=31536000";
+
 /// Whether `accept` (an `Accept-Encoding`) takes gzip: named, with no `q=0`.
 pub fn takes_gzip(accept: &str) -> bool {
     accept.split(',').any(|part| {

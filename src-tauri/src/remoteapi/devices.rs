@@ -13,7 +13,9 @@
 //!
 //! Each device keeps the device it was paired from (`pairedBy`: the one that asked for its code; none for the window
 //! or `escouade-server pair`). A device revoked takes with it the devices paired from it, and theirs (SR1-02): one
-//! that leaked cannot leave a device of its own behind.
+//! that leaked cannot leave a device of its own behind. A device that leaves of itself (ESC-892) goes alone, but its
+//! line stays (ESC-951): the devices born of it still name it, it is kept beside the list (`remote-devices-left.json`,
+//! no token, no key, `left_at` set) while one of them remains, and revoking it, or what paired it, takes them.
 //!
 //! Each device has its scope (ESC-570, SR1-01, [`Scope`]): `computer` (every command, as before the scopes: a device
 //! of before them is one) or `phone`, chosen when it was paired. A device revoked takes with it what was kept for it
@@ -52,6 +54,8 @@ pub const TAKEN_FILE: &str = "remote-taken.json";
 
 /// The revoked devices whose trace is kept.
 pub const MAX_REVOKED: usize = 32;
+/// The devices gone of themselves whose line remains (ESC-951): no token, no key; read with the list, written with it.
+pub const LEFT_FILE: &str = "remote-devices-left.json";
 
 /// A revoked device's trace: never its token, its SHA-256.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -126,6 +130,9 @@ pub struct Device {
     /// A computer's device reached over https (EX-3): its key; none for a device of a token.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub desk: Option<DeskKey>,
+    /// When it left of itself (ESC-951): it connects no more, and is kept for the devices born of it alone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub left_at: Option<i64>,
 }
 
 /// What a computer's device of a key is (EX-3, ESC-875): the public half of its key, as `ESCOUADE_OWNER` writes it
@@ -191,6 +198,8 @@ pub struct Devices {
     store: Arc<dyn SecretStore>,
     /// Each device with its token, read from the file and the store.
     known: RwLock<Vec<(Device, String, bool)>>,
+    /// The devices gone of themselves whose line remains ([`LEFT_FILE`], ESC-951).
+    left: RwLock<Vec<Device>>,
     /// The file as it was last read or written (its time and length): another process of the same data folder
     /// (`escouade-server devices revoke`, ESC-514) changes it, and `refresh` reads it again.
     stamp: Mutex<Option<(SystemTime, u64)>>,
@@ -232,6 +241,36 @@ fn read_traces(file: &Path) -> Vec<Trace> {
         .unwrap_or_default()
 }
 
+/// The devices gone of themselves of [`LEFT_FILE`] beside `file`; none when it is not there or not read.
+fn read_left(file: &Path) -> Vec<Device> {
+    crate::paths::read_kept(&file.with_file_name(LEFT_FILE))
+        .and_then(|b| serde_json::from_slice::<Vec<Device>>(&b).ok())
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|d| d.left_at.is_some())
+        .collect()
+}
+
+/// Each device of the line, paired or gone of itself, and the one it was paired from.
+fn edges(known: &[(Device, String, bool)], left: &[Device]) -> Vec<(String, Option<String>)> {
+    known
+        .iter()
+        .map(|(d, _, _)| d)
+        .chain(left.iter())
+        .map(|d| (d.id.clone(), d.paired_by.clone()))
+        .collect()
+}
+
+/// The devices gone of themselves of no line any more forgotten: those of which no paired device is born.
+fn prune(known: &[(Device, String, bool)], left: &mut Vec<Device>) {
+    let all = edges(known, left);
+    left.retain(|gone| {
+        descendants(&all, &gone.id)
+            .iter()
+            .any(|i| known.iter().any(|(d, _, _)| d.id == *i))
+    });
+}
+
 fn stamp_of(file: &Path) -> Option<(SystemTime, u64)> {
     let meta = std::fs::metadata(file).ok()?;
     Some((meta.modified().ok()?, meta.len()))
@@ -270,11 +309,13 @@ impl Devices {
     pub fn load(data: &DataDir, store: Arc<dyn SecretStore>) -> Self {
         let file = data.root().join(FILE);
         let known = read_known(&file, &*store);
+        let left = read_left(&file);
         Self {
             stamp: Mutex::new(stamp_of(&file)),
             file: Some(file),
             store,
             known: RwLock::new(known),
+            left: RwLock::new(left),
             owner: Mutex::new(None),
         }
     }
@@ -291,11 +332,13 @@ impl Devices {
             scope: Scope::Computer,
             browser: None,
             desk: None,
+            left_at: None,
         };
         Self {
             file: None,
             store,
             known: RwLock::new(vec![(device, token, true)]),
+            left: RwLock::new(Vec::new()),
             stamp: Mutex::new(None),
             owner: Mutex::new(None),
         }
@@ -312,6 +355,7 @@ impl Devices {
             return false;
         }
         *self.known.write() = read_known(file, &*self.store);
+        *self.left.write() = read_left(file);
         *stamp = now;
         drop(stamp);
         if let Err(e) = self.mark_taken() {
@@ -374,14 +418,33 @@ impl Devices {
     /// `change` made to the devices as the file holds them now, then written, one process at a time (the file's lock):
     /// what another process of the data folder wrote meanwhile is kept.
     fn change<T>(&self, change: impl FnOnce(&mut Vec<(Device, String, bool)>) -> T) -> Result<T> {
+        self.change_line(|known, _| change(known))
+    }
+
+    /// As `change`, with the devices gone of themselves whose line remains (ESC-951): those of no line any more are
+    /// forgotten after it.
+    fn change_line<T>(
+        &self,
+        change: impl FnOnce(&mut Vec<(Device, String, bool)>, &mut Vec<Device>) -> T,
+    ) -> Result<T> {
         let Some(file) = self.file.clone() else {
-            return Ok(change(&mut self.known.write()));
+            let mut known = self.known.write();
+            let mut left = self.left.write();
+            let out = change(&mut known, &mut left);
+            prune(&known, &mut left);
+            return Ok(out);
         };
         crate::headless::with_file_lock(&file, || {
             self.refresh();
             // Before too: the last device of a server of before this mark may be the one revoked.
             self.mark_taken()?;
-            let out = change(&mut self.known.write());
+            let out = {
+                let mut known = self.known.write();
+                let mut left = self.left.write();
+                let out = change(&mut known, &mut left);
+                prune(&known, &mut left);
+                out
+            };
             self.mark_taken()?;
             self.save()?;
             *self.stamp.lock() = stamp_of(&file);
@@ -422,6 +485,7 @@ impl Devices {
             scope,
             browser: None,
             desk: None,
+            left_at: None,
         };
         let token = token
             .filter(|t| !t.is_empty())
@@ -460,6 +524,7 @@ impl Devices {
             scope,
             browser: Some(browser),
             desk: None,
+            left_at: None,
         };
         self.change(|known| known.push((device.clone(), String::new(), false)))?;
         Ok(device)
@@ -481,6 +546,7 @@ impl Devices {
             scope: Scope::Computer,
             browser: None,
             desk: Some(desk),
+            left_at: None,
         };
         self.change(|known| known.push((device.clone(), String::new(), false)))?;
         Ok(device)
@@ -507,30 +573,38 @@ impl Devices {
         Ok(!self.revoke_with(id, by)?.is_empty())
     }
 
-    /// The devices paired from `id`, and from them, as far as it goes (not `id` itself).
+    /// The devices still paired born of `id`, and of them, as far as it goes (not `id` itself), through the devices
+    /// gone of themselves of its line (ESC-951).
     pub fn born_of(&self, id: &str) -> Vec<Device> {
         let known = self.known.read();
-        let all: Vec<Device> = known.iter().map(|(d, _, _)| d.clone()).collect();
-        descendants(&all, id)
+        let left = self.left.read();
+        descendants(&edges(&known, &left), id)
             .into_iter()
-            .filter_map(|i| all.iter().find(|d| d.id == i).cloned())
+            .filter_map(|i| {
+                known
+                    .iter()
+                    .find(|(d, _, _)| d.id == i)
+                    .map(|(d, _, _)| d.clone())
+            })
             .collect()
     }
 
-    /// As `revoke_by`: the devices revoked, `id` first, then those paired from it (none: there was no `id`).
+    /// As `revoke_by`: the devices revoked, `id` first when it was still paired, then those born of it, through the
+    /// devices gone of themselves of its line (ESC-951: `id` may be one of them). None: no device `id`, paired or
+    /// gone with a line.
     pub fn revoke_with(&self, id: &str, by: Option<&str>) -> Result<Vec<Device>> {
-        let gone = self.change(|known| {
-            if !known.iter().any(|(d, _, _)| d.id == id) {
+        let gone = self.change_line(|known, left| {
+            if !known.iter().any(|(d, _, _)| d.id == id) && !left.iter().any(|d| d.id == id) {
                 return Vec::new();
             }
-            let all: Vec<Device> = known.iter().map(|(d, _, _)| d.clone()).collect();
             let mut ids = vec![id.to_string()];
-            ids.extend(descendants(&all, id));
+            ids.extend(descendants(&edges(known, left), id));
             let gone: Vec<(Device, String, bool)> = ids
                 .iter()
                 .filter_map(|i| known.iter().find(|(d, _, _)| d.id == *i).cloned())
                 .collect();
             known.retain(|(d, _, _)| !ids.contains(&d.id));
+            left.retain(|d| !ids.contains(&d.id));
             gone
         })?;
         self.forget(&gone, by);
@@ -538,26 +612,20 @@ impl Devices {
     }
 
     /// The device `id` gone of itself (ESC-892: « Oublier ce serveur », an espace removed in the app), its trace kept
-    /// as `by`'s: it alone is revoked. The devices paired from it stay, each one of them it paired itself now paired
-    /// by its own `paired_by` (by none when it had none, or when that one is born of it: a loop in the file). The
-    /// cascade of `revoke_with` is for a device lost or stolen, revoked by another; one that leaves with its own
-    /// token or key takes no one with it. None: there was no `id`.
+    /// as `by`'s: it alone is revoked, and connects no more. The devices paired from it stay paired, and of its line
+    /// (ESC-951): they still name it, it is kept gone ([`LEFT_FILE`], `left_at`) while one of them remains, and
+    /// `revoke_with` on it, or on what paired it, takes them. One that leaves with its own token or key takes no one
+    /// with it; one that leaked and left before it was seen does not leave its devices out of reach. None: there was
+    /// no `id`.
     pub fn leave(&self, id: &str, by: Option<&str>) -> Result<Option<Device>> {
-        let gone = self.change(|known| {
+        let gone = self.change_line(|known, left| {
             let pos = known.iter().position(|(d, _, _)| d.id == id)?;
-            let all: Vec<Device> = known.iter().map(|(d, _, _)| d.clone()).collect();
-            let born = descendants(&all, id);
-            let above = known[pos]
-                .0
-                .paired_by
-                .clone()
-                .filter(|p| p != id && !born.contains(p));
             let gone = known.remove(pos);
-            for (d, _, _) in known.iter_mut() {
-                if d.paired_by.as_deref() == Some(id) {
-                    d.paired_by = above.clone().filter(|p| *p != d.id);
-                }
-            }
+            let mut kept = gone.0.clone();
+            kept.left_at = Some(now_ms());
+            kept.last_seen = None;
+            left.retain(|d| d.id != id);
+            left.push(kept);
             Some(gone)
         })?;
         let Some(gone) = gone else {
@@ -694,6 +762,14 @@ impl Devices {
             .collect()
     }
 
+    /// What Réglages › Appareils and `escouade-server devices` show (ESC-951): the devices paired, then those gone
+    /// of themselves whose line remains (`left_at` set), so that each `paired_by` names one of the list.
+    pub fn shown(&self) -> Vec<Device> {
+        let mut all = self.list();
+        all.extend(self.left.read().iter().cloned());
+        all
+    }
+
     /// The device `id` seen now.
     pub fn seen(&self, id: &str) {
         let changed = self.change(|known| {
@@ -723,22 +799,29 @@ impl Devices {
             })
             .collect();
         let bytes = serde_json::to_vec_pretty(&kept)?;
-        crate::paths::write_private(file, &bytes).with_context(|| format!("writing {FILE}"))
+        crate::paths::write_private(file, &bytes).with_context(|| format!("writing {FILE}"))?;
+        // The line of the devices gone of themselves (ESC-951): written when there is one, or was.
+        let left_file = file.with_file_name(LEFT_FILE);
+        let left = self.left.read();
+        if !left.is_empty() || left_file.exists() {
+            let bytes = serde_json::to_vec_pretty(&*left)?;
+            crate::paths::write_private(&left_file, &bytes)
+                .with_context(|| format!("writing {LEFT_FILE}"))?;
+        }
+        Ok(())
     }
 }
 
-/// The ids of the devices paired from `id`, and from them, as far as it goes (a loop in the file stops it).
-fn descendants(all: &[Device], id: &str) -> Vec<String> {
+/// The ids of the devices paired from `id`, and from them, as far as it goes (a loop in the file stops it), of
+/// `all`: each device and the one it was paired from.
+fn descendants(all: &[(String, Option<String>)], id: &str) -> Vec<String> {
     let mut found: Vec<String> = Vec::new();
     let mut from = vec![id.to_string()];
     while let Some(parent) = from.pop() {
-        for d in all {
-            if d.paired_by.as_deref() == Some(parent.as_str())
-                && d.id != id
-                && !found.contains(&d.id)
-            {
-                found.push(d.id.clone());
-                from.push(d.id.clone());
+        for (d, by) in all {
+            if by.as_deref() == Some(parent.as_str()) && d != id && !found.contains(d) {
+                found.push(d.clone());
+                from.push(d.clone());
             }
         }
     }

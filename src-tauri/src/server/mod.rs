@@ -1662,7 +1662,8 @@ fn devices_of(data: &DataDir) -> Result<Devices> {
 /// `devices`: the list.
 fn devices(args: &Args) -> Result<()> {
     let data = data_of(args)?;
-    let list = devices_of(&data)?.list();
+    // Those gone of themselves whose line remains too (ESC-951): revoking one takes the devices born of it.
+    let list = devices_of(&data)?.shown();
     if list.is_empty() {
         println!(
             "{}",
@@ -1683,6 +1684,20 @@ fn devices(args: &Args) -> Result<()> {
             .unwrap_or_default()
     };
     for d in list {
+        if let Some(left) = d.left_at {
+            println!(
+                "{}  {}  {}",
+                d.id,
+                d.name,
+                tr!(
+                    "parti de lui-même le {} ; des appareils appairés depuis lui restent (devices revoke {} les retire)",
+                    "left of itself on {}; devices paired from it remain (devices revoke {} removes them)",
+                    date(left),
+                    d.id
+                )
+            );
+            continue;
+        }
         let seen = d.last_seen.map(date).unwrap_or_else(|| "—".into());
         // A browser's device says so (BC-2): « Navigateur · Chrome · 127.0.0.1:8765 », to know which to revoke.
         let name = match d.kind() {

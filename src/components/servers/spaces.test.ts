@@ -516,6 +516,32 @@ describe('Réglages', () => {
     );
   });
 
+  it('keeps a device that left of itself listed for those paired from it, and removes them through it', async () => {
+    connection.server = { ...TRAVAIL, active: true };
+    connection.state = 'open';
+    app.toasts = [];
+    backend = fakeBackend({
+      remote_devices: () => [
+        { id: 'd1', name: 'DESKTOP-7QK2 · Windows', createdAt: 1, lastSeen: 2 },
+        { id: 'd2', name: 'Vieux portable', createdAt: 1, leftAt: Date.UTC(2026, 11, 18, 9, 0) },
+        { id: 'd3', name: 'Tablette', createdAt: 2, pairedBy: 'd2' },
+      ],
+      remote_device_revoke: () => true,
+    });
+    render(DevicesPage);
+    const rows = await screen.findAllByTestId('device-row');
+    // Left of itself: said, no « Ce poste » nor « Se déconnecter » even under this computer's name, its line kept.
+    expect(within(rows[1]).getByTestId('device-left')).toHaveTextContent('parti de lui-même le');
+    expect(rows[2]).toHaveTextContent(/appairé depuis Vieux portable \(parti le/);
+    await userEvent.click(within(rows[1]).getByRole('button', { name: 'Retirer ce qui est né de lui' }));
+    const ask = screen.getByRole('alertdialog', { name: 'Retirer ce qui est né de Vieux portable ?' });
+    expect(within(ask).getByTestId('device-born')).toHaveTextContent(
+      'Vieux portable s’est retiré de lui-même. 1 appareil appairé depuis lui reste ; il sera déconnecté aussitôt : Tablette.',
+    );
+    await userEvent.click(within(ask).getByRole('button', { name: 'Retirer' }));
+    await vi.waitFor(() => expect(backend.called('remote_device_revoke')[0]?.args).toEqual({ id: 'd2' }));
+  });
+
   it('shows the policies on the servers locked, with who imposes them', async () => {
     view([TRAVAIL]);
     backend = fakeBackend({ servers_view: () => servers.view });
