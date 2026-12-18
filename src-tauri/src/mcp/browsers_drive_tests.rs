@@ -567,3 +567,18 @@ fn a_gesture_outside_the_launch_tells_its_origin_alone_without_the_leave() {
         (String::new(), String::new())
     );
 }
+
+/// ESC-941: the library answers `moved` when the page left the origin the core judged before the gesture; the agent is
+/// told nothing was done, as when the core saw it first.
+#[test]
+fn a_page_that_left_the_judged_origin_before_the_gesture_is_a_refusal() {
+    use super::browsers_drive::page_failed;
+    use super::tools::ToolError;
+    let ToolError::Refused(text) = page_failed("moved", Some("#go")) else {
+        panic!("a refusal");
+    };
+    assert!(
+        text.contains("changé d’origine") || text.contains("changed origin"),
+        "{text}"
+    );
+}

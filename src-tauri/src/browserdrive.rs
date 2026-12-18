@@ -934,6 +934,25 @@ impl Drives {
 
 // ---------- in the page ----------
 
+/// `args` carrying `at`, the address where the core judged the page (ESC-941): the library makes the call only if the
+/// document is of that origin still, and answers `moved` otherwise.
+pub fn on(mut args: Value, at: Option<&str>) -> Value {
+    if let Some(at) = at {
+        args["at"] = json!(at);
+    }
+    args
+}
+
+/// `Err("moved")` when the document of `webview` is no longer of the origin of `at`: read again just before a real
+/// input of the DevTools protocol, which the browser makes outside Escouade's world (ESC-941).
+#[cfg(feature = "desktop")]
+pub fn still_on<R: Runtime>(webview: &Webview<R>, at: Option<&str>) -> Result<(), String> {
+    match at {
+        Some(_) => run(webview, on(json!({ "run": "where" }), at)).map(|_| ()),
+        None => Ok(()),
+    }
+}
+
 /// The expression of the library called with `args`.
 pub fn expression(args: &Value) -> String {
     format!("({LIB})({args})")
@@ -1366,6 +1385,7 @@ pub fn click_at<R: Runtime>(
     webview: &Webview<R>,
     target: &Target,
     bx: &Value,
+    at: Option<&str>,
 ) -> Result<(), String> {
     #[cfg(windows)]
     {
@@ -1374,6 +1394,10 @@ pub fn click_at<R: Runtime>(
         let y = bx["y"].as_f64().unwrap_or(0.0) + bx["height"].as_f64().unwrap_or(0.0) / 2.0;
         arm(webview, 1500);
         for t in ["mouseMoved", "mousePressed", "mouseReleased"] {
+            // The press on the document judged: a page that went elsewhere hears neither it nor its release.
+            if t != "mouseReleased" {
+                still_on(webview, at)?;
+            }
             crate::browserread::input(
                 webview,
                 crate::browserread::Method::InputDispatchMouseEvent,
@@ -1386,7 +1410,11 @@ pub fn click_at<R: Runtime>(
     #[cfg(not(windows))]
     {
         let _ = bx;
-        run(webview, json!({ "run": "click", "target": target.arg() })).map(|_| ())
+        run(
+            webview,
+            on(json!({ "run": "click", "target": target.arg() }), at),
+        )
+        .map(|_| ())
     }
 }
 
@@ -1398,10 +1426,14 @@ pub fn type_in<R: Runtime>(
     target: &Target,
     text: &str,
     submit: bool,
+    at: Option<&str>,
 ) -> Result<(), String> {
     #[cfg(windows)]
     {
-        let f = run(webview, json!({ "run": "focus", "target": target.arg() }))?;
+        let f = run(
+            webview,
+            on(json!({ "run": "focus", "target": target.arg() }), at),
+        )?;
         if f["found"] != json!(true) {
             return Err("gone".into());
         }
@@ -1409,9 +1441,13 @@ pub fn type_in<R: Runtime>(
         if text.is_empty() {
             run(
                 webview,
-                json!({ "run": "fill", "target": target.arg(), "text": "" }),
+                on(
+                    json!({ "run": "fill", "target": target.arg(), "text": "" }),
+                    at,
+                ),
             )?;
         } else {
+            still_on(webview, at)?;
             crate::browserread::input(
                 webview,
                 crate::browserread::Method::InputInsertText,
@@ -1419,7 +1455,7 @@ pub fn type_in<R: Runtime>(
             )?;
         }
         if submit {
-            key(webview, Key::Enter)?;
+            key(webview, Key::Enter, at)?;
         }
         arm(webview, TAIL_MS);
         Ok(())
@@ -1428,10 +1464,13 @@ pub fn type_in<R: Runtime>(
     {
         run(
             webview,
-            json!({ "run": "fill", "target": target.arg(), "text": text }),
+            on(
+                json!({ "run": "fill", "target": target.arg(), "text": text }),
+                at,
+            ),
         )?;
         if submit {
-            key(webview, Key::Enter)?;
+            key(webview, Key::Enter, at)?;
         }
         Ok(())
     }
@@ -1439,7 +1478,7 @@ pub fn type_in<R: Runtime>(
 
 /// A key of the closed list in the focused element: real under Windows, synthetic elsewhere.
 #[cfg(feature = "desktop")]
-pub fn key<R: Runtime>(webview: &Webview<R>, k: Key) -> Result<(), String> {
+pub fn key<R: Runtime>(webview: &Webview<R>, k: Key, at: Option<&str>) -> Result<(), String> {
     let (name, code, vk) = k.codes();
     #[cfg(windows)]
     {
@@ -1455,6 +1494,7 @@ pub fn key<R: Runtime>(webview: &Webview<R>, k: Key) -> Result<(), String> {
             d["text"] = json!(text);
             d["unmodifiedText"] = json!(text);
         }
+        still_on(webview, at)?;
         crate::browserread::input(
             webview,
             crate::browserread::Method::InputDispatchKeyEvent,
@@ -1471,7 +1511,11 @@ pub fn key<R: Runtime>(webview: &Webview<R>, k: Key) -> Result<(), String> {
     #[cfg(not(windows))]
     {
         let _ = vk;
-        run(webview, json!({ "run": "key", "key": name, "code": code })).map(|_| ())
+        run(
+            webview,
+            on(json!({ "run": "key", "key": name, "code": code }), at),
+        )
+        .map(|_| ())
     }
 }
 

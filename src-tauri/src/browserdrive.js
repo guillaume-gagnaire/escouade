@@ -478,11 +478,26 @@
     return nf && nf.el ? nf.el : null;
   }
 
+  // The document the core judged (ESC-941): `at` is the address where it checked the origin. A call that carries it is
+  // made in this document only if it is of that origin still; a page that went elsewhere in between gets no gesture.
+  function site(u) {
+    return u.protocol + '//' + u.host;
+  }
+  function moved(a) {
+    if (a.at == null) return false;
+    try {
+      return site(new URL(String(a.at))) !== site(location);
+    } catch (e) {
+      return true;
+    }
+  }
+
   var result;
   try {
     state();
     var run = args.run;
-    if (run === 'locate') result = locate(args);
+    if (moved(args)) result = { error: 'moved' };
+    else if (run === 'locate') result = locate(args);
     else if (run === 'frame') result = frame(args);
     else if (run === 'scroll_to') result = scrollTo(args);
     else if (run === 'scroll') result = scrollBy(args);

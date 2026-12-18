@@ -8,8 +8,10 @@
 //!
 //! It reads the page (HTML, text, a selector), captures it (the view, an element, the document, a
 //! phone's width under WebView2), and reads what the buffers kept from the browser's creation (the
-//! console, an exception, a 404, a refused port, and what the page says later), across a navigation. One line of JSON on stdout
-//! says what it saw; the exit code is 0 when every step held. Captures go to `--out` when given.
+//! console, an exception, a 404, a refused port, and what the page says later), across a navigation. Then the tab
+//! goes to another origin of this machine between the driving's check and its gesture (ESC-941): the click, the text and
+//! the key are refused, and that page hears none of them. One line of JSON on stdout says what it saw; the exit code is
+//! 0 when every step held. Captures go to `--out` when given.
 
 use crate::browserread::{self, Ask, Level, Query, Teller, What};
 use crate::devpage::{self, Bounds, Open, Pages};
@@ -44,6 +46,10 @@ const PAGE: &str = r#"<!doctype html><html><head><meta charset="utf-8"><meta nam
 <section id="s3"><h2>Partie trois</h2><p>Le texte de la partie trois.</p></section>
 <script>
   const hit = (q) => fetch('/hit?' + q).catch(() => {});
+  // Where an agent's click, text or key lands, by the page's host (ESC-941).
+  document.getElementById('go').addEventListener('click', () => hit('go-' + location.host));
+  document.getElementById('name').addEventListener('input', () => hit('typed-' + location.host));
+  document.getElementById('name').addEventListener('keydown', (e) => { if (e.key === 'Enter') hit('key-' + location.host); });
   document.cookie = 'session=secret-cookie-668; path=/';
   localStorage.setItem('token', 'secret-storage-668');
   console.log('probe-log-668');
@@ -438,6 +444,112 @@ fn steps<R: tauri::Runtime>(
         "navigation",
         ok,
         serde_json::json!({ "loaded": again, "entries": after.entries.len(), "read": read.map(|r| r.url) }),
+    );
+    gesture_origin(handle, pages, hits, base, &webview, seen);
+}
+
+/// The hits that come within `limit`.
+fn hits_within(hits: &mpsc::Receiver<String>, limit: Duration) -> Vec<String> {
+    let end = Instant::now() + limit;
+    let mut got = Vec::new();
+    while let Some(left) = end.checked_duration_since(Instant::now()) {
+        match hits.recv_timeout(left) {
+            Ok(h) => got.push(h),
+            Err(_) => break,
+        }
+    }
+    got
+}
+
+/// A gesture is made on the document the core judged (ESC-941): when the tab went to another origin between the core's
+/// check and the gesture, the click, the text and the key are refused and the other origin hears none of them.
+fn gesture_origin<R: tauri::Runtime>(
+    handle: &tauri::AppHandle<R>,
+    pages: &Arc<Pages>,
+    hits: &mpsc::Receiver<String>,
+    base: &str,
+    webview: &tauri::Webview<R>,
+    seen: &mut Seen,
+) {
+    use crate::browserdrive::{self as drive, Key, Target};
+    let (go, name) = (Target::Css("#go".into()), Target::Css("#name".into()));
+    // What the core judged: the document where it found the element.
+    let judged = drive::run(
+        webview,
+        serde_json::json!({ "run": "locate", "target": go.arg() }),
+    )
+    .ok()
+    .and_then(|v| v["url"].as_str().map(String::from))
+    .unwrap_or_default();
+    // The witness: on the document judged, the same click is made and heard.
+    let here = Url::parse(&judged)
+        .ok()
+        .and_then(|u| Some(format!("{}:{}", u.host_str()?, u.port()?)))
+        .unwrap_or_default();
+    let witness = drive::run(
+        webview,
+        drive::on(
+            serde_json::json!({ "run": "locate", "target": go.arg(), "reveal": true }),
+            Some(&judged),
+        ),
+    )
+    .and_then(|v| drive::click_at(webview, &go, &v["box"], Some(&judged)));
+    let heard_here = witness.is_ok() && heard(hits, &format!("go-{here}"), Duration::from_secs(5));
+    // The tab goes to another origin of this machine before the gesture.
+    let other = base.replacen("127.0.0.1", "localhost", 1);
+    let own: devpage::Own = Arc::new(|_: &Url| false);
+    let tell: devpage::Tell = Arc::new(|_| {});
+    let moved = devpage::open(
+        handle,
+        pages,
+        Open {
+            agent_id: "probe",
+            project_id: "probe",
+            title: "probe · web",
+            url: &other,
+            bounds: None,
+            data_root: &std::env::temp_dir(),
+            visible: true,
+            local: std::sync::Arc::new(|_| false),
+        },
+        own,
+        tell,
+    );
+    let there = moved.is_ok() && heard(hits, "loaded", Duration::from_secs(30));
+    std::thread::sleep(Duration::from_millis(800));
+    // The gestures, as drive_browser makes them: the element found again, then clicked; a text; a key.
+    let at = Some(judged.as_str());
+    let click = drive::run(
+        webview,
+        drive::on(
+            serde_json::json!({ "run": "locate", "target": go.arg(), "reveal": true }),
+            at,
+        ),
+    )
+    .and_then(|v| drive::click_at(webview, &go, &v["box"], at));
+    let typed = drive::type_in(webview, &name, "x", false, at);
+    let pressed = drive::key(webview, Key::Enter, at);
+    let host = other
+        .trim_start_matches("http://")
+        .trim_end_matches('/')
+        .to_string();
+    let landed: Vec<String> = hits_within(hits, Duration::from_secs(3))
+        .into_iter()
+        .filter(|h| h.ends_with(&host))
+        .collect();
+    let refused = |r: &Result<(), String>| r.as_ref().err().map(String::as_str) == Some("moved");
+    let ok = heard_here
+        && there
+        && !judged.is_empty()
+        && refused(&click)
+        && refused(&typed)
+        && refused(&pressed)
+        && landed.is_empty();
+    seen.step(
+        "gestureOrigin",
+        ok,
+        serde_json::json!({ "witness": heard_here, "moved": there, "click": format!("{click:?}"), "type": format!("{typed:?}"),
+            "key": format!("{pressed:?}"), "landed": landed }),
     );
 }
 

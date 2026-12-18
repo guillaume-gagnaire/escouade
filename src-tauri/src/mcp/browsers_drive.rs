@@ -50,7 +50,6 @@ fn refused(text: String) -> ToolError {
 }
 
 /// The tab moved to an origin without leave between the call and its gesture: nothing done.
-#[cfg(feature = "desktop")]
 fn moved_refused() -> ToolError {
     refused(tr!(
         "La page a changé d’origine depuis ta demande : rien n’est fait. Relis list_browsers.",
@@ -570,7 +569,7 @@ fn what_of(act: &Act, raw: Option<&str>) -> String {
 }
 
 /// What failed in the page, in the agent's words.
-fn page_failed(e: &str, raw: Option<&str>) -> ToolError {
+pub(super) fn page_failed(e: &str, raw: Option<&str>) -> ToolError {
     let t = raw.unwrap_or("").trim();
     match e {
         "selector" => ToolError::Failed(tr!(
@@ -597,6 +596,8 @@ fn page_failed(e: &str, raw: Option<&str>) -> ToolError {
             "La largeur d’une page d’agent ne change pas encore sous macOS et Linux.",
             "An agent's page's width does not change yet under macOS and Linux."
         )),
+        // The page left the origin the core judged before the gesture (ESC-941).
+        "moved" => moved_refused(),
         "gone" => ToolError::Failed(tr!(
             "Ce navigateur vient de se fermer.",
             "This browser just closed."
@@ -633,6 +634,16 @@ fn hand_refused() -> ToolError {
         "L’utilisateur a repris la main : il te la rendra par « La rendre », ou écris-lui.",
         "The user took the hand back: they will give it back by “La rendre” (Give it back), or write to them."
     ))
+}
+
+/// The agent has the hand still: « Reprendre la main » or « Ne plus laisser piloter » since its last check, refused.
+#[cfg(feature = "desktop")]
+fn hand_still(pages: &Pages, key: &str) -> Result<(), ToolError> {
+    match pages.drives.still(key) {
+        May::Go => Ok(()),
+        May::UserHasHand => Err(hand_refused()),
+        _ => Err(stopped_refused()),
+    }
 }
 
 fn stopped_refused() -> ToolError {
@@ -843,6 +854,8 @@ pub(super) async fn drive(
     }
     // The element, and what is never done to it; where it is, for the ghost cursor.
     let mut at: Option<(f64, f64)> = None;
+    // The address where the origin was judged: every script and input of the gesture checks it again (ESC-941).
+    let mut judged: Option<String> = None;
     if (act.target().is_some() && act.tier() == drive::Tier::Act) || matches!(act, Act::Press(_)) {
         let (w, a) = (webview.clone(), act.clone());
         let (kind, bx, live) =
@@ -873,6 +886,7 @@ pub(super) async fn drive(
         if !may(&live) {
             return Err(moved_refused());
         }
+        judged = Some(live);
         let password = kind.password
             && matches!(act, Act::Type { .. })
             && row.line == Line::Launch
@@ -894,18 +908,16 @@ pub(super) async fn drive(
         at = drive::centre(&bx);
     }
     // « Reprendre la main » stops the agent at once, in the core: taken while this gesture was checked, it is not made.
-    match pages.drives.still(&row.key) {
-        May::Go => {}
-        May::UserHasHand => return Err(hand_refused()),
-        _ => return Err(stopped_refused()),
-    }
+    hand_still(&pages, &row.key)?;
     // The ghost cursor goes where the agent acts: before a click, a key or a text, on the element.
     let who = initials_of(core, &row.agent);
     if let Some(at) = at {
         show_cursor(&pages, &row, &webview, at, &who).await;
     }
+    // The hand again, read just before the gesture: taken while the cursor glided, the gesture is not made (ESC-941).
+    hand_still(&pages, &row.key)?;
     // The gesture.
-    let extra = perform(core, &pages, &row, &act, to, webview.clone()).await?;
+    let extra = perform(core, &pages, &row, &act, to, judged, webview.clone()).await?;
     // After a scroll or a highlight, where it took the page.
     if at.is_none() {
         if let Some(to) = cursor_after(&act, &extra, &webview).await {
@@ -944,12 +956,13 @@ pub(super) async fn drive(
     }
     let mut blocks = Vec::new();
     if args.look.unwrap_or(false) && moved_off {
-        answer["look"] = json!(tr!(
-            "pas de capture : la page est maintenant sur une origine que l’utilisateur ne t’a pas permise",
-            "no capture: the page is now on an origin the user did not allow you"
-        ));
+        answer["look"] = json!(look_elsewhere());
     } else if args.look.unwrap_or(false) {
         match look(&pages, &row, webview.clone()).await {
+            // Still on an origin it may see, now that the view is taken: the page may have gone in between.
+            Ok(_) if !may(&webview.url().map(|u| u.to_string()).unwrap_or_default()) => {
+                answer["look"] = json!(look_elsewhere());
+            }
             Ok(img) => blocks.push(img),
             Err(e) => answer["look"] = json!(e),
         }
@@ -971,6 +984,15 @@ pub(super) async fn drive(
     }
     blocks.extend(marked(&answer));
     Ok(blocks)
+}
+
+/// Why `look` joins no image: the page is now on an origin the agent may not see.
+#[cfg(feature = "desktop")]
+fn look_elsewhere() -> String {
+    tr!(
+        "pas de capture : la page est maintenant sur une origine que l’utilisateur ne t’a pas permise",
+        "no capture: the page is now on an origin the user did not allow you"
+    )
 }
 
 /// What a gesture's answer says of the page, its address and its title. `unread`, outside the launch without the leave
@@ -1067,6 +1089,7 @@ async fn perform<R: Runtime>(
     row: &Row,
     act: &Act,
     to: Option<Url>,
+    judged: Option<String>,
     webview: tauri::Webview<R>,
 ) -> Result<Value, ToolError> {
     let raw_t = match act {
@@ -1155,6 +1178,7 @@ async fn perform<R: Runtime>(
     let agent_page = row.line == Line::AgentPage;
     blocking(move || {
         let w = &webview;
+        let at = judged.as_deref();
         match &a {
             Act::Navigate(_) => {
                 w.navigate(to.expect("an address"))
@@ -1207,27 +1231,36 @@ async fn perform<R: Runtime>(
             Act::Tab(t) | Act::Click(t) => {
                 let v = drive::run(
                     w,
-                    json!({ "run": "locate", "target": t.arg(), "reveal": true }),
+                    drive::on(
+                        json!({ "run": "locate", "target": t.arg(), "reveal": true }),
+                        at,
+                    ),
                 )?;
                 if v["found"] != json!(true) {
                     return Err("missing".into());
                 }
                 // An agent's page is Escouade's own: its declared tab clicked in its world.
                 if agent_page {
-                    found(drive::run(w, json!({ "run": "click", "target": t.arg() }))?)?;
+                    found(drive::run(
+                        w,
+                        drive::on(json!({ "run": "click", "target": t.arg() }), at),
+                    )?)?;
                 } else {
-                    drive::click_at(w, t, &v["box"])?;
+                    drive::click_at(w, t, &v["box"], at)?;
                 }
             }
             Act::Type {
                 target,
                 text,
                 submit,
-            } => drive::type_in(w, target, text, *submit)?,
+            } => drive::type_in(w, target, text, *submit, at)?,
             Act::Select(t, value) => {
                 let v = drive::run(
                     w,
-                    json!({ "run": "choose", "target": t.arg(), "value": value }),
+                    drive::on(
+                        json!({ "run": "choose", "target": t.arg(), "value": value }),
+                        at,
+                    ),
                 )?;
                 if v["found"] != json!(true) {
                     return Err("missing".into());
@@ -1236,7 +1269,7 @@ async fn perform<R: Runtime>(
                     return Err("option".into());
                 }
             }
-            Act::Press(k) => drive::key(w, *k)?,
+            Act::Press(k) => drive::key(w, *k, at)?,
             Act::Version(_) | Act::Wait(..) | Act::Width(_) => {}
         }
         Ok(drive::settle(w))

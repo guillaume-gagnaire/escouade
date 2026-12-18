@@ -7,6 +7,7 @@ To write an entry: one or two short sentences, for a human reader. What they can
 - Security: only Escouade’s windows, on its own pages, reach its commands; an agent’s or a browser’s page is refused on two independent grounds, on macOS and Linux too, and can no longer tell which editor extensions are installed.
 ## [Unreleased]
 
+- Security, browsers: a click, text, choice or key an agent makes in a browser happens only if the page is still on the origin that was checked, and “Take over” also stops a gesture whose cursor is already gliding; a page that went elsewhere in between gets none of it.
 - Security, OpenCode: in Ask, Accept edits and Plan, every Escouade tool an OpenCode agent calls waits for your answer on a card that names it with its arguments; until now, they all went through without asking.
 - Security, Codex: in Ask, Accept edits and Plan, every Escouade tool a Codex agent calls waits for your answer on a card that names it with its arguments; until now, most went through without asking.
 - Security: a cloned or opened repository with its own agent settings (hooks, MCP servers, variables) no longer runs them without your trust; Claude Code and Vibe agents start without them, the other harnesses wait for it, a band says so, and the choice stays in Settings › Projects › Team. The mode and harness of its .escouade.yml wait for the same trust, and the API address is never taken from a repository.

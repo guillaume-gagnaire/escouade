@@ -868,3 +868,27 @@ fn taking_the_hand_back_stops_a_gesture_not_begun_yet() {
     // A row nobody drives: nothing stops it.
     assert_eq!(d.still("browser:2"), May::Go);
 }
+
+// ---------- the origin judged, at the gesture (ESC-941) ----------
+
+#[test]
+fn a_gesture_carries_the_address_the_core_judged_and_the_others_do_not() {
+    let at = "http://localhost:4100/app";
+    assert_eq!(
+        on(
+            json!({ "run": "click", "target": { "css": "#go" } }),
+            Some(at)
+        ),
+        json!({ "run": "click", "target": { "css": "#go" }, "at": at })
+    );
+    assert_eq!(
+        on(json!({ "run": "scroll", "by": 10 }), None),
+        json!({ "run": "scroll", "by": 10 })
+    );
+    // A value inside the library's argument, never code, whatever the address says.
+    let e = expression(&on(json!({ "run": "where" }), Some("x\");alert(1);(\"")));
+    assert!(
+        e.ends_with(r#"({"at":"x\");alert(1);(\"","run":"where"})"#),
+        "{e}"
+    );
+}
