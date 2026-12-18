@@ -11915,7 +11915,13 @@ async fn in_auto_an_agent_is_given_the_rules_of_escouade_s_acting_tools_and_its_
     assert_eq!(set.len(), 1, "{set:?}");
     assert!(acts(&set[0]) && !reads(&set[0]), "{set:?}");
 
-    // The squad lead the user chose for the project: none.
+    // The squad lead the user chose for the project: none. Its process starts at its creation (its warm-up, in the
+    // background) and reads `chef` then: it is designated while that start is held before it reads it (ESC-973).
+    let (reached, go) = (
+        Arc::new(tokio::sync::Notify::new()),
+        Arc::new(tokio::sync::Notify::new()),
+    );
+    *h.core.start_hold.lock() = Some((reached.clone(), go.clone()));
     let chef = h
         .core
         .create_agent_with(&p.id, in_auto())
@@ -11923,15 +11929,59 @@ async fn in_auto_an_agent_is_given_the_rules_of_escouade_s_acting_tools_and_its_
         .unwrap()
         .meta
         .id;
+    reached.notified().await;
+    designate_chef(&h, &p.id, &chef);
+    go.notify_one();
+    h.turn(&chef, "Bonjour").await;
+    assert_eq!(asked(&h).len(), 1, "{:?}", asked(&h));
+}
+
+fn designate_chef(h: &Harness, project: &str, agent: &str) {
     h.core
         .projects
         .write()
         .iter_mut()
-        .find(|x| x.id == p.id)
+        .find(|x| x.id == project)
         .unwrap()
-        .chef = Some(chef.clone());
+        .chef = Some(agent.to_string());
+}
+
+/// ESC-973: the plugin reads `chef` once, at the launch of the process, and the warm-up launches it as soon as the agent
+/// is made. A squad lead designated once its process runs keeps the rules « ask » until that process is started again;
+/// the start that follows gives none.
+#[tokio::test]
+async fn a_squad_lead_designated_while_its_process_runs_keeps_the_rules_until_its_next_launch() {
+    let h = harness("esc973-chef-later");
+    let (p, r) = h.project(false).await;
+    let chef = h
+        .core
+        .create_agent_with(
+            &p.id,
+            crate::core::AgentOptions {
+                mode: Some("auto".into()),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap()
+        .meta
+        .id;
+    // Its process started (its warm-up's, or this one, after it under the same lock), before it is designated.
+    h.core.ensure_process(&chef).await.unwrap();
+    designate_chef(&h, &p.id, &chef);
     h.turn(&chef, "Bonjour").await;
-    assert_eq!(asked(&h).len(), 1, "{:?}", asked(&h));
+    assert_eq!(
+        h.fake_log(&r, "rules").len(),
+        1,
+        "launched with chef: false"
+    );
+    h.core.restart_process(&chef).await.unwrap();
+    h.turn(&chef, "Encore").await;
+    assert_eq!(
+        h.fake_log(&r, "rules").len(),
+        1,
+        "its new launch reads chef: true"
+    );
 }
 
 #[tokio::test]
