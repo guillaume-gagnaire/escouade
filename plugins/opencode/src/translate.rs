@@ -83,8 +83,12 @@ pub struct Translator {
     accepting: bool,
     /// The commands under way, by call: whether each runs in the agent's folder (its `workdir`).
     in_folder: HashMap<String, bool>,
-    /// The `git add` and `git commit` asked before their call said where it runs, by call.
+    /// The `git add` and `git commit` asked before their call said where it runs, and the tools of Escouade asked
+    /// before their call gave its arguments, by call.
     unplaced: HashMap<String, (Value, Option<String>)>,
+    /// The arguments of the calls of Escouade's tools under way, by call: OpenCode's request for one names its
+    /// permission (`escouade_<tool>`) and its call, not them.
+    escouade_inputs: HashMap<String, Value>,
     /// The permissions to answer « once » without a card, for the session to answer.
     pub(crate) approved: Vec<String>,
     /// Those answered: their `permission.replied` has no card.
@@ -597,9 +601,16 @@ impl Translator {
             let dir = state["input"]["workdir"].as_str().unwrap_or_default();
             self.in_folder
                 .insert(call.to_string(), dir.is_empty() || dir == self.cwd);
-            if let Some((asked, parent)) = self.unplaced.remove(call) {
-                self.on_permission(&asked, parent, out);
-            }
+        }
+        if is_escouade(tool) {
+            self.escouade_inputs
+                .insert(call.to_string(), state["input"].clone());
+        }
+        if let Some((asked, parent)) = self.unplaced.remove(call) {
+            self.on_permission(&asked, parent, out);
+        }
+        if matches!(status, "completed" | "error") {
+            self.escouade_inputs.remove(call);
         }
         let (name, input) = tool_of(tool, &state["input"], &self.cwd);
         if tool == "task" {
@@ -747,6 +758,21 @@ impl Translator {
                     "Permissions".to_string(),
                     json!({ "permissions": patterns }),
                 )
+            }
+            // A tool of Escouade (its rule `escouade_*`): the request's patterns are `*`; the card gives the arguments of
+            // its call, waited for when OpenCode asks before it says them.
+            other if is_escouade(other) => {
+                let input = match p["tool"]["callID"].as_str() {
+                    Some(c) => match self.escouade_inputs.get(c) {
+                        Some(input) => input.clone(),
+                        None => {
+                            self.unplaced.insert(call, (p.clone(), parent));
+                            return;
+                        }
+                    },
+                    None => json!({}),
+                };
+                tool_of(other, &input, &self.cwd)
             }
             other => tool_of(other, &json!({ "patterns": patterns }), &self.cwd),
         };
@@ -978,6 +1004,12 @@ pub fn tool_of(tool: &str, input: &Value, cwd: &str) -> (String, Value) {
         o.retain(|_, v| !v.is_null());
     }
     (name.to_string(), input)
+}
+
+/// A tool of Escouade's server, as OpenCode names it (`escouade_<tool>`), and its permission.
+fn is_escouade(tool: &str) -> bool {
+    tool.strip_prefix(SERVER)
+        .is_some_and(|rest| rest.len() > 1 && rest.starts_with('_'))
 }
 
 /// `BTreeMap` of contexts as the event `escouade.contexts` says them.

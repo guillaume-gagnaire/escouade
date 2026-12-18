@@ -37,11 +37,13 @@ Le plugin n’accepte rien lui-même : il donne à chaque session les règles de
 
 Les commandes, le web (`webfetch`, `websearch`) et les chemins hors du dossier de l’agent sont des cartes, sauf en Bypass.
 
+**Les outils d’Escouade** (`escouade_*`, son serveur MCP) : une carte avant chaque appel, sauf en Bypass ; ils agissent sur ses projets, ses agents et ses tickets, et OpenCode laisse passer un outil sans règle. La carte nomme l’outil et donne les arguments de l’appel. Une session passée en Bypass en cours de route garde cette règle (OpenCode ajoute les règles d’un mode à celles qu’elle a) : ses outils d’Escouade demandent encore, jusqu’à sa prochaine session.
+
 **Les formes simples de git**, les seules acceptées en Édits auto : `git add <chemins>`, `git add -A`, `-u`, `--all`, `--update`, `git commit -m <message>` et `-am <message>`, sans rien d’autre. Une seconde option, une redirection, ou ce qu’un shell développerait ou dé-quoterait (`$`, un accent grave, `{`, `^`, `%`…) va à la carte.
 
 **Toujours à la carte, sauf en Bypass** : une modification de ce que git, OpenCode ou un autre agent exécutent ou prennent pour règles, `.git` (un fichier dans un worktree), `.opencode`, `opencode.json` et `opencode.jsonc`, `.husky`, `.githooks`, `.claude`, `.gemini`, `.vibe`, `.cursor`, `.agents`, `.mcp.json` et `.goose*`, à toute profondeur, sous les noms courts de Windows (tout nom qui contient `~`) et ses flux aussi. Un plugin de `.opencode/plugin` tourne au prochain démarrage de l’instance du dossier, un `opencode.json` donne ses règles à un sous-agent, un hook tourne au prochain `git commit`, et la configuration d’un autre agent, ses hooks et ses serveurs MCP, à son prochain démarrage. Les fichiers d’un worktree sous `.claude/worktrees/` suivent le mode comme les autres ; ces noms y demandent encore.
 
-**Une discussion** : toute modification et toute commande refusées par OpenCode lui-même, jamais une carte ; les outils d’un serveur MCP restent.
+**Une discussion** : toute modification et toute commande refusées par OpenCode lui-même, jamais une carte ; les outils d’un serveur MCP restent, ceux d’Escouade à la carte.
 
 « Toujours autoriser » fait garder par OpenCode le motif qu’il a proposé, pour le reste de la session ; la carte dit lequel.
 

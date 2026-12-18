@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.2.10
+
+- In Ask, Accept edits and Plan, the session holds a rule that asks before each tool of Escouade’s server (`escouade_*`): OpenCode lets a tool with no rule run. Nothing changes in Bypass. Its card names the tool and gives the arguments of its call (ESC-961). Tried on OpenCode 1.19.3.
+
 ## 2.2.9
 
 - A write in the configuration of another agent (`.claude`, `.gemini`, `.vibe`, `.cursor`, `.agents`, `.mcp.json`, `.goose*`) always has its card, but in Bypass, as in `.git`, `.opencode`, `.husky` and `.githooks`: it would run at the next start of that agent. So does any path with a `~`, a Windows short name. The files of a worktree under `.claude/worktrees/` follow the mode, these names asking there too (ESC-896).

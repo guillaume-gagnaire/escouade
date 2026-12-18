@@ -37,11 +37,13 @@ The plugin accepts nothing itself: it gives each session its mode’s rules, bef
 
 Commands, the web (`webfetch`, `websearch`) and paths outside the agent’s folder are cards, but in Bypass.
 
+**Escouade’s tools** (`escouade_*`, its MCP server): a card before each call, but in Bypass; they act on its projects, agents and tickets, and OpenCode lets a tool with no rule run. The card names the tool and gives the arguments of the call. A session switched to Bypass along the way keeps that rule (OpenCode adds a mode’s rules to those it has): its Escouade tools still ask, until its next session.
+
 **The plain forms of git**, the only ones accepted in Accept edits: `git add <paths>`, `git add -A`, `-u`, `--all`, `--update`, `git commit -m <message>` and `-am <message>`, with nothing else. A second option, a redirection, or what a shell would expand or unquote (`$`, a backquote, `{`, `^`, `%`…) goes to a card.
 
 **Always a card, but in Bypass**: a change of what git, OpenCode or another agent run or take as rules, `.git` (a file in a worktree), `.opencode`, `opencode.json` and `opencode.jsonc`, `.husky`, `.githooks`, `.claude`, `.gemini`, `.vibe`, `.cursor`, `.agents`, `.mcp.json` and `.goose*`, at any depth, under Windows’ short names (any name with a `~`) and its streams too. A plugin of `.opencode/plugin` runs at the next start of the folder’s instance, an `opencode.json` gives a subagent its rules, a hook runs at the next `git commit`, and another agent’s settings, its hooks and MCP servers, at its next start. The files of a worktree under `.claude/worktrees/` follow the mode like any other; these names still ask there.
 
-**A discussion**: every change and every command refused by OpenCode itself, never a card; an MCP server’s tools stay.
+**A discussion**: every change and every command refused by OpenCode itself, never a card; an MCP server’s tools stay, Escouade’s on a card.
 
 “Always allow” has OpenCode keep the pattern it proposed, for the rest of the session; the card says which.
 

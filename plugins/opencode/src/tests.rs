@@ -909,3 +909,93 @@ fn a_path_of_windows_or_of_posix_is_absolute_on_every_system() {
     );
     assert_eq!(crate::translate::absolute("", cwd), "");
 }
+
+/// Out of Bypass, OpenCode asks before each tool of Escouade's server (the session's rule `escouade_*`): its card names
+/// the tool as Claude Code does and gives the arguments of its call, which OpenCode's request does not carry (its
+/// `patterns` are `*`), whether the call's part says them before the request or after it.
+#[test]
+fn the_card_of_a_tool_of_escouade_names_it_with_its_arguments() {
+    let args = json!({ "project": "demo", "title": "Un ticket", "description": "deux\nlignes" });
+    let asked = json!({ "type": "permission.asked", "properties": {
+        "id": "per_1", "sessionID": "ses_1", "permission": "escouade_create_ticket",
+        "patterns": ["*"], "always": ["*"], "metadata": {},
+        "tool": { "messageID": "msg_1", "callID": "call_1" },
+    } });
+    let running = json!({ "type": "message.part.updated", "properties": {
+        "sessionID": "ses_1", "part": {
+            "id": "prt_1", "type": "tool", "tool": "escouade_create_ticket", "callID": "call_1",
+            "state": { "status": "running", "input": args },
+        },
+    } });
+    // As OpenCode 1.19.3 tells it: the part pending with no arguments, the request, then the part running.
+    let pending = json!({ "type": "message.part.updated", "properties": {
+        "sessionID": "ses_1", "part": {
+            "id": "prt_1", "type": "tool", "tool": "escouade_create_ticket", "callID": "call_1",
+            "state": { "status": "pending", "input": {}, "raw": "" },
+        },
+    } });
+    for first in [true, false] {
+        let mut t = crate::translate::Translator::new("/work/wt", "m", Some("ses_1".into()), "fr");
+        let mut items = Vec::new();
+        let frames = if first {
+            [&pending, &asked, &running]
+        } else {
+            [&pending, &running, &asked]
+        };
+        for f in frames {
+            t.frame(f, &mut items);
+        }
+        let cards: Vec<_> = items
+            .iter()
+            .filter_map(|i| match i {
+                escouade_plugin_protocol::engine::Item::Permission {
+                    request,
+                    call,
+                    tool,
+                    input,
+                    ..
+                } => Some((request.clone(), call.clone(), tool.clone(), input.clone())),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            cards,
+            [(
+                "per_1".to_string(),
+                "call_1".to_string(),
+                Some("mcp__escouade__create_ticket".to_string()),
+                Some(args.clone())
+            )],
+            "part first: {}",
+            !first
+        );
+    }
+}
+
+/// A request for a tool of Escouade with no call to read its arguments from still has its card, with none.
+#[test]
+fn the_card_of_a_tool_of_escouade_without_its_call_shows_no_pattern() {
+    let asked = json!({ "type": "permission.asked", "properties": {
+        "id": "per_1", "sessionID": "ses_1", "permission": "escouade_list_projects",
+        "patterns": ["*"], "always": ["*"], "metadata": {},
+    } });
+    let mut t = crate::translate::Translator::new("/work/wt", "m", Some("ses_1".into()), "fr");
+    let mut items = Vec::new();
+    t.frame(&asked, &mut items);
+    let card = items
+        .iter()
+        .find_map(|i| match i {
+            escouade_plugin_protocol::engine::Item::Permission { tool, input, .. } => {
+                Some((tool.clone(), input.clone()))
+            }
+            _ => None,
+        })
+        .expect("a card");
+    assert_eq!(
+        card,
+        (
+            Some("mcp__escouade__list_projects".to_string()),
+            Some(json!({}))
+        )
+    );
+}

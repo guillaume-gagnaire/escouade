@@ -49,7 +49,9 @@ pub fn agent_of(mode: &str) -> &'static str {
 /// The rules of a session in Escouade's mode (OpenCode has no sandbox: only they protect), as
 /// Codex's modes are: the files of the agent's folder changed without a question, a command asked,
 /// `git add` and `git commit` asked too in « Accepter les modifications » (the plugin answers the plain ones without a
-/// card, once the host judged the repository; only « Sans permissions » lets them go by a rule, `git_rules`), and what git or OpenCode run stays on a card (`KEPT`). The last rule that
+/// card, once the host judged the repository; only « Sans permissions » lets them go by a rule, `git_rules`), what git or OpenCode run stays on a card (`KEPT`),
+/// and so does each tool of Escouade's server but in « Sans permissions ». A session keeps a rule a mode gave it: one
+/// switched to « Sans permissions » still asks for Escouade's tools, until its next session. The last rule that
 /// matches wins, and a session adds them to those it has: each mode gives all of them.
 pub fn rules(mode: &str, fence: &[String], worktree: Option<&str>) -> Value {
     let (bash, git, edit, web, outside) = match mode {
@@ -74,6 +76,11 @@ pub fn rules(mode: &str, fence: &[String], worktree: Option<&str>) -> Value {
     all.push(rule("webfetch", "*", web));
     all.push(rule("websearch", "*", web));
     all.push(rule("external_directory", "*", outside));
+    // Escouade's own tools act on its projects, its agents and its tickets: out of Bypass, a card before each call
+    // (OpenCode lets a tool with no rule run, and names those of an MCP server `<server>_<tool>`).
+    if mode != "bypassPermissions" {
+        all.push(rule(&format!("{SERVER}_*"), "*", "ask"));
+    }
     all.extend(fence_rules(fence, worktree));
     Value::Array(all)
 }
@@ -174,7 +181,7 @@ const WORKTREES: [&str; 2] = [".claude/worktrees/*/*", "*/.claude/worktrees/*/*"
 
 /// The rules of the session of an agent of `s`: its mode's, its fence's, and for a discussion
 /// (ESC-261) every edit and command refused, last so that they win whatever came before. Refused by
-/// OpenCode itself, never a card: Escouade's tools (an MCP server's) stay as they were.
+/// OpenCode itself, never a card: Escouade's tools (an MCP server's) keep their mode's rule.
 pub fn session_rules(s: &Settings) -> Value {
     let mut all = rules(&s.mode, &s.fence, s.worktree.as_deref());
     if s.read_only {
@@ -571,7 +578,7 @@ mod tests {
         glob(&pattern, &what)
     }
 
-    /// The action of the last rule that matches, as OpenCode takes it.
+    /// The action of the last rule that matches, as OpenCode takes it: its permission is a pattern too (`escouade_*`).
     fn decides(rules: &Value, permission: &str, what: &str) -> String {
         rules
             .as_array()
@@ -579,7 +586,7 @@ mod tests {
             .iter()
             .rev()
             .find(|r| {
-                r["permission"] == permission
+                opencode_matches(r["permission"].as_str().unwrap(), permission)
                     && opencode_matches(r["pattern"].as_str().unwrap(), what)
             })
             .map(|r| r["action"].as_str().unwrap().to_string())
@@ -803,6 +810,44 @@ mod tests {
         assert_eq!(action("acceptEdits", "websearch", "rust"), "ask");
         assert_eq!(agent_of("plan"), "plan");
         assert_eq!(agent_of("acceptEdits"), "build");
+    }
+
+    /// Out of Bypass, every tool of Escouade's server asks (OpenCode lets a tool with no rule run): a
+    /// card before each call, in a discussion and under a fence too. In Bypass, no rule for them.
+    #[test]
+    fn the_tools_of_escouade_ask_out_of_bypass_only() {
+        for mode in ["default", "acceptEdits", "plan"] {
+            let plain = Settings {
+                mode: mode.into(),
+                ..Default::default()
+            };
+            let held = Settings {
+                mode: mode.into(),
+                read_only: true,
+                fence: vec!["C:/prive".into()],
+                worktree: Some("C:/wt".into()),
+                ..Default::default()
+            };
+            for s in [plain, held] {
+                let all = session_rules(&s);
+                for tool in [
+                    "escouade_list_projects",
+                    "escouade_create_ticket",
+                    "escouade_approve_ticket",
+                ] {
+                    assert_eq!(decides(&all, tool, "*"), "ask", "{mode} {tool}");
+                }
+            }
+        }
+        let bypass = rules("bypassPermissions", &[], None);
+        assert!(
+            bypass
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|r| !r["permission"].as_str().unwrap().starts_with(SERVER)),
+            "{bypass}"
+        );
     }
 
     #[test]

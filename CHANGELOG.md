@@ -7,6 +7,7 @@ Pour écrire une entrée : une ou deux phrases courtes, pour un lecteur humain. 
 - Sécurité : seules les fenêtres d’Escouade, sur ses propres pages, atteignent ses commandes ; une page d’agent ou d’un navigateur est refusée sur deux critères indépendants, aussi sous macOS et Linux, et ne peut plus savoir quelles extensions de l’éditeur sont installées.
 ## [Non publié]
 
+- Sécurité, OpenCode : en Demander, Édits auto et Plan, chaque outil d’Escouade qu’un agent OpenCode appelle attend ta réponse sur une carte qui le nomme avec ses arguments ; jusqu’ici, ils passaient tous sans rien demander.
 - Sécurité, Codex : en Demander, Édits auto et Plan, chaque outil d’Escouade qu’un agent Codex appelle attend ta réponse sur une carte qui le nomme avec ses arguments ; jusqu’ici, la plupart passaient sans rien demander.
 - Sécurité : un dépôt cloné ou ouvert qui porte ses propres réglages d’agent (hooks, serveurs MCP, variables) ne les fait plus tourner sans ta confiance ; les agents Claude Code et Vibe démarrent sans eux, les autres harness l’attendent, une bande le dit, et le choix reste dans Réglages › Projets › Équipe. Le mode et le harness de son .escouade.yml attendent la même confiance, et l’adresse de l’API n’est jamais prise d’un dépôt.
 - Sécurité : l’app n’installe une mise à jour que si sa signature nomme la version annoncée et le fichier téléchargé ; un autre programme signé par Escouade, comme un serveur ou le connecteur, n’est plus jamais pris pour elle.
