@@ -199,11 +199,18 @@ async fn a_shared_project_comes_home_whole_and_the_server_is_not_touched() {
             .unwrap()
             .0,
     );
-    assert_eq!(
-        w.alice.team(&w.team).unwrap().lock().await.outbox_len(),
-        0,
-        "all sent before"
-    );
+    // Everything written before the gesture arrived: the members' outbox, and the project's. The memory's write goes
+    // out off the caller (`team_memory_after` spawns the team's sync), so Bob's first reading could pass before it
+    // and read it after the gesture (ESC-970): it is sent here, under the team's lock, its arrival then checked.
+    {
+        let shared = w.alice.team(&w.team).unwrap();
+        let mut t = shared.lock().await;
+        escouade_team::client::patiently(t.flush_project(pid))
+            .await
+            .unwrap();
+        assert_eq!(t.pending(&pid).unwrap(), 0, "the project's all sent before");
+        assert_eq!(t.outbox_len(), 0, "all sent before");
+    }
     assert!(
         new_on_server(&w, pid).await > 0,
         "Bob reads the journal once"
