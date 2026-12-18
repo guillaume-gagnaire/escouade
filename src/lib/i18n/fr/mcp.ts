@@ -33,7 +33,8 @@ export default {
     chefDesc:
       'Le seul agent qui valide, renvoie, reprend, débloque ou supprime les tickets de ce projet et règle son Kanban ; sans chef, c’est à toi. Il répond aussi aux permissions et aux questions des autres agents quand « Les agents peuvent répondre… » vaut « Seulement le chef d’escouade » (Réglages › Agents). Aucun agent ne se désigne lui-même.',
     chefNone: 'Aucun',
-    chefOff: 'Il mène le Kanban, mais ne répond pas aux demandes des autres agents tant que Réglages › Agents › « Les agents peuvent répondre… » ne vaut pas « Seulement le chef d’escouade ».',
+    chefOff:
+      'Il mène le Kanban, mais ne répond pas aux demandes des autres agents tant que Réglages › Agents › « Les agents peuvent répondre… » ne vaut pas « Seulement le chef d’escouade ».',
     /** The list of the declarations, under the switch: one line per account of each harness installed. */
     list: 'Déclarations dans les harness',
     working: 'Déclaration dans les harness installés…',
