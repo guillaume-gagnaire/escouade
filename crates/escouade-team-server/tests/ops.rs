@@ -103,22 +103,24 @@ async fn a_made_up_method_adds_no_series() {
             .map(str::to_owned)
             .collect::<Vec<_>>()
     };
+    // One client for every request: building one loads the system's roots, about 0.2 s each under macOS.
+    let client = s.client();
     for n in 0..200 {
         for path in paths {
             let method = Method::from_bytes(format!("X-MADE-UP-{n}").as_bytes()).unwrap();
-            s.client().status(method, path, None).await;
+            client.status(method, path, None).await;
         }
     }
     // Another path each time: one route still, `unmatched`.
     for n in 0..50 {
-        s.client()
+        client
             .status(Method::GET, &format!("/v2/nowhere/{n}"), None)
             .await;
     }
     // A known method is counted under its name, whatever the route; its name in another case is another method.
     for method in ["GET", "HEAD", "OPTIONS", "PATCH", "TRACE", "get"] {
         let method = Method::from_bytes(method.as_bytes()).unwrap();
-        s.client().status(method, "/healthz", None).await;
+        client.status(method, "/healthz", None).await;
     }
     let lines = lines();
     assert!(
