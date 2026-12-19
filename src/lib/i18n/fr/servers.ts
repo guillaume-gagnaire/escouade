@@ -277,7 +277,7 @@ export default {
       unownedTitle: 'Serveur d’exécution, sans propriétaire',
       codeTitle: 'Le code de prise',
       codeText:
-        'Le serveur l’écrit dans son journal à chaque démarrage, tant qu’il n’a pas de propriétaire, avec l’empreinte de son certificat : Coolify › ta ressource › Logs, docker logs, ou le journal du service. Colle la ligne entière.',
+        'Le serveur l’écrit dans son journal à chaque démarrage, tant qu’il n’a pas de propriétaire, avec l’empreinte de son certificat. Ouvre ce journal là où il tourne (sous Coolify : la ressource › Logs ; avec Docker : docker logs du conteneur ; sous systemd : journalctl -u du service) et colle la ligne entière.',
       codeLabel: 'Ligne du code de prise',
       codePlaceholder: 'Code de prise : H4NQ-7X2K-PM · AB3D-EF5G-HJ6K-MN7P',
       codeChecked: 'L’empreinte est vérifiée sur le certificat que présente {host} avant que le code parte.',

@@ -323,7 +323,7 @@ function codePrise() {
     <div class="addr"><span class="field filled">team.acme.fr</span><button class="btn">Modifier</button></div>
     <div class="kind"><span class="ic">${ic('team', 18)}</span><b>Serveur d’équipe, sans propriétaire</b><span class="s">team.acme.fr · il n’a pas été installé avec la clé de ce poste</span><span class="r"><span class="pill ok">${ic('check', 11)}Reconnu</span></span></div>
     <div class="ways">
-      <div class="way pick"><h3>Le code de prise</h3><p>Le serveur l’écrit dans son journal à chaque démarrage, tant qu’il n’a pas de propriétaire, avec l’empreinte de son certificat. Dans Coolify : ta ressource › Logs. Colle la ligne entière.</p>
+      <div class="way pick"><h3>Le code de prise</h3><p>Le serveur l’écrit dans son journal à chaque démarrage, tant qu’il n’a pas de propriétaire, avec l’empreinte de son certificat. Ouvre ce journal là où il tourne (sous Coolify : la ressource › Logs ; avec Docker : docker logs du conteneur ; sous systemd : journalctl -u du service) et colle la ligne entière.</p>
         <span class="field filled"><span class="mono ell">H4NQ-7X2K-PM · AB3D-EF5G-HJ6K-MN7P</span></span>
         <span class="ok-line">${ic('check', 12)}L’empreinte est celle du certificat que présente team.acme.fr.</span>
         <div><button class="btn primary">Prendre le serveur</button></div></div>

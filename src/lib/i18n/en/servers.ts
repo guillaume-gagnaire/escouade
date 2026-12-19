@@ -268,7 +268,7 @@ export default defineZone('servers', {
       unownedTitle: 'Execution server, without an owner',
       codeTitle: 'The claim code',
       codeText:
-        'The server writes it in its log at each start, as long as it has no owner, with its certificate’s fingerprint: Coolify › your resource › Logs, docker logs, or the service’s journal. Paste the whole line.',
+        'The server writes it in its log at each start, as long as it has no owner, with its certificate’s fingerprint. Open that log where it runs (on Coolify: the resource › Logs; with Docker: docker logs on the container; under systemd: journalctl -u on the service) and paste the whole line.',
       codeLabel: 'Claim code line',
       codePlaceholder: 'Claim code: H4NQ-7X2K-PM · AB3D-EF5G-HJ6K-MN7P',
       codeChecked: 'The fingerprint is checked against the certificate {host} presents before the code leaves.',

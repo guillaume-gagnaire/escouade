@@ -6,6 +6,8 @@ To write an entry: one or two short sentences, for a human reader. What they can
 
 ## [Unreleased]
 
+- Claiming a server: the claim code’s help no longer assumes the server runs on Coolify; it says to open its log where it runs, with Coolify, Docker and systemd as examples.
+
 ## [2.3.0-beta.26] — 2026-12-19
 
 - Private project, on Windows: what the app runs with git in a fenced agent’s folder (its files’ state, its commits, the validation of its ticket) runs behind its barrier, and a push or a fetch runs nothing its repository asks for.

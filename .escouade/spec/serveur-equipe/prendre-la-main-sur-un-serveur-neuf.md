@@ -39,7 +39,7 @@ Devenir propriétaire d'un serveur qu'on vient de lancer, depuis Escouade seul, 
 - **Les réponses lues avant de connaître le serveur sont bornées** (ESC-909) : 64 Ko pour la sonde et la prise, 16 Ko pour la reconnaissance ; le reste n'est pas lu.
 - **Rien de secret avant une preuve** : la sonde ne lit que `/.well-known/escouade`. Un serveur au certificat propre non épinglé répond « {hôte} a son propre certificat. Pour s’y fier, Escouade a besoin du code de prise de son journal, ou de son empreinte. » Le client qui porte les jetons refuse sa poignée de main.
 - **Les preuves**, vérifiées contre le certificat présenté à l'instant, avant d'épingler :
-  - la ligne du code de prise du journal (`code · empreinte courte`) ;
+  - la ligne du code de prise du journal (`code · empreinte courte`) ; l’aide ne suppose pas d’hébergeur, que `/.well-known/escouade` ne dit pas : elle dit d’ouvrir le journal là où le serveur tourne, avec Coolify (la ressource › Logs), Docker (`docker logs`) et systemd (`journalctl -u`) en exemples ;
   - le MAC de `ESCOUADE_CLAIM_KEY` (HMAC-SHA-256 de l'id du serveur et de l'empreinte), quand Escouade a déployé le serveur et posé la clé ;
   - l'empreinte collée, entière ou courte, telle que le journal l'écrit.
 

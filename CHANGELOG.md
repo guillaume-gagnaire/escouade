@@ -6,6 +6,8 @@ Pour écrire une entrée : une ou deux phrases courtes, pour un lecteur humain. 
 
 ## [Non publié]
 
+- Prise d’un serveur : l’aide du code de prise ne suppose plus que le serveur tourne sous Coolify ; elle dit d’ouvrir son journal là où il tourne, avec Coolify, Docker et systemd en exemples.
+
 ## [2.3.0-beta.26] — 2026-12-19
 
 - Projet privé, sous Windows : ce que l’app lance avec git dans le dossier d’un agent cloisonné (l’état de ses fichiers, ses commits, la validation de son ticket) tourne sous sa barrière, et un push ou un fetch ne lance rien de ce que son dépôt demande.
