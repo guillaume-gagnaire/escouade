@@ -6,6 +6,8 @@ Pour écrire une entrée : une ou deux phrases courtes, pour un lecteur humain. 
 
 ## [Non publié]
 
+## [2.3.0-beta.26] — 2026-12-19
+
 - Projet privé, sous Windows : ce que l’app lance avec git dans le dossier d’un agent cloisonné (l’état de ses fichiers, ses commits, la validation de son ticket) tourne sous sa barrière, et un push ou un fetch ne lance rien de ce que son dépôt demande.
 - Sécurité, Claude Code : en Plan et en Auto, chaque outil d’Escouade qui agit (valider, supprimer, lancer, arrêter, répondre à ta place…) attend ta réponse sur une carte, sauf pour le chef d’escouade que tu as choisi pour le projet ; les lectures passent toujours sans carte.
 - Sécurité, serveur d’équipe : sur un serveur neuf, les essais faux d’un inconnu ne bloquent plus le code de prise du propriétaire.
