@@ -204,6 +204,50 @@ test('a version is its author’s alone', async ({ page, browser }) => {
   await other.close();
 });
 
+test('a plugin is published by who administers its repository: a member who reads it sees it apart, and is refused (ESC-952)', async ({
+  page,
+  browser,
+}) => {
+  const acme = who('acme-own');
+  const official = repo('official');
+  const second = repo('second');
+  await author(page, acme, `${official}, ${second}`);
+  // On GitHub, intern reads the official repository of acme's installation, and administers nothing there.
+  const given = await fetch(`${FAKE_GITHUB}/_fake/member`, {
+    method: 'POST',
+    body: JSON.stringify({ owner: acme, login: who('intern'), repos: [`${acme}/${official}`], permission: 'read' }),
+  });
+  expect(given.status).toBe(200);
+  const intern = await browser.newPage();
+  await intern.goto('/submit');
+  await intern.locator('main').getByRole('link', { name: 'Se connecter avec GitHub' }).click();
+  await intern.getByLabel('Login').fill(who('intern'));
+  await intern.getByRole('button', { name: 'Authorize Escouade Store' }).click();
+  await expect(intern).toHaveURL(/\/submit$/);
+  // What GitHub showed intern, nothing more: the repository it reads, marked, without « Choisir ».
+  const mine = intern.locator('.choices li');
+  await expect(mine).toHaveCount(1);
+  await expect(mine).toContainText(`${acme}/${official}`);
+  await expect(mine).toContainText('Pas administrateur : refusé');
+  await expect(mine.getByRole('link')).toHaveCount(0);
+  // The form sent all the same: GitHub is asked, and says no.
+  const tried = await intern.request.post('/api/submissions', {
+    form: { repo: `${acme}/${official}`, tag: 'v0.3.0' },
+    headers: { origin: new URL(intern.url()).origin },
+    maxRedirects: 0,
+  });
+  expect(tried.status()).toBe(303);
+  expect(tried.headers().location).toContain('notice=not-admin');
+  await intern.goto(tried.headers().location!);
+  await expect(intern.locator('.notice')).toContainText('GitHub dit que tu n’administres pas ce dépôt');
+  await intern.close();
+  // acme, who signed in before, still sees its two repositories; and publishes from the official one.
+  await page.goto('/submit');
+  await expect(page.locator('.choices li', { hasText: `${acme}/${second}` })).toHaveCount(1);
+  await submit(page, `${acme}/${official}`);
+  await expect(page.locator('.check.pass')).toHaveCount(11);
+});
+
 /** What the eye compares between the submission and the preview. */
 async function measure(page: Page) {
   return page.evaluate(() => {

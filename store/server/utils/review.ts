@@ -10,6 +10,7 @@ import { admins, type Env } from './config';
 import type { Db } from './db';
 import { announce } from './discord';
 import { localized, permissionsOf, type Permission } from './listing';
+import { versionColumns } from './version-columns';
 import { reviewMail, sendMail, type ReviewEvent } from './mail';
 import type { PublicKey } from './minisign';
 import { parseRevocations, revoked, type RevocationList } from './revocation-list';
@@ -17,7 +18,7 @@ import { reportClosedMail, type Reason } from './reports';
 import { acceptRevocations, lastRevocations } from './revocations';
 import { checkVersionSignature } from './signature';
 import { signatureIndex, verifiedBy } from './signatures';
-import { readArchive } from './tar';
+import { readArchiveAsync } from './tar';
 import type { Bearer } from './oauth';
 import { randomToken, tokenHash } from './tokens';
 import { compareVersions, type Binary } from './versions';
@@ -155,7 +156,8 @@ export interface QueueVersion {
   installs: number;
   publishedAt: string;
   permissions: Grown[];
-  diff: { added: number; removed: number; files: number; paths: string[] } | null;
+  /** The size of the diff from the version before; `tooLarge`: some files were too large for their lines to be counted. */
+  diff: { added: number; removed: number; files: number; paths: string[]; tooLarge?: boolean } | null;
   report: { verdict: string | null; at: string; text: string } | null;
   reports: number;
   /** The review's answer so far, for the versions done. */
@@ -210,43 +212,85 @@ export interface Queue {
 /** The archive of a version, from the volume. */
 const archiveOf = (dir: string, sha256: string) => readFile(join(dir, 'sha256', sha256.slice(0, 2), `${sha256}.tar.gz`));
 
+/** The diffs sized, by the two archives' SHA-256: a failure is kept as well, so it is not tried again at each read. */
 const diffs = new Map<string, QueueVersion['diff']>();
+const DIFFS_KEPT = 1000;
+
+/** The text of a file counted in a diff, at most (its lines past it are not counted: the size says `tooLarge`). */
+export const DIFF_FILE_MAX = 2 * 1024 * 1024;
+/** The text of all the files counted in a diff, at most. */
+export const DIFF_TOTAL_MAX = 8 * 1024 * 1024;
+/** Bytes counted between two turns of the event loop: the pages go on being served while a diff is sized. */
+const DIFF_SLICE = 256 * 1024;
+
+const turn = () => new Promise<void>((r) => setImmediate(r));
 
 /**
  * The size of the diff between two archives: the files added, removed or changed, and the lines added and removed
  * (each line counted as many times as it appears more, or less, than before). The script reads the real diff.
+ * Counted line by line, without splitting a file into an array, and bounded: a file past `DIFF_FILE_MAX`, or the
+ * files past `DIFF_TOTAL_MAX` in all, are named but their lines not counted, and the size says `tooLarge`.
  */
-export function diffSize(before: Map<string, Buffer>, after: Map<string, Buffer>): NonNullable<QueueVersion['diff']> {
+export async function diffSize(before: Map<string, Buffer>, after: Map<string, Buffer>): Promise<NonNullable<QueueVersion['diff']>> {
   let added = 0;
   let removed = 0;
+  let counted = 0;
+  let sinceTurn = 0;
+  let tooLarge = false;
   const paths: string[] = [];
+  const binary = (x?: Buffer) => !!x && x.subarray(0, 8000).includes(0);
   for (const path of [...new Set([...before.keys(), ...after.keys()])].sort()) {
     const a = before.get(path);
     const b = after.get(path);
     if (a && b && a.equals(b)) continue;
     paths.push(path);
-    const binary = (x?: Buffer) => !!x && x.subarray(0, 8000).includes(0);
     if (binary(a) || binary(b)) continue;
+    const size = (a?.length ?? 0) + (b?.length ?? 0);
+    if ((a?.length ?? 0) > DIFF_FILE_MAX || (b?.length ?? 0) > DIFF_FILE_MAX || counted + size > DIFF_TOTAL_MAX) {
+      tooLarge = true;
+      continue;
+    }
+    counted += size;
     const count = new Map<string, number>();
-    for (const l of a ? a.toString('utf8').split('\n') : []) count.set(l, (count.get(l) ?? 0) - 1);
-    for (const l of b ? b.toString('utf8').split('\n') : []) count.set(l, (count.get(l) ?? 0) + 1);
+    for (const [file, step] of [
+      [a, -1],
+      [b, 1],
+    ] as const) {
+      if (!file) continue;
+      let at = 0;
+      while (at <= file.length) {
+        const nl = file.indexOf(0x0a, at);
+        const stop = nl < 0 ? file.length : nl;
+        const line = file.toString('utf8', at, stop);
+        count.set(line, (count.get(line) ?? 0) + step);
+        sinceTurn += stop - at + 1;
+        at = stop + 1;
+        if (sinceTurn >= DIFF_SLICE) {
+          sinceTurn = 0;
+          await turn();
+        }
+      }
+    }
     for (const n of count.values())
       if (n > 0) added += n;
       else removed -= n;
   }
-  return { added, removed, files: paths.length, paths };
+  return { added, removed, files: paths.length, paths, ...(tooLarge ? { tooLarge: true } : {}) };
 }
 
 async function diffOf(dir: string, before: string, after: string): Promise<QueueVersion['diff']> {
   const key = `${before}:${after}`;
   if (!diffs.has(key)) {
+    let size: QueueVersion['diff'] = null;
     try {
       const [a, b] = await Promise.all([archiveOf(dir, before), archiveOf(dir, after)]);
-      diffs.set(key, diffSize(readArchive(a).files, readArchive(b).files));
+      const [ra, rb] = [await readArchiveAsync(a), await readArchiveAsync(b)];
+      size = await diffSize(ra.files, rb.files);
     } catch (e) {
       console.error('[store] the review could not size a diff:', e instanceof Error ? e.message : e);
-      return null;
     }
+    if (diffs.size >= DIFFS_KEPT) diffs.delete(diffs.keys().next().value!);
+    diffs.set(key, size);
   }
   return diffs.get(key)!;
 }
@@ -256,7 +300,7 @@ const permissionKey = (p: Permission) => `${p.icon}:${p.text.en}:${p.mono ?? ''}
 /** The queue as the page and the script read it (docs/STORE.md §4.1): the most installed first, then the oldest. */
 export async function reviewQueue(db: Db, dir: string, keys: readonly PublicKey[]): Promise<Queue> {
   const rows = await db
-    .select({ v: versions, plugin: plugins, login: accounts.login })
+    .select({ v: versionColumns, plugin: plugins, login: accounts.login })
     .from(versions)
     .innerJoin(plugins, eq(plugins.id, versions.pluginId))
     .leftJoin(accounts, eq(accounts.id, plugins.accountId))
@@ -285,7 +329,7 @@ export async function reviewQueue(db: Db, dir: string, keys: readonly PublicKey[
 
   const byPlugin = new Map<string, typeof rows>();
   for (const r of rows) byPlugin.set(r.plugin.id, [...(byPlugin.get(r.plugin.id) ?? []), r]);
-  const verifiedOf = (r: (typeof rows)[number]) => verifiedBy(signed, list, r.plugin.id, r.v.version!, r.v.versionSha256);
+  const verifiedOf = (r: (typeof rows)[number]) => verifiedBy(signed, list, keys, r.plugin.id, r.v.version!, r.v.versionSha256);
 
   const line = async (r: (typeof rows)[number]): Promise<QueueVersion> => {
     const all = (byPlugin.get(r.plugin.id) ?? []).filter((x) => compareVersions(x.v.version!, r.v.version!) < 0);
@@ -538,10 +582,7 @@ export async function closeReport(
   if (!r) return { error: 'not-found' };
   await note(db, `review.report_${answer}`, { accountId: admin.id, githubId: admin.githubId }, { report: r.id, plugin: r.pluginId }, now);
   if (env)
-    await sendMail(
-      env,
-      reportClosedMail(r.lang === 'en' ? 'en' : 'fr', r.email, { id: r.id, plugin: r.pluginId, upheld: answer === 'upheld', answer: text }),
-    );
+    await sendMail(env, reportClosedMail(r.lang === 'en' ? 'en' : 'fr', r.email, { id: r.id, upheld: answer === 'upheld', answer: text }));
   return { ok: true };
 }
 

@@ -26,6 +26,9 @@ export const RULES = {
   registrations: { name: 'registrations', max: 30, windowMs: 3_600_000 },
   /** The MCP server's calls and its tokens: an agent at work calls often, never this much. */
   mcp: { name: 'mcp', max: 300, windowMs: 60_000 },
+  /** « Signaler » from one address, whatever e-mail it gives (on top of 5 an hour by e-mail; ESC-953), taken by
+   * server/api/reports.post.ts. */
+  reports: { name: 'reports', max: 10, windowMs: 3_600_000 },
 } as const satisfies Record<string, Rule>;
 
 /** Past this many keys, the windows gone by are swept; if that is not enough, everything is forgotten (fail open). */
@@ -78,10 +81,30 @@ export class Limiter {
 export const limiter = new Limiter();
 
 /**
- * The rule a request falls under, if any. The app's API by its path; the downloads apart; the counter; and what
- * starts or moves a submission.
+ * The path as the router reads it, for the rule it falls under (ESC-953): each segment decoded, the empty ones (a
+ * slash at the end, two slashes) dropped, in lower case. The router serves `/oauth/register/` and an encoded letter
+ * as `/oauth/register`: their rule is the same. Lower case and the slashes dropped can only put more under a rule.
  */
-export function ruleFor(method: string, path: string): Rule | null {
+export function routeOf(path: string): string {
+  const segments = path.split('/').flatMap((s) => {
+    let d = s;
+    try {
+      d = decodeURIComponent(s);
+    } catch {
+      // A segment that does not decode stays as it is.
+    }
+    return d.split('/').filter(Boolean);
+  });
+  return `/${segments.join('/').toLowerCase()}`;
+}
+
+/**
+ * The rule a request falls under, if any, by the route the path reaches (routeOf). The app's API by its path; the
+ * downloads apart; the counter; what starts or moves a submission; the MCP server and its OAuth. The reports take theirs in their route, which
+ * answers the form with its notice.
+ */
+export function ruleFor(method: string, raw: string): Rule | null {
+  const path = routeOf(raw);
   if (path === '/api/v1/installs') return method === 'POST' ? RULES.installs : null;
   if (path.startsWith('/api/v1/')) {
     if (/\/(archive\.tar\.gz|binaries\/[^/]+)$/.test(path)) return RULES.downloads;

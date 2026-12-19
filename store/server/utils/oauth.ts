@@ -2,6 +2,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { and, desc, eq, gt, inArray, isNotNull, isNull, lt, or, sql } from 'drizzle-orm';
 import { accounts, audit, oauthClients, oauthGrants, oauthRequests, oauthTokens } from '../db/schema';
 import { note, type Account } from './accounts';
+import { MCP_RECHECK_MS, recheckAccess, type GithubAsk } from './access';
 import type { Db } from './db';
 import type { Env } from './config';
 import { isAdmin } from './review';
@@ -354,13 +355,17 @@ async function take(db: Db, token: string, kind: 'code' | 'refresh', now: Date) 
   return { ...row };
 }
 
-/** `POST /oauth/token`: a code for its first tokens (PKCE checked), or a refresh token for new ones (swapped). */
+/**
+ * `POST /oauth/token`: a code for its first tokens (PKCE checked), or a refresh token for new ones (swapped). A refresh
+ * asks GitHub again what the account may do on the repositories it sees (ESC-952), when the store reads GitHub (`ask`).
+ */
 export async function tokenRequest(
   db: Db,
   env: Env,
   site: string,
   body: Record<string, unknown>,
   now = new Date(),
+  ask: GithubAsk | null = null,
 ): Promise<TokenAnswer | OAuthError> {
   const clientId = typeof body.client_id === 'string' ? body.client_id : '';
   if (body.resource !== undefined && body.resource !== mcpResource(site))
@@ -392,6 +397,7 @@ export async function tokenRequest(
     if (got.g.clientId !== clientId) return fail('invalid_grant', 'the token was given to another client');
     const asked = body.scope === undefined ? null : parseScopes(body.scope)!;
     if (asked && asked.some((s) => !got.g.scopes.includes(s))) return fail('invalid_scope', 'more than the grant');
+    if (ask) await recheckAccess(db, ask, got.a, MCP_RECHECK_MS, now);
     return issue(db, got.g.id, scopesNow(env, got.a, got.g.scopes), now);
   }
   return fail('unsupported_grant_type', 'authorization_code or refresh_token');
@@ -538,14 +544,15 @@ export async function revokeApp(db: Db, account: Account, ref: unknown, now = ne
   return done.length > 0;
 }
 
-/** Forgets what has outlived its time: requests, codes and tokens past their end, grants dead a day, clients unused. */
+/**
+ * Forgets what has outlived its time: requests, codes and tokens past their end, grants dead a day, clients unused. A
+ * used code or refresh token stays until its own end, not a day: used again while it could still be taken, it is known
+ * as reused and its grant goes, rather than refused as unknown with its grant left standing.
+ */
 export async function purgeOAuth(db: Db, now = new Date()) {
   const dayAgo = new Date(now.getTime() - 86_400_000);
   const r = await db.delete(oauthRequests).where(lt(oauthRequests.expiresAt, now)).returning({ id: oauthRequests.id });
-  const t = await db
-    .delete(oauthTokens)
-    .where(or(lt(oauthTokens.expiresAt, now), and(isNotNull(oauthTokens.usedAt), lt(oauthTokens.usedAt, dayAgo))))
-    .returning({ id: oauthTokens.id });
+  const t = await db.delete(oauthTokens).where(lt(oauthTokens.expiresAt, now)).returning({ id: oauthTokens.id });
   const g = await db
     .delete(oauthGrants)
     .where(

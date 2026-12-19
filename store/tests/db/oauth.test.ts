@@ -252,6 +252,24 @@ describe.skipIf(!url)('the MCP server’s OAuth', () => {
     });
   });
 
+  it('still knows a used refresh token after the nightly purge: used again within its 30 days, it revokes the grant', async () => {
+    const { tokens, clientId } = await connect(author);
+    const t = tokens as TokenAnswer;
+    const refresh = (token: string, at: Date) =>
+      tokenRequest(db, env, SITE, { grant_type: 'refresh_token', refresh_token: token, client_id: clientId }, at);
+    const fresh = (await refresh(t.refresh_token, later(3700_000))) as TokenAnswer;
+    // Ten days of nightly purges go by; the first refresh token, swapped long ago, comes back.
+    for (let day = 1; day <= 10; day++) await purgeOAuth(db, later(day * 86_400_000));
+    expect(await refresh(t.refresh_token, later(10 * 86_400_000 + 1000))).toMatchObject({
+      error: 'invalid_grant',
+      error_description: 'the refresh token is reused',
+    });
+    expect(await refresh(fresh.refresh_token, later(10 * 86_400_000 + 2000))).toMatchObject({ error: 'invalid_grant' });
+    // Past its 30 days it goes, as every expired token.
+    await purgeOAuth(db, later((REFRESH_DAYS + 1) * 86_400_000));
+    expect((await pool.query("select count(*)::int as n from oauth_tokens where kind = 'refresh'")).rows[0].n).toBe(0);
+  });
+
   it('refuses a refresh token past its 30 days, and a token for another resource', async () => {
     const { tokens, clientId } = await connect(author);
     const t = tokens as TokenAnswer;

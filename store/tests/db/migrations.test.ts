@@ -34,6 +34,7 @@ describe.skipIf(!url)('the database', () => {
     const { rows } = await pool.query("select table_name from information_schema.tables where table_schema = 'public' order by 1");
     expect(rows.map((r) => r.table_name)).toEqual([
       'account_installations',
+      'account_repos',
       'accounts',
       'admin_tokens',
       'audit',
@@ -79,6 +80,43 @@ describe.skipIf(!url)('the database', () => {
       await migrateDb(db, './server/db/migrations');
       expect((await pool.query('select path, source_from from plugins')).rows).toEqual([{ path: '', source_from: null }]);
       expect((await pool.query('select path from versions')).rows).toEqual([{ path: '' }]);
+    } finally {
+      await rm(before, { recursive: true, force: true });
+    }
+  });
+
+  it('keeps to the accounts already attached their installations’ repositories, their rights to ask (ESC-952, migration 0011)', async () => {
+    const before = await mkdtemp(join(tmpdir(), 'store-migrations-'));
+    try {
+      await cp('./server/db/migrations', before, { recursive: true });
+      const journal = JSON.parse(await readFile(join(before, 'meta/_journal.json'), 'utf8'));
+      journal.entries = journal.entries.filter((e: { idx: number }) => e.idx < 11);
+      await writeFile(join(before, 'meta/_journal.json'), JSON.stringify(journal));
+      const admin = new pg.Client({ connectionString: url });
+      await admin.connect();
+      await admin.query(
+        'drop schema if exists drizzle cascade; drop schema if exists pgboss cascade; drop schema public cascade; create schema public;',
+      );
+      await admin.end();
+      await migrateDb(db, before);
+      await pool.query(`insert into accounts (id, github_id, login) values (1, 11, 'sam'), (2, 12, 'lea')`);
+      await pool.query(
+        `insert into installations (id, owner_id, owner_login, owner_type) values (5, 11, 'sam', 'User'), (6, 20, 'acme', 'Organization')`,
+      );
+      await pool.query(
+        `insert into installation_repos (installation_id, repo_id, full_name) values (5, 50, 'sam/a'), (6, 60, 'acme/b'), (6, 61, 'acme/c')`,
+      );
+      await pool.query(`insert into account_installations (account_id, installation_id) values (1, 5), (1, 6), (2, 6)`);
+      await migrateDb(db, './server/db/migrations');
+      expect(
+        (await pool.query('select account_id, installation_id, repo_id, admin, checked_at from account_repos order by 1, 2, 3')).rows,
+      ).toEqual([
+        { account_id: 1, installation_id: '5', repo_id: '50', admin: null, checked_at: null },
+        { account_id: 1, installation_id: '6', repo_id: '60', admin: null, checked_at: null },
+        { account_id: 1, installation_id: '6', repo_id: '61', admin: null, checked_at: null },
+        { account_id: 2, installation_id: '6', repo_id: '60', admin: null, checked_at: null },
+        { account_id: 2, installation_id: '6', repo_id: '61', admin: null, checked_at: null },
+      ]);
     } finally {
       await rm(before, { recursive: true, force: true });
     }

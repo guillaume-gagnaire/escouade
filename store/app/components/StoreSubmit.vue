@@ -45,6 +45,8 @@ interface Repo {
   fullName: string;
   private: boolean;
   suspended: boolean;
+  /** Whether the account administers it, as GitHub last said (null: asked at the submission). */
+  admin: boolean | null;
 }
 interface SubmitData {
   on: boolean;
@@ -205,7 +207,7 @@ useHead(() => ({
         <p v-if="notice" class="notice" :class="notice[0]" role="status">{{ notice[1] }}</p>
         <p class="sub lead">{{ text.repos.lead }}</p>
         <ul v-if="submit.data.value?.repos.length" class="choices">
-          <li v-for="r in submit.data.value.repos" :key="r.fullName" :class="{ off: r.private || r.suspended }">
+          <li v-for="r in submit.data.value.repos" :key="r.fullName" :class="{ off: r.private || r.suspended || r.admin === false }">
             <svg class="i" viewBox="0 0 16 16" aria-hidden="true">
               <circle cx="4.5" cy="3.5" r="1.6" />
               <circle cx="4.5" cy="12.5" r="1.6" />
@@ -213,13 +215,22 @@ useHead(() => ({
               <path d="M4.5 5.1V10.9M11.5 7.6C11.5 9.6 8 9.4 4.5 10.9" />
             </svg>
             <span class="mono name">{{ r.fullName }}</span>
-            <span class="tag" :class="{ bad: r.private || r.suspended }">{{
-              r.suspended ? text.repos.suspended : r.private ? text.repos.private : text.repos.public
+            <span class="tag" :class="{ bad: r.private || r.suspended || r.admin === false }">{{
+              r.suspended
+                ? text.repos.suspended
+                : r.private
+                  ? text.repos.private
+                  : r.admin === false
+                    ? text.repos.notAdmin
+                    : text.repos.public
             }}</span>
             <span class="grow"></span>
-            <a v-if="!r.private && !r.suspended" class="btn sm" :href="`${here}?repo=${encodeURIComponent(r.fullName)}`">{{
-              text.repos.pick
-            }}</a>
+            <a
+              v-if="!r.private && !r.suspended && r.admin !== false"
+              class="btn sm"
+              :href="`${here}?repo=${encodeURIComponent(r.fullName)}`"
+              >{{ text.repos.pick }}</a
+            >
           </li>
         </ul>
         <p v-else class="sub">{{ text.repos.none }}</p>

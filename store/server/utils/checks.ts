@@ -1,7 +1,7 @@
 import { iconPath, message, RESERVED_PREFIX, reservedMessage, validateText } from '../../../schemas/plugin-manifest.mjs';
 import { ICON_DECODE_MAX, imageInfo, SCREENSHOT_BYTES, SCREENSHOT_WIDTH, SCREENSHOTS_MAX } from './images';
 import { judgeLicense } from './licenses';
-import { docPages } from './readme';
+import { docPages, docsTooLarge, DOCS_BYTES_MAX, DOCS_HTML_MAX, PAGE_BYTES_MAX, PAGE_HTML_MAX } from './readme';
 import type { ArchiveProblem, ArchiveRead } from './tar';
 import { folderName, tagFor, tagsOf } from '../../shared/folder';
 import { compareVersions, type Platform } from './versions';
@@ -682,7 +682,38 @@ function docsWarning(read: ArchiveRead): Problem[] {
 
 function checkReadme(read: ArchiveRead, s?: Snapshot): CheckResult {
   const r = checkReadmeFile(read, s);
+  if (r.status === 'pass') {
+    const big = docsSizes(readmeSource(read, s?.root).read);
+    if (big.length)
+      return fail('readme', t('README ou documentation trop grands', 'README or documentation too large'), [...big, ...docsWarning(read)]);
+  }
   return { ...r, problems: [...r.problems, ...docsWarning(read)] };
+}
+
+const kib = (n: number) => `${Math.round(n / 1024)}`;
+
+/** The README and the pages past the bounds of a plugin's page (ESC-953), each said with the bound it passes. */
+function docsSizes(read: ArchiveRead): Problem[] {
+  return docsTooLarge(read).map(({ path, what, total }) => ({
+    path: path ?? 'store.docs',
+    why: total
+      ? what === 'markdown'
+        ? t(
+            `Le README et les pages de documentation dépassent ${kib(DOCS_BYTES_MAX)} Kio de markdown en tout.`,
+            `The README and the documentation pages pass ${kib(DOCS_BYTES_MAX)} KiB of markdown in all.`,
+          )
+        : t(
+            `Le README et les pages de documentation dépassent ${kib(DOCS_HTML_MAX)} Kio une fois rendus, en tout.`,
+            `The README and the documentation pages pass ${kib(DOCS_HTML_MAX)} KiB once rendered, in all.`,
+          )
+      : what === 'markdown'
+        ? t(`Cette page dépasse ${kib(PAGE_BYTES_MAX)} Kio de markdown.`, `This page passes ${kib(PAGE_BYTES_MAX)} KiB of markdown.`)
+        : t(`Cette page dépasse ${kib(PAGE_HTML_MAX)} Kio une fois rendue.`, `This page passes ${kib(PAGE_HTML_MAX)} KiB once rendered.`),
+    fix: t(
+      'Raccourcis-la, ou découpe la documentation en plusieurs pages sous store.docs, puis pousse une nouvelle étiquette.',
+      'Shorten it, or split the documentation into several pages under store.docs, then push a new tag.',
+    ),
+  }));
 }
 
 function checkReadmeFile(read: ArchiveRead, s?: Snapshot): CheckResult {

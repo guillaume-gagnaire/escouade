@@ -137,6 +137,18 @@ describe('the server', () => {
     for (const path of ['/revocations.json', '/revocations.json.minisig'])
       expect(block(path)).toContain('add_header Cache-Control "public, no-cache";');
   });
+
+  it('serves the weekly freshness attestation of the list and its signature the same way: a cache must not age it', () => {
+    const block = (path: string) => {
+      const at = conf.indexOf(`location = ${path} {`);
+      expect(at, path).toBeGreaterThan(-1);
+      return conf.slice(at).split(/\n {4}\}/)[0]!;
+    };
+    expect(block('/revocations-fresh.json')).toContain('default_type application/json;');
+    expect(block('/revocations-fresh.json.minisig')).toContain('default_type text/plain;');
+    for (const path of ['/revocations-fresh.json', '/revocations-fresh.json.minisig'])
+      expect(block(path)).toContain('add_header Cache-Control "public, no-cache";');
+  });
 });
 
 /** What the browser makes of the French root’s inline script, on a visit with these languages, kept choice and address. */

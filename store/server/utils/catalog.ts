@@ -8,6 +8,7 @@ import { sealKey, signatureIndex, verifiedBy } from './signatures';
 import { service } from './service';
 import type { PublicKey, Role } from './minisign';
 import { compareVersions, sha256, wasmOf, type Binary } from './versions';
+import { versionColumns } from './version-columns';
 import { iconSrc, type Icon } from '../../shared/tile';
 
 // The catalogue the app downloads whole (docs/STORE.md, §1.2 and §5.1): every published plugin with its published
@@ -105,7 +106,7 @@ export async function buildCatalog(db: Db, now = new Date(), keys: readonly Publ
   const today = day(now);
   const yesterday = day(new Date(Date.parse(`${today}T00:00:00Z`) - 86_400_000));
   const rows = await db
-    .select({ v: versions, plugin: plugins, login: accounts.login })
+    .select({ v: versionColumns, plugin: plugins, login: accounts.login })
     .from(versions)
     .innerJoin(plugins, eq(plugins.id, versions.pluginId))
     .leftJoin(accounts, eq(accounts.id, plugins.accountId))
@@ -132,7 +133,7 @@ export async function buildCatalog(db: Db, now = new Date(), keys: readonly Publ
     const binaries = (v.binaries ?? {}) as Record<string, Binary>;
     const paths = filePaths(plugin.id, version);
     const unverify = revoked(list, plugin.id, version, 'unverify');
-    const sig = verifiedBy(signed, list, plugin.id, version, v.versionSha256);
+    const sig = verifiedBy(signed, list, keys, plugin.id, version, v.versionSha256);
     const entry: CatalogVersion = {
       version,
       published_at: v.publishedAt!.toISOString(),

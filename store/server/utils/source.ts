@@ -30,6 +30,12 @@ export interface TreeEntry {
 
 export interface Source {
   repo(fullName: string): Promise<{ id: number; fullName: string; private: boolean }>;
+  /**
+   * What GitHub says now of `login`'s rights on the repository (`/collaborators/{login}/permission`): the user it names
+   * (their numeric id), whether they hold an explicit access to it (`none` is no access) and whether they administer it;
+   * null when GitHub knows no such user there.
+   */
+  permission(fullName: string, login: string): Promise<{ id: number; access: boolean; admin: boolean } | null>;
   tags(fullName: string): Promise<TagChoice[]>;
   /** The commit a tag names now, an annotated tag unwrapped. */
   resolve(fullName: string, tag: string): Promise<{ commit: string; date: string | null }>;
@@ -123,6 +129,15 @@ export function githubSource(app: GithubApp, installationId: number): Source {
     async repo(fullName) {
       const r = await json<{ id: number; full_name: string; private: boolean }>(`/repos/${repoPath(fullName)}`);
       return { id: r.id, fullName: r.full_name, private: r.private };
+    },
+    async permission(fullName, login) {
+      const r = await json<{ permission?: string; role_name?: string; user?: { id?: number } | null } | null>(
+        `/repos/${repoPath(fullName)}/collaborators/${encodeURIComponent(login)}/permission`,
+        null,
+      );
+      if (!r || typeof r.user?.id !== 'number') return null;
+      const admin = r.permission === 'admin' || r.role_name === 'admin';
+      return { id: r.user.id, access: admin || (!!r.permission && r.permission !== 'none'), admin };
     },
     async tags(fullName) {
       const [tags, releases] = await Promise.all([

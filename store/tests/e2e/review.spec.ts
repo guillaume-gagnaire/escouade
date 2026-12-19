@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import pg from 'pg';
 import { expect, test, type Page } from '@playwright/test';
 import { seedCatalog } from '../fake/catalog.mjs';
-import { E2E_ADMIN_LOGIN, e2eKey, SITE } from '../fake/env';
+import { E2E_ADMIN_LOGIN, e2eKey, e2eKeyId, SITE } from '../fake/env';
 import { signWithSecret } from '../fake/minisign.mjs';
 
 // The review queue (STORE-8, docs/STORE.md §4.1, §4.3, §4.5, §4.6) on the built server: /review for the
@@ -17,7 +17,7 @@ test.describe.configure({ mode: 'serial' });
 const PREVIEW = new URL('../../../design/store/index.html', import.meta.url).href;
 let seeded: Awaited<ReturnType<typeof seedCatalog>>;
 test.beforeAll(async () => {
-  seeded = await seedCatalog();
+  seeded = await seedCatalog({ keyId: e2eKeyId() });
 });
 
 async function signIn(page: Page, login: string, to = '/review') {
@@ -212,7 +212,7 @@ for (const scheme of ['dark', 'light'] as const)
     await page.goto(`${PREVIEW}${scheme === 'light' ? '?theme=light' : ''}#review`);
     const preview = await measure(page);
     // A fresh seed: the tests above answered this file's versions; an update with what grew is chosen, as in the preview.
-    const fresh = await seedCatalog();
+    const fresh = await seedCatalog({ keyId: e2eKeyId() });
     await signIn(page, E2E_ADMIN_LOGIN);
     await row(page, `Slack ${fresh.run}`, '1.2.0').locator('a.pl').click();
     await expect(page.locator('aside.detail .perm.strong')).toBeVisible();

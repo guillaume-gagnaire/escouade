@@ -5,7 +5,7 @@ import { eq } from 'drizzle-orm';
 import pg from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { accountInstallations, accounts, installationRepos, installations, installsDaily, plugins, versions } from '../../server/db/schema';
-import { applyWebhook, type Account } from '../../server/utils/accounts';
+import { applyWebhook, FREEZE_DAYS, type Account } from '../../server/utils/accounts';
 import {
   answerTransfer,
   askTransfer,
@@ -14,7 +14,6 @@ import {
   claimPlugin,
   deletePlugin,
   dismissVersion,
-  FREEZE_DAYS,
   pendingVersions,
   pluginDetail,
   pluginsInTheWay,
@@ -31,6 +30,7 @@ import { authorPage, catalog, pluginPage } from '../../server/utils/listing';
 import { migrateDb, openDb, type Db } from '../../server/utils/db';
 import { publishVersion } from '../../server/utils/submissions';
 import { sha256, versionFile } from '../../server/utils/versions';
+import { askAdmins } from '../fake/admins';
 
 // The author's space against a real PostgreSQL (TEST_DATABASE_URL alone, emptied first; skipped without it): the
 // account's plugins and their states, the versions waiting for a click, taking a version back, off the list, the
@@ -182,8 +182,8 @@ describe.skipIf(!url)('the author’s space', () => {
     });
     expect(await pendingVersions(db, sam, T0)).toEqual([]);
 
-    expect(await publishVersion(db, sam, next.id, {}, T0)).toEqual({ error: 'not-found' });
-    expect(await publishVersion(db, lea, next.id, {}, T0)).toEqual({ ok: true });
+    expect(await publishVersion(db, askAdmins(db), sam, next.id, {}, T0)).toEqual({ error: 'not-found' });
+    expect(await publishVersion(db, askAdmins(db), lea, next.id, {}, T0)).toEqual({ ok: true });
     expect((await buildCatalog(db, T0)).plugins[0]!.latest).toBe('1.3.0');
 
     const again = await version('dev.lea.slack', '1.4.0', 'ready');
@@ -293,9 +293,9 @@ describe.skipIf(!url)('the author’s space', () => {
     expect(row!.frozenUntil).toEqual(later(FREEZE_DAYS));
     expect((await buildCatalog(db, T0)).plugins[0]).toMatchObject({ author: 'sroux', transferred_at: T0.toISOString() });
     // The freeze: no publication for 7 days, then the click works.
-    expect(await publishVersion(db, sam, waiting.id, {}, later(6))).toEqual({ error: 'frozen' });
-    expect(await publishVersion(db, lea, waiting.id, {}, later(8))).toEqual({ error: 'not-found' });
-    expect(await publishVersion(db, sam, waiting.id, {}, later(8))).toEqual({ ok: true });
+    expect(await publishVersion(db, askAdmins(db), sam, waiting.id, {}, later(6))).toEqual({ error: 'frozen' });
+    expect(await publishVersion(db, askAdmins(db), lea, waiting.id, {}, later(8))).toEqual({ error: 'not-found' });
+    expect(await publishVersion(db, askAdmins(db), sam, waiting.id, {}, later(8))).toEqual({ ok: true });
     expect(await journal()).toContain('plugin.transferred');
   });
 
@@ -321,18 +321,18 @@ describe.skipIf(!url)('the author’s space', () => {
       T0,
     );
     // Not yet: the new owner has not installed the App on it.
-    expect(await repoClaims(db, sam)).toEqual([]);
-    expect(await claimPlugin(db, sam, 'dev.lea.slack', null, T0)).toEqual({ error: 'not-found' });
+    expect(await repoClaims(db, sam, T0)).toEqual([]);
+    expect(await claimPlugin(db, askAdmins(db), sam, 'dev.lea.slack', null, T0)).toEqual({ error: 'not-found' });
     await db.insert(installations).values({ id: 20, ownerId: 2, ownerLogin: 'sroux', ownerType: 'User' });
     await db.insert(installationRepos).values({ installationId: 20, repoId: 77, fullName: 'sroux/escouade-slack' });
     await db.insert(accountInstallations).values({ accountId: sam.id, installationId: 20 });
-    expect(await repoClaims(db, lea)).toEqual([]);
-    expect(await repoClaims(db, sam)).toMatchObject([{ id: 'dev.lea.slack', repository: 'sroux/escouade-slack' }]);
-    expect(await claimPlugin(db, sam, 'dev.lea.slack', null, T0)).toEqual({ ok: true });
+    expect(await repoClaims(db, lea, T0)).toEqual([]);
+    expect(await repoClaims(db, sam, T0)).toMatchObject([{ id: 'dev.lea.slack', repository: 'sroux/escouade-slack' }]);
+    expect(await claimPlugin(db, askAdmins(db), sam, 'dev.lea.slack', null, T0)).toEqual({ ok: true });
     const [row] = await authorPlugins(db, sam, T0);
     expect(row).toMatchObject({ repository: 'sroux/escouade-slack', transferredFrom: 'lea-martin', repoMovedAt: null });
     expect(row!.frozenUntil).toEqual(later(FREEZE_DAYS));
-    expect(await repoClaims(db, sam)).toEqual([]);
+    expect(await repoClaims(db, sam, T0)).toEqual([]);
   });
 
   it('deletes a plugin once its id is typed, undoes it within 30 days, then purges it and keeps its id and numbers', async () => {
@@ -354,7 +354,7 @@ describe.skipIf(!url)('the author’s space', () => {
       purgeOn: later(30),
     });
     expect(await pluginsInTheWay(db, lea.id)).toEqual(['dev.lea.other']);
-    expect(await publishVersion(db, lea, waiting.id, {}, T0)).toEqual({ error: 'deleted' });
+    expect(await publishVersion(db, askAdmins(db), lea, waiting.id, {}, T0)).toEqual({ error: 'deleted' });
 
     expect(await restorePlugin(db, lea, 'dev.lea.slack', null, T0)).toEqual({ ok: true });
     forgetCatalog();
@@ -371,6 +371,46 @@ describe.skipIf(!url)('the author’s space', () => {
     expect(await db.select().from(versions).where(eq(versions.pluginId, 'dev.lea.slack'))).toEqual([]);
     expect(await authorPlugins(db, lea, later(31))).toHaveLength(1);
     expect(await restorePlugin(db, lea, 'dev.lea.slack', null, later(31))).toEqual({ error: 'not-found' });
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  it('purges the images of a deleted plugin, but not one that another plugin shows (icon, README image, screenshot)', async () => {
+    // Files are kept by their content: two plugins that show the same image share its file.
+    const file = async (name: string) => {
+      await mkdir(join(dir, 'sha256', name.slice(0, 2)), { recursive: true });
+      await writeFile(join(dir, 'sha256', name.slice(0, 2), name), 'image');
+    };
+    const [shared, sharedIcon, sharedDoc, ownShot, ownIcon, ownDoc, otherIcon] = ['a', 'b', 'c', 'd', 'e', '0', '1'].map((c) =>
+      c.repeat(64),
+    );
+    for (const n of [`${shared}.png`, `${sharedIcon}.png`, `${sharedDoc}.png`, `${ownShot}.png`, `${ownIcon}.png`, `${ownDoc}.webp`])
+      await file(n);
+    const shot = (sha: string, format = 'png') => ({ path: `docs/${sha}.${format}`, sha256: sha, format, width: 10, height: 10 });
+    const docs = (images: string[]) => ({ readme: {}, pages: [], images }) as never;
+
+    await plugin('dev.lea.slack');
+    const gone = await version('dev.lea.slack', '1.0.0');
+    await db
+      .update(versions)
+      .set({
+        screenshots: [shot(shared), shot(ownShot)],
+        icon: { '256': ownIcon, '64': sharedIcon },
+        docs: docs([`${sharedDoc}.png`, `${ownDoc}.webp`]),
+      })
+      .where(eq(versions.id, gone.id));
+    await plugin('dev.lea.other', lea, 79);
+    const stays = await version('dev.lea.other', '1.0.0');
+    await db
+      .update(versions)
+      .set({ icon: { '256': otherIcon, '64': sharedIcon }, docs: docs([`${shared}.png`, `${sharedDoc}.png`]) })
+      .where(eq(versions.id, stays.id));
+
+    await deletePlugin(db, lea, 'dev.lea.slack', 'dev.lea.slack', null, T0);
+    await purgeDeleted(db, dir, later(31));
+    const left = (await readdir(join(dir, 'sha256'), { recursive: true })).filter((f) => !f.endsWith('.tar.gz') && f.includes('.'));
+    const names = left.map((f) => f.split(/[\\/]/).at(-1)).sort();
+    // What the other plugin shows stays; what the deleted one alone showed goes, its own icon and README image too.
+    expect(names).toEqual([`${shared}.png`, `${sharedIcon}.png`, `${sharedDoc}.png`].sort());
     await rm(dir, { recursive: true, force: true });
   });
 

@@ -141,6 +141,8 @@ const fr = {
       'Retiré de la liste par son auteur : il n’apparaît plus dans la recherche ni dans l’app ; ceux qui l’ont gardent leurs versions, sans mises à jour.',
     removed: (d: string) => `Retiré du store par son auteur : il ne s’installe plus, et cette page part le ${d}.`,
     transferred: (from: string, d: string) => `Transféré par ${from} le ${d}.`,
+    repoMoved: (to: string, d: string) =>
+      `Son dépôt est passé à ${to} sur GitHub le ${d}. Aucune version n’en paraît ici tant que son nouveau propriétaire n’a pas repris le plugin sur le store.`,
     sourceChanged: (from: string, d: string) => `Source changée le ${d} : il venait de ${from}. Les versions d’avant gardent leur source.`,
     folder: 'Dossier',
     facts: {
@@ -294,6 +296,8 @@ const en: CatalogText = {
       'Taken off the list by its author: it no longer shows in the search nor in the app; those who have it keep their versions, without updates.',
     removed: (d: string) => `Removed from the store by its author: it no longer installs, and this page goes on ${d}.`,
     transferred: (from: string, d: string) => `Transferred by ${from} on ${d}.`,
+    repoMoved: (to: string, d: string) =>
+      `Its repository moved to ${to} on GitHub on ${d}. No version of it comes out here until its new owner takes the plugin over on the store.`,
     sourceChanged: (from: string, d: string) => `Source changed on ${d}: it came from ${from}. The versions before keep their source.`,
     folder: 'Folder',
     facts: { license: 'License', updated: 'Updated', escouade: 'Escouade', id: 'Identifier', systems: 'Systems', installs: 'Installs' },

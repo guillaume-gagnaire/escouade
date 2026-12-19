@@ -104,7 +104,10 @@ export const installationRepos = pgTable(
   (t) => [primaryKey({ columns: [t.installationId, t.repoId] })],
 );
 
-/** Which installations an account may manage: those GitHub lists for them at sign-in (they administer them). */
+/**
+ * Which installations an account reaches: those GitHub lists for them at sign-in. GitHub lists an installation to
+ * anyone with an explicit access to one of its repositories, reading included: it gives no right by itself.
+ */
 export const accountInstallations = pgTable(
   'account_installations',
   {
@@ -116,6 +119,28 @@ export const accountInstallations = pgTable(
       .references(() => installations.id, { onDelete: 'cascade' }),
   },
   (t) => [primaryKey({ columns: [t.accountId, t.installationId] })],
+);
+
+/**
+ * What each account sees of an installation (ESC-952), kept apart from the installation's own list: the repositories
+ * GitHub listed for this account, and whether it administers each (`admin`, null until GitHub said it), as GitHub
+ * last said it (`checkedAt`). A submission, a publication and a take-over ask GitHub again whatever it holds; a token
+ * refreshed asks again what has grown old (server/utils/access.ts).
+ */
+export const accountRepos = pgTable(
+  'account_repos',
+  {
+    accountId: integer('account_id')
+      .notNull()
+      .references(() => accounts.id, { onDelete: 'cascade' }),
+    installationId: bigint('installation_id', { mode: 'number' })
+      .notNull()
+      .references(() => installations.id, { onDelete: 'cascade' }),
+    repoId: bigint('repo_id', { mode: 'number' }).notNull(),
+    admin: boolean('admin'),
+    checkedAt: at('checked_at'),
+  },
+  (t) => [primaryKey({ columns: [t.accountId, t.installationId, t.repoId] }), index('account_repos_repo').on(t.repoId)],
 );
 
 /** The webhooks received, by GitHub's delivery id: a delivery replayed is not handled twice. 30 days. */

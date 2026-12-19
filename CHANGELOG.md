@@ -385,6 +385,14 @@ Aucun changement visible depuis la version précédente.
 - Un agent qui lit une PR de GitHub en a maintenant tout : sa description, ses commits, ses fichiers et ses fils de discussion avec leurs réponses et leur état. C’est la première pierre de la vue des PR dans Escouade.
 - Sécurité : sept constats faibles de l’audit de la 2.2.0 corrigés. Un plugin de harness n’écrit plus à travers un lien hors du dossier de l’agent ni un script à côté de ses réglages, un harness ne peut plus arrêter l’app par une longueur de message absurde, la sortie d’un plugin est plafonnée à sa mémoire par tour, les variables des tests ne sont plus lues par l’app publiée, les serveurs locaux coupent plus tôt une connexion muette, la fenêtre et le site ont des politiques de sécurité plus strictes.
 
+## [2.2.30] — 2026-12-18
+
+- Sécurité : les plugins tournent sur wasmtime 50.0.5, qui corrige les avis publiés le 17 décembre (RUSTSEC-2026-0691, 0692 et 0693) ; leurs modules précompilés sont refaits une fois.
+- Plugins : la compilation d’un plugin en Rust ne prend plus que son propre paquet. Un plugin qui déclare un espace de travail avec d’autres paquets est refusé, et chaque paquet compilé passe par la liste relue du code natif.
+- Plugins : le démarrage d’un plugin a le même temps qu’un de ses tours, et ses tables et mémoires sont bornées avec sa mémoire ; au-delà, il est arrêté sans retenir un processeur ni la mémoire de l’app.
+- Sécurité : l’app n’installe une mise à jour que si sa signature nomme la version annoncée et le fichier téléchargé ; un fichier signé pour une autre version ou sous un autre nom est refusé.
+- Sécurité : une image qu’un message d’agent montre par un chemin vers une autre machine (un partage réseau) reste du texte, et un fichier envoyé par un tel chemin n’est pas lu. Windows aurait joint cette machine avec ton identité, sans un clic.
+
 ## [2.2.29] — 2026-12-17
 
 - Claude Code : un tour qui finit normalement n’est plus pris pour une erreur, avec la réponse de l’agent pour cause, dans une conversation comme dans un ticket. Si des actions n’ont pas pu être vérifiées et n’ont pas tourné, un avertissement ambre dit combien et « Reprendre » demande de les refaire ; un ticket se bloque avec cette raison. Merci à @OshOEz.

@@ -148,6 +148,7 @@ describe.skipIf(!url)('the review queue and the signatures', () => {
     return { json, minisig: by.sign(json, `${REVOCATIONS_COMMENT} ${serial} ${T0.toISOString()}`) };
   };
 
+  let started: typeof service.keys;
   beforeAll(async () => {
     const c = new pg.Client({ connectionString: url });
     await c.connect();
@@ -157,6 +158,9 @@ describe.skipIf(!url)('the review queue and the signatures', () => {
     await c.end();
     ({ pool, db } = openDb(url!));
     await migrateDb(db, './server/db/migrations');
+    // The keys the store started with: a seal counts only by a key it has (store/keys).
+    started = service.keys;
+    service.keys = keys;
   });
   beforeEach(async () => {
     await pool.query('truncate accounts, plugins, versions, installs_daily, revocation_lists, reports, signatures, admin_tokens cascade');
@@ -167,6 +171,7 @@ describe.skipIf(!url)('the review queue and the signatures', () => {
     forgetCatalog();
   });
   afterAll(async () => {
+    service.keys = started;
     await pool?.end();
   });
 
@@ -291,6 +296,38 @@ describe.skipIf(!url)('the review queue and the signatures', () => {
         error: expect.anything(),
       });
       expect(await depositRevocations(db, admin, roles, revocations(1, [], {}, third), null)).toEqual({ serial: 1 });
+    });
+
+    it('no longer makes the version verified once its key is taken out of store/keys', async () => {
+      await plugin('io.github.sroux.ntfy');
+      const v1 = await version('io.github.sroux.ntfy', '1.0.0');
+      expect(
+        await acceptSignature(
+          db,
+          admin,
+          keys,
+          { id: 'io.github.sroux.ntfy', version: '1.0.0', minisig: sign(v1.json, 'io.github.sroux.ntfy', '1.0.0') },
+          null,
+          T0,
+        ),
+      ).toMatchObject({ ok: true, keyId: key.id });
+      const kept = service.keys;
+      // The store restarts without the key that signed: the backup key alone is left.
+      const left = keys.filter((k) => k.id !== key.id);
+      service.keys = left;
+      try {
+        const entry = (await buildCatalog(db, T0, left)).plugins[0]!.versions[0]!;
+        expect(entry.verified).toBe(false);
+        expect(entry.review).toBeUndefined();
+        expect(entry.files.signature).toBeUndefined();
+        const [e] = (await listing(db)).filter((x) => x.id === 'io.github.sroux.ntfy');
+        expect(e!.trust).not.toBe('verified');
+        const page = await pluginPage(db, archives, 'io.github.sroux.ntfy');
+        expect(page!.latest!.signature).toBeNull();
+        expect(page!.versions[0]!.trust).not.toBe('verified');
+      } finally {
+        service.keys = kept;
+      }
     });
 
     it('is refused when it is not the store’s key, not these bytes, or names another version', async () => {

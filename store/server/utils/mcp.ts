@@ -204,7 +204,7 @@ export function mcpServer(ctx: McpContext): McpServer {
     {
       title: 'List my repositories',
       description:
-        'The repositories where the store’s GitHub App is installed for you (a private one is listed, and refused at submission), and your last submissions.',
+        'The repositories where the store’s GitHub App is installed that you see (a private one is listed, and refused at submission; so is one you do not administer, `admin: false`; `admin: null` is asked of GitHub at submission), and your last submissions.',
       input: {},
       annotations: RO,
     },
@@ -212,7 +212,7 @@ export function mcpServer(ctx: McpContext): McpServer {
       const repos = await repoChoices(db, account.id);
       return answer(
         {
-          repositories: repos.map((r) => ({ repository: r.fullName, private: r.private, suspended: r.suspended })),
+          repositories: repos.map((r) => ({ repository: r.fullName, private: r.private, suspended: r.suspended, admin: r.admin })),
           recent: (await recentSubmissions(db, account.id)).map((s) => ({ version_id: s.id, ...s, id: undefined })),
         },
         true,
@@ -326,6 +326,7 @@ export function mcpServer(ctx: McpContext): McpServer {
       limited();
       const done = await publishVersion(
         db,
+        deps(),
         account,
         a.version_id,
         {

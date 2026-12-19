@@ -1,16 +1,21 @@
 import { unlink } from 'node:fs/promises';
 import { join } from 'node:path';
-import { and, desc, eq, gte, inArray, isNotNull, isNull, lt, ne, sql } from 'drizzle-orm';
-import { accountInstallations, accounts, installationRepos, installsDaily, plugins, versions } from '../db/schema';
-import { note, type Account } from './accounts';
+import { and, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, ne, sql } from 'drizzle-orm';
+import { accounts, installsDaily, plugins, versions } from '../db/schema';
+import { administers, type GithubAsk } from './access';
+import { FREEZE_DAYS, note, type Account } from './accounts';
 import { forgetCatalog } from './catalog';
 import { CHECK_NAMES, DOCS, textOf, type CheckResult, type Text } from './checks';
 import type { Env } from './config';
 import type { Db } from './db';
 import { authorMail, sendMail, type AuthorEvent } from './mail';
-import type { Plugin, Version } from './submissions';
+import { repoChoices, type Plugin, type Version } from './submissions';
 import { compareVersions } from './versions';
+import { versionColumns } from './version-columns';
 import type { Icon } from '../../shared/tile';
+
+/** A version as the lists read it: all but its rendered README (version-columns.ts). */
+type Listed = Omit<Version, 'docs'>;
 
 // The author's space (docs/STORE.md, §2.2; the preview's #account): their plugins with their state, a version found
 // on a new tag that waits for their click, the versions of a plugin and their installs, and what they may do of it —
@@ -19,10 +24,10 @@ import type { Icon } from '../../shared/tile';
 // lands in the journal and is told by e-mail to the author who gave an address: an account in other hands shows.
 
 const DAY = 86_400_000;
-/** A transfer freezes the plugin's publications this long: the time for a report (docs/STORE.md, §7). */
-export const FREEZE_DAYS = 7;
 /** A plugin deleted keeps its page and archives this long: the time to think again, and the backups'. */
 export const DELETE_DAYS = 30;
+/** How long « Reprendre » stays open after GitHub moved a plugin's repository to other hands (ESC-952). */
+export const CLAIM_DAYS = 30;
 /** The weeks the installs chart shows. */
 export const WEEKS = 12;
 
@@ -109,7 +114,7 @@ async function countsOf(db: Db, ids: string[], now: Date): Promise<Map<string, C
 }
 
 /** The newest of `list` by semver, a release before its pre-releases. */
-const newest = (list: Version[]) =>
+const newest = (list: Listed[]) =>
   [...list].sort((a, b) => {
     const pa = /-/.test(a.version ?? '');
     const pb = /-/.test(b.version ?? '');
@@ -120,7 +125,7 @@ const newest = (list: Version[]) =>
 async function iconsOf(db: Db, ids: string[]): Promise<Map<string, Icon>> {
   if (!ids.length) return new Map();
   const rows = await db
-    .select()
+    .select(versionColumns)
     .from(versions)
     .where(and(inArray(versions.pluginId, ids), eq(versions.state, 'published')));
   const out = new Map<string, Icon>();
@@ -158,7 +163,7 @@ export interface PluginRow {
   autoPublish: boolean;
 }
 
-function stateOf(plugin: Plugin | null, mine: Version[]): PluginState {
+function stateOf(plugin: Plugin | null, mine: Listed[]): PluginState {
   if (plugin?.deletedAt) return 'deleted';
   if (plugin?.unlistedAt) return 'unlisted';
   const published = mine.filter((v) => v.state === 'published');
@@ -183,7 +188,7 @@ export async function authorPlugins(db: Db, account: Account, now = new Date()):
   const ownIds = own.map((p) => p.id);
   // A first version, refused or waiting: a plugin with no row yet, the account's own submission.
   const firsts = await db
-    .select()
+    .select(versionColumns)
     .from(versions)
     .where(
       and(
@@ -193,8 +198,10 @@ export async function authorPlugins(db: Db, account: Account, now = new Date()):
       ),
     )
     .orderBy(desc(versions.id));
-  const all = ownIds.length ? await db.select().from(versions).where(inArray(versions.pluginId, ownIds)).orderBy(desc(versions.id)) : [];
-  const byId = new Map<string, Version[]>();
+  const all = ownIds.length
+    ? await db.select(versionColumns).from(versions).where(inArray(versions.pluginId, ownIds)).orderBy(desc(versions.id))
+    : [];
+  const byId = new Map<string, Listed[]>();
   for (const v of [...all, ...firsts]) byId.set(v.pluginId!, [...(byId.get(v.pluginId!) ?? []), v]);
   const counts = await countsOf(db, ownIds, now);
   const transferIds = own.map((p) => p.transferTo).filter((x): x is number => !!x);
@@ -262,7 +269,7 @@ export interface Pending {
 
 export async function pendingVersions(db: Db, account: Account, now = new Date()): Promise<Pending[]> {
   const rows = await db
-    .select({ v: versions, plugin: plugins })
+    .select({ v: versionColumns, plugin: plugins })
     .from(versions)
     .innerJoin(plugins, eq(plugins.id, versions.pluginId))
     .where(and(eq(plugins.accountId, account.id), eq(versions.state, 'ready'), isNull(plugins.deletedAt)))
@@ -270,7 +277,7 @@ export async function pendingVersions(db: Db, account: Account, now = new Date()
   const out: Pending[] = [];
   for (const { v, plugin } of rows) {
     const published = await db
-      .select()
+      .select(versionColumns)
       .from(versions)
       .where(and(eq(versions.pluginId, plugin.id), eq(versions.state, 'published')));
     const last = newest(published);
@@ -306,28 +313,36 @@ export async function transferOffers(db: Db, account: Account) {
 }
 
 /**
- * The plugins whose repository moved, on GitHub, into the hands of this account: GitHub said `repository.transferred`
- * and an installation of the App this account manages reaches the repository now. They may take the plugin over.
+ * The plugins whose repository moved, on GitHub, into the hands of this account, with the repository as the account
+ * sees it: GitHub said `repository.transferred` less than `CLAIM_DAYS` ago, and the account sees the repository
+ * through an installation of the App (ESC-952). Whether it administers it is asked at the click.
  */
-export async function repoClaims(db: Db, account: Account) {
+async function claimable(db: Db, account: Account, now: Date) {
+  const seen = await repoChoices(db, account.id);
+  if (!seen.length) return [];
   const rows = await db
-    .selectDistinct({ id: plugins.id, repository: installationRepos.fullName, at: plugins.repoMovedAt })
+    .select({ id: plugins.id, repoId: plugins.repoId, at: plugins.repoMovedAt })
     .from(plugins)
-    .innerJoin(installationRepos, eq(installationRepos.repoId, plugins.repoId))
-    .innerJoin(accountInstallations, eq(accountInstallations.installationId, installationRepos.installationId))
     .where(
       and(
-        eq(accountInstallations.accountId, account.id),
+        inArray(plugins.repoId, [...new Set(seen.map((r) => r.repoId))]),
         isNotNull(plugins.repoMovedAt),
+        gt(plugins.repoMovedAt, new Date(now.getTime() - CLAIM_DAYS * DAY)),
         isNull(plugins.deletedAt),
         sql`${plugins.accountId} is distinct from ${account.id}`,
       ),
     );
+  return rows.map((r) => ({ id: r.id, at: r.at, repo: seen.find((s) => s.repoId === r.repoId)! }));
+}
+
+/** The plugins this account may take over (« Reprendre »), as its space shows them: not where GitHub said it does not administer the repository. */
+export async function repoClaims(db: Db, account: Account, now = new Date()) {
+  const rows = (await claimable(db, account, now)).filter((r) => r.repo.admin !== false);
   const icons = await iconsOf(
     db,
     rows.map((r) => r.id),
   );
-  return rows.map((r) => ({ ...r, icon: icons.get(r.id) ?? null }));
+  return rows.map((r) => ({ id: r.id, repository: r.repo.fullName, at: r.at, icon: icons.get(r.id) ?? null }));
 }
 
 /** A plugin of the account, as its management shows it: its versions, their installs, the weeks' chart. */
@@ -338,7 +353,7 @@ export async function pluginDetail(db: Db, account: Account, id: string, now = n
     .where(and(eq(plugins.id, id), eq(plugins.accountId, account.id), isNull(plugins.purgedAt)));
   if (!plugin) return null;
   const list = await db
-    .select()
+    .select(versionColumns)
     .from(versions)
     .where(and(eq(versions.pluginId, id), ne(versions.state, 'dismissed')))
     .orderBy(desc(versions.id));
@@ -573,13 +588,26 @@ export async function answerTransfer(
   return { ok: true };
 }
 
-/** Takes over a plugin whose repository moved on GitHub to an owner whose installation of the App this account manages. */
-export async function claimPlugin(db: Db, account: Account, id: string, how: Tell | null, now = new Date()): Promise<Done<'not-found'>> {
-  const claim = (await repoClaims(db, account)).find((c) => c.id === id);
+/**
+ * Takes over a plugin whose repository moved on GitHub to this account's hands, once GitHub said, at the click, that
+ * the account administers the repository (ESC-952).
+ */
+export async function claimPlugin(
+  db: Db,
+  ask: GithubAsk,
+  account: Account,
+  id: string,
+  how: Tell | null,
+  now = new Date(),
+): Promise<Done<'not-found' | 'not-admin' | 'github'>> {
+  const claim = (await claimable(db, account, now)).find((c) => c.id === id);
   if (!claim) return { error: 'not-found' };
+  const right = await administers(db, ask, account, claim.repo, now);
+  if (right !== 'admin') return { error: right };
+  const repository = claim.repo.fullName;
   const [p] = await db.select().from(plugins).where(eq(plugins.id, id));
-  await db.update(plugins).set({ repoFullName: claim.repository }).where(eq(plugins.id, id));
-  await handOver(db, { ...p!, repoFullName: claim.repository }, account, how, 'repository', now);
+  await db.update(plugins).set({ repoFullName: repository, installationId: claim.repo.installationId }).where(eq(plugins.id, id));
+  await handOver(db, { ...p!, repoFullName: repository }, account, how, 'repository', now);
   return { ok: true };
 }
 
@@ -622,8 +650,9 @@ export async function restorePlugin(db: Db, account: Account, id: string, how: T
 }
 
 /**
- * What the nightly purge does of the plugins deleted 30 days ago: their versions and their kept files go (a file
- * another version still uses stays), the plugin's row stays, emptied, its id reserved, the numbers it used kept.
+ * What the nightly purge does of the plugins deleted 30 days ago: their versions and their kept files go (archives,
+ * binaries, screenshots, icons, images of the README; a file another version still uses stays, whichever plugin it
+ * is), the plugin's row stays, emptied, its id reserved, the numbers it used kept.
  */
 export async function purgeDeleted(db: Db, archives: string, now = new Date()): Promise<{ plugins: number; files: number }> {
   const due = await db
@@ -639,6 +668,11 @@ export async function purgeDeleted(db: Db, archives: string, now = new Date()): 
       for (const b of Object.values((v.binaries ?? {}) as Record<string, { name: string; sha256: string }>))
         kept.set(b.sha256, /\.(tar\.gz|tgz|zip|tar\.xz|tar\.zst|exe)$/i.exec(b.name)?.[0].toLowerCase() ?? '.bin');
       for (const s of v.screenshots ?? []) kept.set(s.sha256, `.${s.format === 'jpeg' ? 'jpg' : s.format}`);
+      for (const sha of Object.values(v.icon ?? {})) kept.set(sha, '.png');
+      for (const name of v.docs?.images ?? []) {
+        const m = /^([0-9a-f]{64})(\.[a-z]+)$/.exec(name);
+        if (m) kept.set(m[1]!, m[2]!);
+      }
     }
     const used = new Set(
       list
@@ -667,7 +701,11 @@ export async function purgeDeleted(db: Db, archives: string, now = new Date()): 
   return { plugins: due.length, files };
 }
 
-/** Whether another version still holds a kept file (two versions of the same commit share their archive). */
+/**
+ * Whether another version still holds a kept file. Files are kept by their content: two versions of the same commit
+ * share their archive, and two plugins that show the same image (an icon, a screenshot, an image of a README) share its
+ * file, whatever each makes of it.
+ */
 async function stillUsed(db: Db, sha: string): Promise<boolean> {
   const [r] = await db
     .select({ n: sql<number>`count(*)::int` })
@@ -675,7 +713,9 @@ async function stillUsed(db: Db, sha: string): Promise<boolean> {
     .where(
       sql`${versions.archiveSha256} = ${sha}
         or exists (select 1 from jsonb_each(coalesce(${versions.binaries}, '{}'::jsonb)) b where b.value->>'sha256' = ${sha})
-        or exists (select 1 from jsonb_array_elements(coalesce(${versions.screenshots}, '[]'::jsonb)) s where s->>'sha256' = ${sha})`,
+        or exists (select 1 from jsonb_array_elements(coalesce(${versions.screenshots}, '[]'::jsonb)) s where s->>'sha256' = ${sha})
+        or ${versions.icon}->>'256' = ${sha} or ${versions.icon}->>'64' = ${sha}
+        or exists (select 1 from jsonb_array_elements_text(coalesce(${versions.docs}->'images', '[]'::jsonb)) i where split_part(i, '.', 1) = ${sha})`,
     );
   return (r?.n ?? 0) > 0;
 }

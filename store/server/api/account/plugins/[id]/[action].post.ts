@@ -11,6 +11,7 @@ import {
   type Done,
 } from '../../../../utils/author';
 import { requireAccount, siteUrl } from '../../../../utils/session';
+import { submissionsReady } from '../../../../utils/submit-route';
 
 // What an author does of one of their plugins, from the forms of their account (docs/STORE.md, §2.2): take it off
 // the list or put it back, let new tags be published alone, offer it to another account (or take the offer back),
@@ -31,7 +32,7 @@ export default defineEventHandler(async (event) => {
     'cancel-transfer': () => cancelTransfer(db, account, id),
     accept: () => answerTransfer(db, account, id, true, how),
     refuse: () => answerTransfer(db, account, id, false, how),
-    claim: () => claimPlugin(db, account, id, how),
+    claim: () => claimPlugin(db, submissionsReady(), account, id, how),
     delete: () => deletePlugin(db, account, id, body.confirm, how),
     restore: () => restorePlugin(db, account, id, how),
   };

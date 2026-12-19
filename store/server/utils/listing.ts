@@ -16,6 +16,7 @@ import { fold, words } from '../../shared/search';
 import { hueOf, markOf, type Icon } from '../../shared/tile';
 import type { Logo } from '../../shared/marks';
 import { compareVersions } from './versions';
+import { versionColumns } from './version-columns';
 
 export { hueOf, markOf };
 
@@ -168,7 +169,7 @@ export function permissionsOf(m: Record<string, unknown>, binaries: Record<strin
 /** The published versions of every plugin, with its author; the newest version of each plugin first. */
 async function publishedRows(db: Db, where = sql`true`) {
   return db
-    .select({ plugin: plugins, version: versions, login: accounts.login, githubId: accounts.githubId })
+    .select({ plugin: plugins, version: versionColumns, login: accounts.login, githubId: accounts.githubId })
     .from(plugins)
     .innerJoin(versions, and(eq(versions.pluginId, plugins.id), eq(versions.state, 'published')))
     .leftJoin(accounts, eq(accounts.id, plugins.accountId))
@@ -205,7 +206,7 @@ const disabled = (ctx: Context, r: Row) => !!revoked(ctx.list, r.plugin.id, r.ve
 
 /** The signature that makes a row's version verified (STORE-8), or null. */
 const signedOf = (ctx: Context, r: { plugin: { id: string }; version: { version: string | null; versionSha256: string | null } }) =>
-  verifiedBy(ctx.signed, ctx.list, r.plugin.id, r.version.version!, r.version.versionSha256);
+  verifiedBy(ctx.signed, ctx.list, service.keys, r.plugin.id, r.version.version!, r.version.versionSha256);
 
 /** Where a version stands: verified once signed, else asked for review, or not. */
 const trustOf = (ctx: Context, r: Row): Trust => (signedOf(ctx, r) ? 'verified' : r.version.review ? 'review' : 'unverified');
@@ -384,8 +385,13 @@ const range = (m: Record<string, unknown>) => {
 };
 
 /** A version's README and documentation, rendered at its check; for a version published before, now, from its archive. */
-export async function docsOf(db: Db, dir: string, v: typeof versions.$inferSelect): Promise<Docs | null> {
-  if (v.docs) return v.docs;
+export async function docsOf(
+  db: Db,
+  dir: string,
+  v: Pick<typeof versions.$inferSelect, 'id' | 'archiveSha256' | 'repoFullName' | 'commit' | 'path'>,
+): Promise<Docs | null> {
+  const [kept] = await db.select({ docs: versions.docs }).from(versions).where(eq(versions.id, v.id));
+  if (kept?.docs) return kept.docs;
   if (!v.archiveSha256) return null;
   try {
     const gz = await readFile(join(dir, 'sha256', v.archiveSha256.slice(0, 2), `${v.archiveSha256}.tar.gz`));
@@ -437,6 +443,9 @@ export async function pluginPage(db: Db | null, dir: string, id: string) {
       deletedAt: plugin.deletedAt?.toISOString() ?? null,
       transferredAt: plugin.transferredAt?.toISOString() ?? null,
       transferredFrom: plugin.transferredFrom,
+      // Its repository moved to other hands on GitHub, not yet taken over on the store: its publications are frozen.
+      repoMovedAt: plugin.repoMovedAt?.toISOString() ?? null,
+      repoMovedTo: plugin.repoMovedAt ? plugin.repoFullName : null,
       sourceChangedAt: plugin.sourceChangedAt?.toISOString() ?? null,
       sourceFrom: plugin.sourceFrom,
     },

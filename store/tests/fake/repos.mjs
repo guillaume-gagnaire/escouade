@@ -101,8 +101,17 @@ export function seedRepo(r) {
 
 export const repoOf = (fullName) => code.get(fullName);
 
+/** Moves a repository to another owner, as a transfer on GitHub does: same id, new name. */
+export function moveRepo(from, to) {
+  const r = code.get(from);
+  if (!r) return null;
+  code.delete(from);
+  code.set(to, r);
+  return r;
+}
+
 /** Answers what the App asks of the repositories; false if `path` is none of it. */
-export function serveRepos(req, res, { path, q, port, installations, json, redirect }) {
+export function serveRepos(req, res, { path, q, port, installations, json, redirect, permissionOf }) {
   const access = path.match(/^\/app\/installations\/(\d+)\/access_tokens$/);
   if (access && req.method === 'POST') {
     // The App's JWT, as GitHub reads it: a token that is no JWT is refused.
@@ -128,6 +137,11 @@ export function serveRepos(req, res, { path, q, port, installations, json, redir
   if (!inst || !repo || !inst.repos.some((x) => x.full_name === fullName)) return (json(res, 404, { message: 'Not Found' }), true);
   const rest = r[2] ?? '';
   if (rest === '') return (json(res, 200, { id: repo.id, full_name: fullName, private: repo.private }), true);
+  const asked = rest.match(/^\/collaborators\/([^/]+)\/permission$/);
+  if (asked) {
+    const found = permissionOf?.(inst, fullName, decodeURIComponent(asked[1]));
+    return (found ? json(res, 200, found) : json(res, 404, { message: 'Not Found' }), true);
+  }
   if (rest === '/tags')
     return (
       json(

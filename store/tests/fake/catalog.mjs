@@ -51,11 +51,14 @@ async function keep(dir, bytes, ext) {
  * ntfy (declarative, a webhook), Nord (a theme, asks for nothing, with its icon: PLG-13). Gives their ids and the
  * author's login. With `own`, three of Escouade's own as they are on the store since ESC-353, published from the app's
  * repository by an account of their own, their ids being the real ones: the last run's go first, and the first is signed.
+ * The signed ones are in the name of `keyId`, a key the store has (`e2eKeyId()`): a seal by a key it does not have
+ * makes nothing verified.
  */
 export async function seedCatalog({
   url = process.env.DATABASE_URL,
   archives = process.env.ARCHIVE_DIR ?? './.data/archives',
   own = false,
+  keyId = null,
 } = {}) {
   const run = randomBytes(3).toString('hex');
   const pool = new pg.Pool({ connectionString: url, max: 2 });
@@ -226,11 +229,13 @@ export async function seedCatalog({
           icon ? JSON.stringify(icon) : null,
         ],
       );
-      if (p.signed)
+      if (p.signed) {
+        if (!keyId) throw new Error('seedCatalog: a signed plugin needs the keyId of a key the store has');
         await q(
-          `insert into signatures (plugin_id, version, version_sha256, minisig, key_id, signed_at) values ($1, $2, $3, 'untrusted comment', 'E2E', now())`,
-          [p.id, version, sha256(`${p.id}${version}${run}`)],
+          `insert into signatures (plugin_id, version, version_sha256, minisig, key_id, signed_at) values ($1, $2, $3, 'untrusted comment', $4, now())`,
+          [p.id, version, sha256(`${p.id}${version}${run}`), keyId],
         );
+      }
     }
   }
   await pool.end();

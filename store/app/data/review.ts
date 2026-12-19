@@ -27,6 +27,7 @@ const fr = {
   update: (v: string) => `Mise à jour de v${v}`,
   grown: (s: string) => `${s} (nouveau)`,
   files: (n: number) => `${n} fichier${n > 1 ? 's' : ''}`,
+  tooLarge: 'des fichiers trop grands pour être comptés',
   empty: {
     queue: 'Rien à relire : chaque version qui demande la revue est faite.',
     reports: 'Aucun signalement ouvert.',
@@ -120,6 +121,7 @@ const en: typeof fr = {
   update: (v: string) => `Update from v${v}`,
   grown: (s: string) => `${s} (new)`,
   files: (n: number) => `${n} file${n > 1 ? 's' : ''}`,
+  tooLarge: 'some files too large to count',
   empty: {
     queue: 'Nothing to review: every version that asked for the review is done.',
     reports: 'No open report.',

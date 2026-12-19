@@ -35,6 +35,16 @@ export interface Docs {
 export type KeepImage = (bytes: Buffer, format: ImageFormat) => Promise<string>;
 
 export const DOC_PAGES_MAX = 20;
+/**
+ * The bounds of what a version's page shows (ESC-953): the markdown of each page (a README or a page of
+ * `store.docs`), the markdown of all of them, and the HTML they render to, each page and in all. Measured on the
+ * plugins of the first hand: their longest page is 12 KB of markdown, all of a plugin's under 70 KB; the bounds keep
+ * twenty times that and more, and keep a page's rendering short in the process that serves the store.
+ */
+export const PAGE_BYTES_MAX = 256 * 1024;
+export const DOCS_BYTES_MAX = 1024 * 1024;
+export const PAGE_HTML_MAX = 1024 * 1024;
+export const DOCS_HTML_MAX = 3 * 1024 * 1024;
 export const IMAGES_MAX = 40;
 export const IMAGE_BYTES = 5 * 1024 * 1024;
 /** Where the store serves the copied images (server/routes/files/[name].get.ts). */
@@ -137,6 +147,32 @@ function options(transform: { img: sanitizeHtml.Transformer; a: sanitizeHtml.Tra
 }
 
 /** Renders `markdown` (the file `from` of the plugin), its images rewritten by `images` (inside path → served name). */
+/**
+ * What `markdown` would weigh as HTML, read from its tokens without rendering them: their text, their markup and their
+ * attributes, a link defined once and used many times counted at each use. An escaped character weighs more once
+ * rendered; the bound on the rendered page catches it.
+ */
+export function htmlWeight(markdown: string): number {
+  if (markdown.length > PAGE_BYTES_MAX * 4) return Infinity;
+  type Token = ReturnType<typeof md.parse>[number];
+  const weigh = (tokens: Token[] | null): number => {
+    let n = 0;
+    for (const t of tokens ?? []) {
+      n += 8 + t.tag.length * 2 + t.content.length + t.markup.length;
+      for (const [k, v] of t.attrs ?? []) n += String(k).length + String(v).length + 4;
+      n += weigh(t.children);
+    }
+    return n;
+  };
+  return weigh(md.parse(markdown, {}));
+}
+
+/** Why a page is too large to show, if it is: its markdown, or the HTML it renders to. */
+export function pageTooLarge(markdown: string | Buffer): 'markdown' | 'html' | null {
+  if (Buffer.byteLength(markdown) > PAGE_BYTES_MAX) return 'markdown';
+  return htmlWeight(markdown.toString()) > PAGE_HTML_MAX ? 'html' : null;
+}
+
 export function renderMarkdown(
   markdown: string,
   ctx: {
@@ -151,7 +187,10 @@ export function renderMarkdown(
   },
 ): { html: string; wanted: string[] } {
   const wanted: string[] = [];
+  // Past its bounds, a page is not rendered: the README check refuses it first (checks.ts), this is the last guard.
+  if (pageTooLarge(markdown)) return { html: '', wanted };
   const raw = md.render(markdown);
+  if (raw.length > PAGE_HTML_MAX * 2) return { html: '', wanted };
   const html = sanitizeHtml(
     raw,
     options({
@@ -246,14 +285,43 @@ export function docPages(read: ArchiveRead, manifest: Record<string, unknown> | 
  * Renders the README and the documentation of a version from its archive: each page twice, the first time to learn
  * which images it names, the second with them copied.
  */
-export async function renderDocs(read: ArchiveRead, ctx: { repo: string; commit: string; path?: string; keep: KeepImage }): Promise<Docs> {
+/** The markdown files a version's page is made of: its README of each language, then the pages of `store.docs`. */
+export function docSources(read: ArchiveRead) {
   const readmes = [...read.files.keys()].filter((p) => !p.includes('/') && README.test(p));
   const byLang = (l: Lang) => readmes.find((p) => README.exec(p)![1]?.toLowerCase() === l) ?? readmes.find((p) => !README.exec(p)![1]);
   const listed = docPages(read, manifestOf(read) as Record<string, unknown> | null);
+  const sources = [...new Set([byLang('fr'), byLang('en'), ...listed.map((p) => p.path)].filter((p): p is string => !!p))];
+  return { byLang, listed, sources };
+}
+
+/**
+ * What makes a version's page too large to show (ESC-953): a page past `PAGE_BYTES_MAX` or `PAGE_HTML_MAX`, or all
+ * of them past `DOCS_BYTES_MAX` or `DOCS_HTML_MAX`. The README check refuses the version for it.
+ */
+export function docsTooLarge(read: ArchiveRead): { path: string | null; what: 'markdown' | 'html'; total: boolean }[] {
+  const out: { path: string | null; what: 'markdown' | 'html'; total: boolean }[] = [];
+  let bytes = 0;
+  let html = 0;
+  for (const p of docSources(read).sources) {
+    const b = read.files.get(p)!;
+    bytes += b.length;
+    const why = pageTooLarge(b);
+    if (why) out.push({ path: p, what: why, total: false });
+    else html += htmlWeight(b.toString('utf8'));
+  }
+  if (bytes > DOCS_BYTES_MAX) out.push({ path: null, what: 'markdown', total: true });
+  else if (html > DOCS_HTML_MAX) out.push({ path: null, what: 'html', total: true });
+  return out;
+}
+
+export async function renderDocs(read: ArchiveRead, ctx: { repo: string; commit: string; path?: string; keep: KeepImage }): Promise<Docs> {
+  const { byLang, listed, sources } = docSources(read);
   const pages = listed.map((p) => p.path);
   const shown = new Set(pages);
-  const sources = [...new Set([byLang('fr'), byLang('en'), ...pages].filter((p): p is string => !!p))];
-  const text = (p: string) => read.files.get(p)!.toString('utf8');
+  // Past the bounds in all, nothing is shown (the README check refused it): a version published before them, read
+  // again from its archive, gets an empty page rather than one that weighs on every visitor.
+  const big = sources.reduce((n, p) => n + read.files.get(p)!.length, 0) > DOCS_BYTES_MAX;
+  const text = (p: string) => (big ? '' : read.files.get(p)!.toString('utf8'));
 
   // 1. Which images the pages name, inside the plugin.
   const none = new Map();
@@ -281,14 +349,24 @@ export async function renderDocs(read: ArchiveRead, ctx: { repo: string; commit:
   // 3. The pages, their images in place.
   const render = (p: string) =>
     renderMarkdown(text(p), { from: p, repo: ctx.repo, commit: ctx.commit, path: ctx.path, images, pages: shown }).html;
+  let weight = 0;
+  const bounded = (html: string) => {
+    weight += html.length;
+    return weight > DOCS_HTML_MAX * 2 ? '' : html;
+  };
   const readme: Docs['readme'] = {};
   for (const l of LANGS) {
     const p = byLang(l);
-    if (p) readme[l] = render(p);
+    if (p) readme[l] = bounded(render(p));
   }
   return {
     readme,
-    pages: listed.map(({ path, lang }) => ({ path, title: titleOf(text(path), path), html: render(path), ...(lang ? { lang } : {}) })),
+    pages: listed.map(({ path, lang }) => ({
+      path,
+      title: titleOf(text(path), path),
+      html: bounded(render(path)),
+      ...(lang ? { lang } : {}),
+    })),
     images: [...new Set([...images.values()].map((i) => i.name))],
   };
 }
