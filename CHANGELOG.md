@@ -6,6 +6,8 @@ Pour écrire une entrée : une ou deux phrases courtes, pour un lecteur humain. 
 
 ## [Non publié]
 
+## [2.3.0-beta.27] — 2026-12-20
+
 - Serveurs : un serveur neuf, d’équipe ou d’exécution, se prend par la clé d’installation, un UUID posé dans ESCOUADE_SETUP_KEY au déploiement ; Escouade la demande quand le serveur est en attente d’installation, et la prouve sans jamais l’envoyer.
 - Prise d’un serveur : l’aide du code de prise ne suppose plus que le serveur tourne sous Coolify ; elle dit d’ouvrir son journal là où il tourne, avec Coolify, Docker et systemd en exemples.
 
