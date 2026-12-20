@@ -259,6 +259,14 @@ impl Server {
             .log_line(own.as_ref().map(|o| o.fingerprint()).as_ref())
     }
 
+    /// The line the log shows at each start while the server waits for its setup key (ESC-977): never the key.
+    pub fn setup_line(&self) -> Option<&'static str> {
+        self.app
+            .claim
+            .has_setup()
+            .then_some(escouade_cert::setup::WAITS_LINE)
+    }
+
     pub fn app(&self) -> &Shared {
         &self.app
     }

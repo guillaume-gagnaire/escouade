@@ -45,7 +45,7 @@ Les coûts sont en **heures d'agent** (h) : le temps d'un agent qui fait le tick
 - **M6-A** : le lien d'invitation reste, pour une personne précise (« Inviter une personne », sous le code).
 - **M7-C** : les demandes arrivent dans « À toi », dans Membres › À traiter et sur la pastille de la tuile, plus une notification du téléphone qui n'offre que « Refuser ».
 - **M8-C** : un quota par équipe, un plafond du serveur et un nombre d'équipes par compte.
-- **M9** : la prise par la clé du propriétaire inscrite d'avance (P4), posée par Escouade quand il déploie par l'API de Coolify (P3, sans SSH depuis « On supprime ssh »), avec le code au journal en repli (P5). La fenêtre de première prise (P1) est écartée.
+- **M9** : la prise par la clé du propriétaire inscrite d'avance (P4), posée par Escouade quand il déploie par l'API de Coolify (P3, sans SSH depuis « On supprime ssh »), avec le code au journal en repli (P5). La fenêtre de première prise (P1) est écartée. Ajouté le 2026-12-20 (ESC-977) : la **clé d'installation**, une variante de P2 où l'utilisateur pose un UUID v4 dans `ESCOUADE_SETUP_KEY`, pour les deux sortes (§5.2).
 - **M10-B** : un compte par personne ; un appareil s'ajoute au compte une fois (MT-8).
 - **M11-B, rendu obligatoire** par « On supprime ssh » : le serveur d'exécution se joint en https (EX-3), et le tunnel SSH part (EX-6).
 - **M12-A** : pas de protocole 1 à côté du 2 ; export, puis nouveau partage (MT-0, §11).
@@ -224,6 +224,7 @@ La marque ne prouve rien : elle choisit seulement le parcours et le message. La 
 | --------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **La prise par le code du journal** (P5)                                    | La ligne du journal porte le code et l'empreinte courte : « Code de prise : `H4NQ-7X2K-PM · AB3D-EF5G-HJ6K-MN7P` ». On la colle entière. Le client compare l'empreinte au certificat présenté **avant** d'envoyer le code, qui ne part que sur cette connexion.                                                                                                                                                                                                               |
 | **La prise par `ESCOUADE_OWNER`, posé par Escouade** (P3, l'API de Coolify) | Escouade pose aussi `ESCOUADE_CLAIM_KEY` : 32 octets tirés sur le poste, gardés au trousseau jusqu'à la prise, une clé par ressource créée (ESC-909). La réponse de prise nomme l'empreinte du certificat, sous un HMAC-SHA-256 par cette clé. Le client le vérifie avant d'épingler, puis les deux côtés oublient la clé. Une signature par la clé du serveur ne suffirait pas : le client ne la connaît pas encore. Il faut un secret posé par un canal déjà authentifié, ici l'API de Coolify (TLS et son jeton). |
+| **La clé d'installation** (`ESCOUADE_SETUP_KEY`, ESC-977)                   | Le défi du serveur porte, sous un HMAC-SHA-256 par l'UUID posé (ses 16 octets), un libellé à lui (`escouade/setup-fingerprint/v1`), l'id du serveur et l'empreinte du certificat. L'app le recalcule avec la clé tapée et le compare **avant** de signer, d'épingler ou d'envoyer quoi que ce soit ; un relais qui ne connaît pas la clé ne peut pas le produire pour son propre certificat.                                                                                         |
 | **`ESCOUADE_OWNER` posé à la main** (une autre machine)                     | Escouade donne deux lignes : `ESCOUADE_OWNER`, publique, et `ESCOUADE_CLAIM_KEY`, un secret à usage unique qui ne lie que ce premier contact et ne vaut plus rien après la prise. Sans la seconde ligne, le serveur écrit son empreinte dans son journal à chaque démarrage, et Escouade demande de la coller.                                                                                                                                                                |
 | **Un membre qui rejoint par code**                                          | La carte de l'équipe porte l'empreinte du serveur (§7.1). Elle est scellée sous le code : le serveur ne peut pas la changer.                                                                                                                                                                                                                                                                                                                                                  |
 | **Une invitation** (`escouade://team/join/…`)                               | Le lien porte l'empreinte après le `#`.                                                                                                                                                                                                                                                                                                                                                                                                                                       |
@@ -265,7 +266,7 @@ La question : comment devenir propriétaire d'un serveur qu'on vient de lancer, 
 | **P4. La clé du propriétaire, inscrite d'avance** (`ESCOUADE_OWNER`) : l'empreinte publique de la clé d'un appareil d'Escouade, posée dans la configuration du serveur. Seule cette clé prend le serveur, en signant un défi     | tout : la valeur **n'est pas un secret**, la lire ne donne rien. Pas de course, pas de code qui traîne                                       | qu'il faut poser la valeur : Escouade le fait lui-même avec P3, sinon l'utilisateur colle une ligne dans les variables de Coolify ou ajoute `--owner …` à sa commande de déploiement                                                                                                  | « Ajouter un serveur » : l'adresse, puis « Ce serveur t'attend : prends-le »                                                   | 4 h (les deux sortes)                                                                  |
 | **P5. Un code au journal** : un serveur sans propriétaire ni `ESCOUADE_OWNER` tire un code de prise (10 caractères, un essai par minute, 5 faux puis une pause) et l'écrit dans son journal à chaque démarrage, jusqu'à la prise | un inconnu : il ne lit pas le journal                                                                                                        | qui lit le journal (Coolify, l'agrégateur de journaux s'il y en a un) jusqu'à la prise ; après, le code ne vaut plus                                                                                                                                                                  | Coolify › la ressource › Logs (ou le journal de son hébergeur) : copier le code ; ou Escouade le lit par l'API de Coolify (P3) | 2 h                                                                                    |
 
-### 5.2 Le retenu : P4, posée par P3, avec P5 en repli
+### 5.2 Le retenu : P4, posée par P3, la clé d'installation, avec P5 en dernier recours
 
 - **Le mécanisme est P4**, le même pour les deux sortes. Le serveur ne se laisse prendre que par la clé inscrite. Le défi signé porte :
   - un libellé à lui (`escouade/claim/v1`) ;
@@ -277,16 +278,24 @@ La question : comment devenir propriétaire d'un serveur qu'on vient de lancer, 
   Une signature ne se rejoue donc ni sur un autre serveur, ni sur l'autre sorte.
 
 - **Escouade pose la clé lui-même** quand il déploie, par l'API de Coolify (P3), seule voie d'installation depuis « On supprime ssh ». L'utilisateur ne voit aucun secret.
-- **Sur une autre machine**, l'utilisateur lance lui-même l'image ou le binaire, hors Escouade, puis prend le serveur depuis Escouade, sans console, de deux façons :
+- **Sur une autre machine**, l'utilisateur lance lui-même l'image ou le binaire, hors Escouade, puis prend le serveur depuis Escouade, sans console, de trois façons :
   - par `ESCOUADE_OWNER`, posé dans sa commande de déploiement : « Ajouter un serveur » et « Installer un serveur » donnent la ligne, « `ESCOUADE_OWNER=escouade-owner:ed25519:…` » (ou `--owner …`), avec les exemples Docker, Compose et systemd ;
+  - par la **clé d'installation** (ESC-977, une variante de P2 où l'utilisateur pose lui-même la valeur) : il met `ESCOUADE_SETUP_KEY=<un UUID v4>` dans la configuration du serveur ; « Ajouter un serveur » et « Inscrire ce poste » lui en proposent un, tiré sur le poste, à copier. Voir plus bas ;
   - par le code de prise que montre le journal de son hébergeur (P5) : le champ « Code de prise » dit d’ouvrir le journal du serveur là où il tourne, sans supposer d’hébergeur, et donne des exemples (sous Coolify : la ressource › Logs ; avec Docker : `docker logs` du conteneur ; sous systemd : `journalctl -u` du service).
 - **La prise lie aussi le certificat** quand il est propre au serveur : le code du journal porte l'empreinte, et la prise posée par Escouade la renvoie sous le MAC de `ESCOUADE_CLAIM_KEY` (§4.5). Le premier contact n'est jamais un TOFU aveugle.
+- **La clé d'installation** (ESC-977), pour les deux sortes :
+  - **Un UUID v4 seulement** (8-4-4-4-12 en hexadécimal, chiffre de version 4, variante RFC 4122 ; la casse ne compte pas). Une autre valeur est ignorée au démarrage, avec une ligne de journal qui ne la répète pas, et le serveur reste sur le code du journal. Elle est ignorée aussi quand `ESCOUADE_OWNER` est posé : seule la clé inscrite prend alors le serveur.
+  - **Le serveur se dit « en attente d'installation »** : une ligne de son journal, et `setup` dans les `features` de `/.well-known/escouade`, seulement tant qu'il n'est pas pris et qu'une clé valide est posée. Rien d'autre n'est annoncé : ni la clé, ni un MAC, ni l'hébergeur.
+  - **La clé ne voyage jamais.** Le défi du serveur porte le MAC de l'empreinte de son certificat sous la clé (§4.5) ; l'app le vérifie avant tout envoi. Elle répond par un HMAC-SHA-256, sous les 16 octets de l'UUID, d'un message qui porte un libellé à lui (`escouade/setup/v1`), l'adresse tapée, la sorte, l'id du serveur, le défi, l'empreinte (ou `-` derrière un certificat public) et la clé publique de l'appareil. Le serveur le recalcule et le compare en temps constant. Une preuve ne se rejoue donc ni sur une autre adresse, ni sur l'autre sorte, ni sur un autre serveur, ni sur un autre défi (un défi sert une fois), ni pour un autre appareil.
+  - **Les essais sont bornés comme ceux du code du journal** : un par minute et par source, une pause après cinq faux, sous un plafond large de toutes les sources ; les faux essais d'un inconnu ne font pas refuser le bon essai du propriétaire.
+  - **Une fois le serveur pris, la clé ne sert plus** : le serveur l'oublie en mémoire (et l'efface), n'annonce plus `setup`, et ne se laisse jamais reprendre par elle, même si elle reste dans la configuration. L'app ne la garde pas : le champ se vide après la prise, et elle n'entre dans aucun état.
+  - **Elle n'est jamais écrite** : ni journal, ni erreur, ni trace, ni test (les tests tirent leurs UUID).
 - **P1 est écartée** : la course est réelle sur Internet.
 - **Un serveur déjà pris** ne se reprend plus par ces voies. Le propriétaire qui a perdu tous ses appareils passe par la récupération du propriétaire : `ESCOUADE_OWNER` changé dans la configuration et un redémarrage. La configuration n'est pas la console : Coolify la montre dans son interface.
 
 **Pour le serveur d'exécution**, P4 et P5 prennent la place de `escouade-server pair` pour le premier appareil. L'appareil reçoit son jeton comme après un appairage, et Réglages › Appareils reste le chemin des suivants. `pair` reste dans la ligne de commande. « Le lancer d'ici » par SSH (ESC-537) part avec SSH (EX-6) : la prise le remplace. Sur Coolify, le tunnel demandait un compte SSH sur l'hôte ; EX-3 le rend inutile, le poste se connecte en https.
 
-Coût : P4 4 h (EX-2, et MT-2 pour l'équipe), P5 2 h (dans EX-2), P3 6 h (EX-4, Coolify seul).
+Coût : P4 4 h (EX-2, et MT-2 pour l'équipe), P5 2 h (dans EX-2), P3 6 h (EX-4, Coolify seul). La clé d'installation : ESC-977.
 
 ## 6. Les parcours
 
@@ -807,7 +816,7 @@ Le lieu de « Ajouter un serveur » (l'onglet Serveurs), la reconnaissance autom
 - **P4. La clé du propriétaire inscrite d'avance.** Coût : 4 h.
 - **P5. Un code au journal.** Coût : 2 h.
 
-**Retenu : P4, posée par P3, avec P5 en repli** ; P1 écartée. Hors Coolify, on lance le serveur soi-même et on le prend par `ESCOUADE_OWNER` ou par le code du journal.
+**Retenu : P4, posée par P3 ; la clé d'installation (ESC-977, une variante de P2 où l'utilisateur pose un UUID v4 dans `ESCOUADE_SETUP_KEY`) ; P5 en dernier recours** ; P1 écartée. Hors Coolify, on lance le serveur soi-même et on le prend par `ESCOUADE_OWNER`, par la clé d'installation ou par le code du journal.
 
 **M10. Le compte et ses appareils.**
 
@@ -840,7 +849,7 @@ Le lieu de « Ajouter un serveur » (l'onglet Serveurs), la reconnaissance autom
 | M6  | Lien d'invitation            | A gardé · B retiré · C fondu                                                   | A                                    |
 | M7  | Où arrivent les demandes     | A « À toi », Membres, pastille · B Membres · C A et téléphone                  | C                                    |
 | M8  | Quotas par équipe            | A un pour tous · B par équipe · C B et plafond du serveur                      | C                                    |
-| M9  | Prise sans console           | P1 fenêtre · P2 variable · P3 déploiement · P4 clé · P5 journal                | P4 par P3 (Coolify), P5 en repli     |
+| M9  | Prise sans console           | P1 fenêtre · P2 variable · P3 déploiement · P4 clé · P5 journal                | P4 par P3, clé d'installation, P5   |
 | M10 | Compte et appareils          | A par appareil · B par personne                                                | B (MT-8)                             |
 | M11 | Exécution en https           | A SSH seul · B https en plus                                                   | B, seul chemin (EX-6)                |
 | M12 | Garder le protocole 1        | A non · B une version                                                          | A                                    |
@@ -932,6 +941,7 @@ S'y ajoute ECDSA P-256, déjà employé par TLS (rustls), pour le certificat pro
 13. **La chaîne des administrateurs** (ESC-907) : chaque administrateur, et la clé de secours, est nommé par une signature Ed25519 de la feuille d'un administrateur en place, sous son étiquette (`escouade/admin-link/v1`), et sa fin de même ; un SHA-256 enchaîne ces signatures (`escouade/admin-chain/v1`). La carte du code en porte la lignée, la tête et l'heure, et le nouveau venu les vérifie (§7.6). C'est un usage d'authentification : il ne chiffre rien.
 14. **L'empreinte du fondateur dans le lien du code** (ESC-910) : 80 bits du SHA-256 de sa clé publique, sous son étiquette (`escouade/team-founder/v1`), comparés à ceux de la carte (§7.1). Un usage d'authentification, lui aussi.
 15. **Les six mots d'une arrivée par le code** (« Vérifier chaque arrivée », §7.3) : un SHA-256 de l'id de la demande, du KeyPackage et de l'empreinte de la présentation scellée, sous son étiquette (`escouade/arrival-code/v1`), montré en six mots. Le poste du nouveau venu et celui de l'administrateur le calculent chacun de leur côté. Un usage d'authentification, comme le point 12 : il ne chiffre rien.
+16. **La clé d'installation** (ESC-977) : un HMAC-SHA-256 sous les 16 octets d'un UUID v4 que l'utilisateur pose dans `ESCOUADE_SETUP_KEY`, pour prouver qu'on la connaît (`escouade/setup/v1` : l'adresse, la sorte, l'id du serveur, le défi, l'empreinte et la clé de l'appareil) et pour lier le certificat propre (`escouade/setup-fingerprint/v1` : l'id du serveur et l'empreinte). Le motif du point 8, sous une autre clé ; aucune primitive nouvelle.
 
 La mise à jour signée du serveur d'équipe reprend la vérification minisign (Ed25519) de `escouade-server update`. La sauvegarde n'ajoute aucun chiffrement.
 
@@ -942,7 +952,7 @@ L'authentification du poste en https sur le serveur d'exécution (EX-3) est le m
 Dans [`design/team-multi/`](../design/team-multi/README.md), en clair et en sombre, à 1440 × 900 et à 1024 × 728, avec la coque de la 2.0 et les réglages de la 2.2. Le parcours complet, sans un terminal :
 
 - « Ajouter un serveur » : un champ, la reconnaissance en cours, les deux sortes reconnues, les erreurs ;
-- la prise d'un serveur neuf ;
+- la prise d'un serveur neuf, et celui qui est en attente d'installation (`#installation`, ESC-977) ;
 - la liste des deux sortes, avec les équipes, « Créer une équipe » et « Rejoindre avec un code » ;
 - la création d'une équipe ;
 - le code d'équipe ;

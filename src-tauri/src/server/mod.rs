@@ -163,6 +163,8 @@ pub const BEHIND_PROXY_VAR: &str = "ESCOUADE_SERVER_BEHIND_PROXY";
 pub const OWNER_VAR: &str = crate::remoteapi::claim::OWNER_VAR;
 /// The proof of the fingerprint at the claim (EX-2): 32 bytes drawn by Escouade, never an option of the command line.
 pub const CLAIM_KEY_VAR: &str = crate::remoteapi::claim::CLAIM_KEY_VAR;
+/// The setup key the user posed (ESC-977): a UUID v4, never an option of the command line.
+pub const SETUP_KEY_VAR: &str = escouade_cert::setup::VAR;
 
 /// What the command line asks.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -297,6 +299,8 @@ pub struct Args {
 pub struct ClaimArgs {
     pub owner: Option<String>,
     pub claim_key: Option<String>,
+    /// `ESCOUADE_SETUP_KEY` (ESC-977): the environment alone, a secret; never an option of the command line.
+    pub setup_key: Option<String>,
 }
 
 /// What the command line says of the API's TLS (EX-0, `docs/TEAM-MULTI.md` § 4.5). On the loopback, http; elsewhere,
@@ -408,6 +412,7 @@ pub fn parse_with(
         claim: ClaimArgs {
             owner: var(OWNER_VAR).filter(|v| !v.trim().is_empty()),
             claim_key: var(CLAIM_KEY_VAR).filter(|v| !v.trim().is_empty()),
+            setup_key: var(SETUP_KEY_VAR).filter(|v| !v.trim().is_empty()),
         },
     };
     if let Some(v) = var(CONNECTOR_LISTEN_VAR) {
@@ -868,7 +873,7 @@ pub fn help() -> String {
          --listen ADRESSE    écoute sur une autre adresse que 127.0.0.1 (Docker, un tunnel, un proxy) : à ne jamais exposer sur Internet ; en https, par le certificat propre du serveur tiré au premier démarrage dans le dossier des données (ECDSA P-256, 20 ans, pour les noms de ESCOUADE_TLS_NAMES ou ceux de la machine), sauf derrière un proxy ou avec un certificat donné\n  \
          --tls-cert FICHIER, --tls-key FICHIER  un certificat donné, à la place du certificat propre\n  \
          --behind-proxy      en http sur le réseau du déploiement, pour un proxy TLS seul (--allow-host et --trust-proxy le disent aussi)\n  \
-         --owner escouade-owner:ed25519:…  la clé du poste qui prendra ce serveur neuf depuis Escouade, sans console (ESCOUADE_OWNER) ; sans elle, un code de prise est écrit dans le journal\n  \
+         --owner escouade-owner:ed25519:…  la clé du poste qui prendra ce serveur neuf depuis Escouade, sans console (ESCOUADE_OWNER) ; ou une clé d’installation, un UUID v4 dans la variable ESCOUADE_SETUP_KEY ; sans l’une ni l’autre, un code de prise est écrit dans le journal\n  \
          --allow-host NOM    accepte ce nom dans l’en-tête Host (celui d’un proxy TLS devant le serveur)\n  \
          --trust-proxy IP    lit X-Forwarded-For de ce proxy seul : chaque client y compte ses échecs à part\n  \
          --gate              la porte du réseau privé : le seul proxy des agents, sur 127.0.0.1\n  \
@@ -911,7 +916,7 @@ pub fn help() -> String {
          --listen ADDRESS   listens on another address than 127.0.0.1 (Docker, a tunnel, a proxy): never to expose to the Internet; in https, by the server's own certificate drawn at the first start in the data folder (ECDSA P-256, 20 years, for the names of ESCOUADE_TLS_NAMES or the machine's), unless behind a proxy or given a certificate\n  \
          --tls-cert FILE, --tls-key FILE  a certificate given, in place of its own\n  \
          --behind-proxy     in http on the deployment's network, for a TLS proxy alone (--allow-host and --trust-proxy say it too)\n  \
-         --owner escouade-owner:ed25519:…  the key of the computer that will claim this new server from Escouade, without a console (ESCOUADE_OWNER); without it, a claim code is written in the log\n  \
+         --owner escouade-owner:ed25519:…  the key of the computer that will claim this new server from Escouade, without a console (ESCOUADE_OWNER); or a setup key, a UUID v4 in the variable ESCOUADE_SETUP_KEY; without either, a claim code is written in the log\n  \
          --allow-host NAME  takes this name in the Host header (a TLS proxy's in front of the server)\n  \
          --trust-proxy IP   reads X-Forwarded-For from this proxy alone: each client behind it counts its failures apart\n  \
          --gate             the gate of the private network: the agents' one proxy, on 127.0.0.1\n  \
@@ -2144,6 +2149,14 @@ pub async fn serve(
     // fingerprint of its own certificate, at each start until it is taken.
     api.set_claim(Some(claim_of(&endpoint.claim, &root, &serving)?));
     if api.claimable() {
+        if api.waits_for_setup() {
+            let line = in_ui(
+                escouade_cert::setup::WAITS_LINE,
+                escouade_cert::setup::WAITS_LINE_EN,
+            );
+            eprintln!("{line}");
+            log::info!("{line}");
+        }
         let claim = api.claim_line();
         eprintln!("{claim}");
         log::info!("{claim}");
@@ -2331,13 +2344,31 @@ pub fn claim_of(
         }
         key
     });
+    // Never its value in the log (ESC-977): what it is, or why it is left aside.
+    let setup = match escouade_cert::setup::read(args.setup_key.as_deref(), owner.is_some()) {
+        None => None,
+        Some(Ok(key)) => Some(escouade_cert::setup::SetupGate::new(key)),
+        Some(Err(ignored)) => {
+            log::warn!("{}", in_ui(ignored.line(), ignored.line_en()));
+            None
+        }
+    };
     let code = owner.is_none().then(c::draw_code);
     Ok(ClaimConfig {
         server,
         owner,
         claim_key,
         code: code.map(|code| parking_lot::Mutex::new(CodeGate::shown(&code))),
+        setup: parking_lot::Mutex::new(setup),
     })
+}
+
+/// One of two texts already written, in the interface's language.
+fn in_ui(fr: &'static str, en: &'static str) -> &'static str {
+    match escouade_base::i18n::ui() {
+        escouade_base::i18n::Lang::Fr => fr,
+        escouade_base::i18n::Lang::En => en,
+    }
 }
 
 pub fn first_start_hint(supervisor: Option<status::Supervisor>) -> String {

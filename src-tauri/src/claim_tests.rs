@@ -40,6 +40,7 @@ fn by_owner(claim_key: Option<[u8; 32]>) -> ClaimConfig {
         owner: Some(OwnerKey::of_seed(&SEED)),
         claim_key,
         code: None,
+        setup: Default::default(),
     }
 }
 
@@ -49,6 +50,7 @@ fn by_code() -> ClaimConfig {
         owner: None,
         claim_key: None,
         code: Some(parking_lot::Mutex::new(CodeGate::shown(CODE))),
+        setup: Default::default(),
     }
 }
 
@@ -96,6 +98,7 @@ fn claim_message(address: &str, key: Option<String>, code: Option<&str>) -> ToSe
         key,
         code: code.map(str::to_string),
         desk: None,
+        setup: false,
         protocol: Some(proto::PROTOCOL),
         min_protocol: Some(proto::MIN_SERVER_PROTOCOL),
     }
@@ -544,4 +547,329 @@ fn the_fingerprint_of_a_folder_is_read_beside_the_server_while_its_key_is_there(
         crate::remoteapi::server::fingerprint_for(dir.path()),
         Some(own.fingerprint())
     );
+}
+
+// ---------- the setup key (ESC-977) ----------
+
+/// A setup key drawn for one test: never a key written here.
+fn setup_key() -> escouade_cert::setup::SetupKey {
+    escouade_cert::setup::SetupKey::parse(&escouade_cert::setup::draw()).unwrap()
+}
+
+/// A new server without `ESCOUADE_OWNER` that waits for `key`, its claim code drawn beside (the fallback).
+fn by_setup(key: &escouade_cert::setup::SetupKey) -> ClaimConfig {
+    ClaimConfig {
+        setup: parking_lot::Mutex::new(Some(escouade_cert::setup::SetupGate::new(key.clone()))),
+        ..by_code()
+    }
+}
+
+fn says_setup(api: &RemoteApi) -> bool {
+    api.well_known()
+        .features
+        .iter()
+        .any(|f| f == escouade_cert::setup::FEATURE)
+}
+
+/// This computer's key, as its device proves itself by over https (EX-3).
+fn desk() -> String {
+    OwnerKey::of_seed(&SEED).line()
+}
+
+/// A claim by the setup key over a WebSocket of its own, its challenge answered by `proof` (the message it would
+/// prove, from the server's id and the challenge): the answer.
+async fn claim_by_setup(
+    addr: SocketAddr,
+    address: &str,
+    desk: Option<String>,
+    proof: impl Fn(&str, &str) -> Vec<u8>,
+    key: &escouade_cert::setup::SetupKey,
+) -> ToClient {
+    use base64::Engine as _;
+    let mut ws = open(addr).await;
+    let mut m = claim_message(address, None, None);
+    if let ToServer::Claim { setup, desk: d, .. } = &mut m {
+        *setup = true;
+        *d = desk;
+    }
+    send(&mut ws, &m).await;
+    let first = next(&mut ws).await.expect("an answer");
+    let ToClient::ClaimChallenge {
+        challenge, server, ..
+    } = &first
+    else {
+        return first;
+    };
+    let mac = escouade_cert::setup::prove(key, &proof(server, challenge));
+    send(
+        &mut ws,
+        &ToServer::Proof {
+            challenge: challenge.clone(),
+            signature: base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(mac),
+        },
+    )
+    .await;
+    next(&mut ws).await.expect("an answer to the proof")
+}
+
+fn setup_message(addr: SocketAddr, kind: &str, server: &str, challenge: &str) -> Vec<u8> {
+    escouade_cert::setup::message(
+        kind,
+        &format!("http://{addr}"),
+        server,
+        challenge,
+        None,
+        &hex::encode(OwnerKey::of_seed(&SEED).0),
+    )
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_setup_key_claims_a_new_server_once_and_setup_is_said_while_it_waits() {
+    let key = setup_key();
+    let (dir, _h, api) = fresh("esc977-setup", by_setup(&key)).await;
+    let url = format!("http://{}", api.addr());
+    assert!(says_setup(&api));
+    assert!(api.waits_for_setup());
+    let wk = api.well_known();
+    assert_eq!((wk.claimable, wk.owner.as_deref()), (Some(true), None));
+    assert_eq!(wk.features, vec!["setup".to_string()], "nothing else");
+    // The claim code of its log stays, as a fallback.
+    assert!(api.claim_line().contains(CODE));
+
+    let client = dir.join("client");
+    std::fs::create_dir_all(&client).unwrap();
+    // A wrong key: refused, not taken.
+    let wrong = crate::servers::claim::claim_with(
+        &Settings::default(),
+        &client,
+        &url,
+        "Portable",
+        ClaimWay::Setup { key: setup_key() },
+        Some(desk()),
+    )
+    .await
+    .unwrap_err();
+    assert_eq!(wrong.reason, "setup", "{wrong:?}");
+    assert!(api.claimable() && says_setup(&api));
+    // The right key, from the same source within the minute: not even read.
+    let wait = crate::servers::claim::claim_with(
+        &Settings::default(),
+        &client,
+        &url,
+        "Portable",
+        ClaimWay::Setup { key: key.clone() },
+        Some(desk()),
+    )
+    .await
+    .unwrap_err();
+    assert_eq!(wait.reason, "wait", "{wait:?}");
+    assert!(api.claimable());
+
+    // On a server just started, the key takes it: its device one of this computer's key.
+    let (dir, _h, api) = fresh("esc977-setup-right", by_setup(&key)).await;
+    let url = format!("http://{}", api.addr());
+    let client = dir.join("client");
+    std::fs::create_dir_all(&client).unwrap();
+    let claimed = crate::servers::claim::claim_with(
+        &Settings::default(),
+        &client,
+        &url,
+        "Portable",
+        ClaimWay::Setup { key: key.clone() },
+        Some(desk()),
+    )
+    .await
+    .unwrap();
+    assert!(claimed.token.is_empty(), "a device of a key");
+    assert!(!claimed.used_claim_key);
+    assert_eq!(api.devices().list().len(), 1);
+    // Taken: `setup` said no more, the key forgotten, taken never again by it.
+    assert!(!api.claimable());
+    assert!(!says_setup(&api) && !api.waits_for_setup());
+    let again = crate::servers::claim::claim_with(
+        &Settings::default(),
+        &client,
+        &url,
+        "Portable",
+        ClaimWay::Setup { key: key.clone() },
+        Some(desk()),
+    )
+    .await
+    .unwrap_err();
+    assert_eq!(again.reason, "taken", "{again:?}");
+    // Started again with the key in its configuration: taken, the key dropped at once.
+    api.set_claim(Some(by_setup(&key)));
+    assert!(!says_setup(&api) && !api.waits_for_setup());
+    // Its one device revoked: never claimable again by the key.
+    let device = api.devices().list()[0].id.clone();
+    assert!(api.devices().revoke(&device).unwrap());
+    api.set_claim(Some(by_setup(&key)));
+    assert!(!api.claimable() && !says_setup(&api));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_setup_proof_replayed_on_another_kind_server_challenge_or_address_is_refused() {
+    let key = setup_key();
+    // Each case on a server of its own: a wrong proof makes its source wait a minute.
+    let (_d1, _h1, api) = fresh("esc977-kind", by_setup(&key)).await;
+    let addr = api.addr();
+    let kind = claim_by_setup(
+        addr,
+        &format!("http://{addr}"),
+        Some(desk()),
+        |s, ch| setup_message(addr, "team", s, ch),
+        &key,
+    )
+    .await;
+    assert_eq!(reason_of(&kind), Some("setup"), "{kind:?}");
+    assert!(api.claimable());
+
+    let (_d2, _h2, api) = fresh("esc977-server", by_setup(&key)).await;
+    let addr = api.addr();
+    let server = claim_by_setup(
+        addr,
+        &format!("http://{addr}"),
+        Some(desk()),
+        |_, ch| setup_message(addr, "run", &"ab".repeat(16), ch),
+        &key,
+    )
+    .await;
+    assert_eq!(reason_of(&server), Some("setup"), "{server:?}");
+
+    let (_d3, _h3, api) = fresh("esc977-challenge", by_setup(&key)).await;
+    let addr = api.addr();
+    let stale = claim_by_setup(
+        addr,
+        &format!("http://{addr}"),
+        Some(desk()),
+        |s, _| setup_message(addr, "run", s, "an-older-challenge"),
+        &key,
+    )
+    .await;
+    assert_eq!(reason_of(&stale), Some("setup"), "{stale:?}");
+    // Another device's key than the one proved.
+    let (_d4, _h4, api) = fresh("esc977-device", by_setup(&key)).await;
+    let addr = api.addr();
+    let device = claim_by_setup(
+        addr,
+        &format!("http://{addr}"),
+        Some(OwnerKey::of_seed(&OTHER).line()),
+        |s, ch| setup_message(addr, "run", s, ch),
+        &key,
+    )
+    .await;
+    assert_eq!(reason_of(&device), Some("setup"), "{device:?}");
+    // An address that is not the request's: refused before any challenge; no device's key: refused too.
+    let elsewhere = claim_by_setup(
+        addr,
+        "https://escouade.example.test",
+        Some(desk()),
+        |s, ch| setup_message(addr, "run", s, ch),
+        &key,
+    )
+    .await;
+    assert_eq!(reason_of(&elsewhere), Some("address"), "{elsewhere:?}");
+    // The right proof on the first server's own: it would take it (its source waits its minute there).
+    let (_d5, _h5, api) = fresh("esc977-right", by_setup(&key)).await;
+    let addr = api.addr();
+    let no_desk = claim_by_setup(
+        addr,
+        &format!("http://{addr}"),
+        None,
+        |s, ch| setup_message(addr, "run", s, ch),
+        &key,
+    )
+    .await;
+    assert_eq!(reason_of(&no_desk), Some("key"), "{no_desk:?}");
+    let (_d6, _h6, api) = fresh("esc977-right2", by_setup(&key)).await;
+    let addr = api.addr();
+    let right = claim_by_setup(
+        addr,
+        &format!("http://{addr}"),
+        Some(desk()),
+        |s, ch| setup_message(addr, "run", s, ch),
+        &key,
+    )
+    .await;
+    assert!(matches!(right, ToClient::Paired { .. }), "{right:?}");
+    assert!(!api.claimable());
+}
+
+/// A value that is no UUID v4 is left aside at the start (the claim code of the log then), and so is one beside
+/// `ESCOUADE_OWNER`; the server never says `setup` for either.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_setup_value_that_is_no_uuid_v4_is_left_aside_at_the_start() {
+    let (dir, _data) = data("esc977-left-aside");
+    let serving = crate::server::cert::Serving {
+        tls: None,
+        mode: None,
+        own: None,
+    };
+    let args = |owner: Option<String>, setup_key: &str| crate::server::ClaimArgs {
+        owner,
+        claim_key: None,
+        setup_key: Some(setup_key.to_string()),
+    };
+    let config = crate::server::claim_of(&args(None, "pas-une-cle"), &dir, &serving).unwrap();
+    assert!(config.setup.lock().is_none());
+    assert!(config.code.is_some(), "the claim code of its log");
+    let v1 = "4f9c1b2e-7a3d-1c5e-9b8a-2d4f6e8a0c1b";
+    assert!(crate::server::claim_of(&args(None, v1), &dir, &serving)
+        .unwrap()
+        .setup
+        .lock()
+        .is_none());
+    let drawn = escouade_cert::setup::draw();
+    let config = crate::server::claim_of(&args(None, &drawn), &dir, &serving).unwrap();
+    assert!(config.setup.lock().is_some());
+    let config = crate::server::claim_of(
+        &args(Some(OwnerKey::of_seed(&SEED).line()), &drawn),
+        &dir,
+        &serving,
+    )
+    .unwrap();
+    assert!(config.setup.lock().is_none(), "beside ESCOUADE_OWNER");
+    assert!(!format!("{config:?}").contains(&drawn[..8]));
+}
+
+/// On its own certificate, the MAC of its fingerprint under the setup key is checked before the proof leaves: a wrong
+/// key sends nothing (the right one, at once from the same source, is read), the right one pins it and takes it.
+#[tokio::test(flavor = "multi_thread")]
+async fn on_its_own_certificate_the_mac_of_the_setup_key_is_checked_before_anything_is_sent_or_pinned(
+) {
+    let key = setup_key();
+    let (dir, _h, api, own) = own_tls("esc977-mac", by_setup(&key)).await;
+    let url = format!("https://{}", api.addr());
+    let client = dir.join("client");
+    std::fs::create_dir_all(&client).unwrap();
+    let settings = Settings::default();
+    let wrong = crate::servers::claim::claim_with(
+        &settings,
+        &client,
+        &url,
+        "Portable",
+        ClaimWay::Setup { key: setup_key() },
+        Some(desk()),
+    )
+    .await
+    .unwrap_err();
+    assert_eq!(wrong.reason, "setup-mac", "{wrong:?}");
+    assert!(pinned_fingerprint(&client, &url).is_none());
+    assert!(api.claimable() && api.waits_for_setup());
+    let claimed = crate::servers::claim::claim_with(
+        &settings,
+        &client,
+        &url,
+        "Portable",
+        ClaimWay::Setup { key },
+        Some(desk()),
+    )
+    .await
+    .unwrap();
+    assert_eq!(claimed.fingerprint, Some(own.fingerprint().display()));
+    assert_eq!(
+        pinned_fingerprint(&client, &url),
+        Some(own.fingerprint().display())
+    );
+    assert!(!api.claimable() && !api.waits_for_setup());
 }

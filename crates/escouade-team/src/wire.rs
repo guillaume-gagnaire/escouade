@@ -1232,10 +1232,13 @@ pub struct ClaimChallenge {
     pub fingerprint: Option<Vec<u8>>,
     #[serde(default, with = "serde_bytes", skip_serializing_if = "Option::is_none")]
     pub mac: Option<Vec<u8>>,
+    /// The MAC of the fingerprint under `ESCOUADE_SETUP_KEY` (ESC-977), when that key waits.
+    #[serde(default, with = "serde_bytes", skip_serializing_if = "Option::is_none")]
+    pub setup_mac: Option<Vec<u8>>,
 }
 
 /// `POST /v2/claim`: the address typed, the public key of the device that becomes the owner's, and the challenge
-/// signed by the owner's key, or the claim code of the log.
+/// signed by the owner's key, or proved by the setup key (`setup`, ESC-977), or the claim code of the log.
 #[derive(Debug, Default, Serialize, Deserialize)]
 pub struct ServerClaimRequest {
     pub address: String,
@@ -1247,6 +1250,8 @@ pub struct ServerClaimRequest {
     pub signature: Option<Vec<u8>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub code: Option<String>,
+    #[serde(default, with = "serde_bytes", skip_serializing_if = "Option::is_none")]
+    pub setup: Option<Vec<u8>>,
 }
 
 /// The server taken: the owner's account and device, the server's id, and the proof of its certificate.

@@ -8869,25 +8869,32 @@ pub(crate) async fn claim_team(
             message,
         },
     };
+    // The setup key typed (ESC-977): refused before anything leaves when it is no UUID v4.
+    let setup = match ask.setup_key() {
+        Ok(s) => s,
+        Err(message) => return refused("setup-form", message),
+    };
     let line = ask.code.clone().filter(|c| !c.trim().is_empty());
     let pasted = ask.pasted.clone().filter(|p| !p.trim().is_empty());
-    let secrets = match &line {
-        Some(_) => None,
-        None => match servers.claim_secrets(&ask.url) {
+    let secrets = match (&setup, &line) {
+        (Some(_), _) | (None, Some(_)) => None,
+        (None, None) => match servers.claim_secrets(&ask.url) {
             Ok(s) => Some(s),
             Err(e) => return refused("keychain", e.to_string()),
         },
     };
-    let by = match (&line, &secrets) {
-        (Some(line), _) => By::Code { line },
-        (None, Some((seed, key))) => By::Owner {
+    let by = match (&setup, &line, &secrets) {
+        (Some(key), _, _) => By::Setup { key },
+        (None, Some(line), _) => By::Code { line },
+        (None, None, Some((seed, key))) => By::Owner {
             seed,
             claim_key: key.as_ref(),
             pasted: pasted.as_deref(),
         },
-        (None, None) => return refused("keychain", String::new()),
+        (None, None, None) => return refused("keychain", String::new()),
     };
-    let by_key = line.is_none();
+    let by_key = line.is_none() && setup.is_none();
+    let by_setup = setup.is_some();
     match teams.claim_server(&ask.url, by).await {
         Ok(claimed) => {
             if claimed.used_claim_key {
@@ -8898,19 +8905,23 @@ pub(crate) async fn claim_team(
         Err(e) => {
             log::info!(
                 "teams: a claim of a team server refused: {}",
-                claim_reason(&e, by_key)
+                claim_reason(&e, by_key, by_setup)
             );
-            refused(claim_reason(&e, by_key), claim_said(&e, by_key))
+            refused(
+                claim_reason(&e, by_key, by_setup),
+                claim_said(&e, by_key, by_setup),
+            )
         }
     }
 }
 
 /// The reason of a refused claim, as the screen tells them (`claim-<reason>`): the same as an execution server's.
 #[cfg(feature = "desktop")]
-fn claim_reason(e: &escouade_team::claim::ClaimError, by_key: bool) -> &str {
+fn claim_reason(e: &escouade_team::claim::ClaimError, by_key: bool, by_setup: bool) -> &str {
     use escouade_team::claim::ClaimError;
     match e {
         ClaimError::Reach(_) | ClaimError::Net(_) | ClaimError::Refusal(_) => "net",
+        ClaimError::Proof(_) | ClaimError::NeedsProof if by_setup => "setup-mac",
         ClaimError::Proof(_) if by_key => "mac",
         ClaimError::Proof(_) => "fingerprint",
         ClaimError::NeedsProof => "proof",
@@ -8922,11 +8933,19 @@ fn claim_reason(e: &escouade_team::claim::ClaimError, by_key: bool) -> &str {
 
 /// What the screen says of a refused claim: never a secret (the client's errors carry none).
 #[cfg(feature = "desktop")]
-fn claim_said(e: &escouade_team::claim::ClaimError, by_key: bool) -> String {
+fn claim_said(e: &escouade_team::claim::ClaimError, by_key: bool, by_setup: bool) -> String {
     use escouade_team::claim::ClaimError;
     match e {
         ClaimError::Reach(e) | ClaimError::Net(e) => e.clone(),
         ClaimError::Refusal(r) => crate::servertrust::said(r),
+        ClaimError::Proof(_) if by_setup => tr!(
+            "La preuve du certificat ne tient pas : ce n’est pas la clé d’installation de ce serveur, ou pas le serveur attendu. Rien n’a été envoyé.",
+            "The certificate's proof does not hold: not this server's setup key, or not the server expected. Nothing was sent."
+        ),
+        ClaimError::NeedsProof if by_setup => tr!(
+            "Le serveur ne prouve pas son certificat par la clé d’installation : rien n’a été envoyé. Vérifie que c’est bien ton serveur, ou prends-le par le code de prise de son journal.",
+            "The server does not prove its certificate with the setup key: nothing was sent. Check that it is your server, or claim it with the claim code of its log."
+        ),
         ClaimError::Proof(_) if by_key => tr!(
             "La preuve du certificat ne tient pas : ce n’est pas la clé de prise de ce poste, ou pas le serveur attendu. Rien n’a été signé.",
             "The certificate's proof does not hold: not this computer's claim key, or not the server expected. Nothing was signed."
@@ -8953,6 +8972,10 @@ fn claim_said(e: &escouade_team::claim::ClaimError, by_key: bool) -> String {
             "code" => tr!(
                 "Ce n’est pas le code de prise de ce serveur : recopie la ligne de son journal à son dernier démarrage.",
                 "This is not this server's claim code: copy the line of its log at its last start again."
+            ),
+            "setup" => tr!(
+                "Ce n’est pas la clé d’installation de ce serveur : vérifie ESCOUADE_SETUP_KEY dans sa configuration.",
+                "This is not this server's setup key: check ESCOUADE_SETUP_KEY in its configuration."
             ),
             "wait" => tr!("Un essai par minute : réessaie dans une minute.", "One try a minute: try again in a minute."),
             "paused" => tr!(

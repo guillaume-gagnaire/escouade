@@ -4,7 +4,8 @@
   Les écrans (#…) : serveurs (Réglages › Serveurs, les deux sortes), ajouter (un champ, la reconnaissance en cours),
   installer (Escouade déploie le serveur), prendre (un serveur d'équipe neuf, pris par la clé de ce poste), execution
   (un serveur d'exécution reconnu par son adresse https, neuf, pris de même), code-prise (le repli : le code du journal, ou la ligne à
-  coller dans Coolify), reconnu (un serveur d'équipe déjà pris : rejoindre ou créer), erreur (ce n'est pas un serveur
+  coller dans Coolify, ou une clé d'installation toute prête), installation (ESC-977 : un serveur neuf en attente
+  d'installation, pris par la clé posée dans ESCOUADE_SETUP_KEY, le code du journal dessous), reconnu (un serveur d'équipe déjà pris : rejoindre ou créer), erreur (ce n'est pas un serveur
   Escouade), creer (créer une équipe), code (le code d'équipe, fenêtre de l'équipe), rejoindre (le code collé, la carte
   de l'équipe ouverte), attente (la demande envoyée ; ?d=b : avec « Vérifier chaque arrivée », ses six mots), demande (la
   demande dans « À toi », prouvée par le code : faire entrer en un clic ; ?d=b : l'option allumée, choisir parmi trois),
@@ -330,7 +331,26 @@ function codePrise() {
       <div class="way"><h3>Ou inscrire ce poste</h3><p>Ajoute ces deux variables à la ressource dans Coolify, puis redéploie. La première est la clé publique de ce poste ; la seconde ne sert qu’à reconnaître son certificat, une fois.</p>
         <div class="envl"><span class="ell">ESCOUADE_OWNER=escouade-owner:ed25519:Q7d4…k2Zp</span><button class="btn sm">${ic('copy', 12)}Copier</button></div>
         <div class="envl"><span class="ell">ESCOUADE_CLAIM_KEY=••••••••••••••••</span><button class="btn sm">${ic('copy', 12)}Copier</button></div>
-        <p>Escouade le reconnaîtra au redéploiement.</p></div>
+        <p>Escouade le reconnaîtra au redéploiement.</p>
+        <p><b>Ou une clé d’installation.</b> À la place de ces deux lignes, pose cette clé dans sa configuration au déploiement. Escouade te la demandera quand tu ajouteras le serveur.</p>
+        <div class="envl"><span class="ell">ESCOUADE_SETUP_KEY=••••••••-••••-••••-••••-••••••••••••</span><button class="btn sm">${ic('copy', 12)}Copier</button></div></div>
+    </div>`);
+}
+
+/* ── ESC-977 : un serveur neuf en attente d'installation, pris par la clé posée dans ESCOUADE_SETUP_KEY ── */
+function installation() {
+  return settings(`${head('Ajouter un serveur', '', '', back('Ajouter'))}
+    <div class="addr"><span class="field filled">escouade.acme.fr</span><button class="btn">Modifier</button></div>
+    <div class="kind"><span class="ic">${ic('remote', 18)}</span><b>Serveur d’exécution</b><span class="s">escouade.acme.fr · certificat valable · protocole 2 · en attente d’installation</span><span class="r"><span class="pill ok">${ic('check', 11)}Reconnu</span></span></div>
+    <div class="claim"><h3>${ic('key', 15)}Ce serveur est en attente d’installation</h3>
+      <p>Une clé d’installation est posée dans sa configuration (ESCOUADE_SETUP_KEY). Colle-la ici pour le prendre : tes agents y tourneront quand ce poste est éteint.</p>
+      <div class="frow" style="margin-top:0"><span class="lb">Clé d’installation</span><span class="field filled"><span class="mono">••••••••-••••-••••-••••-••••••••••••</span></span></div>
+      <div class="frow" style="margin-top:0"><span class="lb">Nom de l’espace</span><span class="field filled">Travail</span></div>
+      <div class="acts"><button class="btn primary">Prendre le serveur</button><span class="hint">La clé ne part pas sur le réseau : Escouade prouve qu’il la connaît.</span></div></div>
+    <div class="ways" style="grid-template-columns:minmax(0,1fr)">
+      <div class="way"><h3>Pas la clé sous la main ? Le code de prise</h3><p>Il l’écrit dans son journal à chaque démarrage : colle la ligne entière.</p>
+        <span class="field"><span class="mono ell muted">Code de prise : H4NQ-7X2K-PM · AB3D-EF5G-HJ6K-MN7P</span></span>
+        <div><button class="btn">Prendre le serveur</button></div></div>
     </div>`);
 }
 
@@ -489,7 +509,7 @@ function gerer() {
     <div class="ver" style="margin-top:10px">${ic('server', 14)}<span>escouade-team-server 2.4.0 · à jour</span><span class="sp"></span><span class="hide-narrow muted">Sauvegarde : hier, 03:12</span><button class="btn sm">${ic('download', 12)}Sauvegarder</button></div>`);
 }
 
-const ROUTES = { serveurs, ajouter, installer, prendre, execution, 'code-prise': codePrise, reconnu, erreur, creer, code, rejoindre, attente, demande, reglages, gerer };
+const ROUTES = { serveurs, ajouter, installer, prendre, execution, 'code-prise': codePrise, installation, reconnu, erreur, creer, code, rejoindre, attente, demande, reglages, gerer };
 document.getElementById('root').innerHTML = (ROUTES[ROUTE] || serveurs)();
 </script>
 </body>

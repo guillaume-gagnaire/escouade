@@ -151,6 +151,8 @@ export interface Recognized {
   /** The owner's key it waits for (EX-2, `ESCOUADE_OWNER`), and whether it is this computer's. */
   owner?: string;
   ownerMine?: boolean;
+  /** It waits for its setup key (ESC-977, `setup` in `/.well-known/escouade`): « en attente d'installation ». */
+  setup?: boolean;
   certificate: 'public' | 'own' | 'pinned' | 'local';
   needsProof?: string;
   tried: Tried[];
@@ -185,9 +187,41 @@ export function claimLines(): Promise<ClaimLines> {
   return local<ClaimLines>('servers_claim_lines', {});
 }
 
+/** The setup key the user posed (ESC-977, `ESCOUADE_SETUP_KEY`): a UUID v4, any case. */
+const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+/** A setup key as typed (its line `ESCOUADE_SETUP_KEY=…` too, quotes and spaces passed over): the UUID v4, or null for
+ * any other form. The core reads it again before anything leaves. */
+export function readSetupKey(text: string): string | null {
+  const key = text
+    .trim()
+    .replace(/^ESCOUADE_SETUP_KEY=/, '')
+    .trim()
+    .replace(/^["']|["']$/g, '');
+  return UUID_V4.test(key) ? key : null;
+}
+
+/** A setup key drawn on this computer (a UUID v4), to pose in a new server's configuration. Kept nowhere. */
+export function drawSetupKey(): string {
+  if (typeof crypto.randomUUID === 'function') return crypto.randomUUID();
+  const b = crypto.getRandomValues(new Uint8Array(16));
+  b[6] = (b[6] & 0x0f) | 0x40;
+  b[8] = (b[8] & 0x3f) | 0x80;
+  const h = Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+}
+
 /** « Prendre le serveur » (EX-2): by this computer's key (`pasted`: the fingerprint of its log, when no claim key proves
- * its own certificate), or by the line of its log (`code`). The new server's id, or the problem. */
-export function claimServer(ask: { url: string; name: string; device: string; code?: string; pasted?: string }): Promise<Outcome<string>> {
+ * its own certificate), by the line of its log (`code`), or by the setup key posed in its configuration (`setup`,
+ * ESC-977: proved, never sent). The new server's id, or the problem. */
+export function claimServer(ask: {
+  url: string;
+  name: string;
+  device: string;
+  code?: string;
+  pasted?: string;
+  setup?: string;
+}): Promise<Outcome<string>> {
   return local<Outcome<string>>('servers_claim', { ask });
 }
 
@@ -199,7 +233,7 @@ export interface TeamClaimed {
 
 /** « Prendre le serveur » of a new team server (MT-2): the same ways as an execution server's, this computer then its
  * owner (no team yet). Its host and pin, or the problem. */
-export function claimTeamServer(ask: { url: string; code?: string; pasted?: string }): Promise<Outcome<TeamClaimed>> {
+export function claimTeamServer(ask: { url: string; code?: string; pasted?: string; setup?: string }): Promise<Outcome<TeamClaimed>> {
   return local<Outcome<TeamClaimed>>('servers_claim_team', { ask });
 }
 

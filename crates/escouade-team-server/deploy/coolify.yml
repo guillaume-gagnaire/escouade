@@ -9,9 +9,11 @@
 #    published.
 # 2. ESCOUADE_TEAM_TAG, in the resource's environment variables: `latest` (the last stable version) by default, which
 #    does not exist before 2.3.0; `beta` (the last beta) or a version (`2.3.0-beta.3`) during the beta.
-# 3. ESCOUADE_OWNER, in the same variables: the line « Ajouter un serveur » (Add a server) of Escouade gives, the public
-#    key of your computer, which alone may then take the server. Left empty, the log (the resource › Logs) says a claim
-#    code at each start, to paste in Escouade.
+# 3. ESCOUADE_SETUP_KEY, in the same variables: a UUID v4 of your own (uuidgen, or the one « Ajouter un serveur » (Add a
+#    server) of Escouade draws for you). Escouade then says the server waits for its setup and asks for that key: paste
+#    it, the server is yours. It never crosses the network, and is of no use once the server is taken. Or ESCOUADE_OWNER:
+#    the line « Ajouter un serveur » gives, the public key of your computer, which alone may then take the server. With
+#    neither, the log (the resource › Logs) says a claim code at each start, to paste in Escouade.
 # 4. Deploy; https://<your name>/healthz answers `ok`. Nothing to type in the container: the base is made at the first
 #    start.
 # 5. In Escouade, Settings › Servers › « Ajouter un serveur », https://<your name>, « Prendre le serveur » (Claim the
@@ -40,6 +42,9 @@ services:
       # The computer that takes this new server: the line Escouade gives, a public key, nothing secret. Changed, then the
       # server restarted, it gives the server back to an owner who lost every device.
       - ESCOUADE_OWNER=${ESCOUADE_OWNER:-}
+      # The setup key (ESC-977): a UUID v4 you pose, then paste in Escouade to take the server. Empty by default; a value
+      # of another form is left aside (the log says so, never the value). Of no use once the server is taken.
+      - ESCOUADE_SETUP_KEY=${ESCOUADE_SETUP_KEY:-}
       # Only for the server's own certificate (without a domain): a secret of one use, to remove once the server is taken.
       - ESCOUADE_CLAIM_KEY=${ESCOUADE_CLAIM_KEY:-}
     volumes:

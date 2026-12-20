@@ -8,8 +8,8 @@
 //!
 //! The usages 5 to 8 of § 17 (the ANSSI's declaration): ECDSA P-256 drawn by the server ([`own`]), the pinning on the
 //! SHA-256 of the SPKI and its short form of 80 bits ([`Fingerprint`]), the rotation signed by ECDSA P-256
-//! ([`rotation`]), the HMAC-SHA-256 of the fingerprint under `ESCOUADE_CLAIM_KEY` ([`proof::claim_mac`]). No new
-//! primitive.
+//! ([`rotation`]), the HMAC-SHA-256 of the fingerprint under `ESCOUADE_CLAIM_KEY` ([`proof::claim_mac`]), and the setup key's
+//! HMAC-SHA-256 (ESC-977, [`setup`]). No new primitive.
 
 pub mod brand;
 pub mod claim;
@@ -17,6 +17,7 @@ pub mod fingerprint;
 pub mod proof;
 pub mod refusal;
 pub mod rotation;
+pub mod setup;
 pub mod verify;
 pub mod wellknown;
 

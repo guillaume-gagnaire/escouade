@@ -296,3 +296,90 @@ async fn the_line_of_the_log_proves_the_certificate_before_the_code_leaves() {
     assert_eq!(pins.get(&origin).unwrap().fingerprint, s.fingerprint);
     assert!(s.server.claim_line().is_none());
 }
+
+/// ESC-977: the setup key proves the server's own certificate (the MAC of its fingerprint on the challenge) before
+/// anything is proved, sent or pinned: a wrong key leaves the server open, nothing pinned, and no try counted there (the
+/// right key, from the same source at once, is read); the right key takes it, and the server forgets the key.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_setup_key_proves_the_certificate_before_anything_is_sent_or_pinned() {
+    use escouade_cert::setup::{self, SetupKey};
+    let key = SetupKey::parse(&setup::draw()).unwrap();
+    let wrong = SetupKey::parse(&setup::draw()).unwrap();
+    let s = own_server(|c| c.claim.setup = Some(key.clone())).await;
+    let pins = PinStore::in_memory();
+    let way = Way {
+        pins: &pins,
+        public: public_verifier(roots()),
+        builder: &builder,
+    };
+    let origin = origin_of(&s.url).unwrap();
+    let device = SigningKey::from_bytes(&[5; 32]).verifying_key();
+    assert!(s.server.app().claim.has_setup());
+
+    let refused = claim(&way, &s.url, &device, By::Setup { key: &wrong }).await;
+    assert!(
+        matches!(refused, Err(ClaimError::Proof(ProofError::Mismatch))),
+        "{:?}",
+        refused.err()
+    );
+    assert!(pins.get(&origin).is_none());
+    assert!(s.server.app().claim.is_open());
+    assert!(s.server.app().claim.has_setup());
+
+    // At once, from the same address: had the wrong proof been sent, this one would wait its minute.
+    let taken = claim(&way, &s.url, &device, By::Setup { key: &key })
+        .await
+        .unwrap();
+    assert!(!taken.used_claim_key);
+    assert_eq!(taken.fingerprint, Some(s.fingerprint));
+    assert_eq!(pins.get(&origin).unwrap().fingerprint, s.fingerprint);
+    assert!(!s.server.app().claim.is_open());
+    assert!(!s.server.app().claim.has_setup());
+    let r = taken
+        .ready
+        .client
+        .get(format!("{}/.well-known/escouade", s.url))
+        .send()
+        .await
+        .unwrap();
+    let wk = escouade_cert::WellKnown::read(&r.bytes().await.unwrap()).unwrap();
+    assert_eq!(wk.claimable, Some(false));
+    assert!(!wk.features.iter().any(|f| f == "setup"));
+
+    // Taken: the key takes it never again.
+    let again = claim(
+        &way,
+        &s.url,
+        &SigningKey::from_bytes(&[6; 32]).verifying_key(),
+        By::Setup { key: &key },
+    )
+    .await;
+    assert!(
+        matches!(&again, Err(ClaimError::Refused { status: 409, error }) if error == "taken"),
+        "{:?}",
+        again.err()
+    );
+}
+
+/// ESC-977: a server that holds its own certificate and waits for no setup key gives no MAC of it: nothing is sent.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn without_a_setup_key_on_the_server_nothing_is_sent() {
+    use escouade_cert::setup::{self, SetupKey};
+    let key = SetupKey::parse(&setup::draw()).unwrap();
+    let s = own_server(|c| c.claim.owner = Some(OwnerKey::of_seed(&OWNER))).await;
+    let pins = PinStore::in_memory();
+    let way = Way {
+        pins: &pins,
+        public: public_verifier(roots()),
+        builder: &builder,
+    };
+    let device = SigningKey::from_bytes(&[5; 32]).verifying_key();
+    let refused = claim(&way, &s.url, &device, By::Setup { key: &key }).await;
+    assert!(
+        matches!(refused, Err(ClaimError::NeedsProof)),
+        "{:?}",
+        refused.err()
+    );
+    assert!(pins.get(&origin_of(&s.url).unwrap()).is_none());
+    assert!(s.server.app().claim.is_open());
+}

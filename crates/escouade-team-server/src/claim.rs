@@ -15,6 +15,12 @@
 //! - **The certificate bound to the claim**: when `ESCOUADE_CLAIM_KEY` is set, the challenge's answer and the claim's
 //!   carry the HMAC-SHA-256 of the fingerprint under it (`escouade_cert::proof::claim_mac`): the client checks it against
 //!   the certificate it sees before it signs or pins anything. The server forgets the key once taken.
+//! - **The setup key** (ESC-977), without `ESCOUADE_OWNER`: the UUID v4 the user posed in `ESCOUADE_SETUP_KEY`. The
+//!   client proves it holds it, never sending it: the claim carries the HMAC-SHA-256 under it of
+//!   [`escouade_cert::setup::message`] (`escouade/setup/v1`, the address, the kind, the server's id, the challenge, the
+//!   fingerprint, the device's key), checked in constant time, its tries bounded by source as the claim code's. The
+//!   challenge carries the MAC of the fingerprint under it (`setup_mac`), which the client checks before it sends
+//!   anything. `/.well-known/escouade` says `setup` while it waits; the claim code of the log stays, as a fallback.
 //! - **Taken**, the server is taken by these ways no more ([`StoreError::ServerTaken`]); its owner who lost every device
 //!   changes `ESCOUADE_OWNER` and restarts it: the new key alone takes it again (the owner's recovery), the owner of
 //!   before is an owner no more.
@@ -27,6 +33,7 @@ use std::time::{Duration, Instant};
 use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode};
 use escouade_cert::claim::{self as c, CodeGate, CodeRefusal, OwnerKey};
+use escouade_cert::setup::{self, SetupGate};
 use escouade_cert::{Fingerprint, ServerId};
 use serde::{Deserialize, Serialize};
 
@@ -54,6 +61,8 @@ pub struct Claim {
     open: AtomicBool,
     recover: AtomicBool,
     code: Mutex<Option<CodeGate>>,
+    /// The setup key that waits (ESC-977), and its tries: forgotten once the server is taken.
+    setup: Mutex<Option<SetupGate>>,
     /// Each challenge that waits: until when, and the source that asked for it.
     challenges: Mutex<HashMap<[u8; 32], (Instant, String)>>,
 }
@@ -79,6 +88,14 @@ impl Claim {
             open: AtomicBool::new(open),
             recover: AtomicBool::new(recover),
             code: Mutex::new(code),
+            // A new server alone, without an owner's key: never one taken, nor in recovery.
+            setup: Mutex::new(
+                config
+                    .setup
+                    .clone()
+                    .filter(|_| !owned && config.owner.is_none())
+                    .map(SetupGate::new),
+            ),
             challenges: Mutex::new(HashMap::new()),
         }
     }
@@ -92,8 +109,25 @@ impl Claim {
             open: AtomicBool::new(false),
             recover: AtomicBool::new(false),
             code: Mutex::new(None),
+            setup: Mutex::new(None),
             challenges: Mutex::new(HashMap::new()),
         }
+    }
+
+    /// The server waits for its setup key (ESC-977): `/.well-known/escouade` says `setup`.
+    pub fn has_setup(&self) -> bool {
+        self.is_open()
+            && self
+                .setup
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .is_some()
+    }
+
+    /// The MAC of `fingerprint` under the setup key, when it waits.
+    fn setup_mac(&self, fingerprint: Option<&Fingerprint>) -> Option<[u8; 32]> {
+        let gate = self.setup.lock().unwrap_or_else(|e| e.into_inner());
+        Some(gate.as_ref()?.fingerprint_mac(&self.server(), fingerprint?))
     }
 
     /// The server may be taken (`/.well-known/escouade` says it: `claimable`).
@@ -186,11 +220,12 @@ impl Claim {
             .is_some_and(|(until, _)| until > Instant::now())
     }
 
-    /// Taken: closed, its code and its claim key forgotten.
+    /// Taken: closed, its code, its claim key and its setup key forgotten.
     fn taken(&self) {
         self.open.store(false, Ordering::SeqCst);
         self.recover.store(false, Ordering::SeqCst);
         *self.code.lock().unwrap_or_else(|e| e.into_inner()) = None;
+        *self.setup.lock().unwrap_or_else(|e| e.into_inner()) = None;
         *self.claim_key.lock().unwrap_or_else(|e| e.into_inner()) = None;
         self.challenges
             .lock()
@@ -211,8 +246,9 @@ impl Claim {
 pub mod wire {
     use super::*;
 
-    /// The challenge the owner's key signs, and the proof of the certificate: its fingerprint (SHA-256 of its SPKI) and
-    /// its MAC under `ESCOUADE_CLAIM_KEY`, when the server holds its own certificate (and the key is set).
+    /// The challenge the owner's key signs (or the setup key proves, ESC-977), and the proof of the certificate: its
+    /// fingerprint (SHA-256 of its SPKI) and its MAC under `ESCOUADE_CLAIM_KEY`, when the server holds its own
+    /// certificate (and the key is set); its MAC under `ESCOUADE_SETUP_KEY` (`setup_mac`), when that key waits.
     #[derive(Debug, Serialize, Deserialize)]
     pub struct ClaimChallenge {
         pub kind: String,
@@ -233,10 +269,17 @@ pub mod wire {
             skip_serializing_if = "Option::is_none"
         )]
         pub mac: Option<Vec<u8>>,
+        #[serde(
+            default,
+            with = "crate::api::wire::opt_bytes",
+            skip_serializing_if = "Option::is_none"
+        )]
+        pub setup_mac: Option<Vec<u8>>,
     }
 
     /// A claim: the address the app typed, the public key of the device that becomes the owner's, and the challenge
-    /// with its signature by the owner's key, or the claim code of the log.
+    /// with its signature by the owner's key, or with the proof of the setup key (`setup`, ESC-977: the HMAC-SHA-256
+    /// under it of `escouade_cert::setup::message`), or the claim code of the log.
     #[derive(Debug, Default, Serialize, Deserialize)]
     pub struct ServerClaimRequest {
         pub address: String,
@@ -256,6 +299,12 @@ pub mod wire {
         pub signature: Option<Vec<u8>>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         pub code: Option<String>,
+        #[serde(
+            default,
+            with = "crate::api::wire::opt_bytes",
+            skip_serializing_if = "Option::is_none"
+        )]
+        pub setup: Option<Vec<u8>>,
     }
 
     /// The server taken: the owner's account and device, the server's id, and the proof of its certificate (its
@@ -310,7 +359,8 @@ fn fingerprint(app: &Shared) -> Option<Fingerprint> {
 }
 
 /// `POST /v2/claim/challenge`, without a session: a challenge for the owner's key, and the proof of the certificate.
-/// Refused once the server is taken, and when it waits for no key (its claim code, then).
+/// Refused once the server is taken, and when it waits for no key (its claim code, then): neither an owner's key nor a
+/// setup key.
 pub async fn challenge(
     State(app): State<Shared>,
     ClientIp(ip): ClientIp,
@@ -319,7 +369,7 @@ pub async fn challenge(
     if !claim.is_open() {
         return Err(taken());
     }
-    if claim.owner().is_none() {
+    if claim.owner().is_none() && !claim.has_setup() {
         return Err(Problem::new(
             StatusCode::CONFLICT,
             "no_owner_key",
@@ -335,11 +385,28 @@ pub async fn challenge(
         expires_in: CHALLENGE_TTL.as_secs(),
         fingerprint: f.map(|f| f.0.to_vec()),
         mac: claim.mac(f.as_ref()).map(|m| m.to_vec()),
+        setup_mac: claim.setup_mac(f.as_ref()).map(|m| m.to_vec()),
     }))
 }
 
-/// `POST /v2/claim`, without a session: the server taken by the owner's key (its challenge signed) or by the claim code
-/// of its log. The owner's account and its first device are made; the claim key is forgotten.
+/// A challenge of a claim taken: refused when it is none, unknown or expired.
+fn taken_challenge(claim: &Claim, challenge: &Option<Vec<u8>>) -> Result<[u8; 32], Problem> {
+    let challenge: [u8; 32] = challenge
+        .as_deref()
+        .and_then(|c| c.try_into().ok())
+        .ok_or_else(|| Problem::new(StatusCode::FORBIDDEN, "challenge", "an unknown challenge"))?;
+    if !claim.take_challenge(&challenge) {
+        return Err(Problem::new(
+            StatusCode::FORBIDDEN,
+            "challenge",
+            "an unknown or expired challenge: ask for another",
+        ));
+    }
+    Ok(challenge)
+}
+
+/// `POST /v2/claim`, without a session: the server taken by the owner's key (its challenge signed), by the setup key
+/// (its challenge proved, ESC-977) or by the claim code of its log. The owner's account and its first device are made; the claim key is forgotten.
 pub async fn claim(
     State(app): State<Shared>,
     ClientIp(ip): ClientIp,
@@ -369,24 +436,70 @@ pub async fn claim(
         ));
     }
     let f = fingerprint(&app);
-    let way = match claim.owner() {
-        Some(owner) => {
+    let way = match (claim.owner(), &req.setup) {
+        (None, Some(proof)) => {
+            // The setup key (ESC-977): a challenge of this server, and the HMAC under it of what binds the claim.
+            if !claim.has_setup() {
+                return Err(Problem::new(
+                    StatusCode::CONFLICT,
+                    "way",
+                    "this server waits for no setup key: it is taken by the claim code of its log",
+                ));
+            }
+            let challenge = taken_challenge(claim, &req.challenge)?;
+            let message = setup::message(
+                KIND,
+                &req.address,
+                &claim.server().hex(),
+                &hex::encode(challenge),
+                f.map(|f| f.hex()).as_deref(),
+                &hex::encode(public_key),
+            );
+            // By source, as the claim code: another source's wrong proofs never refuse this one.
+            let source = source_of(ip);
+            let tried = {
+                let mut gate = claim.setup.lock().unwrap_or_else(|e| e.into_inner());
+                match gate.as_mut() {
+                    Some(gate) => gate.try_at(&source, &message, proof, Instant::now()),
+                    None => return Err(taken()),
+                }
+            };
+            if let Err(refused) = tried {
+                crate::metrics::Metrics::inc(&app.metrics.auth_failures);
+                return Err(match refused {
+                    CodeRefusal::Wrong => Problem::new(
+                        StatusCode::FORBIDDEN,
+                        "setup",
+                        "this is not this server's setup key",
+                    ),
+                    CodeRefusal::Wait | CodeRefusal::Paused => Problem::new(
+                        StatusCode::TOO_MANY_REQUESTS,
+                        refused.reason(),
+                        "one try of the setup key a minute, and none for 15 minutes after five wrong ones",
+                    ),
+                    CodeRefusal::Crowded => Problem::new(
+                        StatusCode::TOO_MANY_REQUESTS,
+                        refused.reason(),
+                        "too many wrong setup keys from everywhere: none is read for a few minutes",
+                    ),
+                });
+            }
+            escouade_audit::event::ClaimWay::SetupKey
+        }
+        (Some(_), Some(_)) => {
+            return Err(Problem::bad_request(
+                "way",
+                "this server is taken by the owner's key: a challenge and its signature",
+            ))
+        }
+        (Some(owner), None) => {
             let (Some(challenge), Some(signature)) = (&req.challenge, &req.signature) else {
                 return Err(Problem::bad_request(
                     "way",
                     "this server is taken by the owner's key: a challenge and its signature",
                 ));
             };
-            let challenge: [u8; 32] = challenge.as_slice().try_into().map_err(|_| {
-                Problem::new(StatusCode::FORBIDDEN, "challenge", "an unknown challenge")
-            })?;
-            if !claim.take_challenge(&challenge) {
-                return Err(Problem::new(
-                    StatusCode::FORBIDDEN,
-                    "challenge",
-                    "an unknown or expired challenge: ask for another",
-                ));
-            }
+            let challenge = taken_challenge(claim, &Some(challenge.clone()))?;
             let message = c::message(
                 KIND,
                 &req.address,
@@ -405,7 +518,7 @@ pub async fn claim(
             }
             escouade_audit::event::ClaimWay::OwnerKey
         }
-        None => {
+        (None, None) => {
             let code = req.code.as_deref().unwrap_or_default();
             // By source (ESC-971): another source's wrong codes never refuse this one.
             let source = source_of(ip);

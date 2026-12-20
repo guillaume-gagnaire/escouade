@@ -342,6 +342,7 @@ async fn run_server(
         owner: OwnerKey::parse(env_of(container, "ESCOUADE_OWNER")),
         claim_key: Some(claim_key_of(container)),
         code: None,
+        setup: Default::default(),
     }));
     (h, api)
 }
@@ -955,7 +956,7 @@ fn lines_of(text: &str) -> Vec<String> {
 }
 
 /// What Escouade deploys behind Coolify's proxy is the repository's own example, but for the image's tag, the domain
-/// said and the claim key: its limits and its protections never drift.
+/// said, the claim key and the setup key: its limits and its protections never drift.
 #[test]
 fn the_compose_files_are_those_of_the_repository() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
@@ -972,6 +973,8 @@ fn the_compose_files_are_those_of_the_repository() {
                 && !l.contains("ALLOW_HOSTS")
                 && !l.contains("ESCOUADE_OWNER")
                 && !l.contains("ESCOUADE_CLAIM_KEY")
+                // The setup key (ESC-977) is the user's, deploying by hand: Escouade installs with ESCOUADE_OWNER.
+                && !l.contains("ESCOUADE_SETUP_KEY")
         };
         let ours: Vec<_> = lines_of(&compose(kind, "2.3.0", &place))
             .into_iter()

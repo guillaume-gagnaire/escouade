@@ -2,7 +2,7 @@
 title: "Ajouter un serveur"
 subject: "a-distance"
 sources: ["docs/TEAM-MULTI.md (§ 4 « Ajouter un serveur », § 12.5 la transition ; étude ESC-857)","design/team-multi (planche 1-ajouter, captures ajouter, reconnu, execution, erreur)","src-tauri/src/servers/recognize.rs, src-tauri/src/servertrust.rs (la sorte retenue), src/components/settings/AddServer.svelte","src-tauri/src/recognize_tests.rs, src/components/settings/AddServer.test.ts, tests/e2e/add-server.spec.ts","docs/SERVER-UX.md (§ 2 le parcours, § 3 la connexion et ses états, § 4 dire sur quelle machine on est, § 7 S1, S4, S10, S11, S15, § 9, § 10, § 11)","design/server-2-3 (maquettes et captures : x-hote, b-connexion, b-erreur, b-coupure, x-etats, x-version, x-jeton, b-deux)","docs/REMOTE.md, « Le mode serveur », « Le tunnel : SSH d'abord », « Le client, MS-3 (ESC-537) », « La socket Unix, BC-5 (ESC-706) »","docs/BROWSER-CLIENT-STUDY.md, § 4 (ESC-655, choix B3)","src-tauri/src/servers (mod.rs, sshconfig.rs, tunnel.rs, client.rs, https.rs : la porte du poste, EX-3)","src-tauri/src/https_tests.rs, tests/e2e/add-server-https.spec.ts (EX-3)","src-tauri/src/remoteapi (proto.rs, server.rs, devices.rs, pairing.rs)","src/lib/transport.ts, src/lib/servers.svelte.ts, src/components/servers","tests/fixtures/fake-ssh.mjs, tests/e2e/server-connect.spec.ts, src-tauri/src/servers_tests.rs","crates/escouade-model/src/job.rs (le job des tunnels, ESC-541)"]
-tickets: ["ESC-871","ESC-878","ESC-876","ESC-873","ESC-875","ESC-537","ESC-539","ESC-541","ESC-654","ESC-706","ESC-732"]
+tickets: ["ESC-871","ESC-878","ESC-876","ESC-873","ESC-875","ESC-537","ESC-539","ESC-541","ESC-654","ESC-706","ESC-732","ESC-977"]
 decisions: [212,218,220,289,355,379,392]
 compared: null
 ---
@@ -45,7 +45,7 @@ Une machine qui porte les deux sortes a deux adresses : on ajoute chacune à son
 
 - **La sonde ne porte rien** : ni jeton, ni code, ni cookie, ni nom ; la poignée de main `hello` a un jeton vide. Une forme SSH, ou un nom avant l'hôte (`https://moi@…`), est refusée avant toute requête.
 - **La stratégie du poste** (`servers.allowed`) est lue avant toute requête.
-- **Un serveur au certificat propre**, sans preuve encore : sa sorte est lue de sa réponse (la marque du certificat ne prouve rien) et l'écran dit qu'il faut le code de prise de son journal ou son empreinte ; rien de plus ne lui est demandé, rien de secret ne part.
+- **Un serveur au certificat propre**, sans preuve encore : sa sorte est lue de sa réponse (la marque du certificat ne prouve rien) et l'écran dit qu'il faut le code de prise de son journal ou son empreinte (ou sa clé d'installation, quand il annonce `setup`, ESC-977) ; rien de plus ne lui est demandé, rien de secret ne part.
 - **La sorte choisit seulement le parcours** : chaque parcours s'authentifie ensuite par ses moyens.
 - **La sorte est retenue** (`server-kinds.json` dans les données de l'app, par origine) : un serveur d'équipe l'est dès qu'une équipe y est créée, rejointe ou ouverte ; un serveur d'exécution l'est quand il est pris ou appairé par son adresse https (EX-3). Un serveur qui répond ensuite comme l'autre sorte est refusé, à la reconnaissance comme à l'ouverture d'une équipe : « Ce serveur répond maintenant comme un serveur d'exécution : retire-le et ajoute-le de nouveau si c'est voulu. » On ne bascule jamais en silence.
 

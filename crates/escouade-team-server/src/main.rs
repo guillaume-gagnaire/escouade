@@ -41,6 +41,9 @@ macro_rules! serve_options {
                                                             Without it, the log shows a claim code at each start
                               ESCOUADE_CLAIM_KEY            32 bytes Escouade gives (environment only): the claim
                                                             proves the server's own certificate by it, then forgets it
+                              ESCOUADE_SETUP_KEY            a UUID v4 of the user's (environment only, without
+                                                            --owner): it takes the new server from Escouade, proved
+                                                            and never sent; forgotten once the server is taken
     --tls-cert <PEM>          ESCOUADE_TEAM_TLS_CERT        a certificate given, in place of its own
     --tls-key <PEM>           ESCOUADE_TEAM_TLS_KEY
     --behind-proxy            ESCOUADE_TEAM_BEHIND_PROXY=1  http on the deployment's network, for a TLS proxy alone
@@ -537,7 +540,9 @@ impl Args {
     }
 
     /// How a new server is taken (MT-2): `--owner` / `ESCOUADE_OWNER`, refused when it is no owner's key;
-    /// `ESCOUADE_CLAIM_KEY` (the environment alone: a secret), said in the log and left aside when it is no key.
+    /// `ESCOUADE_CLAIM_KEY` (the environment alone: a secret), said in the log and left aside when it is no key;
+    /// `ESCOUADE_SETUP_KEY` (ESC-977, the environment alone), left aside when it is no UUID v4 or `ESCOUADE_OWNER` is
+    /// set, said in the log without its value.
     fn claim(&self) -> Result<ClaimConfig, String> {
         let owner = match self.get("--owner", escouade_cert::claim::OWNER_VAR) {
             Some(text) => Some(escouade_cert::claim::OwnerKey::parse(&text).ok_or(
@@ -557,7 +562,22 @@ impl Args {
                 }
                 key
             });
-        Ok(ClaimConfig { owner, claim_key })
+        let setup = match escouade_cert::setup::read(
+            std::env::var(escouade_cert::setup::VAR).ok().as_deref(),
+            owner.is_some(),
+        ) {
+            None => None,
+            Some(Ok(key)) => Some(key),
+            Some(Err(ignored)) => {
+                eprintln!("{}", ignored.line());
+                None
+            }
+        };
+        Ok(ClaimConfig {
+            owner,
+            claim_key,
+            setup,
+        })
     }
 
     /// The server's audit (`serve`), off without an output.
@@ -728,6 +748,9 @@ async fn run(args: Args) -> Result<(), String> {
             server.set_tls(serving.mode, serving.own.clone());
             // The line pasted whole from the log while the server waits for its owner (MT-2): its claim code with the short
             // fingerprint of its certificate, or the key it waits for. At each start, until it is taken.
+            if let Some(line) = server.setup_line() {
+                tracing::warn!("{line}");
+            }
             if let Some(line) = server.claim_line() {
                 tracing::warn!("{line}");
             }

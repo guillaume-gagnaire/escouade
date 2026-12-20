@@ -28,6 +28,7 @@ const shots = [
   ['installer', 'x', 'installer'],
   ['prendre', 'x', 'prendre'],
   ['code-prise', 'x', 'code-prise'],
+  ['installation', 'x', 'installation'],
   ['execution', 'x', 'execution'],
   ['reconnu', 'x', 'reconnu'],
   ['creer', 'x', 'creer'],

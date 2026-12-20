@@ -98,12 +98,24 @@ pub struct Recognized {
     /// That key is this computer's: « Ce serveur t'attend » (set by the command, which holds the keychain).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub owner_mine: Option<bool>,
+    /// It waits for its setup key (ESC-977, `setup` in `/.well-known/escouade`'s `features`): « en attente
+    /// d'installation », the screen asks the key. Never the key.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub setup: bool,
     /// `public`, `own` (its own certificate, not proved yet), `pinned`, `local` (http on the loopback).
     pub certificate: String,
     /// Its own certificate, no proof of it yet: nothing secret may leave before (§ 4.5). The words of § 4.4.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub needs_proof: Option<String>,
     pub tried: Vec<Tried>,
+}
+
+/// `/.well-known/escouade` says a new server waits for its setup key (ESC-977): while it may be taken alone.
+fn waits_for_setup(w: &escouade_cert::WellKnown) -> bool {
+    w.claimable == Some(true)
+        && w.features
+            .iter()
+            .any(|f| f == escouade_cert::setup::FEATURE)
 }
 
 /// Why the address is not added (§ 4.4): each says what happened, the window the gesture after.
@@ -456,6 +468,7 @@ async fn recognized(
                     claimable: w.claimable,
                     owner: w.owner.clone(),
                     owner_mine: None,
+                    setup: waits_for_setup(&w),
                     certificate: "own".into(),
                     needs_proof: Some(servertrust::said(&refusal)),
                     tried: steps,
@@ -495,6 +508,7 @@ async fn recognize_ready(
         claimable,
         owner: None,
         owner_mine: None,
+        setup: false,
         certificate: certificate.to_string(),
         needs_proof: None,
         tried: steps,
@@ -547,6 +561,7 @@ async fn recognize_ready(
                 steps,
             );
             recognized.owner = w.owner.clone();
+            recognized.setup = waits_for_setup(w);
             return checked(data, recognized);
         }
     }

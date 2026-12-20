@@ -1010,7 +1010,7 @@ pub const FEATURES: &[&str] = &["claim", "server"];
 
 /// `/.well-known/escouade` (EX-0, MT-2, `docs/TEAM-MULTI.md` § 4.2, § 4.5 and § 10.1), without a session: its kind, its
 /// protocols, whether it may be taken (`claimable`) and the owner's key it waits for (no secret), what it serves
-/// (`features`), how it is served (`tls`) and the chain of its signed rotations. Neither its teams nor its version;
+/// (`features`, `setup` while a setup key waits: ESC-977), how it is served (`tls`) and the chain of its signed rotations. Neither its teams nor its version;
 /// never a key of its own.
 pub async fn well_known(State(app): State<Shared>) -> Response {
     let (mode, data) = {
@@ -1024,7 +1024,17 @@ pub async fn well_known(State(app): State<Shared>) -> Response {
         min_protocol: Some(app.protocols.min_client),
         claimable: Some(app.claim.is_open()),
         owner: app.claim.owner().map(|k| k.line()),
-        features: FEATURES.iter().map(|f| f.to_string()).collect(),
+        features: FEATURES
+            .iter()
+            .copied()
+            // The setup key waits (ESC-977): said, never shown.
+            .chain(
+                app.claim
+                    .has_setup()
+                    .then_some(escouade_cert::setup::FEATURE),
+            )
+            .map(String::from)
+            .collect(),
         tls: mode,
         rotations: escouade_cert::own::chain(&data),
     };

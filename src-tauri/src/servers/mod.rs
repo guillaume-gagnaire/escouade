@@ -171,6 +171,26 @@ pub struct ServerClaimAsk {
     pub code: Option<String>,
     #[serde(default)]
     pub pasted: Option<String>,
+    /// The setup key the user typed (ESC-977, `ESCOUADE_SETUP_KEY`, a UUID v4): proved, never sent nor kept.
+    #[serde(default)]
+    pub setup: Option<String>,
+}
+
+impl ServerClaimAsk {
+    /// The setup key typed, read: None when none was typed; refused, before anything leaves, when it is no UUID v4.
+    pub fn setup_key(&self) -> Result<Option<escouade_cert::setup::SetupKey>, String> {
+        match self.setup.as_deref().filter(|s| !s.trim().is_empty()) {
+            None => Ok(None),
+            Some(text) => escouade_cert::setup::SetupKey::parse(text)
+                .map(Some)
+                .ok_or_else(|| {
+                    tr!(
+                        "Ce n’est pas une clé d’installation. Elle a la forme d’un UUID v4 : xxxxxxxx-xxxx-4xxx-xxxx-xxxxxxxxxxxx (8-4-4-4-12 caractères hexadécimaux).",
+                        "This is not a setup key. It has the form of a UUID v4: xxxxxxxx-xxxx-4xxx-xxxx-xxxxxxxxxxxx (8-4-4-4-12 hexadecimal characters)."
+                    )
+                }),
+        }
+    }
 }
 
 /// What « Appairer ce poste » asks of a server reached by its address (EX-3), already taken: the pairing code its owner
@@ -754,11 +774,21 @@ impl Servers {
             });
         }
         let store = self.claim_store();
-        let way = match ask.code.as_deref().filter(|c| !c.trim().is_empty()) {
-            Some(line) => claim::ClaimWay::Code {
+        let setup = match ask.setup_key() {
+            Ok(s) => s,
+            Err(message) => {
+                return problem(Problem::Refused {
+                    code: "claim-setup-form".into(),
+                    message,
+                })
+            }
+        };
+        let way = match (setup, ask.code.as_deref().filter(|c| !c.trim().is_empty())) {
+            (Some(key), _) => claim::ClaimWay::Setup { key },
+            (None, Some(line)) => claim::ClaimWay::Code {
                 line: line.to_string(),
             },
-            None => match claim::owner_seed(&*store) {
+            (None, None) => match claim::owner_seed(&*store) {
                 Ok(seed) => claim::ClaimWay::Owner {
                     seed,
                     claim_key: self.claim_key_of(&ask.url),

@@ -251,6 +251,7 @@ export default {
       local: 'en local',
     },
     unclaimed: 'neuf, sans propriétaire',
+    waitsSetup: 'en attente d’installation',
     joinTitle: 'Rejoindre avec un code',
     joinText: 'Un administrateur t’a donné un code d’équipe, ou un lien escouade://. Ta demande attend qu’il la valide.',
     createTitle: 'Créer une équipe',
@@ -311,6 +312,20 @@ export default {
       open: 'Ouvrir l’espace',
       opening: 'Ouverture…',
       failed: 'La prise n’a pas abouti',
+      setupTitle: 'Ce serveur est en attente d’installation',
+      setupText:
+        'Une clé d’installation est posée dans sa configuration (ESCOUADE_SETUP_KEY). Colle-la ici pour le prendre : tes agents y tourneront quand ce poste est éteint.',
+      setupTextTeam:
+        'Une clé d’installation est posée dans sa configuration (ESCOUADE_SETUP_KEY). Colle-la ici pour le prendre : tu en seras le propriétaire.',
+      setupLabel: 'Clé d’installation',
+      setupPlaceholder: 'xxxxxxxx-xxxx-4xxx-xxxx-xxxxxxxxxxxx',
+      setupForm:
+        'Une clé d’installation a la forme d’un UUID v4 : 8-4-4-4-12 caractères hexadécimaux, avec un 4 au début du troisième groupe.',
+      setupNeverSent: 'La clé ne part pas sur le réseau : Escouade prouve qu’il la connaît.',
+      fallbackTitle: 'Pas la clé sous la main ? Le code de prise',
+      setupOfferTitle: 'Ou une clé d’installation',
+      setupOfferText:
+        'À la place de ces deux lignes, pose cette clé dans sa configuration au déploiement. Escouade te la demandera quand tu ajouteras le serveur.',
     },
     tried: 'Ce qu’Escouade a essayé',
     nothingSent: 'Rien n’a été envoyé : ni code, ni clé.',

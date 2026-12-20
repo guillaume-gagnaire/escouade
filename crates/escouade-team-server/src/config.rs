@@ -283,13 +283,17 @@ impl Config {
 
 /// How a new server is taken (MT-2, `docs/TEAM-MULTI.md` § 5.2): the owner's key inscribed beforehand (P4), and the
 /// claim key that proves its own certificate at the claim (§ 4.5). Without the owner's key, the claim code of the log
-/// (P5). Neither is a secret but the claim key, which is forgotten once the server is taken.
+/// (P5), or the setup key the user posed (ESC-977). Neither is a secret but the claim key and the setup key, which are
+/// forgotten once the server is taken.
 #[derive(Clone, Default)]
 pub struct ClaimConfig {
     /// `ESCOUADE_OWNER` (`--owner`): its key alone takes the server.
     pub owner: Option<escouade_cert::claim::OwnerKey>,
     /// `ESCOUADE_CLAIM_KEY`: 32 bytes; the claim's answers carry the MAC of the certificate's fingerprint under it.
     pub claim_key: Option<[u8; 32]>,
+    /// `ESCOUADE_SETUP_KEY` (ESC-977): the UUID v4 the user posed; its holder takes a new server, without
+    /// `ESCOUADE_OWNER`. A secret, forgotten once the server is taken.
+    pub setup: Option<escouade_cert::setup::SetupKey>,
 }
 
 impl std::fmt::Debug for ClaimConfig {
@@ -297,6 +301,7 @@ impl std::fmt::Debug for ClaimConfig {
         f.debug_struct("ClaimConfig")
             .field("owner", &self.owner)
             .field("claim_key", &self.claim_key.is_some())
+            .field("setup", &self.setup.is_some())
             .finish()
     }
 }

@@ -15,6 +15,7 @@ additive ESC-909 : l'appareil ajouté au compte attend son admission (POST /v2/a
 additive ESC-914 : une personne retirée de l'équipe avec tous ses appareils (members/remove), et l'appareil dont une invitation est, au champ device de son enregistrement
 additive ESC-917 : l'entrée de chaque appareil dans la liste d'un administrateur, la révocation d'une entrée précise
 additive ESC-971 : POST /v2/claim/challenge lit l'adresse de la connexion (ClientIp) pour compter les défis par source ; rien de plus à envoyer, et le refus busy (429) existait déjà
+additive ESC-977 : la clé d'installation, setup_mac (optionnel) dans le défi de prise, setup (optionnel) dans la prise, et le code d'erreur setup
 code address -
 code app_too_old -
 code asker_gone -
@@ -78,6 +79,7 @@ code rate_limited -
 code self -
 code server_too_old -
 code service_stays -
+code setup -
 code signature -
 code slow_body -
 code snapshot_refused -
@@ -152,8 +154,8 @@ route POST /v2/accounts/devices/pair/{slot}/answer 5d8b807036fa8bd2
 route POST /v2/accounts/devices/{device}/revoke 16ad1520f5fb89fe
 route POST /v2/auth/challenge 833846b37b88b8bc
 route POST /v2/auth/session 6560bba987e0966d
-route POST /v2/claim 839f4925e42bff69
-route POST /v2/claim/challenge 57725406c89bdbda
+route POST /v2/claim 9d60f75402af5c53
+route POST /v2/claim/challenge 6fc14ec945e74fa8
 route POST /v2/enroll d4b505be77c7cadf
 route POST /v2/pair/{slot}/take f17d6278a15b3f3d
 route POST /v2/pair/{slot}/try 5820027be589883f
@@ -217,7 +219,7 @@ type ChallengeRequest 2f67b4dcb5b20adc
 type ChallengeResponse 90299a84abc78ef9
 type Claim 9d771851810eb9dd
 type ClaimAnswer 3e34ec824cbe7c97
-type ClaimChallenge 815d02f2d79b1519
+type ClaimChallenge d0a84eb7a20d851f
 type ClaimRequest e44e40373ff8c54a
 type ClaimToken fde2e2460bb0bdba
 type Claimed df6dd0676d346797
@@ -291,7 +293,7 @@ type Roles 00e9fc1a4dc167e5
 type ServerAsked 703be6e8f321a614
 type ServerAuditKey 4b655971dab3fa18
 type ServerCertificateInfo de2104920197b3e0
-type ServerClaimRequest 91364bc0b6011737
+type ServerClaimRequest 2171b60d55fe28c3
 type ServerConfigInfo 17a1dd7ea7902b0a
 type ServerRole 55d3634ed04cef1c
 type ServerTransfer c85027323880d363

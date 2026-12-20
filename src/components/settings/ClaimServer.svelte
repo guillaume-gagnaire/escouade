@@ -8,6 +8,9 @@
   // this computer's device there is one of its key, proven at each connection over https: « Ouvrir l'espace ».
   // A new team server (MT-2, ESC-861) is taken the same ways (`claimTeamServer`), this computer then its owner, in no
   // team yet: no space to open; then its two ways (MT-7), « Créer une équipe » and « Rejoindre avec un code ».
+  // A new server of either kind that says `setup` (ESC-977) waits for the setup key posed in its configuration
+  // (ESCOUADE_SETUP_KEY): the field « Clé d'installation » comes first, its form checked here (a UUID v4), the claim
+  // code of the log below as a fallback. The key is masked, proved by the core and never sent; cleared once taken.
   import { t } from '../../lib/i18n';
   import {
     claimServer,
@@ -16,6 +19,7 @@
     loadServers,
     openServers,
     pairServer,
+    readSetupKey,
     servers,
     type Outcome,
     type Recognized,
@@ -39,10 +43,15 @@
   let done = $state<{ id: string; fingerprint?: string; paired?: boolean; team?: boolean } | null>(null);
   let pairCode = $state('');
   let opening = $state(false);
+  let setupKey = $state('');
+  // The form of the setup key, checked before anything leaves: said once something is typed.
+  const setupRead = $derived(readSetupKey(setupKey));
+  const setupBad = $derived(setupKey.trim() !== '' && !setupRead);
 
   const mine = $derived(found.claimable === true && !!found.owner && found.ownerMine === true);
   const other = $derived(found.claimable === true && !!found.owner && found.ownerMine !== true);
   const unowned = $derived(found.claimable === true && !found.owner);
+  const waitsSetup = $derived(unowned && found.setup === true);
 
   async function settle(r: Outcome<string>, paired: boolean) {
     if (r.outcome === 'ok') {
@@ -60,15 +69,17 @@
     }
   }
 
-  async function take(code?: string) {
+  async function take(code?: string, setup?: string) {
     if (busy) return;
     busy = true;
     error = '';
     try {
       if (team) {
-        const r = await claimTeamServer({ url: found.url, code, pasted: askPaste ? pasted : undefined });
-        if (r.outcome === 'ok') done = { id: r.value.server, fingerprint: r.value.fingerprint ?? undefined, team: true };
-        else await settle({ outcome: 'problem', problem: r.problem }, false);
+        const r = await claimTeamServer({ url: found.url, code, setup, pasted: askPaste && !setup ? pasted : undefined });
+        if (r.outcome === 'ok') {
+          setupKey = '';
+          done = { id: r.value.server, fingerprint: r.value.fingerprint ?? undefined, team: true };
+        } else await settle({ outcome: 'problem', problem: r.problem }, false);
         return;
       }
       const r = await claimServer({
@@ -76,8 +87,11 @@
         name: name.trim() || found.host,
         device: device.trim(),
         code,
-        pasted: askPaste ? pasted : undefined,
+        setup,
+        pasted: askPaste && !setup ? pasted : undefined,
       });
+      // Taken: the key is of no use, and kept nowhere.
+      if (r.outcome === 'ok') setupKey = '';
       await settle(r, false);
     } catch (e) {
       error = String(e);
@@ -173,6 +187,62 @@
   </div>
 {:else if other}
   {@render inscribe(t('servers.add.claim.otherTitle'), t('servers.add.claim.otherText'))}
+{:else if waitsSetup}
+  <div class="way waits" data-testid="claim-setup">
+    <h3><Icon name="key" size={14} />{t('servers.add.claim.setupTitle')}</h3>
+    <p>{t(team ? 'servers.add.claim.setupTextTeam' : 'servers.add.claim.setupText')}</p>
+    <label class="row">
+      <span>{t('servers.add.claim.setupLabel')}</span>
+      <input
+        class="field mono"
+        type="password"
+        autocomplete="off"
+        spellcheck="false"
+        bind:value={setupKey}
+        placeholder={t('servers.add.claim.setupPlaceholder')}
+        aria-invalid={setupBad}
+        data-testid="claim-setup-key"
+      />
+    </label>
+    {#if setupBad}
+      <p class="sub bad" data-testid="claim-setup-form">{t('servers.add.claim.setupForm')}</p>
+    {/if}
+    {#if !team}
+      <label class="row">
+        <span>{t('servers.add.claim.spaceName')}</span><input class="field" bind:value={name} placeholder={found.host} />
+      </label>
+      <label class="row"><span>{t('servers.add.claim.device')}</span><input class="field" bind:value={device} /></label>
+    {/if}
+    <div class="acts">
+      <button
+        class="btn primary"
+        disabled={busy || !setupRead}
+        onclick={() => void take(undefined, setupRead ?? undefined)}
+        data-testid="claim-setup-go"
+      >
+        {busy ? t('servers.add.claim.going') : t('servers.add.claim.go')}
+      </button>
+      <span class="hint">{t('servers.add.claim.setupNeverSent')}</span>
+    </div>
+  </div>
+  <div class="way" data-testid="claim-code">
+    <h3>{t('servers.add.claim.fallbackTitle')}</h3>
+    <p>{t('servers.add.claim.codeText')}</p>
+    <input
+      class="field mono"
+      aria-label={t('servers.add.claim.codeLabel')}
+      placeholder={t('servers.add.claim.codePlaceholder')}
+      bind:value={line}
+    />
+    {#if found.certificate === 'own'}
+      <p class="sub"><Icon name="lock" size={11} /> {t('servers.add.claim.codeChecked', { host: found.host })}</p>
+    {/if}
+    <div>
+      <button class="btn" disabled={busy || !line.trim()} onclick={() => void take(line)} data-testid="claim-code-go">
+        {busy ? t('servers.add.claim.going') : t('servers.add.claim.go')}
+      </button>
+    </div>
+  </div>
 {:else if unowned}
   <div class="ways">
     <div class="way" data-testid="claim-code">
@@ -277,6 +347,9 @@
   }
   .way p.sub {
     color: var(--soft);
+  }
+  .way p.bad {
+    color: var(--del);
   }
   .row {
     display: grid;

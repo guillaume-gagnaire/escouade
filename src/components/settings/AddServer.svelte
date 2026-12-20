@@ -99,7 +99,7 @@
     if (r.protocol !== undefined)
       parts.push(r.kind === 'team' ? t('servers.add.protocolTeam', { n: r.protocol }) : t('servers.add.protocolRun', { n: r.protocol }));
     if (r.by !== 'wellKnown') parts.push(t('servers.add.teamBefore'));
-    if (r.claimable) parts.push(t('servers.add.unclaimed'));
+    if (r.claimable) parts.push(t(r.setup ? 'servers.add.waitsSetup' : 'servers.add.unclaimed'));
     return parts.join(' · ');
   }
 

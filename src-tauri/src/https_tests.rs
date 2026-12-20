@@ -54,6 +54,7 @@ async fn own_tls(
         owner,
         claim_key,
         code: None,
+        setup: Default::default(),
     }));
     (dir, h, api, own)
 }
@@ -165,6 +166,7 @@ async fn a_computer_takes_a_server_by_its_https_address_and_its_window_opens_thr
         owner: Some(owner),
         claim_key: Some(claim_key),
         code: None,
+        setup: Default::default(),
     }));
     let url = format!("https://{}", api.addr());
     let id = ok(servers
@@ -247,6 +249,7 @@ async fn without_the_key_or_with_a_key_revoked_the_server_refuses_and_says_by_wh
         owner: Some(owner),
         claim_key: Some(claim_key),
         code: None,
+        setup: Default::default(),
     }));
     let url = format!("https://{}", api.addr());
     let id = ok(servers
@@ -350,6 +353,7 @@ async fn a_certificate_changed_without_the_old_key_s_signature_is_refused_and_no
         owner: Some(owner),
         claim_key: Some(claim_key),
         code: None,
+        setup: Default::default(),
     }));
     let url = format!("https://{}", api.addr());
     let id = ok(servers
@@ -404,6 +408,7 @@ async fn renouveler_le_certificat_from_the_space_is_followed_and_the_space_still
         owner: Some(owner),
         claim_key: Some(claim_key),
         code: None,
+        setup: Default::default(),
     }));
     let url = format!("https://{}", api.addr());
     let id = ok(servers
@@ -446,6 +451,7 @@ async fn a_second_computer_pairs_by_the_owner_s_code_and_the_fingerprint_shown_w
         owner: Some(owner),
         claim_key: Some(claim_key),
         code: None,
+        setup: Default::default(),
     }));
     let url = format!("https://{}", api.addr());
     ok(first
@@ -532,6 +538,7 @@ async fn a_server_claimed_with_ex2_by_a_token_joins_the_servers_and_opens_over_h
         owner: Some(owner2),
         claim_key: Some(claim_key2),
         code: None,
+        setup: Default::default(),
     }));
     let claimed = crate::servers::claim::claim(
         &Settings::default(),

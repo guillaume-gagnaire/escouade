@@ -11,6 +11,11 @@
 //!   installed on never holds what proves another.
 //! - **The claim code of the log**: its line pasted whole carries the short fingerprint; compared with the certificate
 //!   presented before the code leaves, which leaves on that connection alone (`servertrust::prove`).
+//! - **The setup key** the user posed (`ESCOUADE_SETUP_KEY`, a UUID v4, ESC-977): typed in « Ajouter un serveur »,
+//!   never sent nor kept. The challenge of a server that holds its own certificate carries the MAC of its fingerprint
+//!   under it, checked against the certificate **this connection** presents before the proof leaves: the HMAC-SHA-256
+//!   under the key of `escouade/setup/v1`, the address, `run`, the server's id, the challenge, the fingerprint and this
+//!   computer's key.
 //! - **Nothing blind**: a server's own certificate is pinned on one of these proofs (or the fingerprint pasted), never
 //!   on its first sight; a public certificate is validated as any site's; http to the loopback alone.
 
@@ -159,6 +164,14 @@ pub enum ClaimWay {
     },
     /// By the line of the server's log: the claim code and the short fingerprint.
     Code { line: String },
+    /// By the setup key posed in its configuration (ESC-977): its device one of this computer's key (`desk`).
+    Setup { key: escouade_cert::setup::SetupKey },
+}
+
+/// The key a MAC of the challenge is checked by.
+enum MacKey {
+    Claim([u8; 32]),
+    Setup(escouade_cert::setup::SetupKey),
 }
 
 /// A claim that passed: the device's token (to the keychain, never shown; empty for a device of this computer's key,
@@ -292,6 +305,19 @@ fn proof_words(e: escouade_cert::ProofError) -> NotClaimed {
     }
 }
 
+/// A connection that accepts the server's own certificate to see it, for the MAC of its challenge: nothing is signed,
+/// proved nor pinned before the MAC holds for the very certificate it presents.
+fn probe(settings: &Settings) -> (Arc<rustls::ClientConfig>, Arc<Mutex<Option<Seen>>>) {
+    let seen = Arc::new(Mutex::new(None));
+    let net_of = crate::tls::Net::of(settings);
+    let config = escouade_cert::verify::client_config(
+        crate::tls::verifier(&net_of),
+        escouade_cert::Accept::Probe,
+        seen.clone(),
+    );
+    (Arc::new(config), seen)
+}
+
 /// The claim of the server at `url` (its origin, as « Ajouter un serveur » reached it), this computer named `name`
 /// there, by `way`. Nothing secret leaves, nothing is signed nor pinned, before the server's certificate is proved.
 /// Its device has a token (EX-2's way, kept for the tests of the claim).
@@ -345,7 +371,7 @@ pub async fn claim_with(
                         ),
                     )
                 })?),
-                ClaimWay::Owner { .. } => None,
+                ClaimWay::Owner { .. } | ClaimWay::Setup { .. } => None,
             };
             (ready.tls.clone(), fingerprint, code, None)
         }
@@ -368,6 +394,15 @@ pub async fn claim_with(
                 .map_err(|e| not("fingerprint", e))?;
             (ready.tls, Some(own.fingerprint), None, None)
         }
+        (escouade_cert::client::Reached::NeedsProof { own, .. }, ClaimWay::Setup { key }) => {
+            let (config, seen) = probe(settings);
+            (
+                Some(config),
+                Some(own.fingerprint),
+                None,
+                Some((MacKey::Setup(key.clone()), own, seen)),
+            )
+        }
         (
             escouade_cert::client::Reached::NeedsProof { own, .. },
             ClaimWay::Owner {
@@ -375,31 +410,45 @@ pub async fn claim_with(
                 ..
             },
         ) => {
-            // Its own certificate, to be proved by the MAC of its challenge: this connection accepts it to see it,
-            // and nothing is signed before the MAC holds for the very certificate it presents.
-            let seen = Arc::new(Mutex::new(None));
-            let net_of = crate::tls::Net::of(settings);
-            let config = escouade_cert::verify::client_config(
-                crate::tls::verifier(&net_of),
-                escouade_cert::Accept::Probe,
-                seen.clone(),
-            );
+            let (config, seen) = probe(settings);
             used_claim_key = true;
             (
-                Some(Arc::new(config)),
+                Some(config),
                 Some(own.fingerprint),
                 None,
-                Some((*key, own, seen)),
+                Some((MacKey::Claim(*key), own, seen)),
             )
         }
         (escouade_cert::client::Reached::NeedsProof { refusal, .. }, ClaimWay::Owner { .. }) => {
             return Err(not("proof", servertrust::said(&refusal)))
         }
     };
+    // The setup key binds the claim to this computer's key: none, nothing leaves.
+    let setup_device = match (&way, &desk) {
+        (ClaimWay::Setup { .. }, Some(d)) => Some(c::OwnerKey::parse(d).ok_or_else(|| {
+            not(
+                "key",
+                tr!(
+                    "La clé de ce poste est illisible.",
+                    "This computer's key is unreadable."
+                ),
+            )
+        })?),
+        (ClaimWay::Setup { .. }, None) => {
+            return Err(not(
+                "key",
+                tr!(
+                    "La clé de ce poste manque.",
+                    "This computer's key is missing."
+                ),
+            ))
+        }
+        _ => None,
+    };
     let mut ws = open(settings, &address, tls).await?;
     let key = match &way {
         ClaimWay::Owner { seed, .. } => Some(c::OwnerKey::of_seed(seed).line()),
-        ClaimWay::Code { .. } => None,
+        ClaimWay::Code { .. } | ClaimWay::Setup { .. } => None,
     };
     send(
         &mut ws,
@@ -411,6 +460,7 @@ pub async fn claim_with(
             code: code
                 .map(|letters| format!("{}-{}-{}", &letters[..4], &letters[4..8], &letters[8..])),
             desk,
+            setup: matches!(way, ClaimWay::Setup { .. }),
             protocol: Some(proto::PROTOCOL),
             min_protocol: Some(proto::MIN_SERVER_PROTOCOL),
         },
@@ -421,13 +471,14 @@ pub async fn claim_with(
         challenge,
         server,
         mac,
+        setup_mac,
         ..
     } = &answer
     {
-        let ClaimWay::Owner { seed, .. } = &way else {
+        if matches!(way, ClaimWay::Code { .. }) {
             return Err(net("a challenge to a claim by a code"));
-        };
-        if let Some((claim_key, own, seen)) = &mac_check {
+        }
+        if let Some((key, own, seen)) = &mac_check {
             // The certificate of this very connection, then the MAC of its fingerprint under the claim key.
             let on_this = seen.lock().unwrap_or_else(|e| e.into_inner()).clone();
             let Some(Seen::Own(this)) = on_this else {
@@ -436,46 +487,79 @@ pub async fn claim_with(
             if this != *own || server != &this.server.hex() {
                 return Err(proof_words(escouade_cert::ProofError::Mismatch));
             }
-            let mac = mac.as_deref().and_then(|m| hex::decode(m).ok()).ok_or_else(|| {
-                not(
-                    "mac",
-                    tr!(
-                        "Le serveur ne prouve pas son certificat par la clé de prise : ESCOUADE_CLAIM_KEY n’y est pas posée. Colle l’empreinte de son journal.",
-                        "The server does not prove its certificate with the claim key: ESCOUADE_CLAIM_KEY is not set there. Paste the fingerprint of its log."
-                    ),
-                )
+            let setup = matches!(key, MacKey::Setup(_));
+            let given = if setup { setup_mac } else { mac };
+            let mac = given.as_deref().and_then(|m| hex::decode(m).ok()).ok_or_else(|| {
+                if setup {
+                    not(
+                        "setup-mac",
+                        tr!(
+                            "Le serveur ne prouve pas son certificat par la clé d’installation : rien n’a été envoyé. Vérifie que c’est bien ton serveur, ou prends-le par le code de prise de son journal.",
+                            "The server does not prove its certificate with the setup key: nothing was sent. Check that it is your server, or claim it with the claim code of its log."
+                        ),
+                    )
+                } else {
+                    not(
+                        "mac",
+                        tr!(
+                            "Le serveur ne prouve pas son certificat par la clé de prise : ESCOUADE_CLAIM_KEY n’y est pas posée. Colle l’empreinte de son journal.",
+                            "The server does not prove its certificate with the claim key: ESCOUADE_CLAIM_KEY is not set there. Paste the fingerprint of its log."
+                        ),
+                    )
+                }
             })?;
-            pins.prove(
-                &origin,
-                &this,
-                &Proof::ClaimMac {
-                    key: claim_key,
-                    mac: &mac,
-                },
-                escouade_cert::now_secs(),
-            )
-            .map_err(|e| match e {
-                escouade_cert::ProofError::Mismatch => not(
-                    "mac",
-                    tr!(
-                        "La preuve du certificat ne tient pas : ce n’est pas la clé de prise de ce poste, ou pas le serveur attendu. Rien n’a été signé.",
-                        "The certificate's proof does not hold: not this computer's claim key, or not the server expected. Nothing was signed."
+            let proof = match key {
+                MacKey::Claim(k) => Proof::ClaimMac { key: k, mac: &mac },
+                MacKey::Setup(k) => Proof::SetupMac { key: k, mac: &mac },
+            };
+            pins.prove(&origin, &this, &proof, escouade_cert::now_secs())
+                .map_err(|e| match e {
+                    escouade_cert::ProofError::Mismatch if setup => not(
+                        "setup-mac",
+                        tr!(
+                            "La preuve du certificat ne tient pas : ce n’est pas la clé d’installation de ce serveur, ou pas le serveur attendu. Rien n’a été envoyé.",
+                            "The certificate's proof does not hold: not this server's setup key, or not the server expected. Nothing was sent."
+                        ),
                     ),
-                ),
-                other => proof_words(other),
-            })?;
+                    escouade_cert::ProofError::Mismatch => not(
+                        "mac",
+                        tr!(
+                            "La preuve du certificat ne tient pas : ce n’est pas la clé de prise de ce poste, ou pas le serveur attendu. Rien n’a été signé.",
+                            "The certificate's proof does not hold: not this computer's claim key, or not the server expected. Nothing was signed."
+                        ),
+                    ),
+                    other => proof_words(other),
+                })?;
         }
-        let message = c::message(
-            &address,
-            server,
-            challenge,
-            fingerprint.map(|f| f.hex()).as_deref(),
-        );
+        let signature = match (&way, setup_device) {
+            (ClaimWay::Owner { seed, .. }, _) => c::sign(
+                seed,
+                &c::message(
+                    &address,
+                    server,
+                    challenge,
+                    fingerprint.map(|f| f.hex()).as_deref(),
+                ),
+            ),
+            (ClaimWay::Setup { key }, Some(device)) => {
+                let message = escouade_cert::setup::message(
+                    c::KIND,
+                    &address,
+                    server,
+                    challenge,
+                    fingerprint.map(|f| f.hex()).as_deref(),
+                    &hex::encode(device.0),
+                );
+                base64::engine::general_purpose::URL_SAFE_NO_PAD
+                    .encode(escouade_cert::setup::prove(key, &message))
+            }
+            _ => return Err(net("a challenge to a claim by a code")),
+        };
         send(
             &mut ws,
             &ToServer::Proof {
                 challenge: challenge.clone(),
-                signature: c::sign(seed, &message),
+                signature,
             },
         )
         .await?;

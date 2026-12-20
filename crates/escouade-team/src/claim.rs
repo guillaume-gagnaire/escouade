@@ -8,6 +8,10 @@
 //!   fingerprint pasted from the log.
 //! - **By the claim code of its log**: the line pasted whole carries the short fingerprint, compared with the
 //!   certificate presented before the code leaves, on the pinned connection alone.
+//! - **By the setup key** the user posed (`ESCOUADE_SETUP_KEY`, ESC-977, a UUID v4): never sent. The claim carries the
+//!   HMAC-SHA-256 under it of `escouade_cert::setup::message` (the address, the kind `team`, the server's id, the
+//!   challenge, the fingerprint, the device's key). A server's own certificate is proved first by the MAC of its
+//!   fingerprint under the key, on the challenge, checked against **the certificate this very connection presents**.
 //! - **The answer** names the fingerprint under the claim key again: checked before the caller keeps anything.
 //!
 //! The caller forgets the claim key once the claim is done (it is of one use); the server forgets it as it is taken.
@@ -33,6 +37,10 @@ pub enum By<'a> {
     },
     /// The line of the log at its last start, pasted whole (« Code de prise : … · AB3D-… »).
     Code { line: &'a str },
+    /// The setup key posed in the deployment (`ESCOUADE_SETUP_KEY`, ESC-977).
+    Setup {
+        key: &'a escouade_cert::setup::SetupKey,
+    },
 }
 
 /// The server taken.
@@ -77,9 +85,15 @@ pub enum ClaimError {
     Net(String),
 }
 
-/// The MAC of the claim key to check on the challenge: the key, the certificate the probe saw, and what this very
-/// connection presents.
-type MacCheck<'a> = (&'a [u8; 32], Own, Arc<Mutex<Option<Seen>>>);
+/// The key a MAC of the challenge is checked by: the claim key Escouade posed, or the setup key the user posed.
+#[derive(Clone, Copy)]
+enum MacKey<'a> {
+    Claim(&'a [u8; 32]),
+    Setup(&'a escouade_cert::setup::SetupKey),
+}
+
+/// The MAC to check on the challenge: its key, the certificate the probe saw, and what this very connection presents.
+type MacCheck<'a> = (MacKey<'a>, Own, Arc<Mutex<Option<Seen>>>);
 
 fn net(e: impl std::fmt::Display) -> ClaimError {
     ClaimError::Net(e.to_string())
@@ -107,7 +121,7 @@ pub async fn claim(
             };
             let code = match by {
                 By::Code { line } => Some(c::normalize_code(line).ok_or(ClaimError::NotACode)?),
-                By::Owner { .. } => None,
+                By::Owner { .. } | By::Setup { .. } => None,
             };
             (ready, fingerprint, code)
         }
@@ -133,6 +147,11 @@ pub async fn claim(
                 .map_err(prove_error)?;
             (ready, Some(own.fingerprint), None)
         }
+        (Reached::NeedsProof { own, .. }, By::Setup { key }) => {
+            let (ready, check) = probe(way, own.clone(), MacKey::Setup(key))?;
+            mac_check = Some(check);
+            (ready, Some(own.fingerprint), None)
+        }
         (
             Reached::NeedsProof { own, .. },
             By::Owner {
@@ -140,27 +159,9 @@ pub async fn claim(
                 ..
             },
         ) => {
-            // This connection accepts the server's own certificate to see it; it carries nothing secret, and nothing
-            // is signed before the MAC holds for the very certificate it presents.
-            let seen = Arc::new(Mutex::new(None));
-            let config = escouade_cert::verify::client_config(
-                way.public.clone(),
-                Accept::Probe,
-                seen.clone(),
-            );
-            let probe = way
-                .client_builder()
-                .use_preconfigured_tls(config)
-                .build()
-                .map_err(net)?;
+            let (ready, check) = probe(way, own.clone(), MacKey::Claim(key))?;
             used_claim_key = true;
-            mac_check = Some((key, own.clone(), seen));
-            let ready = Ready {
-                client: probe,
-                tls: None,
-                well_known: None,
-                seen: None,
-            };
+            mac_check = Some(check);
             (ready, Some(own.fingerprint), None)
         }
         (Reached::NeedsProof { .. }, By::Owner { .. }) => return Err(ClaimError::NeedsProof),
@@ -175,7 +176,7 @@ pub async fn claim(
     let mut ready = client;
     match by {
         By::Code { .. } => request.code = code,
-        By::Owner { seed, .. } => {
+        By::Owner { .. } | By::Setup { .. } => {
             let ch: ClaimChallenge = post(
                 &ready.client,
                 &address,
@@ -195,33 +196,53 @@ pub async fn claim(
                 {
                     return Err(ClaimError::Proof(ProofError::Mismatch));
                 }
-                let mac = ch.mac.as_deref().ok_or(ClaimError::NeedsProof)?;
+                let proof = match key {
+                    MacKey::Claim(key) => Proof::ClaimMac {
+                        key: &key[..],
+                        mac: ch.mac.as_deref().ok_or(ClaimError::NeedsProof)?,
+                    },
+                    MacKey::Setup(key) => Proof::SetupMac {
+                        key,
+                        mac: ch.setup_mac.as_deref().ok_or(ClaimError::NeedsProof)?,
+                    },
+                };
                 way.pins
-                    .prove(
-                        &origin,
-                        &this,
-                        &Proof::ClaimMac { key: &key[..], mac },
-                        escouade_cert::now_secs(),
-                    )
+                    .prove(&origin, &this, &proof, escouade_cert::now_secs())
                     .map_err(ClaimError::Proof)?;
                 // Pinned: the claim goes on the pinned connection.
                 ready = secure(way, &address).map_err(reach_error)?;
             }
-            let message = c::message(
-                "team",
-                &address,
-                &hex::encode(&ch.server),
-                &hex::encode(&ch.challenge),
-                fingerprint.map(|f| f.hex()).as_deref(),
-                &[&hex::encode(public_key)],
-            );
             request.challenge = Some(ch.challenge.clone());
-            request.signature = Some(c::sign(seed, &message).to_vec());
+            match by {
+                By::Owner { seed, .. } => {
+                    let message = c::message(
+                        "team",
+                        &address,
+                        &hex::encode(&ch.server),
+                        &hex::encode(&ch.challenge),
+                        fingerprint.map(|f| f.hex()).as_deref(),
+                        &[&hex::encode(public_key)],
+                    );
+                    request.signature = Some(c::sign(seed, &message).to_vec());
+                }
+                By::Setup { key } => {
+                    let message = escouade_cert::setup::message(
+                        "team",
+                        &address,
+                        &hex::encode(&ch.server),
+                        &hex::encode(&ch.challenge),
+                        fingerprint.map(|f| f.hex()).as_deref(),
+                        &hex::encode(public_key),
+                    );
+                    request.setup = Some(escouade_cert::setup::prove(key, &message).to_vec());
+                }
+                By::Code { .. } => {}
+            }
         }
     }
     let claimed: Claimed = post(&ready.client, &address, "/v2/claim", &request).await?;
     // The answer names the fingerprint again under the claim key: checked before anything is kept.
-    if let (Some((key, own, _)), By::Owner { .. }) = (&mac_check, by) {
+    if let (Some((MacKey::Claim(key), own, _)), By::Owner { .. }) = (&mac_check, by) {
         let mac = claimed.mac.as_deref().ok_or(ClaimError::NeedsProof)?;
         Proof::ClaimMac { key: &key[..], mac }
             .check(own)
@@ -238,6 +259,32 @@ pub async fn claim(
         ready,
         used_claim_key,
     })
+}
+
+/// A connection that accepts the server's own certificate to see it, for the MAC of its challenge: it carries nothing
+/// secret, and nothing is signed, proved nor pinned before the MAC holds for the very certificate it presents.
+fn probe<'a>(
+    way: &Way<'_>,
+    own: Own,
+    key: MacKey<'a>,
+) -> Result<(Ready, MacCheck<'a>), ClaimError> {
+    let seen = Arc::new(Mutex::new(None));
+    let config =
+        escouade_cert::verify::client_config(way.public.clone(), Accept::Probe, seen.clone());
+    let client = way
+        .client_builder()
+        .use_preconfigured_tls(config)
+        .build()
+        .map_err(net)?;
+    Ok((
+        Ready {
+            client,
+            tls: None,
+            well_known: None,
+            seen: None,
+        },
+        (key, own, seen),
+    ))
 }
 
 fn reach_error(e: escouade_cert::client::ReachError) -> ClaimError {

@@ -8,8 +8,9 @@
 # a server), the domain Coolify gives the resource (its « Domains » field, https://escouade.example.com). Before the
 # first deployment, set ESCOUADE_OWNER in the resource's Environment Variables: the line « Ajouter un serveur » gives,
 # your computer's public key, nothing secret. Escouade then says « Ce serveur t'attend » (This server waits for you):
-# « Prendre le serveur » (Claim the server), then « Ouvrir l'espace » (Open the space). Without ESCOUADE_OWNER, the claim
-# code of its log (the resource › Logs) takes it. Your computer's device there is one of its key: no token crosses the
+# « Prendre le serveur » (Claim the server), then « Ouvrir l'espace » (Open the space). Or set ESCOUADE_SETUP_KEY, a UUID
+# v4 of your own (uuidgen, or the one « Ajouter un serveur » draws): Escouade says the server waits for its setup and asks
+# for that key, which never crosses the network. With neither, the claim code of its log (the resource › Logs) takes it. Your computer's device there is one of its key: no token crosses the
 # network, it signs a challenge at each connection. The other computers pair by a code made in the space (Settings ›
 # Devices, « Create a code »); the server's state and log are in Escouade (Settings › General of the space); a new image
 # is Advanced › Pull Latest Images & Restart. The harnesses install from Escouade (Settings › Accounts and harnesses of
@@ -53,6 +54,9 @@ services:
       # The computer that takes this new server without a console (ESC-874): the line Escouade gives in « Ajouter un
       # serveur » (Add a server), a public key, nothing secret; empty, the log says a claim code at the start.
       - ESCOUADE_OWNER=${ESCOUADE_OWNER:-}
+      # The setup key (ESC-977): a UUID v4 you pose, then paste in « Ajouter un serveur » to take the server. Empty by
+      # default; a value of another form is left aside (the log says so, never the value). Of no use once it is taken.
+      - ESCOUADE_SETUP_KEY=${ESCOUADE_SETUP_KEY:-}
       # The private network (https://escouade.dev/docs/server/): the names on the loopback, for what ignores the proxies
       # (Maven, Gradle, a program that opens its sockets itself). The gate then also listens on an address 127.77.x.y of
       # each host of the projects' lists, on its port, and passes the bytes as they are to its connector (the certificate is

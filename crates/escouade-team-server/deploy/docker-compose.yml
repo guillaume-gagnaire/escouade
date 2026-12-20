@@ -26,6 +26,8 @@ services:
       # The computer that takes this new server: a public key, nothing secret. Changed, then the server restarted, it gives
       # the server back to an owner who lost every device. Empty, the log says a claim code at each start.
       ESCOUADE_OWNER: ${ESCOUADE_OWNER:-}
+      # Or the setup key (ESC-977): a UUID v4 you pose, then paste in Escouade to take the server; of no use once taken.
+      ESCOUADE_SETUP_KEY: ${ESCOUADE_SETUP_KEY:-}
       # Without Caddy nor a domain (an internal network), the server serves https by its own certificate: remove
       # ESCOUADE_TEAM_TRUST_PROXY and the caddy service, publish "8443:8443", and say the address your team types, with the
       # second line Escouade gives (a secret of one use, to remove once the server is taken).

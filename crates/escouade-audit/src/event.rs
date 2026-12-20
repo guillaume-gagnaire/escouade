@@ -98,8 +98,9 @@ closed_enum!(
     SessionRefusal { BadSignature, Revoked, Unknown }
 );
 closed_enum!(
-    /// How a new team server was taken (MT-2): by the owner's key inscribed (`ESCOUADE_OWNER`), or the code of its log.
-    ClaimWay { OwnerKey, ClaimCode }
+    /// How a new team server was taken (MT-2): by the owner's key inscribed (`ESCOUADE_OWNER`), the code of its log, or
+    /// the setup key the user posed (`ESCOUADE_SETUP_KEY`, ESC-977).
+    ClaimWay { OwnerKey, ClaimCode, SetupKey }
 );
 closed_enum!(
     /// What the owner or an operator of a team server changed (MT-2): its policy and quotas, its operators and the

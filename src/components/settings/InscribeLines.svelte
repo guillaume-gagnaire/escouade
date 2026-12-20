@@ -2,8 +2,10 @@
   // The two lines that inscribe this computer in a new server's configuration (docs/TEAM-MULTI.md § 4.5, § 5, P4):
   // ESCOUADE_OWNER, public, and ESCOUADE_CLAIM_KEY, a secret of one use: masked, copied whole, never shown. Given by
   // « Ajouter un serveur » (ClaimServer) and by « Installer un serveur » for who has no Coolify (InstallServer).
+  // Beside them, a setup key ready to pose (ESC-977): a UUID v4 drawn here, its line ESCOUADE_SETUP_KEY=… masked and
+  // copied whole, kept nowhere: the user pastes it back in « Ajouter un serveur » once the server says it waits.
   import { t } from '../../lib/i18n';
-  import { claimLines, type ClaimLines } from '../../lib/servers.svelte';
+  import { claimLines, drawSetupKey, type ClaimLines } from '../../lib/servers.svelte';
   import Icon from '../Icon.svelte';
 
   let { team, after }: { team: boolean; after: string } = $props();
@@ -16,6 +18,9 @@
   const ownLine = $derived(lines ? `ESCOUADE_OWNER=${lines.owner}` : '');
   const keyLine = $derived(lines ? `ESCOUADE_CLAIM_KEY=${lines.claimKey}` : '');
   const keyShown = 'ESCOUADE_CLAIM_KEY=••••••••••••••••';
+  // Drawn once for this screen, kept nowhere else.
+  const setupLine = `ESCOUADE_SETUP_KEY=${drawSetupKey()}`;
+  const setupShown = 'ESCOUADE_SETUP_KEY=••••••••-••••-••••-••••-••••••••••••';
 
   $effect(() => {
     void claimLines()
@@ -68,6 +73,16 @@
     </button>
   </div>
   <p>{after}</p>
+  <div class="setup" data-testid="setup-key-offer">
+    <b>{t('servers.add.claim.setupOfferTitle')}</b>
+    <p>{t('servers.add.claim.setupOfferText')}</p>
+    <div class="line mono">
+      <span data-testid="setup-key-line">{setupShown}</span>
+      <button class="btn sm" onclick={() => void copy(setupLine, 'setup')} data-testid="setup-key-copy">
+        <Icon name="copy" size={12} />{copied === 'setup' ? t('servers.add.claim.copied') : t('servers.add.claim.copy')}
+      </button>
+    </div>
+  </div>
   <details class="examples">
     <summary>{t('servers.add.claim.examples')}</summary>
     {#each examples as e (e.label)}
@@ -103,6 +118,16 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+  .setup {
+    display: grid;
+    gap: 6px;
+    padding-top: 8px;
+    border-top: 1px solid var(--line);
+  }
+  .setup b {
+    font-size: 12.5px;
+    font-weight: 620;
   }
   .examples summary {
     color: var(--soft);

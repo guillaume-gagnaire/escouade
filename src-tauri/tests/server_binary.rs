@@ -207,6 +207,7 @@ fn claim(address: &str, key: Option<String>, code: Option<String>) -> ToServer {
         key,
         code,
         desk: None,
+        setup: false,
         protocol: Some(proto::PROTOCOL),
         min_protocol: Some(proto::MIN_SERVER_PROTOCOL),
     }

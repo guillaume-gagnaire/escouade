@@ -553,7 +553,20 @@ impl RemoteApi {
     pub fn set_claim(&self, claim: Option<super::claim::ClaimConfig>) {
         let owner = claim.as_ref().and_then(|c| c.owner).map(|k| k.line());
         self.devices.inscribed(owner);
+        // A server taken already: its setup key is of no use, not even kept in memory (ESC-977).
+        if let Some(c) = &claim {
+            if !self.claimable() {
+                *c.setup.lock() = None;
+            }
+        }
         *self.claim.lock() = claim.map(Arc::new);
+    }
+
+    /// It waits for its setup key (ESC-977): never taken, and a setup key is posed. `/.well-known/escouade` says
+    /// `setup`.
+    pub fn waits_for_setup(&self) -> bool {
+        let claim = self.claim.lock().clone();
+        claim.is_some_and(|c| c.setup.lock().is_some()) && self.claimable()
     }
 
     /// The line of the log of a server that waits for its owner (EX-2): its claim code with the short fingerprint of
@@ -598,7 +611,12 @@ impl RemoteApi {
                 .filter(|_| claimable)
                 .and_then(|c| c.owner)
                 .map(|k| k.line()),
-            features: Vec::new(),
+            // The setup key waits (ESC-977): said, never shown.
+            features: claim
+                .as_ref()
+                .filter(|c| claimable && c.setup.lock().is_some())
+                .map(|_| vec![escouade_cert::setup::FEATURE.to_string()])
+                .unwrap_or_default(),
             tls: served.mode,
             rotations: served
                 .data
@@ -1076,6 +1094,7 @@ impl RemoteApi {
             key,
             code,
             desk,
+            setup,
             host,
             source,
         } = asked;
@@ -1147,6 +1166,166 @@ impl RemoteApi {
             );
         }
         let by = match (key, code) {
+            (None, None) if setup => {
+                // The setup key (ESC-977): never sent; the HMAC under it of what binds the claim answers a challenge.
+                if claim.owner.is_some() || claim.setup.lock().is_none() {
+                    return refused(
+                        "way",
+                        tr!(
+                            "Ce serveur n’attend pas de clé d’installation : prends-le par le code de prise de son journal.",
+                            "This server waits for no setup key: claim it with the claim code of its log."
+                        ),
+                        "a setup key, but none waits",
+                    );
+                }
+                // The device's key it binds: a device of this computer's key alone (EX-3).
+                let Some(device_key) = desk
+                    .as_ref()
+                    .and_then(|d| c::OwnerKey::parse(&d.public_key))
+                else {
+                    self.failed(source);
+                    return refused(
+                        "key",
+                        tr!(
+                            "La clé de ce poste manque : mets Escouade à jour.",
+                            "This computer's key is missing: update Escouade."
+                        ),
+                        "a setup key without a computer's key",
+                    );
+                };
+                let Some(challenge) = super::proof::challenge() else {
+                    return Err(Some(("challenge", "no random bytes".into())));
+                };
+                let fingerprint = {
+                    let served = self.tls.lock();
+                    match served.mode {
+                        Some(escouade_cert::TlsMode::Own) => {
+                            served.own.as_ref().map(|o| o.fingerprint())
+                        }
+                        _ => None,
+                    }
+                };
+                let setup_mac = fingerprint.and_then(|f| {
+                    claim
+                        .setup
+                        .lock()
+                        .as_ref()
+                        .map(|g| hex::encode(g.fingerprint_mac(&claim.server, &f)))
+                });
+                let server = claim.server.hex();
+                let text = serde_json::to_string(&ToClient::ClaimChallenge {
+                    challenge: challenge.clone(),
+                    server: server.clone(),
+                    fingerprint: fingerprint.map(|f| f.hex()),
+                    mac: None,
+                    setup_mac,
+                })
+                .map_err(|_| None)?;
+                if sink.send(Message::text(text)).await.is_err() {
+                    return Err(None);
+                }
+                let sent = Instant::now();
+                let life = self.limits.challenge;
+                let answer = tokio::select! {
+                    answer = tokio::time::timeout(life, stream.next()) => answer,
+                    _ = cancel.notified() => return Err(None),
+                };
+                let (answered, proof) = match answer {
+                    Err(_) => {
+                        return refused(
+                            "challenge",
+                            tr!(
+                                "Le défi de la prise n’a pas eu sa réponse à temps : réessaie.",
+                                "The claim's challenge was not answered in time: try again."
+                            ),
+                            "the challenge not answered in time",
+                        )
+                    }
+                    Ok(Some(Ok(Message::Text(text)))) => {
+                        match serde_json::from_str::<ToServer>(&text) {
+                            Ok(ToServer::Proof {
+                                challenge,
+                                signature,
+                            }) => (challenge, signature),
+                            _ => {
+                                self.failed(source);
+                                return refused(
+                                    "setup",
+                                    tr!(
+                                        "Aucune preuve en réponse au défi de la prise.",
+                                        "No proof in answer to the claim's challenge."
+                                    ),
+                                    "no proof in answer to the challenge",
+                                );
+                            }
+                        }
+                    }
+                    Ok(_) => return Err(None),
+                };
+                let message = escouade_cert::setup::message(
+                    c::KIND,
+                    address,
+                    &server,
+                    &challenge,
+                    fingerprint.map(|f| f.hex()).as_deref(),
+                    &hex::encode(device_key.0),
+                );
+                if sent.elapsed() > life || !super::proof::same_challenge(&challenge, &answered) {
+                    self.failed(source);
+                    return refused(
+                        "challenge",
+                        tr!(
+                            "Le défi de la prise n’a pas eu sa réponse à temps : réessaie.",
+                            "The claim's challenge was not answered in time: try again."
+                        ),
+                        "another challenge, or too late",
+                    );
+                }
+                let proof = base64::Engine::decode(
+                    &base64::engine::general_purpose::URL_SAFE_NO_PAD,
+                    proof.trim().trim_end_matches('='),
+                )
+                .unwrap_or_default();
+                // By source, as the claim code (ESC-951): another's wrong proofs never refuse this one.
+                let tried = match claim.setup.lock().as_mut() {
+                    Some(gate) => {
+                        gate.try_at(&source.to_string(), &message, &proof, Instant::now())
+                    }
+                    None => return refused("taken", taken(), "the setup key forgotten meanwhile"),
+                };
+                if let Err(r) = tried {
+                    use escouade_cert::claim::CodeRefusal as R;
+                    let (reason, text) = match r {
+                        R::Wrong => {
+                            self.failed(source);
+                            (
+                                "setup",
+                                tr!(
+                                    "Ce n’est pas la clé d’installation de ce serveur : vérifie ESCOUADE_SETUP_KEY dans sa configuration.",
+                                    "This is not this server's setup key: check ESCOUADE_SETUP_KEY in its configuration."
+                                ),
+                            )
+                        }
+                        R::Wait => ("wait", CodeRefusal::Wait.text()),
+                        R::Paused => (
+                            "paused",
+                            tr!(
+                                "Cinq clés d’installation fausses : le serveur n’en lit plus pendant 15 minutes.",
+                                "Five wrong setup keys: the server reads none for 15 minutes."
+                            ),
+                        ),
+                        R::Crowded => (
+                            "paused",
+                            tr!(
+                                "Trop de clés d’installation fausses de toutes parts : le serveur n’en lit plus pendant quelques minutes.",
+                                "Too many wrong setup keys from everywhere: the server reads none for a few minutes."
+                            ),
+                        ),
+                    };
+                    return refused(reason, text, "the setup key's proof refused");
+                }
+                "its setup key"
+            }
             (Some(key), _) => {
                 let Some(owner) = claim.owner else {
                     return refused(
@@ -1190,6 +1369,7 @@ impl RemoteApi {
                     server: server.clone(),
                     fingerprint: fingerprint.map(|f| f.hex()),
                     mac,
+                    setup_mac: None,
                 })
                 .map_err(|_| None)?;
                 if sink.send(Message::text(text)).await.is_err() {
@@ -1318,6 +1498,8 @@ impl RemoteApi {
                 if let Err(e) = self.devices.taken_by(claim.owner.map(|k| k.line())) {
                     log::warn!("remote API: {e:#}");
                 }
+                // Of one use (ESC-977): forgotten, whatever way took the server.
+                *claim.setup.lock() = None;
                 Ok((device, token))
             }
             Err(e) => {
@@ -2233,6 +2415,7 @@ impl RemoteApi {
                     key,
                     code,
                     desk,
+                    setup,
                     protocol: _,
                     min_protocol: _,
                 }) => {
@@ -2242,6 +2425,7 @@ impl RemoteApi {
                         key: key.as_deref(),
                         code: code.as_deref(),
                         desk: desk.as_deref(),
+                        setup,
                         host: host_seen.as_deref(),
                         source: &source,
                     };
@@ -3006,6 +3190,8 @@ struct ClaimAsked<'a> {
     code: Option<&'a str>,
     /// The computer's key its device will prove itself by over https (EX-3): no token then.
     desk: Option<&'a str>,
+    /// The claim by the setup key (ESC-977).
+    setup: bool,
     host: Option<&'a str>,
     source: &'a Source,
 }

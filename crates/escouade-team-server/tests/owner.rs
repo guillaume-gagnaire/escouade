@@ -70,7 +70,7 @@ fn signed(
         public_key: public_key.to_vec(),
         challenge: Some(ch.challenge.clone()),
         signature: Some(c::sign(seed, &m).to_vec()),
-        code: None,
+        ..Default::default()
     }
 }
 
@@ -186,6 +186,7 @@ async fn the_owner_s_key_alone_takes_the_server_once(b: Backend) {
         expires_in: 0,
         fingerprint: None,
         mac: None,
+        setup_mac: None,
     };
     let (status, p) = claim(&s, &signed(&OWNER, "team", &s.base, &fake, &other_device))
         .await

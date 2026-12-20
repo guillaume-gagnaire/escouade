@@ -315,7 +315,10 @@ pub enum ToServer {
     ///
     /// - `key`, the owner's key inscribed in `ESCOUADE_OWNER` (`escouade-owner:ed25519:…`): answered by
     ///   [`ToClient::ClaimChallenge`], which the client signs ([`ToServer::Proof`], `remoteapi::claim::message`);
-    /// - or `code`, the claim code the server wrote in its log, without `ESCOUADE_OWNER`.
+    /// - or `code`, the claim code the server wrote in its log, without `ESCOUADE_OWNER`;
+    /// - or `setup` (ESC-977), the setup key posed in `ESCOUADE_SETUP_KEY`, never sent: answered by
+    ///   [`ToClient::ClaimChallenge`], which the client proves ([`ToServer::Proof`], its `signature` the HMAC-SHA-256
+    ///   under the key of `escouade_cert::setup::message`, base64url), with `desk`, the device's key it binds.
     ///
     /// Then [`ToClient::Paired`] (a computer's device and its token) or [`ToClient::Refused`] (`claim`, with its
     /// `reason`), and closed.
@@ -332,6 +335,8 @@ pub enum ToServer {
         code: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         desk: Option<String>,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        setup: bool,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         protocol: Option<u32>,
         #[serde(
@@ -427,7 +432,8 @@ pub enum ToClient {
     /// connection alone), the server's id (hexadecimal) and, when it serves its own certificate, its fingerprint
     /// (hexadecimal) with, when `ESCOUADE_CLAIM_KEY` is set, the HMAC-SHA-256 of it under that key
     /// (`escouade_cert::proof::claim_mac`, hexadecimal): the client checks it against the certificate it sees before
-    /// it signs or pins anything.
+    /// it signs or pins anything. To a claim by the setup key (ESC-977), `setupMac`: the HMAC-SHA-256 of the
+    /// fingerprint under that key (`escouade_cert::setup::fingerprint_mac`, hexadecimal), checked the same way.
     ClaimChallenge {
         challenge: String,
         server: String,
@@ -435,6 +441,8 @@ pub enum ToClient {
         fingerprint: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         mac: Option<String>,
+        #[serde(default, rename = "setupMac", skip_serializing_if = "Option::is_none")]
+        setup_mac: Option<String>,
     },
     /// The pairing passed (ESC-514): the new device and its token, which the client keeps and gives at each handshake
     /// from now on. Given once; the connection then closes.

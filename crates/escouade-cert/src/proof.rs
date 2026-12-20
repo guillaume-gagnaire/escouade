@@ -4,6 +4,8 @@
 //! - the claim code of the log with its short fingerprint (`H4NQ-7X2K-PM · AB3D-EF5G-HJ6K-MN7P`, P5);
 //! - the MAC of the fingerprint under `ESCOUADE_CLAIM_KEY`, the secret Escouade posed through an authenticated channel
 //!   (P3: the API of Coolify), that the server's claim answer carries;
+//! - the MAC of the fingerprint under `ESCOUADE_SETUP_KEY`, the UUID v4 the user posed (ESC-977), that the challenge
+//!   of the claim carries;
 //! - the fingerprint pasted from the server's log (or the short one, from a code or a QR);
 //! - a fingerprint already known by an authenticated way (the team's card, an invitation, another device of the
 //!   account): the tickets that bring them (MT-5, MT-8, EX-2) hand it here.
@@ -23,6 +25,12 @@ pub enum Proof<'a> {
     LogLine(&'a str),
     /// The MAC of the claim answer, and the key Escouade posed (`ESCOUADE_CLAIM_KEY`, 32 bytes).
     ClaimMac { key: &'a [u8], mac: &'a [u8] },
+    /// The MAC of the fingerprint under the setup key the user posed (`ESCOUADE_SETUP_KEY`, ESC-977), that the
+    /// challenge of a claim carries (`setup::fingerprint_mac`).
+    SetupMac {
+        key: &'a crate::setup::SetupKey,
+        mac: &'a [u8],
+    },
     /// The fingerprint pasted from the log (whole), or read from a code or a QR (short).
     Pasted(&'a str),
     /// A fingerprint already known by an authenticated way (the team's card, an invitation, the account's devices).
@@ -113,6 +121,13 @@ impl Proof<'_> {
                     .verify_slice(mac)
                     .map(|_| Proved::default())
                     .map_err(|_| ProofError::Mismatch)
+            }
+            Proof::SetupMac { key, mac } => {
+                if crate::setup::fingerprint_mac_holds(key, &own.server, &own.fingerprint, mac) {
+                    Ok(Proved::default())
+                } else {
+                    Err(ProofError::Mismatch)
+                }
             }
             Proof::Pasted(text) => {
                 let pasted = Pasted::parse(text).ok_or(ProofError::Unreadable)?;

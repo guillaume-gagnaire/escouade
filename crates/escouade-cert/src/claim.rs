@@ -105,8 +105,21 @@ pub fn message(
     fingerprint: Option<&str>,
     extra: &[&str],
 ) -> Vec<u8> {
+    labelled(LABEL, kind, address, server, challenge, fingerprint, extra)
+}
+
+/// [`message`] under another label (the setup key's, ESC-977: `escouade/setup/v1`).
+pub(crate) fn labelled(
+    label: &str,
+    kind: &str,
+    address: &str,
+    server: &str,
+    challenge: &str,
+    fingerprint: Option<&str>,
+    extra: &[&str],
+) -> Vec<u8> {
     let mut m = format!(
-        "{LABEL}\n{}\n{kind}\n{server}\n{challenge}\n{}",
+        "{label}\n{}\n{kind}\n{server}\n{challenge}\n{}",
         address.trim().trim_end_matches('/').to_ascii_lowercase(),
         fingerprint.unwrap_or("-")
     );
@@ -223,14 +236,13 @@ impl CodeRefusal {
     }
 }
 
-/// The claim code that waits, and its tries: by source, one a minute and a pause after five wrong ones; of all sources,
-/// a ceiling. Its hash alone is kept, beside the code as the log shows it (the log is where it is read: P5).
-pub struct CodeGate {
-    shown: String,
-    hash: [u8; 32],
+/// The tries of a secret that waits (the claim code, the setup key, ESC-977): by source, one a minute and a pause after
+/// five wrong ones; of all sources, a ceiling.
+#[derive(Default)]
+pub struct TryGate {
     /// The tries of each source (its address, the client a declared proxy forwards).
     sources: HashMap<String, Tries>,
-    /// When the wrong codes of the last [`CODE_PAUSE`] came, all sources together.
+    /// When the wrong tries of the last [`CODE_PAUSE`] came, all sources together.
     wrong_all: VecDeque<Instant>,
 }
 
@@ -242,37 +254,23 @@ struct Tries {
     paused_until: Option<Instant>,
 }
 
-impl std::fmt::Debug for CodeGate {
+impl std::fmt::Debug for TryGate {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("CodeGate")
+        f.debug_struct("TryGate")
             .field("sources", &self.sources.len())
             .field("wrong_all", &self.wrong_all.len())
-            .finish_non_exhaustive()
+            .finish()
     }
 }
 
-impl CodeGate {
-    pub fn shown(code: &str) -> Self {
-        CodeGate {
-            shown: code.to_string(),
-            hash: hash(&normalize_code(code).unwrap_or_default()),
-            sources: HashMap::new(),
-            wrong_all: VecDeque::new(),
-        }
-    }
-
-    /// The code, as the log shows it.
-    pub fn code(&self) -> &str {
-        &self.shown
-    }
-
-    /// `presented` tried at `now` by `source`: Ok when it is the code. Another source's tries never refuse it, under
-    /// the ceiling of all sources.
-    pub fn try_at(
+impl TryGate {
+    /// A try of `source` at `now`, `right` asked only when it is read: Ok when it holds. Another source's tries never
+    /// refuse it, under the ceiling of all sources.
+    pub fn try_with(
         &mut self,
         source: &str,
-        presented: &str,
         now: Instant,
+        right: impl FnOnce() -> bool,
     ) -> Result<(), CodeRefusal> {
         while self
             .wrong_all
@@ -305,15 +303,7 @@ impl CodeGate {
             return Err(CodeRefusal::Wait);
         }
         tries.last_try = Some(now);
-        let right = normalize_code(presented).is_some_and(|code| {
-            // Compared without a shortcut: the time says nothing of how much of the code is right.
-            hash(&code)
-                .iter()
-                .zip(self.hash.iter())
-                .fold(0u8, |acc, (a, b)| acc | (a ^ b))
-                == 0
-        });
-        if right {
+        if right() {
             return Ok(());
         }
         tries.wrong += 1;
@@ -323,6 +313,58 @@ impl CodeGate {
         }
         self.wrong_all.push_back(now);
         Err(CodeRefusal::Wrong)
+    }
+}
+
+/// The claim code that waits, and its tries ([`TryGate`]). Its hash alone is kept, beside the code as the log shows it
+/// (the log is where it is read: P5).
+pub struct CodeGate {
+    shown: String,
+    hash: [u8; 32],
+    gate: TryGate,
+}
+
+impl std::fmt::Debug for CodeGate {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("CodeGate")
+            .field("gate", &self.gate)
+            .finish_non_exhaustive()
+    }
+}
+
+impl CodeGate {
+    pub fn shown(code: &str) -> Self {
+        CodeGate {
+            shown: code.to_string(),
+            hash: hash(&normalize_code(code).unwrap_or_default()),
+            gate: TryGate::default(),
+        }
+    }
+
+    /// The code, as the log shows it.
+    pub fn code(&self) -> &str {
+        &self.shown
+    }
+
+    /// `presented` tried at `now` by `source`: Ok when it is the code. Another source's tries never refuse it, under
+    /// the ceiling of all sources.
+    pub fn try_at(
+        &mut self,
+        source: &str,
+        presented: &str,
+        now: Instant,
+    ) -> Result<(), CodeRefusal> {
+        let want = self.hash;
+        self.gate.try_with(source, now, || {
+            normalize_code(presented).is_some_and(|code| {
+                // Compared without a shortcut: the time says nothing of how much of the code is right.
+                hash(&code)
+                    .iter()
+                    .zip(want.iter())
+                    .fold(0u8, |acc, (a, b)| acc | (a ^ b))
+                    == 0
+            })
+        })
     }
 }
 
@@ -578,8 +620,8 @@ mod tests {
                 t0 + Duration::from_millis(i as u64),
             );
         }
-        assert_eq!(gate.sources.len(), CODE_SOURCES);
-        assert!(!gate.sources.contains_key("source 0"));
+        assert_eq!(gate.gate.sources.len(), CODE_SOURCES);
+        assert!(!gate.gate.sources.contains_key("source 0"));
     }
 
     #[test]

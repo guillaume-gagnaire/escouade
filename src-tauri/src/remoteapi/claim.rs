@@ -17,6 +17,13 @@
 //!   second line), the challenge carries the HMAC-SHA-256 of the fingerprint under it (`escouade_cert::proof::claim_mac`):
 //!   the client checks it against the certificate it sees **before** it signs or pins anything.
 //!
+//! - **The setup key** (ESC-977), without `ESCOUADE_OWNER`: the UUID v4 the user posed in `ESCOUADE_SETUP_KEY`
+//!   (`escouade_cert::setup`). The client never sends it: it answers the challenge with the HMAC-SHA-256 under it of
+//!   `escouade/setup/v1`, the address, the kind (`run`), the server's id, the challenge, the fingerprint and the
+//!   computer's key its device proves itself by; checked in constant time, its tries bounded by source as the claim
+//!   code's. The challenge carries the MAC of the fingerprint under it (`setupMac`), which the client checks first.
+//!   `/.well-known/escouade` says `setup` while it waits; forgotten once the server is taken.
+//!
 //! A server taken (a device paired) is never taken again by these ways, its last device revoked
 //! (`devices::TAKEN_FILE`): the owner who lost their computer inscribes another `ESCOUADE_OWNER` and restarts it, the new
 //! key alone takes it again, as on the team server. No new primitive: Ed25519, HMAC-SHA-256, SHA-256 (§ 17).
@@ -388,6 +395,8 @@ pub struct ClaimConfig {
     pub claim_key: Option<[u8; 32]>,
     /// The claim code of this start, without `ESCOUADE_OWNER`.
     pub code: Option<parking_lot::Mutex<CodeGate>>,
+    /// `ESCOUADE_SETUP_KEY` (ESC-977), without `ESCOUADE_OWNER`, and its tries: forgotten once the server is taken.
+    pub setup: parking_lot::Mutex<Option<escouade_cert::setup::SetupGate>>,
 }
 
 impl std::fmt::Debug for ClaimConfig {
@@ -397,6 +406,7 @@ impl std::fmt::Debug for ClaimConfig {
             .field("owner", &self.owner)
             .field("claim_key", &self.claim_key.is_some())
             .field("code", &self.code.is_some())
+            .field("setup", &self.setup.lock().is_some())
             .finish()
     }
 }
