@@ -315,8 +315,8 @@
     if (!plugins.loaded) void plugins.load();
     closed = await api.closedProjects().catch(() => []);
   });
-  /** « Garder le cache chaud » (ESC-981): a group of the plugin Claude Code's manifest, shown in its harness's card while
-   * it is installed and declares it. */
+  /** « Garder le cache chaud » (ESC-981, ESC-982): the group `autowarm` of the manifest of each harness's plugin, shown in
+   * that harness's card while its plugin is installed and declares `caps.warm`. */
   const WARM_GROUP = 'autowarm';
   const warmOf = (engine: EngineId) =>
     app.engines.find((d) => d.id === engine)?.warms

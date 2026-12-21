@@ -2,7 +2,7 @@
   "$schema": "https://escouade.dev/schemas/plugin-1.json",
   "id": "dev.escouade.claude-code",
   "name": "Claude Code",
-  "version": "2.3.0",
+  "version": "2.3.1",
   "description": {
     "fr": "Claude Code comme harness : la conversation, sa vue terminal, les permissions, le plan, le quota et le coût par compte.",
     "en": "Claude Code as a harness: the conversation, its terminal view, permissions, the plan, the quota and the cost per account."
@@ -42,7 +42,15 @@
           "slashCommands": true,
           "terminalView": true,
           "readOnly": true,
-          "warm": true
+          "warm": {
+            "leads": [
+              { "ttl": 3600, "after": 3000 },
+              { "ttl": 300, "after": 210 }
+            ],
+            "minContext": 60000,
+            "compactAt": 0.85,
+            "clean": ["file-history/{copy}", "session-env/{copy}"]
+          }
         },
         "models": [
           { "id": "fable", "label": "Fable", "effort": true },

@@ -36,6 +36,10 @@
 // A thread started with `developerInstructions` (a ticket's protocol) plays the ticket's agent, as the fake
 // `claude` does: <key>.txt written ("Boucle n"), and each turn ends with an ```escouade report; [ok] in the
 // ticket's title meets every criterion at once, otherwise criterion n is met from loop n on.
+// A copy that warms a cache (ESC-982, the core's tests of a harness other than Claude Code that declares `caps.warm`):
+// with `fake-warm-turn` in its CODEX_HOME, a `thread/fork` starts a turn of its own on the copy at once, as a plugin that
+// writes its copy's message would; its usage reads 99 % from the cache (`fake-warm-miss`: none). `fake-warm-ask`: that
+// turn asks to run a command first (declined, nothing runs).
 // FAKE_CODEX_LOG: a file each launch appends to: {"launch": {argv, cwd, pid, codexHome, token}} (token: whether
 // ESCOUADE_MCP_TOKEN was given), then {"in": <message>} for each message it is sent.
 
@@ -302,7 +306,26 @@ async function say(text, phase = 'final_answer', tid = thread, turnId = turn.id)
   item(false, { type: 'agentMessage', id: mid, text, phase }, tid, turnId);
 }
 
+/** The home's marker `name` (`fake-warm-*`) is there. */
+const marked = (name) => !!process.env.CODEX_HOME && fs.existsSync(path.join(process.env.CODEX_HOME, name));
+
+/** The turn a warm-up's copy plays: 99 % of a context of 100,000 read from the cache, or none. */
+let warming = false;
+
 function tokens(tid, n) {
+  if (warming) {
+    const cached = marked('fake-warm-miss') ? 0 : 99_000;
+    const last = {
+      totalTokens: 100_005,
+      inputTokens: 100_000,
+      cachedInputTokens: cached,
+      cacheWriteInputTokens: 0,
+      outputTokens: 5,
+      reasoningOutputTokens: 0,
+    };
+    notify('thread/tokenUsage/updated', { threadId: tid, turnId: turn.id, tokenUsage: { total: last, last, modelContextWindow: 258400 } });
+    return;
+  }
   const total = {
     totalTokens: 1200 * n,
     inputTokens: 1000 * n,
@@ -742,7 +765,13 @@ function handle(msg) {
       thread = id('thr-fork');
       if (process.env.CODEX_HOME) ui.newRollout(process.env.CODEX_HOME, thread, cwd, { forked_from_id: of });
       reply({ thread: threadObject(thread, { forkedFromId: of }) });
-      return notify('thread/started', { thread: threadObject(thread, { forkedFromId: of }) });
+      notify('thread/started', { thread: threadObject(thread, { forkedFromId: of }) });
+      if (marked('fake-warm-turn')) {
+        warming = true;
+        const text = marked('fake-warm-ask') ? 'commande' : '.';
+        setTimeout(() => startTurn({ input: [{ type: 'text', text }] }), 20);
+      }
+      return;
     }
     case 'model/list': {
       // By pages, as the real one may (`nextCursor`): one model a page unless `limit` says more; the hidden ones only

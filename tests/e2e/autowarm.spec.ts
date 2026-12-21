@@ -1,8 +1,9 @@
 import { addProject, closeSettings, expect, openSettingsPage, send, test } from './fixture';
 
-// « Garder le cache chaud » (ESC-981, docs/AUTOWARM.md): the plugin Claude Code of the workspace declares it, so its card
-// in Réglages › Comptes et harness has its three settings, off by default, kept across a restart; an agent of Claude Code
-// has « Ne pas garder chaud » in its menu, which it keeps too. No warm-up runs here: it is off, and the calendar waits
+// « Garder le cache chaud » (ESC-981, ESC-982, docs/AUTOWARM.md): the plugin Claude Code of the workspace declares it
+// (`caps.warm`), so its card in Réglages › Comptes et harness has its three settings, off by default, kept across a
+// restart, and no other harness's card has them; an agent of Claude Code has « Ne pas garder chaud » in its menu once
+// it is on for Claude Code, which it keeps too. No warm-up runs here: it is off, and the calendar waits
 // 50 minutes after a turn (its rules and its launches are tested in the core, on the fake `claude`).
 
 test('the settings of « Garder le cache chaud » are in the card of Claude Code, and an agent can be left out', async ({ app }) => {
@@ -11,10 +12,17 @@ test('the settings of « Garder le cache chaud » are in the card of Claude Code
   await send(page, 'Bonjour');
   await expect(page.getByText('Bonjour, tu as dit : Bonjour')).toBeVisible();
 
+  // Off: nothing to leave out in an agent's menu.
+  await page.locator('aside.side .agent').first().click({ button: 'right' });
+  await expect(page.getByRole('menuitem').first()).toBeVisible();
+  await expect(page.getByRole('menuitem', { name: 'Ne pas garder chaud' })).toHaveCount(0);
+  await page.keyboard.press('Escape');
+
   await page.getByRole('button', { name: 'Réglages (Ctrl+,)' }).click();
   const dialog = page.getByRole('dialog', { name: 'Réglages' });
   await openSettingsPage(dialog, 'Comptes et harness');
   const card = dialog.getByRole('region', { name: 'Claude Code', exact: true });
+  await expect(dialog.getByRole('region', { name: 'Garder le cache chaud' })).toHaveCount(1);
   const group = card.getByRole('region', { name: 'Garder le cache chaud' });
   await expect(group).toContainText('Escouade relit son contexte un peu avant que son cache n’expire');
   const on = group.getByRole('switch', { name: 'Garder le cache chaud' });

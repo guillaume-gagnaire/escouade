@@ -259,15 +259,12 @@ pub fn sync(rt: &Arc<Runtime>, plugins: &super::Plugins) -> Vec<EngineId> {
     for h in BUILTIN_HARNESSES {
         let plugin_on = list.iter().any(|v| v.id == h.plugin && on(v));
         sync_builtin(rt, h, plugin_on);
-        // Whether it warms an agent's cache, as the manifest of the plugin installed says it, read raw (ESC-981): a
-        // plugin of before does not read `warm`, and would start a real copy of the agent.
-        let warm = list.iter().any(|v| {
-            v.id == h.plugin
-                && on(v)
-                && v.manifest
-                    .as_ref()
-                    .is_some_and(|m| declares_warm(&m.contributes))
-        });
+        // What it declares of an agent's warm-ups, as the manifest of the plugin installed says it, read raw (ESC-981,
+        // ESC-982): a plugin of before does not read `warm`, and would start a real copy of the agent.
+        let warm = list
+            .iter()
+            .filter(|v| v.id == h.plugin && on(v))
+            .find_map(|v| warm_decl(&v.manifest.as_ref()?.contributes));
         set_warm_of(rt, h.plugin, warm);
     }
     // The harnesses of Escouade's own plugins keep their place in the registry (above): only the others are described.
@@ -454,36 +451,41 @@ pub fn sync_builtin(rt: &Arc<Runtime>, h: &BuiltinHarness, on: bool) {
     plugged.push((h.plugin, key, e, true));
 }
 
-/// Whether the manifest's `contributes` declare that its harness warms an agent's cache (ESC-981, docs/AUTOWARM.md):
-/// `caps.warm` true, read raw from the manifest (the protocol's `CapsDecl` has not the field). Absent, or anything but
-/// true: no.
-pub fn declares_warm(contributes: &serde_json::Map<String, Value>) -> bool {
+/// What the manifest's `contributes` declare of their harness's warm-ups of an agent's cache (ESC-981, ESC-982,
+/// docs/AUTOWARM.md §6): `caps.warm`, read raw from the manifest (the protocol's `CapsDecl` has not the field) by
+/// `autowarm::Decl::read`. Absent, `true` alone, invalid or of a form this core does not know: None, and no warm-up.
+/// A plugin that declares several harnesses has the first declaration that reads.
+pub fn warm_decl(contributes: &serde_json::Map<String, Value>) -> Option<crate::autowarm::Decl> {
     contributes
         .get("harnesses")
         .and_then(Value::as_array)
         .into_iter()
         .flatten()
-        .any(|h| h["caps"]["warm"] == true)
+        .find_map(|h| crate::autowarm::Decl::read(&h["caps"]["warm"]))
 }
 
-/// The harness of `plugin` on the runtime `rt` warms a cache, or no longer (`declares_warm` of its manifest).
-pub fn set_warm_of(rt: &Arc<Runtime>, plugin: &str, warm: bool) {
+/// The harness of `plugin` on the runtime `rt` warms a cache as `warm` says, or no longer (`warm_decl` of its manifest).
+pub fn set_warm_of(rt: &Arc<Runtime>, plugin: &str, warm: Option<crate::autowarm::Decl>) {
+    let warm = warm.map(Arc::new);
     let key = Arc::as_ptr(rt) as usize;
     for (_, _, e, _) in PLUGGED
         .lock()
         .iter()
         .filter(|(p, k, _, _)| *p == plugin && *k == key)
     {
-        e.warm.store(warm, Ordering::Release);
+        *e.warm.write() = warm.clone();
     }
 }
 
-/// Whether the agents of `engine` may be warmed up (ESC-981): its plugin is on and its manifest declares it does
-/// (`declares_warm`). Never a harness a third party's plugin describes.
+/// What the plugin of `engine` declares of its agents' warm-ups (ESC-981, ESC-982): its plugin is on and its manifest
+/// declares them (`warm_decl`). Never a harness a third party's plugin describes.
+pub fn warm_of(engine: EngineId) -> Option<Arc<crate::autowarm::Decl>> {
+    plugin_of_engine(engine).and_then(plugged)?.warm_decl()
+}
+
+/// Whether the agents of `engine` may be warmed up (`warm_of`).
 pub fn warms(engine: EngineId) -> bool {
-    plugin_of_engine(engine)
-        .and_then(plugged)
-        .is_some_and(ProcessEngine::warms)
+    warm_of(engine).is_some()
 }
 
 /// The harness of the plugin `plugin` the app gives, if it is on.
@@ -665,9 +667,9 @@ pub struct ProcessEngine {
     native: Option<Native>,
     /// What the core writes in the agent's folder before the launch (`with_prepare`).
     prepare: Option<Prepare>,
-    /// Its manifest declares it warms an agent's cache (`declares_warm`, ESC-981), as last synced: a warm-up is asked of it
-    /// alone.
-    warm: AtomicBool,
+    /// What its manifest declares of an agent's warm-ups (`warm_decl`, ESC-981, ESC-982), as last synced: a warm-up is
+    /// asked of it alone.
+    warm: parking_lot::RwLock<Option<Arc<crate::autowarm::Decl>>>,
 }
 
 /// What a harness's launcher runs: the program and its first arguments, if it is a launcher it knows.
@@ -755,7 +757,7 @@ impl ProcessEngine {
             close_grace: decl.close_grace_ms.map(Duration::from_millis),
             native: None,
             prepare: None,
-            warm: AtomicBool::new(false),
+            warm: parking_lot::RwLock::new(None),
             decl,
         }
     }
@@ -832,15 +834,20 @@ impl ProcessEngine {
         self
     }
 
-    /// Whether its manifest declares it warms an agent's cache (`declares_warm`), as last synced.
+    /// Whether its manifest declares it warms an agent's cache (`warm_decl`), as last synced.
     pub fn warms(&self) -> bool {
-        self.warm.load(Ordering::Acquire)
+        self.warm.read().is_some()
     }
 
-    /// As `set_warm_of`, for this harness (the tests).
+    /// What its manifest declares of an agent's warm-ups (`warm_decl`), as last synced.
+    pub fn warm_decl(&self) -> Option<Arc<crate::autowarm::Decl>> {
+        self.warm.read().clone()
+    }
+
+    /// As `set_warm_of`, for this harness (the tests): `caps.warm` as a manifest would say it, read as the core reads it.
     #[cfg(test)]
-    pub fn set_warms(&self, warm: bool) {
-        self.warm.store(warm, Ordering::Release);
+    pub fn set_warm(&self, warm: &Value) {
+        *self.warm.write() = crate::autowarm::Decl::read(warm).map(Arc::new);
     }
 
     /// It is Grok Build, of its own plugin of Escouade's hand (GB-4): its accounts and its terminal view are the core's

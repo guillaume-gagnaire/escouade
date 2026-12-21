@@ -1,9 +1,14 @@
-//! The warm-ups of the cache of Claude Code's agents, run by the core (ESC-981, docs/AUTOWARM.md): the calendar of
-//! `autowarm` read every `TICK` while the app is open, beside the thermometer's clock, and each warm-up due started as a
-//! copy of its agent is (`start_process_in`): the same account, folder, MCP server, variables, fence and Job object, its
-//! harness's plugin told it is a warm-up (`Spawn::warm`). Its harness's every request for a permission or an answer is
-//! refused, its process killed at its first `result`, then only its own `file-history/<id>` and `session-env/<id>` are
-//! removed. Nothing writes the agent's session: its copy is `--fork-session --no-session-persistence`.
+//! The warm-ups of agents' caches, run by the core (ESC-981, ESC-982, docs/AUTOWARM.md §6): the calendar of `autowarm`
+//! read every `TICK` while the app is open, beside the thermometer's clock, for the agents of every harness whose plugin
+//! declares `caps.warm` (`autowarm::Decl`), and each warm-up due started as a copy of its agent is (`start_process_in`):
+//! the same account, folder, MCP server, variables, fence and Job object, from a copy of its whole session
+//! (`Start::Fork`), its harness's plugin told it is a warm-up (`Spawn::warm`) and making the copy and its message.
+//!
+//! What protects stays here, whatever the plugin: its harness's every request for a permission or an answer is refused,
+//! its process killed at the end of its first turn (`turn` or `result`, read in the stream its plugin translates) or when
+//! it runs out of time, then only what its plugin declares its copy leaves is removed, under its account's folder, never
+//! a link, never out of that folder, never what bears the agent's session (`clean_copy`). Nothing writes the agent's
+//! session: only a copy runs.
 //!
 //! What it read is then judged: at least `heat::WARM_READ` of what it sent read from the cache, the agent's `CacheHeat` is
 //! moved to its start (`warmed_up`), without a turn of the agent's; less, the warm-ups of the agent stop until its next
@@ -15,19 +20,19 @@ use crate::autowarm::{self, Candidate, Plan, Quota, Rules};
 use crate::core::Core;
 use crate::engine::{self, Escouade, PermissionAnswer, Process, Spawn, Start};
 use crate::heat;
-use crate::model::{EngineId, FIVE_HOURS, WEEK};
+use crate::model::{FIVE_HOURS, WEEK};
 use crate::{accounts, i18n};
 use anyhow::{anyhow, bail, Result};
 use serde_json::{Map, Value};
 use std::collections::HashMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::mpsc;
 
 /// How often the calendar is read.
 pub const TICK: Duration = Duration::from_secs(20);
-/// The longest a warm-up runs: its first `result` ends it within seconds.
+/// The longest a warm-up runs: the end of its first turn ends it within seconds.
 pub const WITHIN: Duration = Duration::from_secs(180);
 
 /// What a warm-up came to.
@@ -41,8 +46,12 @@ pub struct Outcome {
     pub cost: f64,
     pub tokens: u64,
     pub rows: Vec<(String, u64, u64, u64, f64)>,
-    /// Its first `result` came (else: it ended, or ran out of time).
+    /// Its first turn ended (`turn` or `result`; else: its process ended, or ran out of time).
     pub ended: bool,
+    /// Its harness told its requests one by one (`message`): the end of its turn adds no tokens read.
+    pub by_message: bool,
+    /// What its turn spent by model (`turnModels`), before its `turn`.
+    pub turn_rows: Vec<(String, u64, u64, u64, f64)>,
     /// What its harness asked and was refused.
     pub refused: u32,
     /// It read enough (`heat::read_enough`).
@@ -56,8 +65,14 @@ enum Heard {
     Gone,
 }
 
-/// The items of a frame (`{ "items": [...] }`), read into `out`; what the warm-up must act on, sent on `tx`.
-fn heard(frame: &Value, out: &parking_lot::Mutex<Outcome>, tx: &mpsc::UnboundedSender<Heard>) {
+/// The items of a frame (`{ "items": [...] }`), read into `out`; what the warm-up must act on, sent on `tx`. `model`: the
+/// one its cache was last served by, for a turn told by its tokens alone. Only items of the protocol, whatever the harness.
+fn heard(
+    frame: &Value,
+    model: &str,
+    out: &parking_lot::Mutex<Outcome>,
+    tx: &mpsc::UnboundedSender<Heard>,
+) {
     let Some(items) = frame["items"].as_array() else {
         return;
     };
@@ -73,8 +88,9 @@ fn heard(frame: &Value, out: &parking_lot::Mutex<Outcome>, tx: &mpsc::UnboundedS
             // A request of its own model (not a subagent's): what it read from the cache.
             "message" if item["main"] == true => {
                 let served =
-                    heat::claude_served(item["model"].as_str().unwrap_or(""), &item["usage"]);
+                    heat::message_served(item["model"].as_str().unwrap_or(""), &item["usage"]);
                 let mut o = out.lock();
+                o.by_message = true;
                 o.read += served.read.unwrap_or(0);
                 o.written += served.written.unwrap_or(0);
                 o.fresh += served.fresh;
@@ -85,21 +101,45 @@ fn heard(frame: &Value, out: &parking_lot::Mutex<Outcome>, tx: &mpsc::UnboundedS
                     call: text("call"),
                 });
             }
+            "turnModels" => {
+                let mut o = out.lock();
+                o.turn_rows = rows_of(&item["models"]);
+            }
+            // The end of a turn its harness tells by its tokens (`TurnUsage`): what it read, when no request told it.
+            "turn" => {
+                {
+                    let mut o = out.lock();
+                    let u = &item["usage"];
+                    let n = |k: &str| u[k].as_u64().unwrap_or(0);
+                    let (input, cache, output) = (n("input"), n("cache"), n("output"));
+                    let cost = u["cost"].as_f64().unwrap_or(0.0);
+                    if !o.by_message {
+                        let served = heat::turn_served(model, input, cache);
+                        o.read += served.read.unwrap_or(0);
+                        o.written += served.written.unwrap_or(0);
+                        o.fresh += served.fresh;
+                    }
+                    o.cost += cost;
+                    o.tokens += input + cache + output;
+                    let by_model = std::mem::take(&mut o.turn_rows);
+                    if by_model.is_empty() {
+                        if input + cache + output > 0 || cost > 0.0 {
+                            o.rows.push((model.to_string(), input, cache, output, cost));
+                        }
+                    } else {
+                        o.rows.extend(by_model);
+                    }
+                    o.ended = true;
+                }
+                let _ = tx.send(Heard::End);
+            }
             "result" => {
                 {
                     let mut o = out.lock();
                     o.cost += item["cost"].as_f64().unwrap_or(0.0);
                     o.tokens += item["tokens"].as_u64().unwrap_or(0);
-                    for m in item["models"].as_array().into_iter().flatten() {
-                        let n = |k: &str| m[k].as_u64().unwrap_or(0);
-                        o.rows.push((
-                            m["model"].as_str().unwrap_or_default().to_string(),
-                            n("input"),
-                            n("cache"),
-                            n("output"),
-                            m["cost"].as_f64().unwrap_or(0.0),
-                        ));
-                    }
+                    let rows = rows_of(&item["models"]);
+                    o.rows.extend(rows);
                     o.ended = true;
                 }
                 let _ = tx.send(Heard::End);
@@ -109,7 +149,26 @@ fn heard(frame: &Value, out: &parking_lot::Mutex<Outcome>, tx: &mpsc::UnboundedS
     }
 }
 
-/// Whether `id` names a session of Claude Code's own, and nothing else: a path made of it stays in its folder.
+/// What each model spent, as `Item::Result` and `Item::TurnModels` tell it (`ModelTurn`).
+fn rows_of(models: &Value) -> Vec<(String, u64, u64, u64, f64)> {
+    models
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|m| {
+            let n = |k: &str| m[k].as_u64().unwrap_or(0);
+            (
+                m["model"].as_str().unwrap_or_default().to_string(),
+                n("input"),
+                n("cache"),
+                n("output"),
+                m["cost"].as_f64().unwrap_or(0.0),
+            )
+        })
+        .collect()
+}
+
+/// Whether `id` names a session and nothing else: a path made of it stays in its folder.
 fn session_name(id: &str) -> bool {
     !id.is_empty()
         && id.len() <= 64
@@ -118,18 +177,87 @@ fn session_name(id: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
 }
 
-/// Removes what a copy `session` left in the account's folder `config` though it kept no conversation
-/// (`--no-session-persistence`, docs/AUTOWARM.md §2.2, trial 4): its `file-history/<id>` and `session-env/<id>`, and
-/// nothing else. Never the agent's own (`agent`).
-pub fn clean_copy(config: &Path, session: &str, agent: Option<&str>) -> Vec<std::path::PathBuf> {
+/// How many paths one declared path may name at most.
+const MAX_FOUND: usize = 16;
+
+/// Whether `p` is a link (a symbolic link, a junction), or not there.
+fn link_or_gone(p: &Path) -> bool {
+    std::fs::symlink_metadata(p).map_or(true, |m| m.file_type().is_symlink())
+}
+
+/// Removes what the copy `session` left in its account's folder `config`, as its plugin declares it (`Decl::clean`,
+/// `{copy}` its session): what it names and nothing else, safe against a plugin that would name anything.
+/// - A declared path that is not relative, by plain segments, `{copy}` in its last (`autowarm::clean_path_ok`): none.
+/// - A session that is no plain name, or that is the agent's own or holds it: nothing at all.
+/// - On disk: the folder itself, any segment on the way and what is named are no link (a symbolic link, a junction),
+///   each segment on the way a folder; what is named, resolved, stays in the folder and is not it; what bears the
+///   agent's session (`agent`) is never removed; 16 names a path at most.
+pub fn clean_copy(
+    config: &Path,
+    declared: &[String],
+    session: &str,
+    agent: Option<&str>,
+) -> Vec<PathBuf> {
     let mut gone = Vec::new();
-    if !session_name(session) || agent == Some(session) {
+    let agent = agent.filter(|a| !a.is_empty());
+    if !session_name(session) || agent.is_some_and(|a| session.contains(a) || a.contains(session)) {
         return gone;
     }
-    for dir in ["file-history", "session-env"] {
-        let p = config.join(dir).join(session);
-        if p.is_dir() && std::fs::remove_dir_all(&p).is_ok() {
-            gone.push(p);
+    if link_or_gone(config) {
+        return gone;
+    }
+    let Ok(root) = config.canonicalize() else {
+        return gone;
+    };
+    for pattern in declared.iter().filter(|p| autowarm::clean_path_ok(p)) {
+        let named = pattern.replacen(autowarm::COPY, session, 1);
+        let segments: Vec<&str> = named.split('/').collect();
+        let last = segments.len() - 1;
+        let mut found = vec![root.clone()];
+        for (i, seg) in segments.iter().enumerate() {
+            let mut next = Vec::new();
+            for dir in &found {
+                if seg.contains('*') {
+                    for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+                        let name = e.file_name();
+                        if let Some(name) = name.to_str() {
+                            if autowarm::segment_matches(seg, name) {
+                                next.push(dir.join(name));
+                            }
+                        }
+                    }
+                } else {
+                    next.push(dir.join(seg));
+                }
+            }
+            next.retain(|p| {
+                std::fs::symlink_metadata(p)
+                    .is_ok_and(|m| !m.file_type().is_symlink() && (i == last || m.is_dir()))
+            });
+            next.truncate(MAX_FOUND);
+            found = next;
+        }
+        for p in found {
+            let Ok(rel) = p.strip_prefix(&root) else {
+                continue;
+            };
+            if agent.is_some_and(|a| rel.to_string_lossy().contains(a)) {
+                continue;
+            }
+            let Ok(real) = p.canonicalize() else {
+                continue;
+            };
+            if !real.starts_with(&root) || real == root || link_or_gone(&p) {
+                continue;
+            }
+            let removed = if p.is_dir() {
+                std::fs::remove_dir_all(&p)
+            } else {
+                std::fs::remove_file(&p)
+            };
+            if removed.is_ok() {
+                gone.push(p);
+            }
         }
     }
     gone
@@ -159,12 +287,16 @@ impl Core {
         })
     }
 
-    /// The settings of the plugin claude: for every project, then for `project`.
-    fn autowarm_settings(&self, project: Option<&str>) -> Map<String, Value> {
-        match self
-            .plugin_runtime
-            .settings_of(crate::plugins::builtin::CLAUDE, project)
-        {
+    /// The settings of the plugin of the harness `engine` (its group `autowarm`): for every project, then for `project`.
+    fn autowarm_settings(
+        &self,
+        engine: crate::model::EngineId,
+        project: Option<&str>,
+    ) -> Map<String, Value> {
+        let Some(plugin) = crate::plugins::harness::plugin_of_engine(engine) else {
+            return Map::new();
+        };
+        match self.plugin_runtime.settings_of(plugin, project) {
             Value::Object(m) => m,
             _ => Map::new(),
         }
@@ -172,8 +304,6 @@ impl Core {
 
     /// What the calendar says of each agent at `now` (ms): its id and its plan. Read without starting anything.
     pub(crate) fn autowarm_plans(&self, now: i64) -> Vec<(String, Plan)> {
-        let declared = crate::plugins::harness::warms(EngineId::CLAUDE);
-        let rules = Rules::of(&self.autowarm_settings(None));
         let day = heat::day_of(now);
         let paused = self.autopilot_pause().is_some();
         let usage = self.usage.lock().clone();
@@ -183,20 +313,27 @@ impl Core {
             .iter()
             .map(|(id, h)| (id.clone(), h.clone()))
             .collect();
-        // Each project's switch, read once, no agent held.
-        let mut on: HashMap<String, bool> = HashMap::new();
+        // Each harness's declaration and rules, and each project's switch for it, read once, no agent held.
+        type Of = (Option<Arc<autowarm::Decl>>, Rules);
+        let mut harnesses: HashMap<crate::model::EngineId, Of> = HashMap::new();
+        let mut on: HashMap<(crate::model::EngineId, String), bool> = HashMap::new();
         let mut plans = Vec::new();
         for (id, h) in agents {
             let (project, engine) = {
                 let rt = h.lock();
                 (rt.meta.project_id.clone(), rt.meta.engine)
             };
-            if engine != EngineId::CLAUDE {
-                continue;
-            }
+            let (decl, rules) = harnesses
+                .entry(engine)
+                .or_insert_with(|| {
+                    let decl = crate::plugins::harness::warm_of(engine);
+                    let rules = Rules::of(&self.autowarm_settings(engine, None));
+                    (decl, rules)
+                })
+                .clone();
             let here = *on
-                .entry(project.clone())
-                .or_insert_with(|| rules.on_in(&self.autowarm_settings(Some(&project))));
+                .entry((engine, project.clone()))
+                .or_insert_with(|| rules.on_in(&self.autowarm_settings(engine, Some(&project))));
             let rt = h.lock();
             let m = &rt.meta;
             let read = usage.account(&m.account);
@@ -207,8 +344,7 @@ impl Core {
             };
             let c = Candidate {
                 account: &m.account,
-                claude: true,
-                declared,
+                decl: decl.as_deref(),
                 on: here,
                 excluded: m.no_warm,
                 status: m.status,
@@ -267,8 +403,8 @@ impl Core {
         let session = session
             .filter(|s| !s.is_empty())
             .ok_or_else(|| anyhow!("no session to copy"))?;
-        if engine_id != EngineId::CLAUDE || !engine::written(engine_id) {
-            bail!("not an agent of Claude Code");
+        if !engine::written(engine_id) || crate::plugins::harness::warm_of(engine_id).is_none() {
+            bail!("its harness's plugin declares no warm-up");
         }
         self.check_harness_in(engine_id, &project_id)?;
         // A harness, a mode, a model or an effort the policies refuse now: the agent itself would not start.
@@ -393,9 +529,11 @@ impl Core {
     pub(crate) async fn warm_cache(self: &Arc<Self>, id: &str) -> Result<Outcome> {
         let h = self.agent(id)?;
         // Read again: it may have started a turn, or been stopped, since the calendar was read.
-        let (ttl, agent_session) = {
+        let (ttl, agent_session, model, decl) = {
             let rt = h.lock();
             let m = &rt.meta;
+            let decl = crate::plugins::harness::warm_of(m.engine)
+                .ok_or_else(|| anyhow!("its harness's plugin declares no warm-up"))?;
             if !matches!(
                 m.status,
                 crate::model::AgentStatus::Done
@@ -406,13 +544,19 @@ impl Core {
             {
                 bail!("no longer at rest");
             }
-            (
-                m.heat
-                    .as_ref()
-                    .and_then(|h| h.ttl)
-                    .unwrap_or(heat::ONE_HOUR),
-                m.session_id.clone(),
-            )
+            let ttl = m
+                .heat
+                .as_ref()
+                .and_then(|h| h.ttl)
+                .or(decl.ttl)
+                .ok_or_else(|| anyhow!("the life of its cache is not known"))?;
+            let model = m
+                .heat
+                .as_ref()
+                .map(|h| h.model.clone())
+                .filter(|s| !s.is_empty())
+                .unwrap_or_else(|| m.model.clone());
+            (ttl, m.session_id.clone(), model, decl)
         };
         let (spawn, given) = self.warm_cache_spawn(&h, id).await?;
         let account = spawn.account.clone();
@@ -423,7 +567,7 @@ impl Core {
         let (o1, t1, t2) = (out.clone(), tx.clone(), tx);
         let spawned = engine.spawn(
             spawn,
-            Box::new(move |frame| heard(&frame, &o1, &t1)),
+            Box::new(move |frame| heard(&frame, &model, &o1, &t1)),
             Box::new(move |_, _| {
                 let _ = t2.send(Heard::Gone);
             }),
@@ -456,7 +600,7 @@ impl Core {
             }
         })
         .await;
-        // Killed at its first `result`, or when it ran out of time.
+        // Killed at the end of its first turn, or when it ran out of time.
         proc.close_input();
         proc.kill();
         let _ = proc.wait_gone(Duration::from_secs(10)).await;
@@ -468,7 +612,7 @@ impl Core {
             let settings = self.settings.read().clone();
             if let Some(a) = accounts::find(&settings, &account) {
                 let config = accounts::config_dir(a, &settings);
-                clean_copy(&config, copy, agent_session.as_deref());
+                clean_copy(&config, &decl.clean, copy, agent_session.as_deref());
             }
         }
         outcome.ok =
@@ -500,14 +644,16 @@ impl Core {
         if ran {
             self.autowarm.went(account, &day, o.ok);
         }
-        let hours = Rules::of(&self.autowarm_settings(None)).hours;
         let Ok(h) = self.agent(id) else { return };
+        let engine = h.lock().meta.engine;
+        let hours = Rules::of(&self.autowarm_settings(engine, None)).hours;
+        let max = crate::plugins::harness::warm_of(engine).map_or(0, |d| d.max_warms(hours, ttl));
         let mut fx = Effects::default();
         let (pid, name, view) = {
             let mut rt = h.lock();
             if let Some(heat) = rt.meta.heat.as_mut() {
                 if o.ok {
-                    heat.warmed_up(start, autowarm::max_warms(hours, ttl));
+                    heat.warmed_up(start, max);
                 } else if ran {
                     heat.warm_stopped = true;
                 }

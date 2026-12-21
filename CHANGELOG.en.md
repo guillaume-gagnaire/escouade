@@ -6,6 +6,8 @@ To write an entry: one or two short sentences, for a human reader. What they can
 
 ## [Unreleased]
 
+- Keeping the cache warm: each harness’s plugin says whether it can and how; the settings are in that harness’s card, and “Don’t keep warm” only shows in an agent’s menu when it is on for it. Codex does not offer it: a copy of its conversation does not read the agent’s cache.
+
 ## [2.3.0-beta.29] — 2026-12-21
 
 - Escouade can keep the cache of resting Claude Code agents warm: a little before it expires, it reads their context again in a throwaway copy of the conversation, and their next message costs far less. Off by default, it is turned on in Settings › Accounts and harnesses › Claude Code, with a duration and a quota ceiling; the thermometer says when the agent was warmed up.

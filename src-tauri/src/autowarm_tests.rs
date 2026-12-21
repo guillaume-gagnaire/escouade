@@ -19,11 +19,29 @@ fn heat(ttl: u64) -> CacheHeat {
     }
 }
 
+/// What the plugin claude declares (its manifest, `caps.warm`): what the core coded before ESC-982.
+pub(crate) fn claude_like() -> Value {
+    json!({
+        "leads": [{ "ttl": 3600, "after": 3000 }, { "ttl": 300, "after": 210 }],
+        "minContext": 60000,
+        "compactAt": 0.85,
+        "clean": ["file-history/{copy}", "session-env/{copy}"]
+    })
+}
+
+fn decl() -> &'static Decl {
+    static D: std::sync::OnceLock<Decl> = std::sync::OnceLock::new();
+    D.get_or_init(|| Decl::read(&claude_like()).unwrap())
+}
+
+fn max_warms(hours: u32, ttl: u64) -> u32 {
+    decl().max_warms(hours, ttl)
+}
+
 fn agent<'a>(h: &'a CacheHeat) -> Candidate<'a> {
     Candidate {
         account: "acc",
-        claude: true,
-        declared: true,
+        decl: Some(decl()),
         on: true,
         excluded: false,
         status: AgentStatus::Done,
@@ -158,14 +176,7 @@ fn only_the_agents_it_aims_at() {
     let cases: Vec<(Candidate, Why)> = vec![
         (
             Candidate {
-                claude: false,
-                ..base.clone()
-            },
-            Why::Harness,
-        ),
-        (
-            Candidate {
-                declared: false,
+                decl: None,
                 ..base.clone()
             },
             Why::NotDeclared,
@@ -241,9 +252,9 @@ fn a_cache_broken_expired_or_untold_is_not_warmed() {
 #[test]
 fn a_context_too_small_or_near_its_window_is_not_warmed() {
     let mut h = heat(ONE_HOUR);
-    h.context = MIN_CONTEXT - 1;
+    h.context = decl().min_context - 1;
     assert_eq!(at(&agent(&h), T0), Plan::No(Why::Small));
-    h.context = MIN_CONTEXT;
+    h.context = decl().min_context;
     assert_eq!(at(&agent(&h), T0), Plan::At(T0 + 50 * MIN));
     h.context = 170_000;
     assert_eq!(at(&agent(&h), T0), Plan::No(Why::Full));
@@ -350,4 +361,179 @@ fn after_a_restart_a_warm_cache_has_its_calendar_and_an_expired_one_is_not_caugh
     let old: CacheHeat =
         serde_json::from_value(json!({ "at": T0, "ttl": 3600, "context": 120000 })).unwrap();
     assert_eq!(at(&agent(&old), T0), Plan::At(T0 + 50 * MIN));
+}
+
+#[test]
+fn a_declaration_absent_true_alone_or_of_an_unknown_form_is_none() {
+    // What the plugin claude declares reads whole.
+    let d = Decl::read(&claude_like()).unwrap();
+    assert_eq!(d.leads, vec![(3600, 50 * MIN), (300, 3 * MIN + 30_000)]);
+    assert_eq!((d.min_context, d.compact_at), (60_000, 0.85));
+    assert_eq!((d.ttl, d.max_age), (None, None));
+    assert_eq!(d.clean, ["file-history/{copy}", "session-env/{copy}"]);
+    let with = |k: &str, v: Value| {
+        let mut x = claude_like();
+        x[k] = v;
+        Decl::read(&x)
+    };
+    let without = |k: &str| {
+        let mut x = claude_like();
+        x.as_object_mut().unwrap().remove(k);
+        Decl::read(&x)
+    };
+    // The form of ESC-981, and anything that is no object.
+    for v in [
+        json!(true),
+        json!("true"),
+        json!(1),
+        json!(null),
+        json!([]),
+        json!({}),
+    ] {
+        assert_eq!(Decl::read(&v), None, "{v}");
+    }
+    // Incomplete.
+    for k in ["leads", "minContext", "compactAt"] {
+        assert_eq!(without(k), None, "{k}");
+    }
+    // A key this core does not know: a form of later, which it does not run.
+    assert_eq!(with("cleanUnder", json!("anywhere")), None);
+    // Out of what makes sense.
+    for (k, v) in [
+        ("leads", json!([])),
+        ("leads", json!([{ "ttl": 300 }])),
+        ("leads", json!([{ "ttl": 300, "after": 300 }])),
+        ("leads", json!([{ "ttl": 300, "after": 0 }])),
+        ("leads", json!([{ "ttl": 300, "after": 210, "x": 1 }])),
+        (
+            "leads",
+            json!([{ "ttl": 300, "after": 210 }, { "ttl": 300, "after": 200 }]),
+        ),
+        ("leads", json!([{ "ttl": "300", "after": 210 }])),
+        ("minContext", json!(-1)),
+        ("minContext", json!("60000")),
+        ("compactAt", json!(0)),
+        ("compactAt", json!(1.5)),
+        ("ttl", json!(0)),
+        ("maxAge", json!("1h")),
+        ("clean", json!("file-history/{copy}")),
+        ("clean", json!([1])),
+    ] {
+        assert_eq!(with(k, v.clone()), None, "{k}: {v}");
+    }
+    // Optional, and read when given.
+    assert_eq!(with("ttl", json!(1800)).unwrap().ttl, Some(1800));
+    assert_eq!(with("maxAge", json!(3600)).unwrap().max_age, Some(3600));
+    assert!(with("clean", json!([])).unwrap().clean.is_empty());
+    assert!(without("clean").unwrap().clean.is_empty());
+}
+
+#[test]
+fn a_path_to_clean_stays_in_the_accounts_folder_and_names_the_copy() {
+    for ok in [
+        "file-history/{copy}",
+        "session-env/{copy}",
+        "{copy}.jsonl",
+        "sessions/*/*/*/rollout-*-{copy}.jsonl",
+        "a_b-c.d/{copy}",
+        "*/{copy}",
+    ] {
+        assert!(clean_path_ok(ok), "{ok}");
+    }
+    for refused in [
+        "",
+        // Absolute, on any system.
+        "/etc/{copy}",
+        "C:/Users/{copy}",
+        "C:\\Users\\{copy}",
+        "\\\\server\\share\\{copy}",
+        "~/{copy}",
+        // Out of its folder, or a hidden name.
+        "../{copy}",
+        "a/../{copy}",
+        "./{copy}",
+        "..",
+        ".ssh/{copy}",
+        // Without the copy, or with it elsewhere than at the end, or twice.
+        "file-history/*",
+        "file-history",
+        "{copy}/x",
+        "{copy}-{copy}",
+        // Any depth.
+        "a/**/{copy}",
+        "**/{copy}",
+        // Another token, a separator of its own, an empty segment.
+        "{agent}/{copy}",
+        "a//{copy}",
+        "a/{copy}/",
+        "a b/{copy}",
+        "a:b/{copy}",
+    ] {
+        assert!(!clean_path_ok(refused), "{refused}");
+    }
+    assert!(!clean_path_ok(&"a/".repeat(8).add_copy()));
+    assert!(segment_matches(
+        "rollout-*-c1.jsonl",
+        "rollout-2026-12-21T10-00-00-c1.jsonl"
+    ));
+    assert!(segment_matches("a*", "a"));
+    assert!(!segment_matches(
+        "rollout-*-c1.jsonl",
+        "rollout-c1.jsonl.bak"
+    ));
+    assert!(!segment_matches("x*y*z", "xzy"));
+    assert!(segment_matches("c1", "c1") && !segment_matches("c1", "c12"));
+}
+
+trait AddCopy {
+    fn add_copy(&self) -> String;
+}
+impl AddCopy for String {
+    fn add_copy(&self) -> String {
+        format!("{self}{COPY}")
+    }
+}
+
+#[test]
+fn the_life_and_the_ceiling_a_plugin_declares() {
+    // A harness whose stream does not tell the life of its cache: the one declared.
+    let mut x = claude_like();
+    x["ttl"] = json!(1800);
+    x["leads"] = json!([{ "ttl": 1800, "after": 1500 }]);
+    x["maxAge"] = json!(3600);
+    let d = Decl::read(&x).unwrap();
+    let mut h = heat(0);
+    h.ttl = None;
+    let c = Candidate {
+        decl: Some(&d),
+        ..agent(&h)
+    };
+    assert_eq!(at(&c, T0), Plan::At(T0 + 25 * MIN));
+    // Its ceiling of an hour from the agent's last request: a second warm-up would start past it.
+    assert_eq!(d.max_warms(4, 1800), 2);
+    let mut h2 = h.clone();
+    h2.warmed_up(T0 + 25 * MIN, 2);
+    h2.warmed_up(T0 + 50 * MIN, 2);
+    let c = Candidate {
+        decl: Some(&d),
+        ..agent(&h2)
+    };
+    assert_eq!(at(&c, T0 + 51 * MIN), Plan::No(Why::Over));
+    // A life no lead is declared for: not warmed.
+    let short = heat(60);
+    let c = Candidate {
+        decl: Some(&d),
+        ..agent(&short)
+    };
+    assert_eq!(at(&c, T0), Plan::No(Why::Cold));
+    // Its own share of its window, where its harness compacts.
+    let mut y = claude_like();
+    y["compactAt"] = json!(0.5);
+    let half = Decl::read(&y).unwrap();
+    let h = heat(ONE_HOUR);
+    let c = Candidate {
+        decl: Some(&half),
+        ..agent(&h)
+    };
+    assert_eq!(at(&c, T0), Plan::No(Why::Full));
 }

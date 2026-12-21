@@ -1363,4 +1363,30 @@ describe('« Garder le cache chaud » in the card of Claude Code (ESC-981)', () 
     expect(within(group).getByLabelText('Until the quota reaches')).toBeInTheDocument();
     setLang('fr');
   });
+
+  it('is in the card of any harness whose plugin declares it, with that plugin’s own settings (ESC-982)', async () => {
+    // A plugin of Codex that would declare it, its group `autowarm` as the plugin Claude Code's.
+    const own = FIRST_HAND.claude.contributes as Record<string, unknown[]>;
+    const group = (own.groups as { id: string }[]).find((g) => g.id === 'autowarm')!;
+    const keys = new Set(['autowarm.on', 'autowarm.hours', 'autowarm.quota']);
+    const settings = (own.settings as { key: string }[]).filter((s) => keys.has(s.key));
+    const codex = installedPlugin({
+      ...FIRST_HAND.codex,
+      contributes: { ...FIRST_HAND.codex.contributes, groups: [group], settings },
+    } as typeof FIRST_HAND.codex);
+    app.engines = [CLAUDE_ENGINE, { ...BARE_ENGINE, warms: true }];
+    const b = backend({
+      plugins_list: () => [installedPlugin(FIRST_HAND.claude), codex],
+      plugin_set_setting: () => codex,
+      plugin_secrets: () => [],
+    });
+    await plugins.load();
+    render(SettingsModal, { page: 'accounts' });
+    // In its card alone: Claude Code's plugin does not declare it here.
+    expect(screen.getAllByTestId('autowarm')).toHaveLength(1);
+    const card = screen.getByRole('region', { name: BARE_ENGINE.name });
+    const warm = within(card).getByRole('region', { name: 'Garder le cache chaud' });
+    await userEvent.click(within(warm).getByRole('switch', { name: 'Garder le cache chaud' }));
+    expect(b.called('plugin_set_setting').at(-1)!.args).toMatchObject({ id: 'dev.escouade.codex', key: 'autowarm.on', value: true });
+  });
 });

@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.3.1
+
+- `caps.warm` is no longer `true` but what Escouade needs to warm its agents’ cache, read by the core instead of coded there: the leads (50 min for a cache of an hour, 3 min 30 for one of 5 minutes), the least context worth it (60,000 tokens), the share of the window where Claude Code compacts (85 %) and what a copy leaves under its account’s folder (`file-history/{copy}`, `session-env/{copy}`). The warm-up itself does not change. Escouade 2.3 reads only this form; the form `true` of 2.3.0 warms nothing (ESC-982).
+
 ## 2.3.0
 
 - A warm-up of an agent's cache (`caps.warm` in its manifest, docs/AUTOWARM.md): asked by `warm` in the raw parameters of `engine/launch` (the published protocol has not the field), from a copy of the agent's whole session. The agent's arguments as they are, plus `--fork-session --no-session-persistence --max-turns 1`, the message « . », a `PreToolUse` hook of `initialize` on every tool answered `deny`, and every `can_use_tool` refused without a card: nothing is written to any session and no tool runs. Any other start is refused. « Garder le cache chaud » / “Keep the cache warm”, « Pendant au plus » (4 h, 1 to 12) and « Jusqu’à ce que le quota atteigne » (80 %) in its settings, and the same switch by project; Escouade 2.3 reads them, an older one ignores them (ESC-981).

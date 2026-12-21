@@ -24,6 +24,9 @@ import {
   ticket,
 } from '../test/ipc';
 import ContextMenu from './ContextMenu.svelte';
+import { plugins } from '../lib/plugins-view.svelte';
+import { HARNESS_PLUGINS } from '../lib/installed';
+import { firstHandPlugins } from '../test/plugins';
 import Sidebar from './Sidebar.svelte';
 import DeleteAgentModal from './modals/DeleteAgentModal.svelte';
 import { getByTip } from '../test/tip';
@@ -1826,7 +1829,18 @@ describe('Sidebar « Vue <harness> » (ESC-34)', () => {
   });
 });
 
-describe('Sidebar « Ne pas garder chaud » (ESC-981)', () => {
+describe('Sidebar « Ne pas garder chaud » (ESC-981, ESC-982)', () => {
+  /** The plugin of `engine`'s harness installed, « Garder le cache chaud » set as `settings` say, `project` for one project. */
+  const warmSet = (engine: 'claude' | 'codex', settings: Record<string, unknown>, project?: Record<string, unknown>) => {
+    plugins.list = firstHandPlugins().map((p) =>
+      p.id === HARNESS_PLUGINS[engine]
+        ? { ...p, choices: { ...p.choices, settings, projectSettings: project ? { p1: project } : undefined } }
+        : p,
+    );
+  };
+  afterEach(() => {
+    plugins.list = [];
+  });
   const menuOf = async (name: RegExp) => {
     await fireEvent.contextMenu(screen.getByRole('button', { name }));
     return menu.open!.items.map((i) => i.label);
@@ -1839,6 +1853,7 @@ describe('Sidebar « Ne pas garder chaud » (ESC-981)', () => {
   it('keeps a Claude Code agent’s cache cold, then warm again as the settings say', async () => {
     resetApp({ agents: [agent()] });
     app.engines = [WARMS];
+    warmSet('claude', { 'autowarm.on': true });
     const backend = fakeBackend();
     render(Sidebar, { project: project() });
     expect(await menuOf(/refacto-auth/)).toContain('Ne pas garder chaud');
@@ -1849,6 +1864,7 @@ describe('Sidebar « Ne pas garder chaud » (ESC-981)', () => {
   it('offers it back once refused, and never to another harness’s agent', async () => {
     resetApp({ agents: [agent({ noWarm: true })] });
     app.engines = [WARMS];
+    warmSet('claude', { 'autowarm.on': true });
     const backend = fakeBackend();
     const { unmount } = render(Sidebar, { project: project() });
     const labels = await menuOf(/refacto-auth/);
@@ -1870,6 +1886,40 @@ describe('Sidebar « Ne pas garder chaud » (ESC-981)', () => {
     render(Sidebar, { project: project() });
     const older = await menuOf(/refacto-auth/);
     expect(older.filter((l) => l.includes('chaud'))).toEqual([]);
+  });
+
+  it('is offered only while « Garder le cache chaud » is on for its harness in its project', async () => {
+    const menuFor = async (settings: Record<string, unknown>, here?: Record<string, unknown>) => {
+      resetApp({ agents: [agent()] });
+      app.engines = [WARMS];
+      warmSet('claude', settings, here);
+      fakeBackend();
+      const r = render(Sidebar, { project: project() });
+      const labels = await menuOf(/refacto-auth/);
+      r.unmount();
+      return labels.filter((l) => l.includes('chaud'));
+    };
+    // Off by default, and off: not offered.
+    expect(await menuFor({})).toEqual([]);
+    expect(await menuFor({ 'autowarm.on': false })).toEqual([]);
+    // On for every project, but off for this one; off for all, on for this one.
+    expect(await menuFor({ 'autowarm.on': true }, { 'autowarm.project.on': 'off' })).toEqual([]);
+    expect(await menuFor({ 'autowarm.on': false }, { 'autowarm.project.on': 'on' })).toEqual(['Ne pas garder chaud']);
+    expect(await menuFor({ 'autowarm.on': true }, { 'autowarm.project.on': 'inherit' })).toEqual(['Ne pas garder chaud']);
+  });
+
+  it('is offered for any harness whose plugin declares it, as its own plugin’s settings say', async () => {
+    resetApp({ agents: [agent({ engine: 'codex' })] });
+    app.engines = [WARMS, { ...BARE_ENGINE, id: 'codex', warms: true }];
+    // On for Claude Code alone: not for this agent of Codex.
+    warmSet('claude', { 'autowarm.on': true });
+    fakeBackend();
+    const r = render(Sidebar, { project: project() });
+    expect((await menuOf(/refacto-auth/)).filter((l) => l.includes('chaud'))).toEqual([]);
+    r.unmount();
+    warmSet('codex', { 'autowarm.on': true });
+    render(Sidebar, { project: project() });
+    expect(await menuOf(/refacto-auth/)).toContain('Ne pas garder chaud');
   });
 });
 

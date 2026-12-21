@@ -193,6 +193,12 @@ pub fn claude_served(model: &str, u: &Value) -> Served {
     }
 }
 
+/// What a request told by an `Item::Message` did with the cache, its `usage` as the API tells it (ESC-982: what any
+/// harness that tells its requests one by one gives; Claude Code's today).
+pub fn message_served(model: &str, u: &Value) -> Served {
+    claude_served(model, u)
+}
+
 /// What a turn told by its tokens (`TurnUsage`) did with the cache: read and written apart only for OpenAI, whose
 /// writes do not exist (what is cached was read).
 pub fn turn_served(model: &str, fresh: u64, cache: u64) -> Served {

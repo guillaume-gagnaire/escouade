@@ -240,7 +240,16 @@ fn the_agents_own_launch_after_a_warm_up_has_its_hook_again() {
 #[test]
 fn its_manifest_declares_it_warms_and_its_settings() {
     let m: Value = serde_json::from_str(crate::MANIFEST).unwrap();
-    assert_eq!(m["contributes"]["harnesses"][0]["caps"]["warm"], true);
+    // What the core read in its own code before ESC-982, now declared (docs/PLUGINS.md §2.2).
+    assert_eq!(
+        m["contributes"]["harnesses"][0]["caps"]["warm"],
+        json!({
+            "leads": [{ "ttl": 3600, "after": 3000 }, { "ttl": 300, "after": 210 }],
+            "minContext": 60000,
+            "compactAt": 0.85,
+            "clean": ["file-history/{copy}", "session-env/{copy}"]
+        })
+    );
     let settings = m["contributes"]["settings"].as_array().unwrap();
     let get = |k: &str| settings.iter().find(|s| s["key"] == k).unwrap().clone();
     assert_eq!(get("autowarm.on")["default"], false);

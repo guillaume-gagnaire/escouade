@@ -145,7 +145,7 @@ export default {
       /** `{engine}`: the agent's harness. */
       toTerminal: 'Vue {engine}',
       toRich: 'Vue Escouade',
-      /** ESC-981: an agent of Claude Code, its cache kept warm while Réglages say so. */
+      /** ESC-981, ESC-982: an agent of a harness whose plugin declares `caps.warm`, its cache kept warm while Réglages say so. */
       noWarm: 'Ne pas garder chaud',
       warmAgain: 'Garder chaud comme les réglages le disent',
       remoteOff: 'Désactiver le remote control',

@@ -6,6 +6,8 @@ Pour écrire une entrée : une ou deux phrases courtes, pour un lecteur humain. 
 
 ## [Non publié]
 
+- Garder le cache chaud : le plugin de chaque harness dit s’il sait le faire et comment ; les réglages sont dans la carte de ce harness, et « Ne pas garder chaud » n’apparaît dans le menu d’un agent que si c’est allumé pour lui. Codex ne le propose pas : une copie de sa conversation ne relit pas le cache de l’agent.
+
 ## [2.3.0-beta.29] — 2026-12-21
 
 - Escouade peut garder chaud le cache des agents Claude Code au repos : un peu avant qu’il expire, il relit leur contexte dans une copie jetable de la conversation, et leur prochain message coûte bien moins. Éteint par défaut, il s’allume dans Réglages › Comptes et harness › Claude Code, avec une durée et un plafond de quota ; le thermomètre dit quand l’agent a été réchauffé.

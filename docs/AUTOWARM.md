@@ -1,8 +1,10 @@
-# Garder chaud le cache des agents Claude Code : l'étude (ESC-980), puis la livraison (ESC-981)
+# Garder chaud le cache des agents : l'étude (ESC-980), la livraison pour Claude Code (ESC-981), puis le contrat de tout harness et l'étude de Codex (ESC-982)
 
 Étude du 2026-12-21 sur Claude Code 2.1.353, demandée ainsi : « Crée un plugin autowarm pour Claude Code, pour garder le cache chaud automatiquement (étudie la meilleure façon de le configurer). »
 
 **Conclusion en bref.** Le mécanisme marche, et il est mesuré : une copie jetable de la conversation (`claude --resume <session> --fork-session`) relit tout le contexte de l'agent depuis le cache (49 134 tokens lus, 333 écrits), et la session de l'agent reste intacte au bit près. **Un plugin seul ne peut pas le faire** : les faits ne donnent ni la session, ni le dossier, ni le compte, ni l'état du cache, et `proc/spawn` ne peut pas rejouer le lancement de l'agent (son compte, son serveur MCP, ses variables). Il faut toucher au plugin de harness `claude` et au cœur. La 2.3.0 étant figée, l'étude s'arrêtait là ; l'utilisateur l'a fait entrer dans la 2.3 (« Nan fais le sur la 2.3 », 2026-12-21) : **ESC-981 l'a livré**, ce que dit le §6, avec ses essais au §7.
+
+**ESC-982** (même jour, « Fais maintenant pour codex et rend tout ça pilotable par le plugin, et pas spécifique a Claude ») : le cœur ne connaît plus Claude. Ce qui dépend du harness vient de la déclaration `caps.warm` de son plugin (§6.1), le plugin claude 2.3.1 déclare ce que le cœur codait en dur, et **Codex ne déclare rien** : une copie d'un fil de Codex ne réchauffe pas le cache du fil qu'elle copie, mesuré sur un vrai compte (§8).
 
 ## 1. Le problème
 
@@ -123,20 +125,40 @@ Le thermomètre (`crates/escouade-model/src/heat.rs`, `src/lib/heat.svelte.ts`) 
 
 **Retenu : le cœur et le plugin `claude`**, derrière un réglage éteint par défaut.
 
-## 6. Ce qui est livré (ESC-981, 2.3)
+## 6. Ce qui est livré (ESC-981, puis ESC-982, 2.3)
 
-Prévu pour la 2.4, entré dans la 2.3 à la demande de l'utilisateur. Le protocole n'est pas republié : le plugin lit le champ brut.
+Prévu pour la 2.4, entré dans la 2.3 à la demande de l'utilisateur. Le protocole n'est pas republié : le plugin lit les champs bruts, et le cœur lit la déclaration brute dans le manifeste.
 
-1. **Protocole** : `LaunchParams.warm` (un booléen, absent quand faux), demandé seulement au plugin dont le manifeste déclare `caps.warm`. Le cœur lit cette déclaration brute dans le manifeste installé (`plugins::harness::declares_warm`), à chaque synchronisation : un plugin plus ancien n'est jamais lancé pour un réchauffement, `ProcessEngine::spawn` le refuse, et le calendrier dit `NotDeclared`. La déclaration va aussi à la fenêtre (`EngineDecl.warms`) : sans elle, ni réglage ni entrée de menu.
-2. **Plugin `claude` 2.3.0** : `warm` lu brut dans les paramètres (il compile et passe ses tests contre le protocole publié, `--offline --locked`). Les arguments de l'agent tels quels, plus `--resume=<of> --fork-session --no-session-persistence --max-turns 1`, puis le message « . ». Il refuse un réchauffement qui ne part pas d'une copie de toute la session (`StartAt::Fork` sans `at`).
+### 6.1 Le contrat : le plugin de harness pilote, le cœur exécute (ESC-982)
+
+Le code d'autowarm du cœur (`src-tauri/src/autowarm.rs`, `autowarm_run.rs`) ne contient aucun nom de harness, ni fichier, durée ou seuil d'un fournisseur. Ce qui dépend du harness vient de **`caps.warm`**, un objet du manifeste de son plugin, lu brut par `autowarm::Decl::read` à chaque synchronisation des plugins (`plugins::harness::warm_decl`, gardé sur le moteur du harness, `warm_of`). La forme exacte, ses bornes et ses refus sont dans docs/PLUGINS.md §2.2 (« Garder chaud le cache de ses agents ») :
+
+| Champ | Exigé | Ce qu'il dit | Le plugin claude 2.3.1 |
+| --- | --- | --- | --- |
+| `leads` | oui | Pour chaque durée de vie du cache, l'avance du réchauffement | 3 000 s pour 3 600 s, 210 s pour 300 s (50 min et 3 min 30, §4) |
+| `minContext` | oui | Le contexte au-dessous duquel ça ne vaut pas la peine | 60 000 tokens (§3.1, essai 1) |
+| `compactAt` | oui | La part de la fenêtre où le harness compacte de lui-même | 0,85 (la compaction automatique de Claude Code) |
+| `clean` | non | Ce que la copie laisse sous le dossier du compte, `{copy}` son id | `file-history/{copy}`, `session-env/{copy}` (essai 4) |
+| `ttl` | non | La durée de vie quand le flux ne la dit pas | absent : Claude Code la dit (`ephemeral_1h_input_tokens`) |
+| `maxAge` | non | Au-delà, réchauffer ne sert plus (un cache à plafond) | absent |
+
+- **Absente, `true` seul, invalide ou de forme inconnue** (une clé que le cœur ne connaît pas, un champ manquant ou hors de ses bornes) : aucune déclaration, `Why::NotDeclared`, et `ProcessEngine::spawn` refuse tout lancement `warm`. Le plugin claude 2.3.0 n'ayant pas été publié, la forme `true` d'ESC-981 n'est plus lue.
+- **Ce qui reste au cœur, quel que soit le plugin** : le calendrier (§4), les réglages lus dans le plugin du harness de l'agent (son groupe `autowarm`), le quota du compte de l'agent, le lancement d'une copie seulement (`Start::Fork` d'une session entière), sous la clôture et la barrière de l'agent, le refus de chaque autorisation ou question, l'arrêt de la copie à la **fin de son premier tour** (l'élément `turn` ou `result` du flux traduit, et l'usage qu'il porte : `message` et son `usage` quand le harness dit chaque requête, sinon `turn` et son `TurnUsage`) ou après 3 min, le seuil de 90 %, le thermomètre et le coût.
+- **Le nettoyage est sûr face à un plugin hostile** (`autowarm_run::clean_copy`) : des chemins relatifs au dossier du compte, `{copy}` le seul jeton et dans le dernier segment, `*` borné à un nom ; refusés : absolu, `..`, lien (symbolique ou jonction, le dossier du compte compris), ce qui sort du dossier une fois résolu, ce qui porte l'id de session de l'agent, une copie dont l'id n'est pas un nom simple. Chaque refus a son test (`what_a_plugin_declares_to_clean_never_leaves_the_accounts_folder_nor_touches_the_agents`).
+- **Un harness d'un tiers n'est jamais réchauffé** : seule la première main déclare (`warm_of` ne lit que les plugins de `BUILTIN_HARNESSES`).
+- **Testé avec un autre harness** : le plugin codex et le faux codex, une déclaration posée par le test (`a_harness_other_than_claude_code_that_declares_it_is_warmed_by_the_same_calendar`) : le même calendrier, les réglages de son plugin, le quota de son compte, la permission refusée, la copie arrêtée à son `turn`, le fil de l'agent intact, le rollout de la copie effacé par le motif déclaré, un raté qui arrête, et plus rien sans déclaration.
+
+### 6.2 Ce qu'ESC-981 a livré pour Claude Code
+
+1. **Protocole** : `LaunchParams.warm` (un booléen, absent quand faux), demandé seulement au plugin dont le manifeste déclare `caps.warm` (§6.1). La déclaration va aussi à la fenêtre (`EngineDecl.warms`) : sans elle, ni réglage ni entrée de menu.
+2. **Plugin `claude`** (2.3.0, puis 2.3.1 pour la déclaration) : `warm` lu brut dans les paramètres (il compile et passe ses tests contre le protocole publié, `--offline --locked`). Les arguments de l'agent tels quels, plus `--resume=<of> --fork-session --no-session-persistence --max-turns 1`, puis le message « . ». Il refuse un réchauffement qui ne part pas d'une copie de toute la session (`StartAt::Fork` sans `at`).
    - **Écart avec l'étude** : le crochet `PreToolUse` qui refuse tout n'est pas ajouté au fichier de réglages. Ce fichier est celui du cœur (clôture et refus), et Claude Code ne lit que le dernier `--settings`. Le plugin donne donc le crochet à l'initialisation du flux (`initialize`, `hooks.PreToolUse` sans filtre) et répond lui-même `deny` à chaque `hook_callback`. Il répond aussi `deny` à toute demande `can_use_tool`. La clôture de l'agent reste intacte, et l'essai a montre que le crochet bloque un `Bash` même en `bypassPermissions`.
 3. **Cœur** :
    - `autowarm.rs` est le calendrier pur des règles du §4, avec un test sur horloge simulée pour chacune. `autowarm_run.rs` est la boucle, qui tourne toutes les 20 s tant que l'app est ouverte, et le lancement.
    - La copie est lancée comme l'agent : même compte, dossier, serveurs MCP (le jeton de son process vivant, sinon un jeton rendu après), variables, clôture et barrière.
-   - Toute demande d'autorisation est refusée, et le process est tué à son premier `result` (au plus 3 min). Seuls `file-history/<id>` et `session-env/<id>` de la copie sont effacés, jamais ceux de l'agent.
    - L'usage de la copie est lu. Si elle relit au moins 90 %, `CacheHeat.at` avance au début du réchauffement et `CacheHeat.warmed` compte « n sur N ». Sinon, `warm_stopped` arrête ceux de l'agent, et deux échecs de suite sur un compte arrêtent ceux du compte pour la journée.
    - Le coût de la copie s'ajoute à celui de l'agent (ses tokens et la statistique du jour), mais pas à « Cache aujourd'hui ».
-4. **Réglages** : dans Réglages › Comptes et harness › Claude Code, avec le plugin installé qui le déclare, et sur la page du plugin : « Garder le cache chaud » (éteint), « Pendant au plus » (4 h, de 1 à 12 h) et « Jusqu'à ce que le quota atteigne » (50 à 90 %, 80 % par défaut). L'interrupteur de chaque projet est dans sa page Plugins, et « Ne pas garder chaud » est dans le menu d'un agent Claude Code (`AgentMeta.no_warm`).
+4. **Réglages** : dans Réglages › Comptes et harness, dans la carte de chaque harness dont le plugin installé déclare `caps.warm` (aujourd'hui Claude Code), et sur la page du plugin : « Garder le cache chaud » (éteint), « Pendant au plus » (4 h, de 1 à 12 h) et « Jusqu'à ce que le quota atteigne » (50 à 90 %, 80 % par défaut). L'interrupteur de chaque projet est dans sa page Plugins. « Ne pas garder chaud » est dans le menu d'un agent dont le harness le déclare, **seulement quand l'autowarm est allumé pour ce harness dans son projet** (ESC-982 ; `AgentMeta.no_warm`).
 5. **Thermomètre et spec** : le détail de l'en-tête dit « Réchauffé à 14 h 05 (2 sur 4) » et n'annonce plus le prochain message à froid tant que le cache est chaud. La page « Température du cache » le dit, comme la page des réglages.
 
 Reste à voir à l'usage : le coût en quota sur une journée réelle, et la réflexion d'un vrai agent Opus. L'essai c n'en a pas montré (5 tokens de sortie à la création).
@@ -166,3 +188,46 @@ Le 2026-12-21, sur Claude Code 2.1.353, avec les arguments exacts du plugin 2.3.
 - **c** : Opus 5.5 avec l'effort d'un agent réel relit 99,4 % pour 0,0135 $, contre 0,398 $ pour réécrire le contexte. La création n'a sorti que 5 tokens : on n'a pas vu de réflexion, ce qui reste à observer sur un vrai agent.
 - **Total** : ≈ 0,43 $ au prix de l'API (plus le premier tour de b, non relevé), sans effet visible sur la jauge de l'abonnement.
 - **Effacés ensuite** : le dossier de projet de la conversation jetable (trois sessions), les `file-history/<id>` et `session-env/<id>` des sept sessions, le dossier jetable et ses fichiers d'identifiants. Vérifié : il n'en reste rien, et `~/.claude.json` n'en garde aucune mention.
+
+## 8. Codex : l'étude et l'essai réel (ESC-982)
+
+**Conclusion : un réchauffement ne sert pas à Codex, et son plugin ne déclare rien.** Une copie d'un fil de Codex ne relit pas le cache du fil qu'elle copie (0 % d'un autre process, 18,8 % du même, le seul préfixe commun), donc elle ne le prolonge pas ; et le cache d'un fil laissé seul tient encore à 45 min (99,5 % relus), au-delà des 3 min 30 où le calendrier le réchaufferait. Le plugin codex reste tel quel (pas de `caps.warm`, pas de version montée) : `Why::NotDeclared`, rien n'est lancé, rien ne s'affiche.
+
+### 8.1 Ce que disent les sources
+
+- **Le cache d'OpenAI** ([Prompt caching](https://developers.openai.com/api/docs/guides/prompt-caching), lu le 2026-12-21) : automatique, au-delà de 1 024 tokens. Pour GPT-5.6 et après, `prompt_cache_options.ttl` vaut `"30m"` par défaut, une **durée de vie minimale** que chaque lecture renouvelle, ou `"12h"` ; une écriture coûte 1,25× l'entrée (2,5× en 12 h), une lecture 0,1×. Le cache vit sur une machine : la requête y est routée par le hash du début du prompt et par `prompt_cache_key`, qui « sépare la réutilisation du cache entre groupes de requêtes ». Les modèles d'avant ont `prompt_cache_retention` (`in_memory`, 5 à 10 min d'inactivité et jusqu'à 1 h, ou `24h`).
+- **Codex** ([openai/codex](https://github.com/openai/codex), `main` au commit `2ba60ed74e4518f9631adcc0339b8ed6878b5332`) :
+  - `codex-rs/core/src/client.rs`, `prompt_cache_key()` : par défaut `PromptCacheKey::SessionDerived`, l'id de session du fil (« ChatGPT derives cache affinity from the Responses session-id header ») ; `prompt_cache_options` vient de `prompt.prompt_cache_ttl`, que `codex-rs/app-server/src/turn_processor.rs` passe à `None` (le défaut de 30 min).
+  - `codex-rs/core/src/thread_manager.rs` : `enum PromptCacheKey { SessionDerived, Custom, Omit }`. Un fork (`thread/fork`) est un nouveau fil, donc une nouvelle clé et un autre routage.
+  - `codex-rs/app-server-protocol/src/protocol/v2/thread.rs`, `ThreadForkParams` : `ephemeral` (pas de rollout), et sur `main` seulement `experimentalPredictionMode` (« Start from the loaded parent’s … to maximize prompt-cache reuse. Requires a loaded, persisted parent and `ephemeral: true` »), qui garde la même clé (`app-server/tests/suite/v2/thread_fork.rs`, `inheriting_fork_preserves_parent_config`). `thread_processor.rs` le refuse sans parent chargé dans le même process. Or charger le fil de l'agent, c'est le reprendre : `thread_resume.rs` (`thread_resume_rejects_*_writer_owned_by_another_process`) refuse un second process (« thread {id} already has an active writer »). Le codex installé (0.144.5, son schéma tiré par `codex app-server generate-json-schema --experimental`) n'a pas encore ce champ.
+  - L'usage d'un tour dit `cachedInputTokens` et `inputTokens`, pas ce qui a été écrit : le seuil de 90 % du cœur se lit alors sur le `turn` (`heat::turn_served`).
+
+D'où la question que l'essai tranche : le seul réchauffement que le cœur sait lancer (une copie dans un autre process, comme pour Claude Code) relit-il le cache du fil de l'agent, et ce cache a-t-il besoin d'aide ?
+
+### 8.2 L'essai réel
+
+Le 2026-12-21 de 19 h 31 à 20 h 17 UTC, sur le compte « Principal » (Codex, `~/.codex`, sans `CODEX_HOME`), avec l'accord de l'overseer : codex-cli 0.144.5 en `app-server`, gpt-5.6-luna (effort bas), bac à sable en lecture seule, `approvalPolicy: never`, aucun outil demandé, des réponses d'un mot. Quatre fils jetables dans un dossier du scratchpad, chacun avec un texte unique d'≈ 49 600 tokens : **C** témoin (rien après sa création), **D** relu à 10 min, **W** copié à 20 min depuis un autre process, **S** copié à 20 min depuis le même process. Les copies sont des `thread/fork` `ephemeral`, comme le ferait le plugin.
+
+| Fil, moment | Relus / entrée | Part relue |
+| --- | --- | --- |
+| C, D, W, S à la création | 10 112 / ≈ 49 600 | 20 % (le préfixe système commun) |
+| C, D, W juste après | 49 613 / 49 635, 49 554 / 49 576, 49 585 / 49 622 | 99,9 à 100 % (S : tour en échec passager) |
+| D à 10 min | 49 573 / 49 594 | 100 % |
+| **Copie de W, autre process, à 20 min** | **0 / 50 339** | **0 %** |
+| **Copie de S, même process, à 20 min** | **9 472 / 50 382** | **18,8 %** |
+| C à 45 min (laissé seul depuis la 1re minute) | 49 408 / 49 653 | 99,5 % |
+| W, S à 45 min | 49 408 / 49 640, 49 536 / 49 683 | 99,5 %, 99,7 % |
+
+- **La copie ne relit pas le cache de l'agent** : 0 % depuis un autre process, et depuis le même seulement le préfixe commun. Elle écrit donc tout son contexte à 1,25×, et ne renouvelle rien de celui du fil copié (W à 45 min relit comme le témoin C, ni plus ni moins).
+- **Le cache d'un fil tient seul** : C, jamais touché pendant 44 min, relit 99,5 %. Le minimum de 30 min tient et au-delà ; le calendrier, lui, réchaufferait à 3 min 30 (`ttl` de 5 min que verrait le cœur sans durée dite par le flux).
+- **Les fils d'origine sont intacts** : le rollout de W et celui de S ont la même empreinte SHA-256 avant et après leur copie ; les copies éphémères n'ont pas écrit de rollout.
+- **Coût** : 14 tours (13 servis, un en échec passager), ≈ 0,65 M tokens d’entrée dont ≈ 0,40 M relus ; la jauge mensuelle du compte est passée de 1 % à 4 % (`get_usage` avant et après).
+- **Ménage** : effacés, après les avoir listés, les quatre rollouts des fils jetables (retrouvés par leur id dans `sessions/2026/12/21/`, laissé vide) et le dossier jetable du scratchpad. `history.jsonl` (7 lignes) et `session_index.jsonl` (3 lignes) n'ont gagné aucune ligne. Codex a écrit de lui-même dans ses bases partagées (`state_5.sqlite`, qui garde la liste des fils, `logs_2`, `goals_1`, `memories_1`), ses caches (`cache/`, `models_cache.json`, `plugins/cache/`) et `tmp/arg0/` : laissés tels quels. `auth.json` n'a été ni lu ni copié, `config.toml` pas modifié.
+
+### 8.3 Ce qui le rouvrirait
+
+- Un fork de Codex qui garde la clé du parent **sans en prendre l'écriture** : `experimentalPredictionMode` le fait sur `main`, mais seulement d'un parent chargé dans le même process, c'est-à-dire par le process de l'agent lui-même, pas par une copie lancée à côté.
+- Un cache plus court que les pauses des agents (un modèle sans le minimum de 30 min, ou `in_memory`) : alors c'est le fil de l'agent qu'il faudrait relire, ce que le contrat refuse (la session de l'agent n'est jamais écrite).
+- `prompt_cache_ttl` exposé par l'app-server (12 h) serait un réglage du lancement de l'agent, pas un réchauffement.
+
+Le jour où un plugin codex saurait relire ce cache sans toucher au fil de l'agent, il déclarerait `caps.warm` comme le plugin claude (§6.1) : le test `a_harness_other_than_claude_code_that_declares_it_is_warmed_by_the_same_calendar` montre déjà le cœur le faire, sur le faux codex.

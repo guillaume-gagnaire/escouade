@@ -2,6 +2,8 @@ import { openUrl } from './opener';
 import { t, tIn } from './i18n';
 import { api } from './ipc';
 import { can, engineOf } from './engines';
+import { HARNESS_PLUGINS } from './installed';
+import { plugins } from './plugins-view.svelte';
 import { app } from './state.svelte';
 import type { Agent, Project } from './types';
 
@@ -121,8 +123,21 @@ export const inHarnessView = (agent: Agent) => agent.terminal || agent.attached;
 /** Into the other view; the backend's refusals (a turn under way, remote control on) are told. */
 export const switchView = (agent: Agent) => app.run(api.setAgentView(agent.id, !inHarnessView(agent)));
 
-/** « Ne pas garder chaud » (ESC-981): only Claude Code's cache is kept warm. */
-export const canKeepWarm = (agent: Agent) => engineOf(agent.engine)?.warms === true && !agent.archived;
+/**
+ * Whether « Garder le cache chaud » is on for the agent's harness in its project (ESC-982): its plugin's switch for that
+ * project (`autowarm.project.on`: on, off), else its switch for every project (`autowarm.on`, off by default), as the
+ * core reads them (`autowarm::Rules`).
+ */
+export function warmOn(agent: Agent): boolean {
+  const plugin = plugins.list.find((p) => p.id === HARNESS_PLUGINS[agent.engine]);
+  if (!plugin) return false;
+  const here = plugin.choices.projectSettings?.[agent.projectId]?.['autowarm.project.on'];
+  if (here === 'on' || here === 'off') return here === 'on';
+  return plugin.choices.settings['autowarm.on'] === true;
+}
+
+/** « Ne pas garder chaud » (ESC-981, ESC-982): for an agent of a harness whose plugin declares `caps.warm`, while it is on. */
+export const canKeepWarm = (agent: Agent) => engineOf(agent.engine)?.warms === true && !agent.archived && warmOn(agent);
 export const toggleWarm = (agent: Agent) => app.run(api.setAgentNoWarm(agent.id, !agent.noWarm));
 
 /**
