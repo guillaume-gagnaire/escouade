@@ -4,6 +4,10 @@ Les changements visibles d'Escouade, version par version. Les notes de la mise �
 
 Pour écrire une entrée : une ou deux phrases courtes, pour un lecteur humain. Ce qu'il voit ou peut faire de nouveau, et pourquoi c'est utile ; le détail (cas limites, réglages, noms de fichiers, outils, numéros de ticket) va dans la documentation, pas ici. Chaque entrée a sa traduction anglaise dans CHANGELOG.en.md, sous la même version et le même titre (`## [Unreleased]` pour `## [Non publié]`) : un test de la CI refuse une version sans elle.
 
+## [Non publié]
+
+- Sur store.escouade.dev, un plugin en Rust se compile de nouveau après la mise à jour de sécurité de bubblewrap par Debian, et son bac à sable reste sans `/proc`.
+
 ## [2.2.30] — 2026-12-18
 
 - Sécurité : les plugins tournent sur wasmtime 50.0.5, qui corrige les avis publiés le 17 décembre (RUSTSEC-2026-0691, 0692 et 0693) ; leurs modules précompilés sont refaits une fois.

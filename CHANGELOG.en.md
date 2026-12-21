@@ -4,6 +4,10 @@ Escouade's visible changes, version by version, in English. The notes of each Gi
 
 To write an entry: one or two short sentences, for a human reader. What they can now see or do, and why it helps; the details (edge cases, settings, file names, tools, ticket numbers) go in the documentation, not here. Each entry of CHANGELOG.md has its English one here, under the same version and the same heading (`## [Unreleased]` for `## [Non publié]`).
 
+## [Unreleased]
+
+- On store.escouade.dev, a plugin in Rust compiles again after Debian’s security update of bubblewrap, and its sandbox still has no `/proc`.
+
 ## [2.2.30] — 2026-12-18
 
 - Security: plugins run on wasmtime 50.0.5, which fixes the advisories published on December 17 (RUSTSEC-2026-0691, 0692 and 0693); their precompiled modules are made again once.

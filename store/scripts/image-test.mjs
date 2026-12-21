@@ -169,6 +169,10 @@ try {
       ['a filesystem of another type', ['--mqueue', '/mq']],
       ["the store's folder", ['--ro-bind', '/app', '/app']],
       ["the store's archives", ['--ro-bind', '/data', '/data']],
+      // bubblewrap 0.12 binds the container's /proc beside the sandbox's root, which it lets go (ESC-979): never inside it,
+      // neither that one nor a new one. The kernel's own refusal of a new procfs is EPERM, not « Permission denied ».
+      ['a new /proc in the sandbox', ['--proc', '/proc']],
+      ["the container's /proc in the sandbox", ['--ro-bind', '/proc', '/proc']],
     ]) {
       const [exe, ...words] = bwrap(more);
       const r = run('run', '--rm', ...secured(profiles), '--entrypoint', exe, image, ...words);

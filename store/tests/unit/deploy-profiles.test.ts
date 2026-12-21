@@ -32,6 +32,8 @@ const OURS = 4;
 const ALL_NAMESPACES = 0x7e020000;
 const NEWUSER = 0x10000000;
 const NEWNET = 0x40000000;
+/** The one mount bubblewrap 0.12 added to those of 0.8 (ESC-979), as the audit log of a run reads it. */
+const PROC_BIND = 'mount options=(rw, rbind) /oldroot/proc/ -> /proc/,';
 
 /** Whether a process without capabilities may make this system call under the profile. */
 const allowed = (name: string) =>
@@ -115,8 +117,24 @@ describe('the AppArmor profile', () => {
   it('mounts tmpfs and devpts alone, and binds the sandbox’s tree, never the store’s folders', () => {
     const types = mounts.flatMap((m) => [...m.matchAll(/fstype=(\S+)/g)].map((f) => f[1]));
     expect([...new Set(types)].sort()).toEqual(['devpts', 'tmpfs']);
-    const sources = mounts.filter((m) => m.includes('/oldroot/') && !m.startsWith('mount options=(rw, silent')).join('\n');
+    const sources = mounts
+      .filter((m) => m.includes('/oldroot/') && !m.startsWith('mount options=(rw, silent') && m !== PROC_BIND)
+      .join('\n');
     expect(sources).not.toMatch(/\/oldroot\/(app|data|proc|sys|home)\b/);
     expect(sources).not.toContain('/oldroot/**');
+  });
+
+  it('binds the container’s /proc once, as bubblewrap 0.12 does, beside the sandbox and never in it', () => {
+    // bubblewrap 0.12 (ESC-979): /proc at the root of its tmpfs, which goes at the second pivot. No new procfs.
+    expect(mounts.filter((m) => m.includes('proc'))).toEqual([PROC_BIND]);
+    for (const rule of rules.filter((l) => !l.startsWith('#'))) expect(rule).not.toMatch(/fstype=proc|\/newroot\/proc/);
+  });
+
+  it('follows the bubblewrap the image pins, never one older than 0.12', () => {
+    const dockerfile = readFileSync(join(deploy, '..', 'Dockerfile'), 'utf8');
+    const pinned = dockerfile.match(/\bbubblewrap=(\d+)\.(\d+)\.\d+\S*/);
+    expect(pinned, 'store/Dockerfile pins bubblewrap').not.toBeNull();
+    expect(Number(pinned![1]) * 1000 + Number(pinned![2])).toBeGreaterThanOrEqual(12);
+    expect(apparmor).toContain(`bubblewrap ${pinned![0].split('=')[1].split('-')[0]}`);
   });
 });

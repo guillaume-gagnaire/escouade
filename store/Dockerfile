@@ -64,9 +64,11 @@ RUN find ../crates/escouade-plugin-cli -type f -exec touch {} + \
 # as its root, with neither Node nor the store. gcc links the `build.rs` and the macros of the closed list, which are native;
 # the toolchain is the image's, the one `ESCOUADE_RUST_TOOLCHAIN` names (rustc 1.98.0 and wasm32-wasip1, no `rust-src`), so that
 # a compilation downloads none. The certificates serve `cargo fetch`. `cc` is linked without /etc/alternatives: the sandbox's
-# /etc is empty.
+# /etc is empty. bubblewrap is pinned (ESC-979): store/deploy/apparmor-bubblewrap allows the mounts of this version alone, so
+# that a new one fails the build here instead of every run.wasm in production. Debian's security archive keeps only its latest:
+# when the build fails on it, take the new one (never an older one), and read its mounts again (docs/STORE.md §3.3).
 FROM debian:bookworm-slim@sha256:c67e92c8099ba22853ab4cfda7cfb494d253d6012ca82dee98ba8976772af018 AS sandbox
-RUN apt-get update && apt-get install -y --no-install-recommends gcc libc6-dev ca-certificates bubblewrap \
+RUN apt-get update && apt-get install -y --no-install-recommends gcc libc6-dev ca-certificates bubblewrap=0.12.0-1~deb12u1 \
   && ln -sf gcc /usr/bin/cc \
   && rm -rf /var/lib/apt/lists/* /var/cache/apt/*
 COPY --from=toolchain /usr/local/rustup/toolchains/1.98.0-x86_64-unknown-linux-gnu /opt/rust
