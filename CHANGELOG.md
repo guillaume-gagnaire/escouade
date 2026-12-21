@@ -6,6 +6,8 @@ Pour écrire une entrée : une ou deux phrases courtes, pour un lecteur humain. 
 
 ## [Non publié]
 
+- Finitions : les menus déroulants ont partout le rendu des champs de l’app, avec un chevron aux couleurs du thème, en sombre comme en clair. Dans Réglages › Serveurs, la pastille « Connecté » n’a plus de fond jaune, et la ligne d’un serveur dont la version est inconnue ne dit plus « Escouade ? ».
+
 ## [2.3.0-beta.27] — 2026-12-20
 
 - Serveurs : un serveur neuf, d’équipe ou d’exécution, se prend par la clé d’installation, un UUID posé dans ESCOUADE_SETUP_KEY au déploiement ; Escouade la demande quand le serveur est en attente d’installation, et la prouve sans jamais l’envoyer.

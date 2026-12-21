@@ -6,6 +6,8 @@
 // d'exécution »; under each team server its teams, the requests waiting, « Créer une équipe », « Rejoindre avec un
 // code » and its menu; an execution server that is the machine of a team says so.
 
+import fs from 'node:fs';
+import path from 'node:path';
 import { cleanup, render, screen, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -387,6 +389,44 @@ describe('Réglages › Serveurs', () => {
     render(ServersPage);
     const row = await screen.findByTestId('server-row');
     expect(await within(row).findByTestId('server-machine-of')).toHaveTextContent('Machine de l’équipe Acme');
+  });
+
+  it('never writes « Escouade ? » under a server whose version is unknown (ESC-978)', async () => {
+    const { version: _v, ...unknown } = TRAVAIL;
+    view([unknown, { ...unknown, id: 's2', name: 'Labo', lastSeen: undefined }]);
+    render(ServersPage);
+    const rows = await screen.findAllByTestId('server-row');
+    for (const row of rows) expect(row).not.toHaveTextContent('Escouade ?');
+    expect(rows[0]).toHaveTextContent(/Vu le .+ · Nom de ce poste : « DESKTOP-7QK2 · Windows »/);
+    expect(within(rows[1]).getByText('Nom de ce poste : « DESKTOP-7QK2 · Windows »')).toBeVisible();
+  });
+
+  it('takes the version of the open connection when the list does not know it (ESC-978)', async () => {
+    const { version: _v, lastSeen: _l, ...unknown } = TRAVAIL;
+    const here = { ...unknown, active: true };
+    Object.assign(connection, { server: { ...here, version: '2.3.0' }, state: 'open', latency: 42 });
+    fakeBackend({ servers_view: () => ({ servers: [here], active: 's1', tokensInFile: false, thisDevice: 'D' }), team_list: () => [] });
+    render(ServersPage);
+    const row = await screen.findByTestId('server-row');
+    expect(row).toHaveTextContent('Escouade 2.3.0 · 42 ms · Nom de ce poste');
+  });
+
+  it('draws « Connecté » with its own pill, never the amber counter that pulses (ESC-978)', async () => {
+    const here = { ...TRAVAIL, active: true };
+    Object.assign(connection, { server: here, state: 'open' });
+    fakeBackend({ servers_view: () => ({ servers: [here], active: 's1', tokensInFile: false, thisDevice: 'D' }), team_list: () => [] });
+    render(ServersPage);
+    const row = await screen.findByTestId('server-row');
+    const pill = within(row).getByText('Connecté').closest('.pill')!;
+    expect(pill).toHaveClass('ok');
+    expect(pill).not.toHaveClass('count-badge');
+    // jsdom runs neither app.css nor the component's style: read as written. The global counter is no longer `.pill`, so
+    // nothing amber nor pulsing reaches a pill of state; the pill `ok` itself draws no background.
+    const css = (file: string) => fs.readFileSync(path.resolve(import.meta.dirname, file), 'utf8');
+    expect(css('../../app.css')).not.toMatch(/(^|[\s,}])\.pill\b/m);
+    const ok = /\.pill\.ok \{([^}]*)\}/.exec(css('ServersPage.svelte'))?.[1] ?? '';
+    expect(ok).toMatch(/color: var\(--run\)/);
+    expect(ok).not.toMatch(/background|animation/);
   });
 
   it('shows the two kinds in English', async () => {

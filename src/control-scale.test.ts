@@ -43,7 +43,9 @@ describe('the scale of the controls', () => {
   });
 
   it('is asked compact or normal by a bar or a button', () => {
-    expect(css).toMatch(/\.controls-sm,\s*\.btn\.sm,\s*\.btn\.small,\s*\.segmented\.small \{\s*--control-h: var\(--control-h-sm\);/);
+    expect(css).toMatch(
+      /\.controls-sm,\s*\.btn\.sm,\s*\.btn\.small,\s*\.segmented\.small,\s*select\.sm \{\s*--control-h: var\(--control-h-sm\);/,
+    );
     expect(css).toMatch(/\.controls-md,\s*\.btn\.md \{\s*--control-h: var\(--control-h-md\);/);
   });
 });

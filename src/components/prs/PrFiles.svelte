@@ -186,6 +186,7 @@
     <label class="pick">
       <span class="sr">{t('prs.page.files.scope')}</span>
       <select
+        class="sm"
         value={scopeValue}
         onchange={(e) => {
           const v = e.currentTarget.value;
@@ -313,19 +314,7 @@
     min-width: 0;
   }
   .pick select {
-    height: 28px;
     max-width: 320px;
-    padding: 0 8px;
-    border-radius: 7px;
-    border: 0;
-    color: var(--text);
-    background: var(--raise);
-    box-shadow: inset 0 0 0 1px var(--line-2);
-    font: inherit;
-    text-overflow: ellipsis;
-  }
-  .pick select:focus-visible {
-    outline: 2px solid var(--brain);
   }
   .sr {
     position: absolute;

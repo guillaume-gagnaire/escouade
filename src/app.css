@@ -144,6 +144,8 @@
   --control-seg-pad: 2px;
   --control-h: var(--control-h-md);
   --control-pad: var(--control-pad-md);
+  /* The chevron of a select (ESC-978), in the muted ink of the theme: a background image cannot read a variable. */
+  --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23989da6' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
 
   color-scheme: dark;
   transition: --p 0.7s var(--ease);
@@ -237,12 +239,14 @@
   --ansi-k: #f6f7f9;
   --ansi-w: #4a4e55;
   --ansi-w-2: #15171c;
+  --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23555a63' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
   color-scheme: light;
 }
 
 /* Before the script says the theme (lib/appearance.ts), the window's: the backend gave it the one chosen. */
 @media (prefers-color-scheme: light) {
   :root:not([data-theme]) {
+    --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23555a63' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
     color-scheme: light;
     background: #f0f1f3;
   }
@@ -293,7 +297,6 @@ button {
 button:focus-visible,
 input:focus-visible,
 textarea:focus-visible,
-select:focus-visible,
 [tabindex]:focus-visible {
   outline: 2px solid var(--p-ink);
   outline-offset: 2px;
@@ -402,7 +405,8 @@ input::placeholder {
 
 /* A size asked by a bar for every control in it, or by a control for itself. */
 .controls-xs,
-.btn.xs {
+.btn.xs,
+select.xs {
   --control-h: var(--control-h-xs);
   --control-pad: var(--control-pad-xs);
 }
@@ -410,7 +414,8 @@ input::placeholder {
 .controls-sm,
 .btn.sm,
 .btn.small,
-.segmented.small {
+.segmented.small,
+select.sm {
   --control-h: var(--control-h-sm);
   --control-pad: var(--control-pad-sm);
 }
@@ -627,6 +632,94 @@ textarea.field {
   line-height: 1.6;
 }
 
+/*
+ * Every select (ESC-978): the field's look, its native list kept (the keyboard, a screen reader, the system's list).
+ * As high as the buttons beside it (`--control-h`, or `select.sm` / `select.xs` for a compact one), the field's well,
+ * hairline and focus, a chevron of the theme in place of the system's arrow. The list it opens follows `color-scheme`;
+ * its options take the panel's colours where the engine lets them (WebView2, WebKitGTK; WKWebView draws its own menu).
+ */
+select {
+  -webkit-appearance: none;
+  appearance: none;
+  height: var(--control-h);
+  min-width: 0;
+  max-width: 100%;
+  padding: 0 28px 0 10px;
+  border: none;
+  border-radius: var(--control-r);
+  background-color: var(--well);
+  box-shadow: inset 0 0 0 1px var(--line-2);
+  color: var(--text);
+  font-family: var(--font);
+  font-size: var(--control-fs);
+  line-height: normal;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: box-shadow 0.15s;
+}
+
+/* Its chevron, past a `background` shorthand (`.field`'s). */
+select:not([multiple]) {
+  background-image: var(--select-chevron);
+  background-repeat: no-repeat;
+  background-position: right 10px center;
+  background-size: 10px 6px;
+}
+
+select.field {
+  padding-right: 28px;
+}
+
+select:hover:not(:disabled) {
+  box-shadow: inset 0 0 0 1px var(--line-3);
+}
+
+select:focus,
+select:focus-visible {
+  outline: none;
+  box-shadow:
+    inset 0 0 0 1px color-mix(in oklch, var(--p) 60%, transparent),
+    0 0 0 3px color-mix(in oklch, var(--p) 14%, transparent);
+}
+
+select:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+select.xs,
+select.sm {
+  padding-left: var(--control-pad);
+  padding-right: 24px;
+}
+
+select.xs:not([multiple]),
+select.sm:not([multiple]) {
+  background-position: right 8px center;
+}
+
+/* A list shown open (`multiple`, `size`): no chevron, as high as its rows. */
+select[multiple],
+select[size]:not([size='1']) {
+  height: auto;
+  padding: 4px;
+}
+
+select[size]:not([size='1']) {
+  background-image: none;
+}
+
+select option,
+select optgroup {
+  background-color: var(--panel);
+  color: var(--text);
+}
+
+select option:disabled {
+  color: var(--muted);
+}
+
 /* The switch (settings/Switch.svelte, and the buttons that are one): the project's colour when on. */
 .switch {
   position: relative;
@@ -726,7 +819,7 @@ kbd,
   animation: ccPulse 1.6s ease-out 4;
 }
 
-.pill {
+.count-badge {
   min-width: 17px;
   height: 17px;
   padding: 0 5px;

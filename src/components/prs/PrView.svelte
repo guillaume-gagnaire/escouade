@@ -1082,7 +1082,7 @@
             <h4>{t('prs.review.summary.remarks')}</h4>
             {@render severityChips()}
             <label class="sort">
-              <select bind:value={noteSort} aria-label={t('prs.review.sort')}>
+              <select class="xs" bind:value={noteSort} aria-label={t('prs.review.sort')}>
                 <option value="severity">{t('prs.review.sorts.severity')}</option>
                 <option value="place">{t('prs.review.sorts.place')}</option>
               </select>
@@ -1457,6 +1457,7 @@
               <label class="scope">
                 <span class="muted">{t('prs.page.threads.next')}</span>
                 <select
+                  class="xs"
                   aria-label={t('prs.review.nextScope')}
                   value={nextScope}
                   onchange={(e) => setNextScope((e.currentTarget as HTMLSelectElement).value as NextScope)}
@@ -2598,18 +2599,6 @@
     display: inline-flex;
     align-items: center;
     gap: 6px;
-  }
-  .scope select,
-  .sort select {
-    height: 24px;
-    font: inherit;
-    font-size: 12px;
-    color: var(--text);
-    background: var(--raise);
-    border: none;
-    border-radius: 6px;
-    box-shadow: inset 0 0 0 1px var(--line-2);
-    padding: 0 6px;
   }
   .batch {
     flex: none;

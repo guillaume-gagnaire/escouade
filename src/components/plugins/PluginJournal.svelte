@@ -161,9 +161,6 @@
     color: var(--muted);
     font-size: 12px;
   }
-  .filter select {
-    height: 30px;
-  }
   .live {
     margin: 8px 0 6px;
     color: var(--muted);

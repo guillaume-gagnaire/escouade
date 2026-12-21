@@ -105,7 +105,6 @@
   }
   select {
     min-width: 200px;
-    font-size: 12px;
   }
   .at {
     margin: 0;

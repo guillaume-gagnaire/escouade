@@ -1608,8 +1608,8 @@
               <span class="name" ondblclick={() => startFolderRename(f)} role="presentation">{f.name}</span>
             {/if}
             <span class="cnt" aria-hidden="true">{(it.principal ? 1 : 0) + it.agents.length}</span>
-            {#if it.running}<span class="pill run" aria-hidden="true">{it.running}</span>{/if}
-            {#if folderAsks(it, app.attention)}<span class="pill wait" aria-hidden="true">{folderAsks(it, app.attention)}</span>{/if}
+            {#if it.running}<span class="count-badge run" aria-hidden="true">{it.running}</span>{/if}
+            {#if folderAsks(it, app.attention)}<span class="count-badge wait" aria-hidden="true">{folderAsks(it, app.attention)}</span>{/if}
             <span class="sr">{folderCounts(it)}</span>
           </div>
           <div class="folder-b" role="presentation">
@@ -2779,12 +2779,12 @@
     padding: 0;
     cursor: pointer;
   }
-  .folder-h .pill {
+  .folder-h .count-badge {
     font-size: 11px;
     font-variant-numeric: tabular-nums;
   }
-  /* The global `.pill` is the amber one that pulses, « en attente »: « en cours » is a green number, no alert. */
-  .pill.run {
+  /* The global `.count-badge` is the amber one that pulses, « en attente »: « en cours » is a green number, no alert. */
+  .count-badge.run {
     min-width: 0;
     padding: 0;
     background: none;

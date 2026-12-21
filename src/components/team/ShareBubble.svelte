@@ -416,7 +416,7 @@
           <span class="s">{t('teamShare.detail.listAlready', { team: teamName })}</span>
         {:else if remotes.length > 1}
           <span class="s">
-            <select class="mono addr" bind:value={address} aria-label={t('teamShare.detail.address')} data-testid="share-address">
+            <select class="mono addr xs" bind:value={address} aria-label={t('teamShare.detail.address')} data-testid="share-address">
               {#each remotes as r (r.name)}<option value={r.url}>{r.name} · {r.url}</option>{/each}
             </select>
           </span>
@@ -742,16 +742,19 @@
     font-weight: 600;
     font-size: 12.5px;
   }
+  /* The plate and the select make one field: the select inside without its own well nor ring, the field's focus on the
+     whole (the chevron of the common select kept). */
   .sel select {
-    min-width: 0;
-    border: none;
-    background: transparent;
-    color: var(--text);
+    height: 100%;
+    padding-left: 0;
+    background-color: transparent;
+    box-shadow: none;
     font: inherit;
-    cursor: pointer;
   }
-  .sel select option {
-    background: var(--panel);
+  .sel:focus-within {
+    box-shadow:
+      inset 0 0 0 1px color-mix(in oklch, var(--p) 60%, transparent),
+      0 0 0 3px color-mix(in oklch, var(--p) 14%, transparent);
   }
   .oneline {
     display: grid;
@@ -924,11 +927,6 @@
   }
   .addr {
     max-width: 100%;
-    border: none;
-    border-radius: 6px;
-    background: rgba(var(--fg-rgb), 0.04);
-    box-shadow: inset 0 0 0 1px var(--line-2);
-    color: var(--text);
     font-size: 11.5px;
   }
   .who {

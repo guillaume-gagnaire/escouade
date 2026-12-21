@@ -171,10 +171,20 @@
           ? t('servers.problem.revoked.whenServer', { date: fDate(p.revoked.at) })
           : t('servers.problem.revoked.unknown');
     if (p?.kind === 'policy' || p?.kind === 'refused') return p.message;
-    const version = s.version ?? '?';
-    const when = s.lastSeen ? t('servers.settings.seen', { version, date: fDate(s.lastSeen) }) : `Escouade ${version}`;
-    const latency = s.active && connection.latency !== null ? ` · ${t('servers.status.latency', { ms: connection.latency })}` : '';
-    return `${when}${latency} · ${t('servers.settings.deviceName', { device: s.device })}`;
+    // Its version as it was last read, else the one of the connection when it is open (ESC-978); unknown: not said,
+    // never « Escouade ? ».
+    const live = s.active && connection.state === 'open' ? connection.server?.version : undefined;
+    const version = s.version ?? live;
+    const date = s.lastSeen ? fDate(s.lastSeen) : null;
+    const when = version
+      ? date
+        ? t('servers.settings.seen', { version, date })
+        : `Escouade ${version}`
+      : date
+        ? t('servers.settings.seenOnly', { date })
+        : '';
+    const latency = s.active && connection.latency !== null ? t('servers.status.latency', { ms: connection.latency }) : '';
+    return [when, latency, t('servers.settings.deviceName', { device: s.device })].filter(Boolean).join(' · ');
   }
 
   async function open(s: ServerInfo) {

@@ -208,7 +208,7 @@
             <label class="speaker">
               <span class="meta">{t('voice.speech.speaker')}</span>
               <select
-                class="field small-select"
+                class="field sm"
                 value={s.speakers[v.id] ?? 0}
                 onchange={(e) => (s.speakers = { ...s.speakers, [v.id]: Number(e.currentTarget.value) })}
               >
@@ -292,9 +292,6 @@
     display: flex;
     align-items: center;
     gap: 6px;
-  }
-  .small-select {
-    height: 26px;
   }
   .actions {
     display: flex;

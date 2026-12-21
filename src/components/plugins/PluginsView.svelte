@@ -112,7 +112,7 @@
             <!-- « Mettre à jour tout seuls » (ESC-700), beside it: off by default. -->
             <label class="tog auto">
               {t('plugins.installed.autoUpdate')}<select
-                class="field"
+                class="field sm"
                 aria-label={t('plugins.installed.autoUpdate')}
                 use:tip={{ text: t('plugins.installed.autoUpdateDesc') }}
                 value={app.settings.pluginsAutoUpdate ?? 'never'}
@@ -436,8 +436,6 @@
   /* « Mettre à jour tout seuls » (ESC-700): its menu beside the switch, as small. */
   .tog.auto select {
     width: auto;
-    padding: 3px 8px;
-    font-size: 12px;
   }
   .auto-done {
     display: grid;

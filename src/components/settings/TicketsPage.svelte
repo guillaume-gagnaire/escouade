@@ -330,9 +330,6 @@
     font-size: 11px;
     color: var(--muted);
   }
-  .select {
-    font-size: 12px;
-  }
   .map {
     display: flex;
     flex-direction: column;

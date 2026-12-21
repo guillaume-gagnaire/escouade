@@ -576,7 +576,7 @@ describe('Sidebar', () => {
       };
       render(Sidebar, { project: app.projects[0] });
       await tick();
-      expect(screen.getByText('Aides').closest('section')!.querySelector('.pill.wait')).toHaveTextContent('2');
+      expect(screen.getByText('Aides').closest('section')!.querySelector('.count-badge.wait')).toHaveTextContent('2');
       expect(document.querySelectorAll('[data-delete-ask]')).toHaveLength(2);
       expect(app.modal).toBeNull();
     });
@@ -3614,13 +3614,13 @@ describe('Sidebar agent folders', () => {
     fakeBackend();
     render(Sidebar, { project: app.projects[0] });
     const header = () => folderOf('f1').querySelector('.folder-h')!;
-    expect(header().querySelector('.pill.wait')).toHaveTextContent('1');
+    expect(header().querySelector('.count-badge.wait')).toHaveTextContent('1');
     expect(card('a2')).toHaveClass('alert');
     // Opened: what markSeen does.
     delete app.attention.a2;
     await tick();
     expect(card('a2')).not.toHaveClass('alert');
-    expect(header().querySelector('.pill.wait')).toBeNull();
+    expect(header().querySelector('.count-badge.wait')).toBeNull();
     expect(header()).toHaveTextContent('1 en cours');
     expect(header()).not.toHaveTextContent('en attente');
     // It still waits for its answer: its card says so, on top of its folder.

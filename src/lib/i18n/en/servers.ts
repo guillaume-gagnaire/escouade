@@ -480,6 +480,7 @@ export default defineZone('servers', {
     policy: 'Refused by the policy',
     refused: 'Refused',
     seen: 'Escouade {version} · seen on {date}',
+    seenOnly: 'Seen on {date}',
     paired: 'Paired on {date}',
     deviceName: 'This computer’s name: “{device}”',
     remove: 'Remove',

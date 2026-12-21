@@ -6,6 +6,8 @@ To write an entry: one or two short sentences, for a human reader. What they can
 
 ## [Unreleased]
 
+- Polish: drop-down menus now look like the app’s fields everywhere, with a chevron in the theme’s colours, in dark and light alike. In Settings › Servers, the “Connected” pill no longer has a yellow background, and the line of a server whose version is unknown no longer says “Escouade ?”.
+
 ## [2.3.0-beta.27] — 2026-12-20
 
 - Servers: a new server, team or run, can be claimed with its setup key, a UUID set in ESCOUADE_SETUP_KEY when deploying; Escouade asks for it when the server waits for its setup, and proves it without ever sending it.

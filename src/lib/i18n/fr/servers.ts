@@ -494,6 +494,7 @@ export default {
     policy: 'Refusé par la stratégie',
     refused: 'Refusé',
     seen: 'Escouade {version} · vu le {date}',
+    seenOnly: 'Vu le {date}',
     paired: 'Appairé le {date}',
     deviceName: 'Nom de ce poste : « {device} »',
     remove: 'Retirer',

@@ -331,7 +331,6 @@
     flex-direction: column;
     gap: 2px;
   }
-  select,
   input,
   textarea {
     font: inherit;

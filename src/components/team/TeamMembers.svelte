@@ -263,7 +263,7 @@
                 </span>
                 {#if admin}
                   <select
-                    class="role"
+                    class="role sm"
                     aria-label={t('teamWindow.members.role', { name: memberName(m) })}
                     value={m.role}
                     disabled={changing !== null}
@@ -515,11 +515,6 @@
   }
   .rl {
     color: var(--muted);
-    font-size: 12.5px;
-  }
-  .role {
-    height: 24px;
-    padding: 0 6px;
     font-size: 12.5px;
   }
   .devs {

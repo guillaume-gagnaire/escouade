@@ -70,9 +70,7 @@
     padding-inline: 0;
   }
   .select {
-    height: 30px;
     max-width: 260px;
-    font-size: 12.5px;
   }
   .none {
     margin: 0;

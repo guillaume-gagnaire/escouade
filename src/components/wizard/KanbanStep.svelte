@@ -150,8 +150,4 @@
     height: 30px;
     font-size: 12.5px;
   }
-  .select {
-    height: 30px;
-    font-size: 12.5px;
-  }
 </style>

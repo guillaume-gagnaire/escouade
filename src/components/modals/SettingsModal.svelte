@@ -465,29 +465,9 @@
     font-size: 12.5px;
     color: var(--muted);
   }
-  /* The menus of the settings, as the preview's `.select`: a ring on the window, not a well. */
   /* A path, a command: the mono of the 2.0 design is a size smaller. */
   .s-body :global(.field.mono) {
     font-size: 12px;
-  }
-  .s-body :global(select.field) {
-    height: 30px;
-    max-width: 100%;
-    padding: 0 6px 0 9px;
-    border-radius: 8px;
-    background: transparent;
-    box-shadow: inset 0 0 0 1px var(--line-2);
-    color: var(--text);
-    font-size: 13px;
-    font-weight: 550;
-    cursor: pointer;
-  }
-  .s-body :global(select.field:hover) {
-    box-shadow: inset 0 0 0 1px var(--line-3);
-  }
-  .s-body :global(select.field option) {
-    background: var(--raise-2);
-    color: var(--text);
   }
   /* The row a search opened: lit in amber, then back to the page's (the tint of something waiting, `--wait`). */
   .s-body :global(.s-found) {

@@ -301,11 +301,6 @@
     color: var(--muted);
     font-size: 11.5px;
   }
-  select {
-    height: 28px;
-    padding: 0 6px;
-    font-size: 12.5px;
-  }
   .sp {
     flex: 1;
   }

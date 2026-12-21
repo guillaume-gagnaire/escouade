@@ -22,7 +22,7 @@ describe('what asks to be seen or waits', () => {
     ['components/ProjectTile.svelte', '.tile.alert'],
     ['components/StatusDot.svelte', '.waiting::after'],
     ['app.css', '.pulse'],
-    ['app.css', '.pill'],
+    ['app.css', '.count-badge'],
   ])('%s %s moves a few times, never without end', (file, selector) => {
     const declarations = rule(file, selector);
     const animation = /animation:\s*([^;]+);/.exec(declarations)?.[1] ?? '';
