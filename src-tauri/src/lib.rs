@@ -40,6 +40,8 @@ mod attach;
 mod attachfiles;
 #[cfg(test)]
 mod attachfiles_tests;
+mod autowarm;
+mod autowarm_run;
 mod backupseal;
 mod board;
 mod branchci;

@@ -73,6 +73,24 @@ describe('what it says', () => {
     expect(d.next).toBe('Si le prochain message part à froid : ≈ 142,0 k tokens relus, ≈ 0,47 $ au lieu de ≈ 0,050 $.');
   });
 
+  it('says when Escouade warmed it up last, and no longer announces the next message cold (ESC-981)', () => {
+    const h = heat({ ttl: 3600, warmed: { since: AT - 50 * MIN, count: 2, max: 4 } });
+    const d = heatDetail({ heat: h, engine: 'claude' }, AT + 10 * MIN);
+    expect(d.warmed).toBe('Réchauffé à 14 h 00 (2 sur 4)');
+    expect(d.next).toBeNull();
+    setLang('en');
+    expect(heatDetail({ heat: h, engine: 'claude' }, AT).warmed).toBe('Warmed up at 14:00 (2 of 4)');
+    setLang('fr');
+    // Expired, its warm-ups are over: the next message cold is told again.
+    const cold = heatDetail({ heat: h, engine: 'claude' }, AT + 61 * MIN);
+    expect(cold.warmed).toBeNull();
+    expect(cold.next).not.toBeNull();
+    // Never warmed up: nothing said of it.
+    expect(heatDetail({ heat: heat({ ttl: 3600 }), engine: 'claude' }, AT).warmed).toBeNull();
+    // Stopped for reading too little: said, until its next turn.
+    expect(heatDetail({ heat: heat({ ttl: 3600, warmStopped: true }), engine: 'claude' }, AT).warmed).toContain('relisait trop peu');
+  });
+
   it('tells read and written in one row when its harness tells them together, and invents no saving', () => {
     const d = heatDetail(
       { heat: heat({ read: null, written: null, saved: null, warm: null, cold: null, ttl: 300 }), engine: 'copilot' },

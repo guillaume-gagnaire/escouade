@@ -458,6 +458,12 @@ impl McpServer {
         })
     }
 
+    /// The token the agent `agent_id` reaches the server with now, if it has one (a warm-up of its cache shares it,
+    /// ESC-981).
+    pub fn agent_token(&self, agent_id: &str) -> Option<String> {
+        self.tokens.agents.read().get(agent_id).cloned()
+    }
+
     /// The agent's process given `token` stopped: the token is refused from now on and its config
     /// file goes, unless a newer process of the agent has its own already (both are then left).
     pub fn release_agent(&self, agent_id: &str, token: &str) {

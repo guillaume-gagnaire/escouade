@@ -41,14 +41,19 @@
   // the font of fixed width; a secret on several lines, kept, is never read back: it says its lines and its size, and is
   // replaced. « Importer un fichier… » reads the file the user chose once (its kinds, UTF-8, 64 KiB): its text fills the field,
   // where it was is never known here, and the plugin gains no right on the files.
-  let { plugin }: { plugin: PluginView } = $props();
+  /** `only`: one group of its manifest alone, shown where Escouade puts it (« Garder le cache chaud » of Claude Code in
+   * Réglages › Comptes et harness, ESC-981), without its profiles, its other settings or its secrets. */
+  let { plugin, only }: { plugin: PluginView; only?: string } = $props();
 
   const lang = $derived(locale.ui);
-  const layout = $derived(layoutOf(plugin.manifest, plugin.secretKeys));
+  const whole = $derived(layoutOf(plugin.manifest, plugin.secretKeys));
+  const layout = $derived(
+    only === undefined ? whole : { ...whole, groups: whole.groups.filter((g) => g.group.id === only), settings: [], secrets: [] },
+  );
   const fields = $derived(layout.settings);
   const secretFields = $derived(layout.secrets);
   // Its profiles (ESC-530) come first: a setting of each project is not here, each project sets it in its own settings.
-  const kinds = $derived(kindsOf(plugin.manifest));
+  const kinds = $derived(only === undefined ? kindsOf(plugin.manifest) : []);
   const anyField = $derived(kinds.length > 0 || layout.groups.length > 0 || fields.length > 0 || secretFields.length > 0);
   const groupedSecret = $derived(layout.groups.some((g) => g.fields.some((f) => f.kind === 'secret')));
   let kept = $state<Record<string, SecretState>>({});
@@ -339,7 +344,7 @@
   {/if}
 {/snippet}
 
-{#if !anyField}
+{#if !anyField && only === undefined}
   <p class="hint">{t('plugins.settings.none')}</p>
 {/if}
 {#if kinds.length}<PluginProfiles {plugin} />{/if}

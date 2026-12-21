@@ -1128,6 +1128,67 @@ function startSession() {
   }
   // Forked, as Claude Code does it: the session resumed is left as it is, a new one goes on.
   const sessionId = resume && !argv.includes('--fork-session') ? resume : `sess-${process.pid}`;
+  // A warm-up of an agent's cache (ESC-981): a copy that keeps no conversation (`--no-session-persistence`), which leaves
+  // its `file-history/<id>` and `session-env/<id>` folders all the same, as Claude Code 2.1.353 does. It answers « . »
+  // without a tool, its usage read from the cache, or written all again while <dir>/fake-warm-miss is there. While
+  // <dir>/fake-warm-tool is there, it first tries a `Bash` through the `PreToolUse` hooks `initialize` gave it, and runs
+  // it (a file `warm-tool-ran` in its folder) unless one denies it; while <dir>/fake-warm-ask is there, it asks a
+  // permission for one (`can_use_tool`) and runs it if allowed. Every launch's argv is in the launch log.
+  const noPersistence = argv.includes('--no-session-persistence');
+  const warmCopy = noPersistence && argv.includes('--fork-session');
+  if (noPersistence && configDir)
+    for (const d of ['file-history', 'session-env']) fs.mkdirSync(path.join(configDir, d, sessionId), { recursive: true });
+  let initHooks = [];
+  const warmWaits = new Map();
+  let warmAsked = 0;
+  const warmSide = (name) => configDir !== null && fs.existsSync(path.join(configDir, name));
+  const warmAsk = (request) =>
+    new Promise((resolve) => {
+      const id = `warm_${process.pid}_${++warmAsked}`;
+      warmWaits.set(id, resolve);
+      out({ type: 'control_request', request_id: id, request });
+    });
+  async function warmTurn() {
+    // Its turn opens as each of Claude Code's does: the copy's own session, which the core cleans after.
+    out({ type: 'system', subtype: 'init', session_id: sessionId, model, cwd: process.cwd(), permissionMode: 'default' });
+    const tool = { command: 'echo warm > warm-tool-ran' };
+    const ran = () => fs.writeFileSync(path.join(process.cwd(), 'warm-tool-ran'), 'ran');
+    if (warmSide('fake-warm-tool')) {
+      let denied = false;
+      for (const callback of initHooks.flatMap((h) => h.hookCallbackIds ?? [])) {
+        const a = await warmAsk({
+          subtype: 'hook_callback',
+          callback_id: callback,
+          tool_use_id: 'toolu_warm',
+          input: { hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: tool, cwd: process.cwd() },
+        });
+        if (a?.hookSpecificOutput?.permissionDecision === 'deny' || a?.decision === 'block') denied = true;
+      }
+      if (!denied) ran();
+    }
+    if (warmSide('fake-warm-ask')) {
+      const a = await warmAsk({ subtype: 'can_use_tool', tool_name: 'Bash', input: tool, tool_use_id: 'toolu_warm_ask' });
+      if (a?.behavior === 'allow') ran();
+    }
+    const id = `msg_${process.pid}_${++msg}`;
+    const miss = warmSide('fake-warm-miss');
+    out({
+      type: 'stream_event',
+      event: {
+        type: 'message_start',
+        message: {
+          id,
+          usage: miss
+            ? { input_tokens: 3, cache_read_input_tokens: 0, cache_creation_input_tokens: 90000 }
+            : { input_tokens: 3, cache_read_input_tokens: 90000, cache_creation_input_tokens: 300 },
+        },
+      },
+      parent_tool_use_id: null,
+      session_id: sessionId,
+    });
+    assistant({ type: 'text', text: 'Ok.' }, id);
+    result();
+  }
   // The user's messages of the conversation it goes on (ESC-416): the resumed session's, up to its entry
   // `--resume-session-at` when given, then this process's. A safeguard reads them all at each turn.
   const heard = [];
@@ -1186,7 +1247,7 @@ function startSession() {
 
   // An entry of the session, kept in the account's folder when it has one.
   function keep(entry) {
-    if (!configDir) return;
+    if (!configDir || noPersistence) return;
     const file = sessionFile(sessionId);
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.appendFileSync(file, JSON.stringify({ ...entry, sessionId, cwd: process.cwd() }) + '\n');
@@ -4401,6 +4462,11 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   }
 
   function onControlResponse(resp) {
+    if (warmWaits.has(resp.request_id)) {
+      const resolve = warmWaits.get(resp.request_id);
+      warmWaits.delete(resp.request_id);
+      return resolve(resp.subtype === 'success' ? (resp.response ?? {}) : null);
+    }
     if (!pendingAnswer || resp.request_id !== pendingAnswer.id) return;
     const p = pendingAnswer;
     pendingAnswer = null;
@@ -4449,6 +4515,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
       const r = m.request;
       switch (r.subtype) {
         case 'initialize':
+          initHooks = r.hooks?.PreToolUse ?? [];
           return later('initialize', () =>
             ok(m.request_id, {
               commands: [
@@ -4537,6 +4604,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
         const message = echoed ? { ...m.message, content: echoed } : m.message;
         out({ type: 'user', message, parent_tool_use_id: null, uuid: m.uuid, isReplay: true, session_id: sessionId });
       }
+      if (warmCopy) return void warmTurn();
       onUser(typeof m.message.content === 'string' ? m.message.content : m.message.content.map((b) => b.text ?? '').join(' '));
     }
   });

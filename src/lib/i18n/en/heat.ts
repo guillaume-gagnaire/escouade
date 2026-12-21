@@ -35,7 +35,10 @@ export default defineZone('heat', {
     saved: 'Saved on this turn',
     next: 'If the next message starts cold: ≈ {tokens} tokens read again, ≈ {cold} instead of ≈ {warm}.',
     nextTokens: 'If the next message starts cold: ≈ {tokens} tokens read again at full price.',
+    warmed: 'Warmed up at {time} ({n} of {max})',
+    warmStopped: 'Not warmed up again until the next turn: the last warm-up read too little.',
   },
+  clock: '{h}:{m}',
   today: 'Cache today: ≈ {amount} saved',
   todayHint: 'What the agents’ cache saved today, from public prices',
 });

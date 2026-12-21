@@ -3086,6 +3086,9 @@ pub struct AgentMeta {
     /// Saved: the cache lives at its vendor, a restart of the app does not cool it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub heat: Option<crate::heat::CacheHeat>,
+    /// « Ne pas garder chaud » (ESC-981): its cache is never warmed up, whatever the settings say.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub no_warm: bool,
 }
 
 /// The sign-in an agent waits for (`AgentMeta::sign_in`): its account's, another than `stamp`.

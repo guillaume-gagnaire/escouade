@@ -213,6 +213,9 @@ pub struct Spawn {
     /// It is the squad lead the user chose for its project (`Project.chef`), at this launch: Claude Code asks it nothing
     /// more before the tools of Escouade that act, in Plan and in Auto (ESC-962).
     pub chef: bool,
+    /// A warm-up of its cache (ESC-981), not the agent: a copy of its whole session (`Start::Fork`, `at` None) that reads
+    /// it again once, writes no session and runs no tool, asked only of a harness that declares it (`warms`).
+    pub warm: bool,
 }
 
 impl Spawn {
@@ -245,6 +248,7 @@ impl Spawn {
             repo_settings: true,
             recap: None,
             chef: false,
+            warm: false,
         }
     }
 }

@@ -1733,6 +1733,12 @@ pub fn account_login(
         .map_err(err)
 }
 
+/// « Ne pas garder chaud » (ESC-981): the agent's cache is never warmed up, or again as the settings say.
+#[tauri::command]
+pub async fn set_agent_no_warm(core: CoreState<'_>, id: String, no_warm: bool) -> Res<()> {
+    core.set_agent_no_warm(&id, no_warm).map_err(err)
+}
+
 /// « Vue Claude Code »: the agent runs in Claude Code's own interface, or in Escouade's view.
 #[tauri::command]
 pub async fn set_agent_view(core: CoreState<'_>, id: String, terminal: bool) -> Res<()> {

@@ -69,6 +69,36 @@ pub struct CacheHeat {
     /// The local day (`YYYY-MM-DD`) of `saved_today`: what the cache saved on that day, summed.
     pub day: String,
     pub saved_today: f64,
+    /// The warm-ups since the agent's last request of its own (ESC-981, `crate::heat::Warmed`): None before the first.
+    /// A turn of the agent's warms it anew, and they start again from it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub warmed: Option<Warmed>,
+    /// A warm-up read less than `WARM_READ` of what it sent: none more until the agent's next turn.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub warm_stopped: bool,
+}
+
+/// What a warm-up read at least of what it sent (cache read, written and read at full price together): below, the prefix
+/// the agent's harness sends changed, and a warm-up costs as much as a cold message (docs/AUTOWARM.md §2.3).
+pub const WARM_READ: f64 = 0.9;
+
+/// The warm-ups of a cache (ESC-981, docs/AUTOWARM.md): a copy of the agent's conversation read again before it expires.
+/// `CacheHeat::at` is then the start of the last of them.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Warmed {
+    /// When the agent's own last request was (ms): what « pendant au plus » counts from.
+    pub since: i64,
+    /// How many, and how many at most the settings allowed when the last one ran (« 2 sur 4 »).
+    pub count: u32,
+    pub max: u32,
+}
+
+/// Whether a warm-up that read `read` tokens from the cache, wrote `written` and read `fresh` at full price read enough
+/// of its context again (`WARM_READ`).
+pub fn read_enough(read: u64, written: u64, fresh: u64) -> bool {
+    let all = read + written + fresh;
+    all > 0 && read as f64 >= WARM_READ * all as f64
 }
 
 /// A request's cache, as one turn adds them up.
@@ -286,7 +316,23 @@ impl CacheHeat {
             prompt: prompt_hash(meta.append_prompt.as_deref()),
             day,
             saved_today: today,
+            warmed: None,
+            warm_stopped: false,
         }
+    }
+
+    /// A warm-up begun at `start` read the cache again (`read_enough`): it lives from then, as long as before. What it read
+    /// is not what the agent's last turn did: those figures stay, and what the cache saved on its day too (a warm-up is no
+    /// saving, ESC-981). `max`: how many the settings allow now.
+    pub fn warmed_up(&mut self, start: i64, max: u32) {
+        let w = self.warmed.get_or_insert(Warmed {
+            since: self.at,
+            count: 0,
+            max,
+        });
+        w.count += 1;
+        w.max = max.max(w.count);
+        self.at = start.max(self.at);
     }
 
     /// As the window shows it: cold when what the cache was warmed under changed since (its model, its account, its added

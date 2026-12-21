@@ -1,8 +1,8 @@
 ---
 title: "Température du cache"
 subject: "conversation"
-sources: ["docs/FEATURES.md §3 (conception du 2026-10-28)","design/features/temperature.png","design/features/temperature-echelle.png","design/features/maquettes-temperature.html","tests/fixtures/claude/long-turn.jsonl","tests/fixtures/codex/full-turn.jsonl","tests/fixtures/copilot/full-turn.jsonl"]
-tickets: ["ESC-398","ESC-421"]
+sources: ["docs/FEATURES.md §3 (conception du 2026-10-28)","docs/AUTOWARM.md (étude ESC-980, livré par ESC-981)","design/features/temperature.png","design/features/temperature-echelle.png","design/features/maquettes-temperature.html","tests/fixtures/claude/long-turn.jsonl","tests/fixtures/codex/full-turn.jsonl","tests/fixtures/copilot/full-turn.jsonl"]
+tickets: ["ESC-398","ESC-421","ESC-981"]
 decisions: [140,150]
 compared: null
 ---
@@ -39,5 +39,16 @@ Sur chaque agent, quel que soit son harness, un chiffre en degrés dit combien d
 
 - L'état du cache est enregistré avec l'agent (heure de la dernière requête, durée, chiffres du dernier tour, économie du jour) : le cache vit chez le fournisseur, un redémarrage de l'app ne le refroidit pas.
 - **Un seul minuteur** pour tous les chiffres : il bat chaque seconde tant qu'un cache est chaud et s'arrête à l'expiration du dernier ; rien ne tourne quand aucun agent n'est chaud.
-- Le thermomètre montre, il n'agit pas : Escouade n'envoie jamais de message pour garder un cache chaud (ce serait un tour payé).
+- Le thermomètre montre, il n'agit pas : Escouade n'envoie jamais de message pour garder un cache chaud, sauf si on l'a allumé (*Garder le cache chaud*, plus bas).
 - La fonctionnalité « Coût » n'a pas encore d'interrupteur : la température s'affiche toujours sur la carte et dans l'en-tête. Seule l'économie du jour dans la barre d'état a son réglage (ESC-421). Elle partira avec « Coût » quand celle-ci se coupera.
+
+## Garder le cache chaud
+
+Pour les agents Claude Code seulement, et seulement quand le plugin installé le déclare (`caps.warm`, plugin 2.3.0 ou plus) : un plugin plus ancien n'est jamais lancé pour un réchauffement, et rien de ce qui suit n'apparaît.
+
+- **Réglages** : dans Réglages › Comptes et harness, groupe Claude Code (avec le plugin installé) : « Garder le cache chaud » (éteint par défaut : il dépense du quota sans geste), « Pendant au plus » (4 h, de 1 à 12 h après le dernier tour de l'agent) et « Jusqu'à ce que le quota atteigne » (80 %). Les mêmes sont sur la page du plugin. Chaque projet a son interrupteur dans sa page Plugins (« Comme pour tous les projets », « Activé », « Désactivé »), gardé sur la machine. Le menu d'un agent Claude Code a « Ne pas garder chaud » (puis « Garder chaud comme les réglages le disent »).
+- **Qui** : un agent au repos (tour fini, jamais lancé, ou en attente d'une réponse), ni archivé, ni dans la vue Claude Code ou le Code Mode, dont le cache est chaud, pas cassé, d'au moins 60 000 tokens et sous 85 % de sa fenêtre. Rien quand l'app est fermée ; après un redémarrage, un cache encore chaud reprend son calendrier, un cache expiré n'est pas rattrapé.
+- **Quand** : 50 min après la requête qui l'a servi pour un cache d'une heure, 3 min 30 pour un cache de 5 min ; le suivant compte depuis le début du réchauffement d'avant. Au plus « Pendant au plus » après le dernier tour de l'agent : 4 réchauffements pour 4 h, puis le cache refroidit. Rien quand le quota de 5 h ou de la semaine du compte atteint le seuil, ni quand le pilote auto attend le quota.
+- **Comment** : une copie jetable de la conversation, lancée comme l'agent (même compte, dossier, serveurs MCP, variables, clôture), avec `--fork-session --no-session-persistence --max-turns 1` et le message « . ». Toute autorisation est refusée et tout outil bloqué (un crochet `PreToolUse` donné à l'initialisation) ; le process est tué à son premier résultat ; seuls ses dossiers `file-history` et `session-env` sont effacés. La session de l'agent n'est jamais écrite.
+- **Échec** : un réchauffement qui relit moins de 90 % de ce qu'il lit et écrit arrête ceux de l'agent jusqu'à son prochain tour ; deux de suite sur un compte arrêtent ceux du compte pour la journée.
+- **Ce qui se voit** : un réchauffement réussi remet le chiffre à 100 °C au début du réchauffement, sans compter un tour de l'agent ; son coût s'ajoute à celui de l'agent, pas à « Cache aujourd'hui ». Le détail de l'en-tête dit « Réchauffé à 14 h 05 (2 sur 4) » et ne parle plus du prochain message à froid tant que le cache est chaud ; après un échec : « Plus réchauffé jusqu'au prochain tour ».

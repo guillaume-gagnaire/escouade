@@ -145,6 +145,9 @@ export default {
       /** `{engine}`: the agent's harness. */
       toTerminal: 'Vue {engine}',
       toRich: 'Vue Escouade',
+      /** ESC-981: an agent of Claude Code, its cache kept warm while Réglages say so. */
+      noWarm: 'Ne pas garder chaud',
+      warmAgain: 'Garder chaud comme les réglages le disent',
       remoteOff: 'Désactiver le remote control',
       remoteOn: 'Activer le remote control',
       remoteOnHint: 'claude.ai, mobile',

@@ -108,7 +108,7 @@ pub fn conversation_args(c: &Conversation) -> Vec<String> {
 /// given of Escouade's server. Never the token, only the path of the file that holds it (a `.cmd` launcher takes 8,191
 /// characters at most, and the app's log writes the arguments). `--disallowedTools` and `--mcp-config` take several
 /// values: given last, nothing after them is read as one.
-fn launch_args(p: &LaunchParams) -> Vec<String> {
+fn launch_args(p: &LaunchParams, warm: bool) -> Vec<String> {
     let mut a = conversation_args(&Conversation {
         model: &p.model,
         effort: &p.effort,
@@ -118,6 +118,11 @@ fn launch_args(p: &LaunchParams) -> Vec<String> {
         append_prompt: p.append_prompt.as_deref(),
         start: &p.start,
     });
+    // A warm-up (ESC-981): the agent's arguments as they are, so that the prefix the API cached is the one sent, plus
+    // what keeps it a copy that writes nothing and runs one request. Before the options that take several values.
+    if warm {
+        a.extend(WARM_ARGS.iter().map(|s| s.to_string()));
+    }
     a.extend(p.read_dirs.iter().map(|d| format!("--add-dir={d}")));
     match &p.escouade {
         Some(_) => {
@@ -137,6 +142,55 @@ fn launch_args(p: &LaunchParams) -> Vec<String> {
         }
     }
     a
+}
+
+/// What a warm-up adds to the agent's arguments (docs/AUTOWARM.md §4): no session written (its copy's included), one
+/// turn. `--resume=<of> --fork-session` come from its start, a copy of the agent's session.
+pub const WARM_ARGS: [&str; 3] = ["--no-session-persistence", "--max-turns", "1"];
+
+/// The message a warm-up sends: one character, which the model answers in a few tokens.
+pub const WARM_MESSAGE: &str = ".";
+
+/// The id of the hook that refuses every call of a warm-up.
+const WARM_HOOK: &str = "warm";
+
+/// Why a warm-up refuses a call: said to the model, never shown.
+const WARM_REFUSAL: &str = "A cache warm-up of Escouade runs no tool.";
+
+/// Whether `p` describes a warm-up this plugin can make: a copy of a whole session (`StartAt::Fork`, `at` None).
+pub fn warm_start(p: &LaunchParams) -> bool {
+    matches!(&p.start, StartAt::Fork { at: None, of } if !of.is_empty())
+}
+
+/// The first request of a warm-up's process: `initialize`, with a `PreToolUse` hook on every tool (no matcher), which
+/// `Agent::hooked` answers `deny`. A hook changes neither the tools nor the instructions: the cache is read the same
+/// (docs/AUTOWARM.md §2.2, trial 5). Given by `initialize`, not by `--settings`: Claude Code reads the last
+/// `--settings` alone, and the agent's holds the fence of a private project, which the core writes.
+fn warm_initialize_line(id: &str) -> String {
+    let hook = json!({ "hookCallbackIds": [WARM_HOOK], "timeout": 30 });
+    request_line(
+        id,
+        json!({ "subtype": "initialize", "hooks": { "PreToolUse": [hook] } }),
+    )
+}
+
+/// The message of a warm-up, written once `initialize` is: `WARM_MESSAGE`, under no id of the agent's.
+pub fn warm_message_line() -> String {
+    json!({
+        "type": "user",
+        "message": { "role": "user", "content": WARM_MESSAGE },
+        "parent_tool_use_id": null,
+    })
+    .to_string()
+}
+
+/// The answer to the hook of a call in a warm-up: refused.
+fn warm_denied() -> Value {
+    json!({ "decision": "block", "reason": WARM_REFUSAL, "hookSpecificOutput": {
+        "hookEventName": "PreToolUse",
+        "permissionDecision": "deny",
+        "permissionDecisionReason": WARM_REFUSAL,
+    } })
 }
 
 /// The line of a control request.
@@ -229,6 +283,8 @@ pub struct Agent {
     mode: String,
     /// It is the squad lead the user chose for its project (`acting`).
     chef: bool,
+    /// Its process is a warm-up of the agent's cache (`LaunchParams::warm`): every call refused.
+    warm: bool,
     /// A write in a folder of an agent's configuration was told in this process: the rules of `kept` go with it.
     kept: bool,
     /// The rules « ask » its process has (`permissions`, `Value::Null` for none); None: a plugin started again does not
@@ -246,6 +302,7 @@ impl Agent {
             cwd: a.cwd.clone(),
             mode: a.mode.clone(),
             chef: false,
+            warm: false,
             kept: false,
             ruled: None,
             next_id: 1,
@@ -303,6 +360,28 @@ impl Agent {
 
     /// The launch of its process, its first request on its input.
     pub fn launch(&mut self, p: &LaunchParams) -> Launch {
+        self.launch_as(p, false)
+    }
+
+    /// `launch`, of a warm-up when `warm` (`LaunchParams::warm`, read from the raw parameters: ESC-981): the agent's
+    /// arguments as they are, plus `WARM_ARGS`, and a hook that refuses every call. The caller checked `warm_start`.
+    pub fn launch_as(&mut self, p: &LaunchParams, warm: bool) -> Launch {
+        self.warm = warm;
+        if warm {
+            let id = self.id();
+            self.waiting.insert(id.clone(), Waiting::Initialize);
+            self.cwd = p.cwd.clone();
+            self.mode = p.mode.clone();
+            self.ruled = Some(Value::Null);
+            return Launch {
+                args: launch_args(p, true),
+                env: vec![artifacts_on()],
+                fence_applied: !p.fence.is_empty() && p.settings.is_some(),
+                read_only: p.read_only,
+                writes: vec![warm_initialize_line(&id), warm_message_line()],
+                ..Launch::default()
+            };
+        }
         let id = self.id();
         self.waiting.insert(id.clone(), Waiting::Initialize);
         self.cwd = p.cwd.clone();
@@ -312,7 +391,7 @@ impl Agent {
         let mut writes = vec![agent_initialize_line(&id)];
         writes.extend(self.rules_line());
         Launch {
-            args: launch_args(p),
+            args: launch_args(p, false),
             env: vec![artifacts_on()],
             fence_applied: !p.fence.is_empty() && p.settings.is_some(),
             read_only: p.read_only,
@@ -339,6 +418,17 @@ impl Agent {
                     let lines = self.hooked(&f);
                     out.extend(lines.into_iter().map(|line| Item::Write { line }));
                 }
+                // A warm-up asks the user nothing: a call that would ask is refused here, before any card.
+                Ok(f)
+                    if self.warm
+                        && f["type"] == "control_request"
+                        && f["request"]["subtype"] == "can_use_tool" =>
+                {
+                    let answer = json!({ "behavior": "deny", "message": WARM_REFUSAL });
+                    out.push(Item::Write {
+                        line: respond(f["request_id"].as_str().unwrap_or_default(), answer),
+                    });
+                }
                 Ok(f) => self.translator.frame(&f, &self.lang, &mut out),
                 Err(_) => out.push(Item::Said { line }),
             }
@@ -353,6 +443,12 @@ impl Agent {
     /// (`.claude`, `.husky`, `.mcp.json`) whatever a hook says, and only a rule holds; in Bypass a rule would still ask, so
     /// it goes away (both tried on 2.1.348). Set at the call, they follow the mode however it changed.
     fn hooked(&mut self, f: &Value) -> Vec<String> {
+        if self.warm {
+            return vec![respond(
+                f["request_id"].as_str().unwrap_or_default(),
+                warm_denied(),
+            )];
+        }
         let call = &f["request"]["input"];
         let text = |k: &str| call[k].as_str().unwrap_or_default();
         let kept = kept::asks(

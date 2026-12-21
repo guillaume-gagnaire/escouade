@@ -6,6 +6,8 @@ To write an entry: one or two short sentences, for a human reader. What they can
 
 ## [Unreleased]
 
+- Escouade can keep the cache of resting Claude Code agents warm: a little before it expires, it reads their context again in a throwaway copy of the conversation, and their next message costs far less. Off by default, it is turned on in Settings › Accounts and harnesses › Claude Code, with a duration and a quota ceiling; the thermometer says when the agent was warmed up.
+
 ## [2.3.0-beta.28] — 2026-12-21
 
 - Polish: drop-down menus now look like the app’s fields everywhere, with a chevron in the theme’s colours, in dark and light alike. In Settings › Servers, the “Connected” pill no longer has a yellow background, and the line of a server whose version is unknown no longer says “Escouade ?”.

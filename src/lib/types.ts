@@ -937,6 +937,8 @@ export interface EngineDecl {
   writer: string;
   /** Its texts go to the model chosen in the settings (`writerModel`): OpenCode. */
   writerTakesModel?: boolean;
+  /** Its plugin installed declares `caps.warm` (ESC-981): its agents' cache is kept warm as Réglages say. */
+  warms?: boolean;
 }
 
 /** A harness with what is found of it here (Réglages). */
@@ -2322,6 +2324,8 @@ export interface Agent {
   requests: PendingRequest[];
   /** The temperature of its cache (ESC-398): absent until a turn told something cached. */
   heat?: CacheHeat | null;
+  /** « Ne pas garder chaud » (ESC-981): its cache never warmed up by Escouade. */
+  noWarm?: boolean;
   contextTokens: number;
   /** Size of the context window of the conversation's model (0 until a turn told it). */
   contextWindow: number;
@@ -4518,6 +4522,17 @@ export interface CacheHeat {
   /** The local day (YYYY-MM-DD) of `savedToday`. */
   day: string;
   savedToday: number;
+  /** Kept warm by Escouade (ESC-981, docs/AUTOWARM.md): since when, its warm-ups so far and at most. */
+  warmed?: CacheWarmed | null;
+  /** A warm-up read too little: none until its next turn. */
+  warmStopped?: boolean;
+}
+
+/** The warm-ups of a cache since the agent's last turn (`CacheHeat::warmed`). */
+export interface CacheWarmed {
+  since: number;
+  count: number;
+  max: number;
 }
 
 /**

@@ -56,8 +56,9 @@ describe('the experimental features of Claude Code', () => {
       key: 'experimental.others',
       value: 'CLAUDE_CODE_EXPERIMENTAL_FOO',
     });
-    // The settings of each project are not on this page.
-    expect(screen.queryByRole('combobox')).toBeNull();
+    // The settings of each project are not on this page (the selects of « Garder le cache chaud » are every project's).
+    expect(within(group).queryByRole('combobox')).toBeNull();
+    expect(screen.queryByText('Comme pour tous les projets')).toBeNull();
   });
 
   it('says them in English too', () => {
@@ -94,5 +95,27 @@ describe('the experimental features of Claude Code', () => {
       'vide : ceux de tous les projets ; aucun : aucun',
     );
     expect(within(group).queryByRole('button', { name: 'Écrire dans .escouade.yml' })).toBeNull();
+  });
+});
+
+describe('« Garder le cache chaud » of a project (ESC-981)', () => {
+  it('is set on its page Plugins: as for every project, on or off, kept on this machine', async () => {
+    resetApp({ projects: [project({ id: 'atlas', name: 'atlas-web' })] });
+    const view = claude();
+    const ipc = fakeBackend({ plugins_list: () => [view], plugin_project_set: () => view });
+    render(SettingsModal, { page: 'projectPlugins', projectId: 'atlas' });
+    const group = await screen.findByRole('region', { name: 'Claude Code' });
+    const warm = within(group).getByRole('group', { name: 'Garder le cache chaud' });
+    expect(warm).toHaveTextContent('Pour les agents Claude Code de ce projet.');
+    const select = within(warm).getByLabelText('Garder le cache chaud') as HTMLSelectElement;
+    expect(select.value).toBe('inherit');
+    expect([...select.options].map((o) => o.text)).toEqual(['Comme pour tous les projets', 'Activé', 'Désactivé']);
+    await userEvent.selectOptions(select, 'off');
+    expect(ipc.called('plugin_project_set').at(-1)!.args).toMatchObject({
+      id: 'dev.escouade.claude-code',
+      project: 'atlas',
+      key: 'autowarm.project.on',
+      value: 'off',
+    });
   });
 });

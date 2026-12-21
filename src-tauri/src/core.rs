@@ -1447,6 +1447,8 @@ pub struct Core {
     /// The hooks its interfaces called, as they came (tests only: the real runs read them, ESC-553).
     #[cfg(test)]
     pub(crate) tui_hooks: Mutex<Vec<Value>>,
+    /// The calendar of the warm-ups of the agents' cache (ESC-981): those running, each account's misses of the day.
+    pub(crate) autowarm: crate::autowarm::State,
     /// The languages the native menus were written again in (tests only: they have none).
     #[cfg(test)]
     pub(crate) relabels: Mutex<Vec<i18n::Lang>>,
@@ -2878,6 +2880,7 @@ impl Core {
             target_ci: RwLock::new(BTreeMap::new()),
             #[cfg(test)]
             alerts: Mutex::default(),
+            autowarm: crate::autowarm::State::default(),
             #[cfg(test)]
             tui_hooks: Mutex::default(),
             #[cfg(test)]
@@ -3266,6 +3269,10 @@ impl Core {
                 tokio::time::sleep(escouade_model::backups::EVERY).await;
             }
         });
+        // The warm-ups of the agents' cache (ESC-981): their calendar read while the app is open, and only then.
+        if !cfg!(test) {
+            tauri::async_runtime::spawn(self.clone().autowarm_loop());
+        }
         let c = self.clone();
         tauri::async_runtime::spawn(async move { c.git_loop(git_rx).await });
         tauri::async_runtime::spawn(self.clone().conv_flusher());

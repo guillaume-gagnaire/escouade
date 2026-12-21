@@ -76,16 +76,25 @@ export interface HeatRow {
   value: string;
 }
 
-/** The detail shown over the header: its title, what it says of its life, its rows, and the next message cold. */
+/** « 14 h 05 », « 14:05 »: the time of day of `ms`. */
+function fClock(ms: number): string {
+  const d = new Date(ms);
+  return t('heat.clock', { h: String(d.getHours()).padStart(2, '0'), m: String(d.getMinutes()).padStart(2, '0') });
+}
+
+/**
+ * The detail shown over the header: its title, what it says of its life, its warm-ups (ESC-981), its rows, and the next
+ * message cold, which a cache kept warm does not announce.
+ */
 export function heatDetail(
   a: Pick<Agent, 'heat' | 'engine'>,
   now: number,
-): { title: string; line: string; rows: HeatRow[]; next: string | null } {
+): { title: string; line: string; warmed: string | null; rows: HeatRow[]; next: string | null } {
   const h = a.heat;
   const deg = temperature(h, now);
   const engine = engineName(a.engine);
   const title = deg === null ? t('heat.detail.titleUnknown') : t('heat.detail.title', { n: deg });
-  if (!h) return { title, line: t('heat.aria.none', { engine }), rows: [], next: null };
+  if (!h) return { title, line: t('heat.aria.none', { engine }), warmed: null, rows: [], next: null };
   const ago = fAgo(h.at / 1000, now);
   const line = h.broken
     ? t('heat.detail.broken', { ago, why: why(h.broken) })
@@ -105,13 +114,19 @@ export function heatDetail(
   }
   rows.push({ label: t('heat.detail.fresh'), value: fTok(h.fresh) });
   if (h.saved != null) rows.push({ label: t('heat.detail.saved'), value: `≈ ${fUsd(h.saved)}` });
+  const kept = !h.broken && deg !== null && deg > 0 && h.warmed != null && h.warmed.count > 0;
+  const warmed = kept
+    ? t('heat.detail.warmed', { time: fClock(h.at), n: h.warmed!.count, max: h.warmed!.max })
+    : h.warmStopped
+      ? t('heat.detail.warmStopped')
+      : null;
   const next =
-    h.context > 0
+    h.context > 0 && !kept
       ? h.cold != null && h.warm != null
         ? t('heat.detail.next', { tokens: fTok(h.context), cold: fUsd(h.cold), warm: fUsd(h.warm) })
         : t('heat.detail.nextTokens', { tokens: fTok(h.context) })
       : null;
-  return { title, line, rows, next };
+  return { title, line, warmed, rows, next };
 }
 
 /** The local day of `ms`, as the backend writes it (`YYYY-MM-DD`). */

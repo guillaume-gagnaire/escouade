@@ -40,7 +40,7 @@
   import { EFFORTS, MODES } from '../../lib/models';
   import { fList, fPct, fUsd, tildify } from '../../lib/format';
   import { t, type Key } from '../../lib/i18n';
-  import { harnessInstalled, installedEngines, successorOf } from '../../lib/installed';
+  import { HARNESS_PLUGINS, harnessInstalled, installedEngines, successorOf } from '../../lib/installed';
   import { api } from '../../lib/ipc';
   import { elsewhere, install, installCommand, installs, machineName } from '../../lib/harness-install.svelte';
   import { settingsForm } from '../../lib/settings.svelte';
@@ -65,6 +65,9 @@
   import ReserveConfirm from './ReserveConfirm.svelte';
   import HarnessInstallConfirm from './HarnessInstallConfirm.svelte';
   import CursorToGrok from './CursorToGrok.svelte';
+  import PluginSettings from '../plugins/PluginSettings.svelte';
+  import { layoutOf } from '../../lib/plugin-fields';
+  import { plugins } from '../../lib/plugins-view.svelte';
   import { lockLine, reservationLock } from '../../lib/locks.svelte';
   import { coreMachine } from '../../lib/connection.svelte';
   import Switch from './Switch.svelte';
@@ -309,8 +312,18 @@
   /** The projects closed with their history kept, read when the tab opens: an account stays reserved to them until it is erased. */
   let closed = $state<ClosedProject[]>([]);
   onMount(async () => {
+    if (!plugins.loaded) void plugins.load();
     closed = await api.closedProjects().catch(() => []);
   });
+  /** « Garder le cache chaud » (ESC-981): a group of the plugin Claude Code's manifest, shown in its harness's card while
+   * it is installed and declares it. */
+  const WARM_GROUP = 'autowarm';
+  const warmOf = (engine: EngineId) =>
+    app.engines.find((d) => d.id === engine)?.warms
+      ? (plugins.list.find(
+          (p) => p.id === HARNESS_PLUGINS[engine] && layoutOf(p.manifest, p.secretKeys).groups.some((g) => g.group.id === WARM_GROUP),
+        ) ?? null)
+      : null;
   /** The closed projects the account is reserved to (a file the app cannot read has no name to show). */
   const closedReserved = (a: Account) => closed.filter((c) => !c.unreadable && (a.projects ?? []).includes(c.id));
   /** Each account's sign-in, as last read. */
@@ -707,6 +720,8 @@
     <!-- A harness another took over from (Cursor CLI, Grok Build since GB-6): its band, and « Passer à Grok Build » while
          its plugin is not installed. -->
     {#if successorOf(g.engine)}<CursorToGrok />{/if}
+    {@const warm = warmOf(g.engine)}
+    {#if warm}<div class="warm" data-testid="autowarm"><PluginSettings plugin={warm} only={WARM_GROUP} /></div>{/if}
     {#if absent && decl}
       <!-- Claude Code's says whether its installation was cut half-way, with its repair (ESC-133). -->
       <p class="hnote">

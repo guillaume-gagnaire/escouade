@@ -315,6 +315,9 @@ pub struct EngineDecl {
     pub writer: &'static str,
     /// Its texts go to the model chosen in the settings (`Engine::writer_takes_model`: OpenCode).
     pub writer_takes_model: bool,
+    /// Its plugin installed declares `caps.warm` (ESC-981): Escouade keeps its agents' cache warm, as Réglages say.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub warms: bool,
 }
 
 pub fn declared() -> Vec<EngineDecl> {
@@ -336,6 +339,7 @@ impl EngineDecl {
             efforts: e.efforts().to_vec(),
             writer: e.writer(super::Weight::Light),
             writer_takes_model: e.writer_takes_model(),
+            warms: crate::plugins::harness::warms(e.id()),
         }
     }
 }

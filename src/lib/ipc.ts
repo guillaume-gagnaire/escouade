@@ -619,6 +619,7 @@ export const api = {
   duplicateAgent: (id: string) => invoke<Agent>('duplicate_agent', { id }),
   archiveAgent: (id: string, archived: boolean) => invoke<void>('archive_agent', { id, archived }),
   setAgentView: (id: string, terminal: boolean) => invoke<void>('set_agent_view', { id, terminal }),
+  setAgentNoWarm: (id: string, noWarm: boolean) => invoke<void>('set_agent_no_warm', { id, noWarm }),
   /**
    * Starts the agent's Claude Code interface. `manual`: the user asked for it (« Relancer »); the backend refuses one that is
    * not, after two stops in a row as soon as it started.

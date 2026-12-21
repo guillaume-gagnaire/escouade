@@ -1300,3 +1300,67 @@ describe('AccountsTab: an account a private project shares (ESC-141)', () => {
     expect(screen.queryByText(/part aussi sur ce compte/)).not.toBeInTheDocument();
   });
 });
+
+describe('« Garder le cache chaud » in the card of Claude Code (ESC-981)', () => {
+  beforeEach(() => {
+    setLang('fr');
+    resetApp();
+    // Its plugin declares it (`caps.warm`).
+    app.engines = [{ ...CLAUDE_ENGINE, warms: true }];
+    app.settings = { ...SETTINGS, accounts: [PRINCIPAL, PRO] };
+    app.modal = { kind: 'settings', page: 'accounts' };
+  });
+
+  it('shows its three settings while the plugin is installed: off, 4 h and 80 % by default, each set as chosen', async () => {
+    const claude = installedPlugin(FIRST_HAND.claude);
+    const b = backend({ plugins_list: () => [claude], plugin_set_setting: () => claude, plugin_secrets: () => [] });
+    await plugins.load();
+    render(SettingsModal, { page: 'accounts' });
+    const card = screen.getByRole('region', { name: 'Claude Code' });
+    const group = within(card).getByRole('region', { name: 'Garder le cache chaud' });
+    expect(group).toHaveTextContent('Escouade relit son contexte un peu avant que son cache n’expire');
+    const on = within(group).getByRole('switch', { name: 'Garder le cache chaud' });
+    expect(on).toHaveAttribute('aria-checked', 'false');
+    const hours = within(group).getByLabelText('Pendant au plus') as HTMLSelectElement;
+    expect(hours.value).toBe('4');
+    expect([...hours.options].map((o) => o.value)).toEqual(['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12']);
+    expect((within(group).getByLabelText('Jusqu’à ce que le quota atteigne') as HTMLSelectElement).value).toBe('80');
+    // Each project's own switch is on its page Plugins, not here.
+    expect(within(group).queryByText('Comme pour tous les projets')).toBeNull();
+    await userEvent.click(on);
+    expect(b.called('plugin_set_setting').at(-1)!.args).toMatchObject({
+      id: 'dev.escouade.claude-code',
+      key: 'autowarm.on',
+      value: true,
+    });
+    await userEvent.selectOptions(hours, '6');
+    expect(b.called('plugin_set_setting').at(-1)!.args).toMatchObject({ key: 'autowarm.hours', value: '6' });
+    // Only in Claude Code's card.
+    expect(screen.getAllByTestId('autowarm')).toHaveLength(1);
+  });
+
+  it('is not there without the plugin, and says it in English too', async () => {
+    backend({ plugins_list: () => firstHandPlugins('claude') });
+    await plugins.load();
+    const { unmount } = render(SettingsModal, { page: 'accounts' });
+    expect(screen.queryByTestId('autowarm')).toBeNull();
+    unmount();
+    // Installed, but not declaring it (a plugin older than 2.3.0): not there either.
+    app.engines = [CLAUDE_ENGINE];
+    backend({ plugins_list: () => [installedPlugin(FIRST_HAND.claude)], plugin_secrets: () => [] });
+    await plugins.load();
+    const older = render(SettingsModal, { page: 'accounts' });
+    expect(screen.queryByTestId('autowarm')).toBeNull();
+    older.unmount();
+    app.engines = [{ ...CLAUDE_ENGINE, warms: true }];
+    setLang('en');
+    const claude = installedPlugin(FIRST_HAND.claude);
+    backend({ plugins_list: () => [claude], plugin_secrets: () => [] });
+    await plugins.load();
+    render(SettingsModal, { page: 'accounts' });
+    const group = within(screen.getByTestId('autowarm')).getByRole('region', { name: 'Keep the cache warm' });
+    expect(within(group).getByLabelText('For at most')).toBeInTheDocument();
+    expect(within(group).getByLabelText('Until the quota reaches')).toBeInTheDocument();
+    setLang('fr');
+  });
+});

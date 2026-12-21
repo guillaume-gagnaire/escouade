@@ -52,6 +52,12 @@ fn chef(params: &Value) -> bool {
     params["chef"] == true
 }
 
+/// Whether the launch is a warm-up of the agent's cache (`LaunchParams::warm`, ESC-981): read from the parameters
+/// themselves, so that the plugin builds on a protocol that has not the field yet (the published 0.1.8).
+fn warm(params: &Value) -> bool {
+    params["warm"] == true
+}
+
 fn give<T: serde::Serialize>(v: T) -> Result<Value, Refusal> {
     serde_json::to_value(v).map_err(invalid)
 }
@@ -103,10 +109,15 @@ impl Plugin {
             }
             method::LAUNCH => {
                 let chef = chef(&params);
+                let warm = warm(&params);
                 let p: LaunchParams = read(params)?;
+                // A warm-up copies a whole session, or it is not made: never the agent's own, never a new one.
+                if warm && !client::warm_start(&p) {
+                    return Err(invalid("a warm-up starts from a copy of a whole session"));
+                }
                 let agent = self.agent(&p.agent)?;
                 agent.set_chef(chef);
-                give(agent.launch(&p))
+                give(agent.launch_as(&p, warm))
             }
             method::FRAMES => {
                 let f: Frames = read(params)?;
@@ -210,3 +221,6 @@ impl Plugin {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod warm_tests;

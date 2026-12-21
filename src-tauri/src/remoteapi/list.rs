@@ -331,6 +331,7 @@ escouade_command::commands! {
         commands::engines_declared,
         commands::account_key,
         commands::set_agent_view,
+        commands::set_agent_no_warm,
         commands::agent_terminal,
         commands::tui_asks_trust,
         commands::refresh_repos,

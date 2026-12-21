@@ -47,6 +47,8 @@
     openRemote,
     remoteAsleep,
     switchView,
+    canKeepWarm,
+    toggleWarm,
     toggleRemote,
     wakeRemote,
   } from '../lib/agent-actions';
@@ -659,6 +661,9 @@
               onClick: () => app.liveReview(a.id),
             },
           ]
+        : []),
+      ...(canKeepWarm(a)
+        ? [{ label: t(a.noWarm ? 'nav.sidebar.menu.warmAgain' : 'nav.sidebar.menu.noWarm'), onClick: () => toggleWarm(a) }]
         : []),
       ...(a.archived ? [] : besideItems({ kind: 'agent', id: a.id })),
       // Its launch's page, in the window and not yet in a pane (ESC-419): beside, as a terminal.

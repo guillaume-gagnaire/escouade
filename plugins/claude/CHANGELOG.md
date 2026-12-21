@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.3.0
+
+- A warm-up of an agent's cache (`caps.warm` in its manifest, docs/AUTOWARM.md): asked by `warm` in the raw parameters of `engine/launch` (the published protocol has not the field), from a copy of the agent's whole session. The agent's arguments as they are, plus `--fork-session --no-session-persistence --max-turns 1`, the message « . », a `PreToolUse` hook of `initialize` on every tool answered `deny`, and every `can_use_tool` refused without a card: nothing is written to any session and no tool runs. Any other start is refused. « Garder le cache chaud » / “Keep the cache warm”, « Pendant au plus » (4 h, 1 to 12) and « Jusqu’à ce que le quota atteigne » (80 %) in its settings, and the same switch by project; Escouade 2.3 reads them, an older one ignores them (ESC-981).
+
 ## 2.2.10
 
 - In Plan and Auto, a rule « ask » stands before each tool of Escouade’s server that acts (approve, send back, delete, resolve, settle, start, stop, answer for the user, schedule, cancel: `src/acting.rs`), never before one that reads or only writes: Claude Code otherwise lets a read go in Plan and every tool in Auto without a card. The squad lead the user chose for the project has none (`chef`, read from the raw parameters of `engine/launch`, `agent/attach` and `terminal/launch`: an Escouade of before does not tell it, and its squad lead has the cards too). The rules follow the mode of the session and go away in Bypass; in the terminal view they stand in every mode but Bypass (ESC-962). Tried on Claude Code 2.1.352.

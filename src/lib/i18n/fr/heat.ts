@@ -44,7 +44,12 @@ export default {
     /** `{tokens}`: « 142 k » ; `{cold}` and `{warm}`: amounts. */
     next: 'Si le prochain message part à froid : ≈ {tokens} tokens relus, ≈ {cold} au lieu de ≈ {warm}.',
     nextTokens: 'Si le prochain message part à froid : ≈ {tokens} tokens relus au plein tarif.',
+    /** ESC-981: `{time}` « 14 h 05 » ; `{n}` and `{max}`: the warm-ups so far, and at most. */
+    warmed: 'Réchauffé à {time} ({n} sur {max})',
+    warmStopped: 'Plus réchauffé jusqu’au prochain tour : le dernier réchauffement relisait trop peu.',
   },
+  /** `{h}` and `{m}`: two digits each. */
+  clock: '{h} h {m}',
   /** In the status bar: what the cache saved today, all agents together. */
   today: 'Cache aujourd’hui : ≈ {amount} économisés',
   todayHint: 'Ce que le cache des agents a fait économiser aujourd’hui, d’après les tarifs publics',

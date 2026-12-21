@@ -1826,6 +1826,53 @@ describe('Sidebar « Vue <harness> » (ESC-34)', () => {
   });
 });
 
+describe('Sidebar « Ne pas garder chaud » (ESC-981)', () => {
+  const menuOf = async (name: RegExp) => {
+    await fireEvent.contextMenu(screen.getByRole('button', { name }));
+    return menu.open!.items.map((i) => i.label);
+  };
+  const click = (label: string) => menu.open!.items.find((i) => i.label === label)!.onClick!();
+
+  // Its plugin declares it (`caps.warm`): only then is it offered.
+  const WARMS = { ...CLAUDE_ENGINE, warms: true };
+
+  it('keeps a Claude Code agent’s cache cold, then warm again as the settings say', async () => {
+    resetApp({ agents: [agent()] });
+    app.engines = [WARMS];
+    const backend = fakeBackend();
+    render(Sidebar, { project: project() });
+    expect(await menuOf(/refacto-auth/)).toContain('Ne pas garder chaud');
+    click('Ne pas garder chaud');
+    expect(backend.called('set_agent_no_warm')).toEqual([{ cmd: 'set_agent_no_warm', args: { id: 'a1', noWarm: true } }]);
+  });
+
+  it('offers it back once refused, and never to another harness’s agent', async () => {
+    resetApp({ agents: [agent({ noWarm: true })] });
+    app.engines = [WARMS];
+    const backend = fakeBackend();
+    const { unmount } = render(Sidebar, { project: project() });
+    const labels = await menuOf(/refacto-auth/);
+    expect(labels).not.toContain('Ne pas garder chaud');
+    click('Garder chaud comme les réglages le disent');
+    expect(backend.called('set_agent_no_warm')[0].args).toEqual({ id: 'a1', noWarm: false });
+    unmount();
+    resetApp({ agents: [agent({ engine: 'codex' })] });
+    app.engines = [WARMS, BARE_ENGINE];
+    fakeBackend();
+    const again = render(Sidebar, { project: project() });
+    const other = await menuOf(/refacto-auth/);
+    expect(other.filter((l) => l.includes('chaud'))).toEqual([]);
+    again.unmount();
+    // A plugin that does not declare it (an older Claude Code plugin): not offered either.
+    resetApp({ agents: [agent()] });
+    app.engines = [CLAUDE_ENGINE];
+    fakeBackend();
+    render(Sidebar, { project: project() });
+    const older = await menuOf(/refacto-auth/);
+    expect(older.filter((l) => l.includes('chaud'))).toEqual([]);
+  });
+});
+
 describe('Sidebar « Vue Claude Code » / « Vue Escouade »', () => {
   const VIEWS = ['Vue Claude Code', 'Vue Escouade'];
   const menuOf = async (name: RegExp) => {

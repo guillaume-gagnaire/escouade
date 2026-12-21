@@ -187,6 +187,12 @@ pub struct LaunchParams {
     /// ESC-962). Named or no longer, an agent takes its new rule at its next session.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub chef: bool,
+    /// A warm-up of the agent's cache (ESC-981, docs/AUTOWARM.md), not the agent: `start` is a copy of its session
+    /// (`StartAt::Fork`, `at` None), one request to read its context again, nothing written to any session, no tool
+    /// run. Asked only of a plugin whose manifest declares it can (`caps.warm`): one that does not read this field would
+    /// start a real copy.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub warm: bool,
 }
 
 /// A variable of a launch.

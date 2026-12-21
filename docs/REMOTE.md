@@ -571,6 +571,7 @@ Elles agissent sur le cœur, quelle que soit la machine du client :
 - `server_update_start` : « Mettre à jour le serveur » (ESC-702) : le serveur posé à une version signée, jamais plus ancienne, redémarré au repos ; d’un poste seulement, jamais d’un téléphone
 - `server_update_state` : la mise à jour du serveur (ESC-702) : sa version, celle trouvée, l’automatique et le canal, la commande de l’image
 - `set_agent_account`
+- `set_agent_no_warm` : « Ne pas garder chaud » (ESC-981)
 - `set_agent_options`
 - `set_agent_view`
 - `set_project_logo_bytes`

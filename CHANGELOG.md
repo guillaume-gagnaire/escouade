@@ -6,6 +6,8 @@ Pour écrire une entrée : une ou deux phrases courtes, pour un lecteur humain. 
 
 ## [Non publié]
 
+- Escouade peut garder chaud le cache des agents Claude Code au repos : un peu avant qu’il expire, il relit leur contexte dans une copie jetable de la conversation, et leur prochain message coûte bien moins. Éteint par défaut, il s’allume dans Réglages › Comptes et harness › Claude Code, avec une durée et un plafond de quota ; le thermomètre dit quand l’agent a été réchauffé.
+
 ## [2.3.0-beta.28] — 2026-12-21
 
 - Finitions : les menus déroulants ont partout le rendu des champs de l’app, avec un chevron aux couleurs du thème, en sombre comme en clair. Dans Réglages › Serveurs, la pastille « Connecté » n’a plus de fond jaune, et la ligne d’un serveur dont la version est inconnue ne dit plus « Escouade ? ».

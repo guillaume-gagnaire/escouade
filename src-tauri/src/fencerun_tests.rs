@@ -335,6 +335,8 @@ const LAUNCHES: &[(&str, &str, usize, Verdict)] = &[
         1,
         Verdict::NotAnAgent,
     ),
+    // A copy of it that keeps its cache warm (ESC-981): launched as the agent is.
+    ("engine.spawn(", "autowarm_run.rs", 1, Verdict::Barrier),
     // A text written about it.
     ("oneshot::ask(", "core.rs", 1, Verdict::Barrier),
     // A launch command or a step of its recipe, run for it; the user's terminals (W7) by `pty.spawn`.
@@ -365,6 +367,7 @@ const UNDER: &[(&str, usize)] = &[
     ("tui.rs", 2),
     ("core.rs", 2),
     ("commands.rs", 2),
+    ("autowarm_run.rs", 1),
 ];
 
 /// The sources of the app outside its tests, whitespace taken out: (file under `src`, text).

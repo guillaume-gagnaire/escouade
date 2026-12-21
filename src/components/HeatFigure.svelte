@@ -59,6 +59,7 @@
       <div class="heat-pop" id={popId} role="tooltip">
         <p class="hp-title heat {tone}">{info.title}</p>
         <p class="hp-line">{info.line}</p>
+        {#if info.warmed}<p class="hp-line hp-warmed">{info.warmed}</p>{/if}
         {#if bar}
           <div class="hp-bar" aria-hidden="true">
             <i class="r" style:width="{bar.read}%"></i><i class="w" style:width="{bar.written}%"></i>

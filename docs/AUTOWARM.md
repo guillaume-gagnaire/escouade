@@ -1,8 +1,8 @@
-# Garder chaud le cache des agents Claude Code : l'étude (ESC-980)
+# Garder chaud le cache des agents Claude Code : l'étude (ESC-980), puis la livraison (ESC-981)
 
 Étude du 2026-12-21 sur Claude Code 2.1.353, demandée ainsi : « Crée un plugin autowarm pour Claude Code, pour garder le cache chaud automatiquement (étudie la meilleure façon de le configurer). »
 
-**Conclusion en bref.** Le mécanisme marche, et il est mesuré : une copie jetable de la conversation (`claude --resume <session> --fork-session`) relit tout le contexte de l'agent depuis le cache (49 134 tokens lus, 333 écrits), et la session de l'agent reste intacte au bit près. **Un plugin seul ne peut pas le faire** : les faits ne donnent ni la session, ni le dossier, ni le compte, ni l'état du cache, et `proc/spawn` ne peut pas rejouer le lancement de l'agent (son compte, son serveur MCP, ses variables). Il faut toucher au plugin de harness `claude` et au cœur. La 2.3.0 étant figée, **l'étude s'arrête là** : le changement minimal est décrit au §6, pour la 2.4, à soumettre à l'utilisateur.
+**Conclusion en bref.** Le mécanisme marche, et il est mesuré : une copie jetable de la conversation (`claude --resume <session> --fork-session`) relit tout le contexte de l'agent depuis le cache (49 134 tokens lus, 333 écrits), et la session de l'agent reste intacte au bit près. **Un plugin seul ne peut pas le faire** : les faits ne donnent ni la session, ni le dossier, ni le compte, ni l'état du cache, et `proc/spawn` ne peut pas rejouer le lancement de l'agent (son compte, son serveur MCP, ses variables). Il faut toucher au plugin de harness `claude` et au cœur. La 2.3.0 étant figée, l'étude s'arrêtait là ; l'utilisateur l'a fait entrer dans la 2.3 (« Nan fais le sur la 2.3 », 2026-12-21) : **ESC-981 l'a livré**, ce que dit le §6, avec ses essais au §7.
 
 ## 1. Le problème
 
@@ -83,9 +83,9 @@ Sur un abonnement, on ne paie pas en dollars mais en quota (fenêtres de 5 h et 
 | --- | --- | --- |
 | **Allumé** | **Éteint** | Il dépense du quota sans geste de l'utilisateur : on l'allume soi-même |
 | Portée | Pour tous les agents Claude Code ; un projet peut l'éteindre ou l'allumer pour lui (réglage de portée `project`) ; un agent peut être exclu depuis son menu | Le cas courant est « tout » ; un projet d'essai ou un agent jetable s'excluent |
-| **Agents visés** | Harness Claude Code ; cache chaud (`CacheHeat.ttl` connu, pas `broken`) ; **au repos** (`idle`) ; ni fini, ni en erreur, ni archivé ; compte pas à sa limite ; contexte **≥ 60 000 tokens** et **< 85 % de sa fenêtre** | Le reste n'a pas de cache à garder, ou le perd déjà. Au-dessous de 60 000, la part propre de l'agent est faible face aux ≈ 49 000 tokens d'outils, de consigne et de contexte de départ (essai 1, sans serveur MCP ; davantage avec), dont une bonne part est commune et gardée chaude par d'autres agents (§3.1). Au-dessus de 85 %, le message ajouté peut déclencher la compaction automatique dans la copie : une requête de résumé, chère, pour rien. `waiting` (une question ou une autorisation qui attend) n'est pas visé dans un premier temps : la reprise d'une session dont le dernier appel d'outil n'a pas de résultat n'a pas été essayée |
+| **Agents visés** | Harness Claude Code ; cache chaud (`CacheHeat.ttl` connu, pas `broken`) ; **au repos** (tour fini `done`, jamais lancé `idle`, ou en attente `waiting`) ; ni en cours, ni en erreur, ni archivé, ni dans la vue Claude Code ou le Code Mode ; compte pas à sa limite ; contexte **≥ 60 000 tokens** et **< 85 % de sa fenêtre** | Le reste n'a pas de cache à garder, ou le perd déjà. Au-dessous de 60 000, la part propre de l'agent est faible face aux ≈ 49 000 tokens d'outils, de consigne et de contexte de départ (essai 1, sans serveur MCP ; davantage avec), dont une bonne part est commune et gardée chaude par d'autres agents (§3.1). Au-dessus de 85 %, le message ajouté peut déclencher la compaction automatique dans la copie : une requête de résumé, chère, pour rien. `waiting` (une question ou une autorisation qui attend) est visé depuis l'essai b d'ESC-981 (§7) : la copie d'une session dont le dernier appel d'outil n'a pas de résultat relit 98,8 % et laisse la session intacte |
 | **Moment** | Cache d'une heure : **50 min** après la dernière requête qui l'a servi ; cache de 5 min : **3 min 30** après | `CacheHeat::at` est l'heure où l'usage est arrivé, après la génération, alors que la durée court depuis son début (§1) : la marge absorbe une génération de plusieurs minutes, puis le lancement de la copie (1 à 2 s mesurées, plus la connexion des serveurs MCP). Les réchauffements suivants partent 50 min après le début du précédent |
-| **Durée maximale** | **4 h** de repos (5 réchauffements), puis on laisse refroidir ; réglable de 1 à 12 h | Couvre un ticket en revue, une réunion, un déjeuner. Sur Opus 5.5, rentable dès qu'un agent sur huit reprend dans la fenêtre (§3.1). Une nuit (8 à 12 h) se choisit, elle ne se subit pas |
+| **Durée maximale** | **4 h** de repos (4 réchauffements, à 50, 100, 150 et 200 min ; le cache tient jusqu'à 260 min), puis on laisse refroidir ; réglable de 1 à 12 h | Couvre un ticket en revue, une réunion, un déjeuner. Sur Opus 5.5, rentable dès qu'un agent sur huit reprend dans la fenêtre (§3.1). Une nuit (8 à 12 h) se choisit, elle ne se subit pas |
 | **Garde-fou de quota** | Plus rien dès que la semaine **ou** la fenêtre de 5 h du compte dépasse **80 %**, ni quand le pilote auto est en pause de quota | Le réchauffement est un confort : il cède la place au travail. 80 % laisse un cinquième de la semaine aux vrais tours |
 | **Garde-fou d'échec** | Un réchauffement qui lit moins de **90 %** du contexte attendu arrête ceux de cet agent jusqu'à son prochain tour ; deux de suite sur un compte arrêtent ceux du compte pour la journée | Un raté coûte une reprise à froid entière (essai 6) : il ne doit jamais se répéter |
 | **App fermée** | Rien | Les minuteurs vivent dans l'app. À la relance, un agent dont le cache est encore chaud (son état est gardé, `AgentMeta::heat`) reprend son calendrier ; un cache expiré ne se rattrape pas |
@@ -123,20 +123,46 @@ Le thermomètre (`crates/escouade-model/src/heat.rs`, `src/lib/heat.svelte.ts`) 
 
 **Retenu : le cœur et le plugin `claude`**, derrière un réglage éteint par défaut.
 
-## 6. Le changement minimal, et sa version
+## 6. Ce qui est livré (ESC-981, 2.3)
 
-La 2.3.0 est figée (seuls les correctifs y entrent) et ceci est une fonction neuve : **il irait dans la 2.4**, à soumettre à l'utilisateur. Il touche `escouade-plugin-protocol` (un champ ajouté, publié sur crates.io avant que le plugin en dépende), le plugin `claude` (une version mineure) et le cœur.
+Prévu pour la 2.4, entré dans la 2.3 à la demande de l'utilisateur. Le protocole n'est pas republié : le plugin lit le champ brut.
 
-1. **Protocole** : `StartAt::Warm { of }` (ou un drapeau `warm` sur `LaunchParams`), ignoré d'un plugin ancien, qui ne réchauffe alors pas.
-2. **Plugin `claude`** : pour `Warm`, les arguments de l'agent tels quels (modèle, effort, mode, `--mcp-config`, `--settings`, `--add-dir`, `--disallowedTools`, `CLAUDE_CODE_ARTIFACT`), plus `--resume=<of> --fork-session --no-session-persistence --max-turns 1`, et le crochet `PreToolUse` qui refuse tout, ajouté au fichier de réglages qu'il écrit déjà. Ses tests, avec le faux `claude` : on fourche toujours, on n'écrit jamais dans la session de l'agent, aucun outil ne tourne.
-3. **Cœur** : un calendrier de réchauffement à côté du minuteur unique du thermomètre (les règles du §4) ; le lancement de la copie comme celui d'une copie d'agent (même compte, même clôture, même Job object), ses demandes d'autorisation refusées, le process tué à son premier `result`, ses dossiers `file-history` et `session-env` effacés ; l'usage lu, `CacheHeat` avancé (§5.2), le garde-fou d'échec appliqué.
-4. **Réglages** : Réglages › Comptes et harness › Claude Code : « Garder le cache chaud » (éteint), « Pendant au plus » (4 h), « Jusqu'à ce que le quota atteigne » (80 %) ; la même bascule par projet ; « Ne pas garder chaud » au menu d'un agent.
-5. **Spec** : la page « Température du cache » dit que le thermomètre montre aussi un réchauffement, et la phrase « Escouade n'envoie jamais de message pour garder un cache chaud » devient « … sauf si on l'a allumé ».
+1. **Protocole** : `LaunchParams.warm` (un booléen, absent quand faux), demandé seulement au plugin dont le manifeste déclare `caps.warm`. Le cœur lit cette déclaration brute dans le manifeste installé (`plugins::harness::declares_warm`), à chaque synchronisation : un plugin plus ancien n'est jamais lancé pour un réchauffement, `ProcessEngine::spawn` le refuse, et le calendrier dit `NotDeclared`. La déclaration va aussi à la fenêtre (`EngineDecl.warms`) : sans elle, ni réglage ni entrée de menu.
+2. **Plugin `claude` 2.3.0** : `warm` lu brut dans les paramètres (il compile et passe ses tests contre le protocole publié, `--offline --locked`). Les arguments de l'agent tels quels, plus `--resume=<of> --fork-session --no-session-persistence --max-turns 1`, puis le message « . ». Il refuse un réchauffement qui ne part pas d'une copie de toute la session (`StartAt::Fork` sans `at`).
+   - **Écart avec l'étude** : le crochet `PreToolUse` qui refuse tout n'est pas ajouté au fichier de réglages. Ce fichier est celui du cœur (clôture et refus), et Claude Code ne lit que le dernier `--settings`. Le plugin donne donc le crochet à l'initialisation du flux (`initialize`, `hooks.PreToolUse` sans filtre) et répond lui-même `deny` à chaque `hook_callback`. Il répond aussi `deny` à toute demande `can_use_tool`. La clôture de l'agent reste intacte, et l'essai a montre que le crochet bloque un `Bash` même en `bypassPermissions`.
+3. **Cœur** :
+   - `autowarm.rs` est le calendrier pur des règles du §4, avec un test sur horloge simulée pour chacune. `autowarm_run.rs` est la boucle, qui tourne toutes les 20 s tant que l'app est ouverte, et le lancement.
+   - La copie est lancée comme l'agent : même compte, dossier, serveurs MCP (le jeton de son process vivant, sinon un jeton rendu après), variables, clôture et barrière.
+   - Toute demande d'autorisation est refusée, et le process est tué à son premier `result` (au plus 3 min). Seuls `file-history/<id>` et `session-env/<id>` de la copie sont effacés, jamais ceux de l'agent.
+   - L'usage de la copie est lu. Si elle relit au moins 90 %, `CacheHeat.at` avance au début du réchauffement et `CacheHeat.warmed` compte « n sur N ». Sinon, `warm_stopped` arrête ceux de l'agent, et deux échecs de suite sur un compte arrêtent ceux du compte pour la journée.
+   - Le coût de la copie s'ajoute à celui de l'agent (ses tokens et la statistique du jour), mais pas à « Cache aujourd'hui ».
+4. **Réglages** : dans Réglages › Comptes et harness › Claude Code, avec le plugin installé qui le déclare, et sur la page du plugin : « Garder le cache chaud » (éteint), « Pendant au plus » (4 h, de 1 à 12 h) et « Jusqu'à ce que le quota atteigne » (50 à 90 %, 80 % par défaut). L'interrupteur de chaque projet est dans sa page Plugins, et « Ne pas garder chaud » est dans le menu d'un agent Claude Code (`AgentMeta.no_warm`).
+5. **Thermomètre et spec** : le détail de l'en-tête dit « Réchauffé à 14 h 05 (2 sur 4) » et n'annonce plus le prochain message à froid tant que le cache est chaud. La page « Température du cache » le dit, comme la page des réglages.
 
-À essayer avant de livrer, sur une conversation jetable : la reprise d'un agent `waiting` (un appel d'outil sans résultat), un réchauffement sur Opus 5.5 avec l'effort et la réflexion d'un agent réel, et le coût en quota sur une journée.
+Reste à voir à l'usage : le coût en quota sur une journée réelle, et la réflexion d'un vrai agent Opus. L'essai c n'en a pas montré (5 tokens de sortie à la création).
 
 ## 7. Le bilan des essais
 
 - Six appels de `claude` (Haiku 5.5), le 2026-12-21 entre 10 h 56 et 10 h 58 UTC, tous dans un dossier jetable du scratchpad, sur une conversation créée pour l'occasion : 0,036 $ au prix de l'API, rien de visible sur la jauge de l'abonnement (64 % de la semaine avant et après).
 - Effacés ensuite : le dossier de projet `~/.claude/projects/<dossier jetable>/` (trois conversations), les `~/.claude/file-history/<id>` et `~/.claude/session-env/<id>` des six sessions, et le dossier jetable. `~/.claude.json` n'a reçu aucune entrée pour ce dossier (54 projets avant et après).
 - Aucune conversation ni aucun fichier d'un autre agent ou de l'utilisateur touchés ; rien de publié ; aucun changement de l'app.
+
+### 7.1 Les essais d'ESC-981 (a, b, c)
+
+Le 2026-12-21, sur Claude Code 2.1.353, avec les arguments exacts du plugin 2.3.0, `--strict-mcp-config`, dans un dossier jetable du scratchpad et sur des conversations créées pour l'occasion. get_usage avant : 65 % de la semaine ; après : 65 % (fenêtre de 5 h non dite).
+
+| Essai | Modèle | Lu | Écrit | Coût | Relu |
+| --- | --- | --- | --- | --- | --- |
+| a, création | Haiku 5.5 | 0 | 50 526 (1 h) | 0,0101 $ | — |
+| a, réchauffement | Haiku 5.5 | 50 525 | 332 | 0,00063 $ | 99,3 % |
+| a, crochet (`Bash` demandé, `bypassPermissions`) | Haiku 5.5 | 50 530 | 351 | 0,00062 $ | 99,3 % |
+| b, réchauffement d'un agent `waiting` | Haiku 5.5 | 50 540 | 604 | 0,00077 $ | 98,8 % |
+| b, vraie reprise ensuite | Haiku 5.5 | 50 819 | 38 | 0,00052 $ | 99,9 % |
+| c, création | Opus 5.5, effort high | 0 | 49 790 | 0,398 $ | — |
+| c, réchauffement | Opus 5.5, effort high | 49 789 | 310 | 0,0135 $ | 99,4 % |
+
+- **a** : la session d'origine a la même empreinte SHA-256 avant et après, et la copie n'a gardé aucun fichier de conversation. Avec un `Bash` demandé (`echo essai > marker.txt`), le crochet de l'initialisation l'a refusé (`permission_denials`, un appel du crochet), aucun fichier n'a été créé, et la copie a fini en `error_max_turns`.
+- **b** : l'agent avait demandé un `Bash`, et son process a été tué pendant `can_use_tool`. Sa session finit donc sur un appel d'outil sans résultat. La copie relit 98,8 % ; le modèle retente l'outil, que le crochet refuse (deux tours, `error_max_turns`). La session reste intacte, et la vraie reprise d'après relit 99,9 %. **Décision : `waiting` est visé.**
+- **c** : Opus 5.5 avec l'effort d'un agent réel relit 99,4 % pour 0,0135 $, contre 0,398 $ pour réécrire le contexte. La création n'a sorti que 5 tokens : on n'a pas vu de réflexion, ce qui reste à observer sur un vrai agent.
+- **Total** : ≈ 0,43 $ au prix de l'API (plus le premier tour de b, non relevé), sans effet visible sur la jauge de l'abonnement.
+- **Effacés ensuite** : le dossier de projet de la conversation jetable (trois sessions), les `file-history/<id>` et `session-env/<id>` des sept sessions, le dossier jetable et ses fichiers d'identifiants. Vérifié : il n'en reste rien, et `~/.claude.json` n'en garde aucune mention.

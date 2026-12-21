@@ -118,6 +118,8 @@ export default defineZone('nav', {
       openTerminal: 'Open a terminal',
       toTerminal: '{engine} view',
       toRich: 'Escouade view',
+      noWarm: 'Don’t keep warm',
+      warmAgain: 'Keep warm as the settings say',
       remoteOff: 'Turn off remote control',
       remoteOn: 'Turn on remote control',
       remoteOnHint: 'claude.ai, mobile',

@@ -1,7 +1,7 @@
 import { openUrl } from './opener';
 import { t, tIn } from './i18n';
 import { api } from './ipc';
-import { can } from './engines';
+import { can, engineOf } from './engines';
 import { app } from './state.svelte';
 import type { Agent, Project } from './types';
 
@@ -120,6 +120,10 @@ export const inHarnessView = (agent: Agent) => agent.terminal || agent.attached;
 
 /** Into the other view; the backend's refusals (a turn under way, remote control on) are told. */
 export const switchView = (agent: Agent) => app.run(api.setAgentView(agent.id, !inHarnessView(agent)));
+
+/** « Ne pas garder chaud » (ESC-981): only Claude Code's cache is kept warm. */
+export const canKeepWarm = (agent: Agent) => engineOf(agent.engine)?.warms === true && !agent.archived;
+export const toggleWarm = (agent: Agent) => app.run(api.setAgentNoWarm(agent.id, !agent.noWarm));
 
 /**
  * Remote Control on / off by hand (off always sets the agent apart, a setting covering it or not): the agent becomes

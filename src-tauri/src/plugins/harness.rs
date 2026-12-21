@@ -259,6 +259,16 @@ pub fn sync(rt: &Arc<Runtime>, plugins: &super::Plugins) -> Vec<EngineId> {
     for h in BUILTIN_HARNESSES {
         let plugin_on = list.iter().any(|v| v.id == h.plugin && on(v));
         sync_builtin(rt, h, plugin_on);
+        // Whether it warms an agent's cache, as the manifest of the plugin installed says it, read raw (ESC-981): a
+        // plugin of before does not read `warm`, and would start a real copy of the agent.
+        let warm = list.iter().any(|v| {
+            v.id == h.plugin
+                && on(v)
+                && v.manifest
+                    .as_ref()
+                    .is_some_and(|m| declares_warm(&m.contributes))
+        });
+        set_warm_of(rt, h.plugin, warm);
     }
     // The harnesses of Escouade's own plugins keep their place in the registry (above): only the others are described.
     let described: Vec<(String, serde_json::Map<String, Value>)> = list
@@ -444,6 +454,38 @@ pub fn sync_builtin(rt: &Arc<Runtime>, h: &BuiltinHarness, on: bool) {
     plugged.push((h.plugin, key, e, true));
 }
 
+/// Whether the manifest's `contributes` declare that its harness warms an agent's cache (ESC-981, docs/AUTOWARM.md):
+/// `caps.warm` true, read raw from the manifest (the protocol's `CapsDecl` has not the field). Absent, or anything but
+/// true: no.
+pub fn declares_warm(contributes: &serde_json::Map<String, Value>) -> bool {
+    contributes
+        .get("harnesses")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .any(|h| h["caps"]["warm"] == true)
+}
+
+/// The harness of `plugin` on the runtime `rt` warms a cache, or no longer (`declares_warm` of its manifest).
+pub fn set_warm_of(rt: &Arc<Runtime>, plugin: &str, warm: bool) {
+    let key = Arc::as_ptr(rt) as usize;
+    for (_, _, e, _) in PLUGGED
+        .lock()
+        .iter()
+        .filter(|(p, k, _, _)| *p == plugin && *k == key)
+    {
+        e.warm.store(warm, Ordering::Release);
+    }
+}
+
+/// Whether the agents of `engine` may be warmed up (ESC-981): its plugin is on and its manifest declares it does
+/// (`declares_warm`). Never a harness a third party's plugin describes.
+pub fn warms(engine: EngineId) -> bool {
+    plugin_of_engine(engine)
+        .and_then(plugged)
+        .is_some_and(ProcessEngine::warms)
+}
+
 /// The harness of the plugin `plugin` the app gives, if it is on.
 pub fn plugged(plugin: &str) -> Option<&'static ProcessEngine> {
     PLUGGED
@@ -623,6 +665,9 @@ pub struct ProcessEngine {
     native: Option<Native>,
     /// What the core writes in the agent's folder before the launch (`with_prepare`).
     prepare: Option<Prepare>,
+    /// Its manifest declares it warms an agent's cache (`declares_warm`, ESC-981), as last synced: a warm-up is asked of it
+    /// alone.
+    warm: AtomicBool,
 }
 
 /// What a harness's launcher runs: the program and its first arguments, if it is a launcher it knows.
@@ -710,6 +755,7 @@ impl ProcessEngine {
             close_grace: decl.close_grace_ms.map(Duration::from_millis),
             native: None,
             prepare: None,
+            warm: AtomicBool::new(false),
             decl,
         }
     }
@@ -784,6 +830,17 @@ impl ProcessEngine {
     pub fn with_prepare(mut self, prepare: Prepare) -> Self {
         self.prepare = Some(prepare);
         self
+    }
+
+    /// Whether its manifest declares it warms an agent's cache (`declares_warm`), as last synced.
+    pub fn warms(&self) -> bool {
+        self.warm.load(Ordering::Acquire)
+    }
+
+    /// As `set_warm_of`, for this harness (the tests).
+    #[cfg(test)]
+    pub fn set_warms(&self, warm: bool) {
+        self.warm.store(warm, Ordering::Release);
     }
 
     /// It is Grok Build, of its own plugin of Escouade's hand (GB-4): its accounts and its terminal view are the core's
@@ -2098,6 +2155,17 @@ impl Engine for ProcessEngine {
         // A third party’s harness in a private project: nothing proves it holds the fence, which its launch could only
         // spell as words found anywhere (SEC-02, ESC-590). The core refuses it before (`harness_in`); here too.
         check_private(self.name, self.first_hand, spawn.private)?;
+        // A warm-up of an agent's cache (ESC-981) is asked of a plugin that declares it makes one, from a copy of a whole
+        // session, and of no other: one that does not read `warm` would start a real copy, with its tools, and write it.
+        if spawn.warm {
+            let copy = matches!(&spawn.start, Start::Fork { of, at: None } if !of.is_empty());
+            if !self.warms() || !copy {
+                bail!(
+                    "{}: no warm-up of its cache (its plugin does not declare one, or no session to copy)",
+                    self.name
+                );
+            }
+        }
         // Those the core sets itself, on its manifest's word.
         let mut named = self.decl.account_var.iter().chain(&self.decl.key_var);
         let refused = |v: &&String| {
@@ -2864,6 +2932,7 @@ impl ProcessEngineProcess {
             },
             recap: spawn.recap.clone(),
             chef: spawn.chef,
+            warm: spawn.warm,
         };
         let settings = params.settings.clone();
         let v = self
