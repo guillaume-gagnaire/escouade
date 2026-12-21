@@ -8,8 +8,11 @@ import type { PluginView } from './plugins';
 const APP_CSS = fs.readFileSync(path.resolve(import.meta.dirname, '..', 'app.css'), 'utf8');
 const DARK = tokensOf(APP_CSS, ':root');
 const LIGHT = tokensOf(APP_CSS, ":root[data-theme='light']");
-/** The tokens no theme gives: the project's colour (the palette's) and the form, the controls' scale with it (ESC-71). */
-const NOT_THEMED = ['--p', '--font', '--mono', '--ease', '--r', '--r-sm', '--rail', '--side', '--mac-corner'];
+/**
+ * The tokens no theme gives: the project's colour (the palette's) and the form, the controls' scale with it (ESC-71),
+ * and the chevron of the menus, an image a theme may not give (url() is refused, ESC-978).
+ */
+const NOT_THEMED = ['--p', '--font', '--mono', '--ease', '--r', '--r-sm', '--rail', '--side', '--mac-corner', '--select-chevron'];
 const notThemed = (t: string) => NOT_THEMED.includes(t) || t.startsWith('--control-');
 
 describe('the tokens a theme may give', () => {
@@ -19,7 +22,7 @@ describe('the tokens a theme may give', () => {
         .filter((t) => !notThemed(t))
         .sort(),
     );
-    for (const t of Object.keys(LIGHT)) expect(t in THEME_TOKENS, t).toBe(true);
+    for (const t of Object.keys(LIGHT)) if (!notThemed(t)) expect(t in THEME_TOKENS, t).toBe(true);
   });
 
   it('take every value Escouade gives them, in both themes', () => {
