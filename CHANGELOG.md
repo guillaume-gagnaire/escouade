@@ -7,6 +7,7 @@ Pour écrire une entrée : une ou deux phrases courtes, pour un lecteur humain. 
 ## [Non publié]
 
 - Finitions : les menus déroulants ont partout le rendu des champs de l’app, avec un chevron aux couleurs du thème, en sombre comme en clair. Dans Réglages › Serveurs, la pastille « Connecté » n’a plus de fond jaune, et la ligne d’un serveur dont la version est inconnue ne dit plus « Escouade ? ».
+- Sur store.escouade.dev, un plugin en Rust se compile de nouveau après la mise à jour de sécurité de bubblewrap par Debian, et son bac à sable reste sans `/proc`.
 
 ## [2.3.0-beta.27] — 2026-12-20
 

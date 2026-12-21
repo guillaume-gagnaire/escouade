@@ -7,6 +7,7 @@ To write an entry: one or two short sentences, for a human reader. What they can
 ## [Unreleased]
 
 - Polish: drop-down menus now look like the app’s fields everywhere, with a chevron in the theme’s colours, in dark and light alike. In Settings › Servers, the “Connected” pill no longer has a yellow background, and the line of a server whose version is unknown no longer says “Escouade ?”.
+- On store.escouade.dev, a plugin in Rust compiles again after Debian’s security update of bubblewrap, and its sandbox still has no `/proc`.
 
 ## [2.3.0-beta.27] — 2026-12-20
 

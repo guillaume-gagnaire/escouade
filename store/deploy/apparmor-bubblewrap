@@ -49,14 +49,19 @@ profile escouade-store-bubblewrap flags=(attach_disconnected,mediate_deleted) {
   # provided all other LSM and yama setting allow it.
   ptrace (trace,tracedby,read,readby) peer=escouade-store-bubblewrap,
 
-  # What bubblewrap does for a `run.wasm`, in the order it does it (bwrapArgs in store/server/utils/compile.ts): the audit
-  # log of one run, read on Ubuntu 24.04. No other filesystem than tmpfs and devpts, no other source than these.
+  # What bubblewrap 0.12.0 (the version store/Dockerfile pins) does for a `run.wasm`, in the order it does it (bwrapArgs in
+  # store/server/utils/compile.ts): the audit log of one run, read on Ubuntu 24.04 (0.8) and again on Ubuntu 26.04 (0.12,
+  # ESC-979). No other filesystem than tmpfs and devpts, no other source than these.
   # Its new mount namespace, cut from the container's.
   mount options=(rw, silent, rslave) -> /,
   # The tmpfs that holds the sandbox's root, in its /tmp, then the first pivot.
   mount fstype=tmpfs options=(rw, nosuid, nodev) tmpfs -> /tmp/,
   mount options=(rw, rbind) /tmp/newroot/ -> /tmp/newroot/,
   pivot_root oldroot=/tmp/oldroot/ /tmp/,
+  # Since 0.12, the container's /proc bound at the root of that tmpfs, beside /newroot, so that bubblewrap may name its
+  # descriptors /proc/self/fd/N in the mounts that follow. Not a new procfs (no `fstype=proc`), and not in /newroot: the
+  # tmpfs goes with the old root at the second pivot, and the code of a plugin sees no /proc.
+  mount options=(rw, rbind) /oldroot/proc/ -> /proc/,
   # /usr, /opt and, for `cargo fetch`, the certificates: the image's sandbox tree, never /app or /data.
   mount options=(rw, rbind) /oldroot/opt/sandbox/{usr,opt,etc/ssl}/ -> /newroot/{usr,opt,etc/ssl}/,
   # --dev /dev and --tmpfs /tmp.
