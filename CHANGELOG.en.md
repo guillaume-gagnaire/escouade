@@ -6,6 +6,8 @@ To write an entry: one or two short sentences, for a human reader. What they can
 
 ## [Unreleased]
 
+## [2.3.0-beta.29] — 2026-12-21
+
 - Escouade can keep the cache of resting Claude Code agents warm: a little before it expires, it reads their context again in a throwaway copy of the conversation, and their next message costs far less. Off by default, it is turned on in Settings › Accounts and harnesses › Claude Code, with a duration and a quota ceiling; the thermometer says when the agent was warmed up.
 
 ## [2.3.0-beta.28] — 2026-12-21
