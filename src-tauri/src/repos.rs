@@ -175,13 +175,14 @@ impl crate::core::Core {
     /// Looks for the repositories of the project's folder again (ESC-169): at its opening, when
     /// the window comes back to the front, by « Rechercher à nouveau ». A repository found is told
     /// (unless `quiet`: the first search of a project); one gone is kept as « retiré » until it is
-    /// forgotten. A project of one repository stays one; one that was a project of several and
-    /// holds none any more keeps them, gone.
+    /// forgotten. A project of one repository stays one; a folder of several that holds none any
+    /// more keeps them, gone; a root that is a repository and holds no other is a project of one.
     pub async fn refresh_repos(&self, project_id: &str, quiet: bool) -> anyhow::Result<Found> {
         let project = self.project(project_id)?;
         let path = project.path.clone();
         let wt_root = project.worktrees_root();
         let now = detect(Path::new(&path), &wt_root).await;
+        let root_repo = is_repo(Path::new(&path));
         let (found, updated) = {
             let mut projects = self.projects.write();
             let Some(cur) = projects.iter_mut().find(|p| p.id == project_id) else {
@@ -211,8 +212,13 @@ impl crate::core::Core {
                 }
             }
             cur.repos_gone.retain(|g| !now.contains(g));
-            // Gone all: still a project of several, its repositories gone.
-            cur.repos = if now.is_empty() { before } else { now };
+            // None found: the root alone is a project of one again; a folder that is no repository
+            // is still a project of several, its repositories gone.
+            cur.repos = if now.is_empty() && !root_repo {
+                before
+            } else {
+                now
+            };
             if cur.repos.is_empty() {
                 cur.repos_gone.clear();
             }

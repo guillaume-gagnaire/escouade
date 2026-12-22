@@ -20,6 +20,7 @@ Un projet peut tenir plusieurs dépôts git : un dossier qui n'est pas un dépô
 - Les dépôts sont cherchés à l'ajout du projet, au démarrage, quand la fenêtre revient au premier plan, et par « Rechercher à nouveau ». Un dossier de dépôts n'est jamais fait dépôt par `git init`.
 - Un dépôt apparu est annoncé (« Nouveau dépôt git dans acme : services/billing ») ; les prochains agents en ont un worktree, ceux qui ont déjà le leur n'en reçoivent pas.
 - Un dépôt disparu reste listé « retiré » jusqu'à « Oublier » ; les worktrees qu'en ont des agents restent jusqu'au nettoyage.
+- Quand la racine est un dépôt et qu'elle n'en contient plus d'autre, le projet redevient un projet à un seul dépôt : rien ne reste « retiré », et il s'envoie sur un serveur. Un dossier qui n'est pas un dépôt et dont tous les dépôts ont disparu reste un projet à plusieurs dépôts.
 - L'assistant « Nouveau projet » dit « 4 dépôts git : api, docs, front, infra » (ce qui a été passé, au survol) et « infra n'a aucun commit » (un worktree part d'un commit) ; ses vérifications prennent les branches du premier dépôt qui a un commit.
 - `.escouade.yml` est celui de la racine du dossier : elle n'est pas un dépôt, il n'est donc versionné nulle part tant que l'utilisateur ne l'y met pas. Celui d'un dépôt n'est pas lu.
 

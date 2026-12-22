@@ -6,6 +6,8 @@ To write an entry: one or two short sentences, for a human reader. What they can
 
 ## [Unreleased]
 
+- A project whose second git repository was deleted is a project of one repository again: it can be sent to a server again, instead of being refused as a project of several repositories.
+
 ## [2.3.0-beta.30] — 2026-12-22
 
 - Keeping the cache warm: each harness’s plugin says whether it can and how; the settings are in that harness’s card, and “Don’t keep warm” only shows in an agent’s menu when it is on for it. Codex does not offer it: a copy of its conversation does not read the agent’s cache.

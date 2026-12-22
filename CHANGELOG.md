@@ -6,6 +6,8 @@ Pour écrire une entrée : une ou deux phrases courtes, pour un lecteur humain. 
 
 ## [Non publié]
 
+- Un projet dont le second dépôt git a été supprimé redevient un projet à un seul dépôt : il peut de nouveau être envoyé sur un serveur, au lieu d’être refusé comme « projet à plusieurs dépôts ».
+
 ## [2.3.0-beta.30] — 2026-12-22
 
 - Garder le cache chaud : le plugin de chaque harness dit s’il sait le faire et comment ; les réglages sont dans la carte de ce harness, et « Ne pas garder chaud » n’apparaît dans le menu d’un agent que si c’est allumé pour lui. Codex ne le propose pas : une copie de sa conversation ne relit pas le cache de l’agent.

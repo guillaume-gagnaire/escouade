@@ -80,6 +80,55 @@ async fn a_folder_of_repositories_is_a_project_of_them_not_made_a_repository() {
 }
 
 #[tokio::test]
+async fn a_repository_whose_nested_ones_are_gone_is_a_project_of_one_again() {
+    let h = harness("multi-single");
+    let root = h.dir.join("acme");
+    sub_repo(&root);
+    sub_repo(&root.join("tools").join("film"));
+    let p = h
+        .core
+        .create_project(
+            &root.to_string_lossy(),
+            "acme",
+            "oklch(0.72 0.12 48)",
+            false,
+            None,
+            true,
+        )
+        .await
+        .unwrap();
+    assert_eq!(p.repos, ["", "tools/film"]);
+    std::fs::remove_dir_all(root.join("tools")).unwrap();
+    // What the versions before kept: the root itself gone, once « Oublier » or not.
+    for kept in [vec!["", "tools/film"], vec![""]] {
+        {
+            let mut projects = h.core.projects.write();
+            let cur = projects.iter_mut().find(|x| x.id == p.id).unwrap();
+            cur.repos = kept.iter().map(|r| r.to_string()).collect();
+            cur.repos_gone = cur.repos.clone();
+        }
+        h.core.refresh_repos(&p.id, false).await.unwrap();
+        let p = h.core.project(&p.id).unwrap();
+        assert!(!p.is_multi(), "{:?}", p.repos);
+        assert!(p.repos_gone.is_empty(), "{:?}", p.repos_gone);
+        assert!(!h.core.send_plan(&p.id).await.unwrap().multi);
+    }
+}
+
+#[tokio::test]
+async fn a_folder_whose_repositories_are_all_gone_keeps_them() {
+    let h = harness("multi-all-gone");
+    let (p, root) = h.multi_project(false).await;
+    for r in ["api", "docs", "front"] {
+        std::fs::remove_dir_all(root.join(r)).unwrap();
+    }
+    h.core.refresh_repos(&p.id, false).await.unwrap();
+    let p = h.core.project(&p.id).unwrap();
+    assert_eq!(p.repos, ["api", "docs", "front"]);
+    assert_eq!(p.repos_gone, ["api", "docs", "front"]);
+}
+
+#[tokio::test]
 async fn the_git_state_and_the_files_panel_go_by_repository() {
     let h = harness("multi-git");
     let (p, root) = h.multi_project(false).await;
