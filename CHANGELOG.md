@@ -6,6 +6,8 @@ Pour écrire une entrée : une ou deux phrases courtes, pour un lecteur humain. 
 
 ## [Non publié]
 
+## [2.3.0-beta.30] — 2026-12-22
+
 - Garder le cache chaud : le plugin de chaque harness dit s’il sait le faire et comment ; les réglages sont dans la carte de ce harness, et « Ne pas garder chaud » n’apparaît dans le menu d’un agent que si c’est allumé pour lui. Codex ne le propose pas : une copie de sa conversation ne relit pas le cache de l’agent.
 - Avec plusieurs comptes, un compte qui vient d’atteindre sa limite d’usage ne redevient plus le compte en cours de la barre d’état à cause d’une lecture de son quota faite juste avant : les nouveaux agents ne repartent plus sur lui.
 
