@@ -6,7 +6,7 @@ Pour écrire une entrée : une ou deux phrases courtes, pour un lecteur humain. 
 
 ## [Non publié]
 
-- Un projet dont le second dépôt git a été supprimé redevient un projet à un seul dépôt : il peut de nouveau être envoyé sur un serveur, au lieu d’être refusé comme « projet à plusieurs dépôts ».
+- Un projet dont le second dépôt git a été supprimé redevient un projet à un seul dépôt : il peut de nouveau être envoyé sur un serveur, au lieu d’être refusé comme « projet à plusieurs dépôts ». Merci à @OshOEz (#81).
 
 ## [2.3.0-beta.30] — 2026-12-22
 
