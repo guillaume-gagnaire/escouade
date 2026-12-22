@@ -7,6 +7,7 @@ To write an entry: one or two short sentences, for a human reader. What they can
 ## [Unreleased]
 
 - Keeping the cache warm: each harness’s plugin says whether it can and how; the settings are in that harness’s card, and “Don’t keep warm” only shows in an agent’s menu when it is on for it. Codex does not offer it: a copy of its conversation does not read the agent’s cache.
+- With several accounts, an account that just hit its usage limit no longer becomes the status bar’s current account again because of a quota reading taken just before: new agents no longer go back to it.
 
 ## [2.3.0-beta.29] — 2026-12-21
 

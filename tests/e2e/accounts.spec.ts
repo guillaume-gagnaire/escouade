@@ -32,9 +32,30 @@ const isAgent = (l: { argv: string[] }) => !l.argv.includes('-p') && !l.argv.inc
 /** The `CLAUDE_CONFIG_DIR` of each agent's process so far, in order. */
 const processes = (launches: { argv: string[]; configDir: string | null }[]) => launches.filter(isAgent).map((l) => l.configDir);
 
+/** The answers of Principal's `get_usage`, when it takes `fake-get-usage-slow` to answer. */
+const answered = (root: string) => {
+  const file = path.join(principalDir(root), 'fake-get-usage.jsonl');
+  return fs.existsSync(file)
+    ? fs
+        .readFileSync(file, 'utf8')
+        .split('\n')
+        .filter((l) => l.includes('"answered"')).length
+    : 0;
+};
+
 test.describe('two accounts, the first out of quota', () => {
   const NAME = 'Pro de l’équipe plateforme (partagé)';
-  test.use({ preStart: { run: twoAccounts(NAME) } });
+  // Principal's quota, read in the background soon after the start, answers 3 s later: told after its agent met the
+  // limit, as on a machine where the ticket goes fast (ESC-983). It must not make Principal the current account again.
+  test.use({
+    preStart: {
+      run: (root: string) => {
+        const settings = twoAccounts(NAME)(root);
+        fs.writeFileSync(path.join(principalDir(root), 'fake-get-usage-slow'), '3000');
+        return settings;
+      },
+    },
+  });
 
   test('the first ticket stops at the usage limit and goes on on the second account, the next one starts there', async ({ app }) => {
     const { page } = app;
@@ -60,7 +81,9 @@ test.describe('two accounts, the first out of quota', () => {
     await review.getByRole('button', { name: /DEM-1/ }).click();
     await expect(page.getByText(`L’agent reprend sur le compte ${NAME} (il était sur Principal).`)).toBeVisible();
 
-    // The status bar shows the second account as the current one, named by its button (the bar names the harness).
+    // The status bar shows the second account as the current one, named by its button (the bar names the harness),
+    // once Principal's reading asked before the limit is told.
+    await expect.poll(() => answered(app.root), { timeout: 15_000 }).toBeGreaterThan(0);
     const group = page.getByRole('button', { name: `Quotas par compte (compte en cours : ${NAME})` });
     await expect(group).toBeVisible();
     await expect(group).not.toContainText(NAME);

@@ -332,6 +332,32 @@ impl UsageSnapshot {
         }
     }
 
+    /// What a reading asked at `asked` found, recorded at `now` (ESC-983). The background reading asks the accounts one
+    /// after the other, and records them together: one asked before the account was last read (a `rate_limit_event` of
+    /// its agent, the usage limit met) is older than what is there. Its meters then only tell what shows them newer, as
+    /// what a process saw (`seen_meters`): never a window over in place of the one the limit just filled.
+    pub fn record_asked(&mut self, id: &str, reading: Reading, asked: i64, now: i64) {
+        let older = self.account(id).is_some_and(|a| a.updated_at > asked);
+        match reading {
+            Reading::Windows(meters) | Reading::Full(meters) if older => {
+                let a = self.account_mut(id);
+                // Read: signed in.
+                a.problem = None;
+                // A model's window not named (`MODEL_UNNAMED`) is `merge_meters`' to name: left out.
+                let meters: Vec<QuotaMeter> = meters
+                    .into_iter()
+                    .filter(|m| m.model.as_deref() != Some(crate::model::MODEL_UNNAMED))
+                    .collect();
+                let seen = seen_meters(&a.meters, &meters);
+                if seen != a.meters {
+                    a.meters = seen;
+                    a.updated_at = now;
+                }
+            }
+            reading => self.record(id, reading, now),
+        }
+    }
+
     /// The accounts as the settings list them (in their order; one new without any reading, one
     /// removed gone), each told in the interface's language, and the current one of each harness
     /// chosen (what the status bar shows for it).
@@ -1206,6 +1232,58 @@ mod tests {
             now,
         );
         u.settle(&s, now);
+        assert_eq!(u.claude_current(), "principal");
+    }
+
+    /// ESC-983: the background reading of every account asks them one after the other and records them together;
+    /// Principal's, asked before its agent met the usage limit, came after the `rate_limit_event` and put back the
+    /// window it had read (100 %, its end past): Principal was a good account again, the current one, at its limit.
+    #[test]
+    fn a_reading_asked_before_a_limit_met_since_never_takes_it_back() {
+        let s = two_accounts();
+        // A simulated clock, at the hour the e2e failed (2026-12-21 21:30 UTC, 22:30 in Paris).
+        const T: i64 = 1_797_888_600_000;
+        let (minute, hour) = (60_000, 3_600_000);
+        let past = T - 85 * 24 * hour;
+        let mut u = UsageSnapshot::default();
+        // Asked at T, before the limit; recorded at T + 2 min, after it.
+        let asked = T;
+        u.record("pro", Reading::claude((window(12.0, T + hour), None)), T);
+        // Its agent meets the limit at T + 1 min: the window full until in an hour.
+        u.record(
+            "principal",
+            Reading::Windows(claude_meters(window(100.0, T + minute + hour), None)),
+            T + minute,
+        );
+        u.settle(&s, T + minute);
+        assert_eq!(u.claude_current(), "pro");
+        // The reading asked before tells a window over since long: older than the limit, it changes nothing.
+        let stale = Reading::Full(claude_meters(
+            window(100.0, past),
+            window(34.0, past + 3 * 24 * hour),
+        ));
+        u.record_asked("principal", stale.clone(), asked, T + 2 * minute);
+        u.settle(&s, T + 2 * minute);
+        assert_eq!(u.claude_current(), "pro");
+        let principal = u.account("principal").unwrap();
+        assert_eq!(principal.five_hour(), window(100.0, T + minute + hour));
+        // What it tells and nothing said yet is taken all the same: the week.
+        assert_eq!(principal.seven_day(), window(34.0, past + 3 * 24 * hour));
+        assert_eq!(principal.updated_at, T + 2 * minute);
+        // Less of the same window is older.
+        u.record_asked(
+            "principal",
+            Reading::Windows(claude_meters(window(90.0, T + minute + hour), None)),
+            asked,
+            T + 3 * minute,
+        );
+        assert_eq!(
+            u.account("principal").unwrap().five_hour(),
+            window(100.0, T + minute + hour)
+        );
+        // Asked after the limit, the same reading is the account's: the window it tells is over, Principal is good.
+        u.record_asked("principal", stale, T + 4 * minute, T + 5 * minute);
+        u.settle(&s, T + 5 * minute);
         assert_eq!(u.claude_current(), "principal");
     }
 

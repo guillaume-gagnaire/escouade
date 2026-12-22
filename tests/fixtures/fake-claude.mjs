@@ -1275,6 +1275,11 @@ function startSession() {
     const n = numberOf(name);
     return n === null ? null : n / 100;
   };
+  // The ends of the windows told by default, from now on (ESC-983): the 5-hour window in an hour, as the usage limit
+  // tells it, the week in three days. Never a fixed date: past it, a window says it is over, and an account at its
+  // limit would be a good one again.
+  const FIVE_HOUR_LEFT = 3600;
+  const WEEK_LEFT = 3 * 24 * 3600;
   const windows = () => {
     const now = Math.floor(Date.now() / 1000);
     const pct = pctOf();
@@ -1283,11 +1288,11 @@ function startSession() {
         ? { utilization: 1, resetsAt: now + 3600 }
         : pct !== null
           ? { utilization: pct, resetsAt: now + 3600 }
-          : { utilization: limited() ? 1 : isPaced() ? 0.5 : 0.12, resetsAt: isPaced() ? now + 3 * 3600 : 1790558400 },
+          : { utilization: limited() ? 1 : isPaced() ? 0.5 : 0.12, resetsAt: now + (isPaced() ? 3 * 3600 : FIVE_HOUR_LEFT) },
       seven_day:
         pctOf('fake-week-pct') !== null
           ? { utilization: pctOf('fake-week-pct'), resetsAt: now + (numberOf('fake-week-reset-min') ?? 24 * 60) * 60 }
-          : { utilization: 0.34, resetsAt: isPaced() ? now + 84 * 3600 : 1790805600 },
+          : { utilization: 0.34, resetsAt: now + (isPaced() ? 84 * 3600 : WEEK_LEFT) },
       // A model's own week of <dir>/fake-usage.json (ESC-312), as Claude Code tells it: without the model's name.
       ...scopedWeek(now),
     };
@@ -4535,23 +4540,42 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
               JSON.stringify({ pid: process.pid, alone: argv.includes('--no-session-persistence') }) + '\n',
             );
           }
-          // While a <dir>/fake-usage.json file is there, its body is the rate_limits told (ESC-312: the rows limits[]).
-          if (configDir !== null && fs.existsSync(path.join(configDir, 'fake-usage.json')))
-            return ok(m.request_id, { rate_limits: JSON.parse(fs.readFileSync(path.join(configDir, 'fake-usage.json'), 'utf8')) });
-          // Once [quota-rythme] was asked, or while <dir>/fake-pct or fake-week-pct is there, the windows its turns tell,
-          // read again as the endpoint writes them: a process of the account's own says what its agents say (ESC-441).
-          if (isPaced() || pctOf() !== null || pctOf('fake-week-pct') !== null) {
-            const w = windows();
-            const said = (x) => ({ utilization: x.utilization * 100, resets_at: new Date(x.resetsAt * 1000).toISOString() });
-            return ok(m.request_id, { rate_limits: { limits: null, five_hour: said(w.five_hour), seven_day: said(w.seven_day) } });
+          {
+            const rateLimits = () => {
+              // While a <dir>/fake-usage.json file is there, its body is the rate_limits told (ESC-312: the rows limits[]).
+              if (configDir !== null && fs.existsSync(path.join(configDir, 'fake-usage.json')))
+                return JSON.parse(fs.readFileSync(path.join(configDir, 'fake-usage.json'), 'utf8'));
+              // Once [quota-rythme] was asked, or while <dir>/fake-pct or fake-week-pct is there, the windows its turns
+              // tell, read again as the endpoint writes them: a process of the account's own says what its agents say
+              // (ESC-441).
+              if (isPaced() || pctOf() !== null || pctOf('fake-week-pct') !== null) {
+                const w = windows();
+                const said = (x) => ({ utilization: x.utilization * 100, resets_at: new Date(x.resetsAt * 1000).toISOString() });
+                return { limits: null, five_hour: said(w.five_hour), seven_day: said(w.seven_day) };
+              }
+              // The same ends as its turns tell (`windows`), from now on: a fixed date, once past, made Principal at its
+              // limit a good account again (ESC-983).
+              const iso = (left) => new Date((Math.floor(Date.now() / 1000) + left) * 1000).toISOString();
+              return {
+                limits: null,
+                five_hour: { utilization: limited() ? 100 : 12, resets_at: iso(FIVE_HOUR_LEFT) },
+                seven_day: { utilization: 34, resets_at: iso(WEEK_LEFT) },
+              };
+            };
+            // What the account was at when asked. While a <dir>/fake-get-usage-slow file is there, the answer comes as
+            // many ms later (ESC-983: a reading asked before the usage limit, told after it), and is noted then.
+            const told = rateLimits();
+            const slow = numberOf('fake-get-usage-slow') ?? 0;
+            const answer = () => {
+              if (slow && configDir !== null)
+                fs.appendFileSync(
+                  path.join(configDir, 'fake-get-usage.jsonl'),
+                  JSON.stringify({ pid: process.pid, answered: true }) + '\n',
+                );
+              ok(m.request_id, { rate_limits: told });
+            };
+            return slow ? setTimeout(answer, slow) : answer();
           }
-          return ok(m.request_id, {
-            rate_limits: {
-              limits: null,
-              five_hour: { utilization: limited() ? 100 : 12, resets_at: '2026-09-28T01:20:00+00:00' },
-              seven_day: { utilization: 34, resets_at: '2026-09-30T22:00:00+00:00' },
-            },
-          });
         case 'interrupt':
           clearTimeout(slowTimer);
           clearInterval(floodTimer);

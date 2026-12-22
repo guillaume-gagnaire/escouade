@@ -12855,19 +12855,22 @@ impl Core {
         let mut readings = Vec::new();
         for account in &settings.accounts {
             let proc = procs.get(&account.id).cloned();
+            // When it was asked: recorded with the others, after them, it may be older than what an agent of
+            // the account told since (its usage limit met, ESC-983: `UsageSnapshot::record_asked`).
+            let asked = now_ms();
             if let Some(r) = self.read_quota(&settings, account, proc, paced).await {
-                readings.push((account.id.clone(), r));
+                readings.push((account.id.clone(), r, asked));
             }
         }
-        let read = readings.iter().any(|(_, r)| {
+        let read = readings.iter().any(|(_, r, _)| {
             matches!(
                 r,
                 usage::Reading::Windows(_) | usage::Reading::Full(_) | usage::Reading::Seen(_)
             )
         });
         self.update_usage(|u| {
-            for (account, reading) in readings {
-                u.record(&account, reading, now_ms());
+            for (account, reading, asked) in readings {
+                u.record_asked(&account, reading, asked, now_ms());
             }
         });
         if read {
