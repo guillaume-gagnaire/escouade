@@ -6,6 +6,8 @@ To write an entry: one or two short sentences, for a human reader. What they can
 
 ## [Unreleased]
 
+## [2.3.0-beta.31] — 2026-12-22
+
 - A project whose second git repository was deleted is a project of one repository again: it can be sent to a server again, instead of being refused as a project of several repositories. Thanks to @OshOEz (#81).
 
 ## [2.3.0-beta.30] — 2026-12-22
