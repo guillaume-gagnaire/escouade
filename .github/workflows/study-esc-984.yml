@@ -30,7 +30,7 @@ jobs:
       - name: Drive the app
         working-directory: src-tauri
         run: |
-          mkdir -p /tmp/study-data /tmp/study-project
+          mkdir -p ../out /tmp/study-data /tmp/study-project
           ls -ld /Library/Logs/DiagnosticReports; id -Gn
           caffeinate -d -u -t 3000 &
           ESCOUADE_DATA_DIR=/tmp/study-data ESCOUADE_STUDY_984=1 ./target/debug/escouade 2>&1 | tee ../out/app.txt
