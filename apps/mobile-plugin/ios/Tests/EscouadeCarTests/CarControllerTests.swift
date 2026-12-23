@@ -321,6 +321,39 @@ final class CarControllerTests: XCTestCase {
         XCTAssertTrue(audio.capturing)
     }
 
+    func testTheTwoSoundsOfTheWaitPlayUntilTheSessionIsLetGoAndNeverTakeItBack() {
+        // ESC-986: « entendu », at the end of a sentence, comes while the core still listens; « je réfléchis » after it.
+        touch(1)
+        car.handle(.state(.listening))
+        car.handle(.audio(Data([1])))
+        XCTAssertEqual(audio.played.count, 1)
+        car.handle(.state(.thinking))
+        car.handle(.audio(Data([1])))
+        XCTAssertEqual(audio.played.count, 2)
+        // A long turn: the session is let go (Apple), and the sound that goes on does not take it back.
+        work.fire()
+        XCTAssertFalse(audio.isActive)
+        let activations = audio.activations
+        car.handle(.audio(Data([1])))
+        XCTAssertFalse(audio.isActive)
+        XCTAssertEqual(audio.activations, activations)
+        XCTAssertEqual(audio.played.count, 2)
+        // The answer does.
+        car.handle(.state(.speaking))
+        car.handle(.audio(Data([1])))
+        XCTAssertTrue(audio.isActive)
+        XCTAssertEqual(audio.played.count, 3)
+        // « Arrêter » while the agent still works: once the core thinks again, its sounds and its next answer play.
+        car.talk()
+        car.handle(.audio(Data([1])))
+        XCTAssertEqual(audio.played.count, 3)
+        car.handle(.state(.thinking))
+        car.handle(.audio(Data([1])))
+        car.handle(.state(.speaking))
+        car.handle(.audio(Data([1])))
+        XCTAssertEqual(audio.played.count, 5)
+    }
+
     func testArreterInterruptsTheReadingAndItsSoundIsNoLongerPlayed() {
         touch(1)
         car.handle(.state(.speaking))

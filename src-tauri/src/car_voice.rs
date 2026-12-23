@@ -11,12 +11,15 @@
 //! - **Send**: the text goes to the agent as a message `origin: car` (CAR-1: the car's instruction, its turn refused every
 //!   green light).
 //! - **Speak**: at the end of the turn, its passage `<spoken>` passed through `ear_text()` (CAR-1), said by Piper or the
-//!   voice set for the conversation's language, sent in Opus sentence by sentence, the first at once. A long turn: « C'est
-//!   parti, je te le dis quand c'est fini », then the answer at its end if the call is still open. An agent that asks: « Il
-//!   te demande quelque chose, tu répondras à l'arrêt. »
+//!   voice set for the conversation's language, sent in Opus sentence by sentence, the first at once. An agent that asks:
+//!   « Il te demande quelque chose, tu répondras à l'arrêt. »
+//! - **The two sounds of the wait** (ESC-986, `escouade_voice_local::cues`): as soon as a sentence ends, before it is
+//!   transcribed, a short one says it is taken; then, however long, a very low « pluplup » comes back until the answer. It
+//!   stops when the voice speaks, when the user does, when the agent asks and when the call ends. It is no activity: the
+//!   minute of silence runs once the turn is over.
 //! - **Add while it works** (ESC-837): the call listens during the turn too. Each sentence said then goes to the agent
 //!   as another `car` message, by the same path as one typed in its window during a turn (`send_car`, queued behind
-//!   the turn or read at once, as its harness can), in the order said; a short sound (`ack_sound`) says it is taken. At
+//!   the turn or read at once, as its harness can), in the order said. At
 //!   the turn's end its answer is said; when what was added starts a turn of its own, « Il continue avec ce que tu as
 //!   ajouté. » follows it once, and that turn's answer comes at its end. Nothing is said over a sentence under way.
 //! - **Interrupt** (`car_voice_interrupt`, « Arrêter » under CarPlay, CAR-4): the reading under way stops, the call
@@ -40,6 +43,7 @@ use crate::voice::speech;
 use crate::voice::transcribe::Transcriber;
 use crate::voice::{Voice, VoiceEvent};
 use anyhow::{anyhow, bail, Result};
+use escouade_voice_local::cues::Cues;
 use escouade_voice_local::stream::{self, Fed, OpusIn};
 use parking_lot::Mutex;
 use serde::Serialize;
@@ -52,8 +56,6 @@ use tauri::ipc::InvokeResponseBody;
 
 /// A minute without speech nor a turn under way: the call is hung up (§ 5.2).
 pub const IDLE: Duration = Duration::from_secs(60);
-/// A turn still under way after this long is a long one: « C'est parti, je te le dis quand c'est fini » (§ 4.3).
-pub const LONG_TURN: Duration = Duration::from_secs(6);
 /// What the phone still plays of a reading once it is over or stopped (`LEAD` ahead, the network, the car's speakers):
 /// its sound dropped that long, so that the voice's echo is never taken for a sentence (ESC-837).
 pub const ECHO_TAIL: Duration = Duration::from_millis(600);
@@ -121,9 +123,6 @@ struct Turn {
     /// The agent it was sent to.
     agent: String,
     sent_at: i64,
-    since: Instant,
-    /// « C'est parti… » said (or « Il continue… », for a turn started by what was added).
-    noticed: bool,
     /// A sentence added during it was queued behind it: a turn of its own comes after it (ESC-837).
     continues: bool,
     /// When the last sentence added during it was sent (0: none).
@@ -148,8 +147,10 @@ pub struct Call {
     /// Packets heard and dropped (not listening), for the tests: never their content.
     pub(crate) heard: AtomicU64,
     pub(crate) dropped: AtomicU64,
-    /// Sentences taken during a turn, acknowledged by their sound (ESC-837), for the tests.
+    /// Sentences acknowledged by their sound (ESC-986), for the tests.
     pub(crate) acks: AtomicU64,
+    /// The sounds of a sentence taken and of the agent that works.
+    cues: Arc<Cues>,
     /// Until then, the phone's sound is dropped: the echo of a reading just over (`ECHO_TAIL`).
     quiet_until: Mutex<Option<Instant>>,
 }
@@ -174,30 +175,11 @@ impl Call {
         *self.quiet_until.lock() = Some(Instant::now() + d);
     }
 
-    /// The sound that says a sentence is taken (`ack_sound`), sent to the phone between the packets of nothing: the
-    /// voice does not speak (a sentence taken while it speaks is acknowledged once it is over).
+    /// The sound that says a sentence is taken (`cues::taken`): the voice does not speak (a sentence that ends while it
+    /// speaks has its sound once it is over).
     fn acknowledge(&self) {
         self.acks.fetch_add(1, Ordering::Relaxed);
-        let mut enc = match stream::OpusOut::new() {
-            Ok(e) => e,
-            Err(e) => {
-                log::warn!(
-                    "car voice: call {}: no sound of a sentence taken ({e})",
-                    self.id
-                );
-                return;
-            }
-        };
-        let send = self.link.lock().send.clone();
-        for frame in ack_sound().chunks(stream::FRAME) {
-            match enc.encode(frame) {
-                Ok(packet) => send(InvokeResponseBody::Raw(packet)),
-                Err(e) => {
-                    log::warn!("car voice: call {}: a frame not encoded ({e})", self.id);
-                    return;
-                }
-            }
-        }
+        self.cues.taken();
     }
 
     fn tell(&self, t: Told) {
@@ -208,6 +190,12 @@ impl Call {
     #[cfg(test)]
     pub fn id(&self) -> &str {
         &self.id
+    }
+
+    /// How many times the « thinking » sound was played, for the tests.
+    #[cfg(test)]
+    pub fn motifs(&self) -> u64 {
+        self.cues.motifs()
     }
 
     pub fn phase(&self) -> Phase {
@@ -232,7 +220,6 @@ pub struct Calls {
     next: AtomicU64,
     parts: Mutex<Option<Parts>>,
     idle: Mutex<Duration>,
-    long_turn: Mutex<Duration>,
 }
 
 impl Default for Calls {
@@ -242,7 +229,6 @@ impl Default for Calls {
             next: AtomicU64::new(1),
             parts: Mutex::new(None),
             idle: Mutex::new(IDLE),
-            long_turn: Mutex::new(LONG_TURN),
         }
     }
 }
@@ -254,11 +240,10 @@ impl Calls {
         *self.parts.lock() = Some(parts);
     }
 
-    /// The silence that hangs up, and the length of a long turn (the tests).
+    /// The silence that hangs up (the tests).
     #[cfg(test)]
-    pub fn set_times(&self, idle: Duration, long_turn: Duration) {
+    pub fn set_idle(&self, idle: Duration) {
         *self.idle.lock() = idle;
-        *self.long_turn.lock() = long_turn;
     }
 
     /// The call of `device`, if one is under way.
@@ -369,6 +354,18 @@ impl Core {
             &crate::model::new_id()[..6]
         );
         let (tx, rx) = mpsc::channel();
+        // One stream of Opus for the call: its voice and its sounds, to the phone's channel of the moment.
+        let to_phone: Arc<OnceLock<std::sync::Weak<Call>>> = Arc::new(OnceLock::new());
+        let frames = {
+            let to_phone = to_phone.clone();
+            stream::opus_frames(Arc::new(move |packet: Vec<u8>| {
+                if let Some(c) = to_phone.get().and_then(|c| c.upgrade()) {
+                    let send = c.link.lock().send.clone();
+                    send(InvokeResponseBody::Raw(packet));
+                }
+            }))
+            .map_err(|e| anyhow!("{e}"))?
+        };
         let call = Arc::new(Call {
             id: id.clone(),
             device: device.to_string(),
@@ -388,8 +385,10 @@ impl Core {
             heard: AtomicU64::new(0),
             dropped: AtomicU64::new(0),
             acks: AtomicU64::new(0),
+            cues: Cues::new(frames.clone()),
             quiet_until: Mutex::new(None),
         });
+        let _ = to_phone.set(Arc::downgrade(&call));
         let parts = self.car_calls.parts(self.data.root());
         let voice = {
             let weak = Arc::downgrade(&call);
@@ -398,14 +397,7 @@ impl Core {
                     c.tell(Told::Voice(e));
                 }
             });
-            let weak = Arc::downgrade(&call);
-            let output = stream::opus_output(Arc::new(move |packet: Vec<u8>| {
-                if let Some(c) = weak.upgrade() {
-                    let send = c.link.lock().send.clone();
-                    send(InvokeResponseBody::Raw(packet));
-                }
-            }))
-            .map_err(|e| anyhow!("{e}"))?;
+            let output = stream::voice_output(frames);
             let source: Box<dyn Source> = call.fed.source();
             let mut v = Voice::new(
                 source,
@@ -551,6 +543,7 @@ impl Core {
                 calls.remove(&call.device);
             }
         }
+        call.cues.close();
         if let Some(v) = call.voice.get() {
             v.conversation_stop();
         }
@@ -596,9 +589,15 @@ impl Core {
         let mut transcribing = false;
         let (mut fed, mut fed_at) = (call.heard.load(Ordering::Relaxed), Instant::now());
         let mut turn: Option<Turn> = None;
-        // A sentence taken while the voice spoke: its sound once the reading is over.
+        // A sentence that ended while the voice spoke: its sound once the reading is over.
         let mut ack_owed = false;
         loop {
+            // The agent works, or what the user said is being transcribed, and neither the voice nor the user speaks: the
+            // « thinking » sound comes back (ESC-986). Looked at after each event.
+            let speaks = hearing && fed_at.elapsed() < EAR_HELD;
+            call.cues.wait(
+                (turn.is_some() || transcribing) && !speaks && call.phase() != Phase::Speaking,
+            );
             let event = told.recv_timeout(TICK);
             if call.closed.load(Ordering::Acquire) {
                 return;
@@ -621,6 +620,12 @@ impl Core {
                     VoiceEvent::ConvTranscribing { .. } => {
                         hearing = false;
                         transcribing = true;
+                        // Its sound at once, before the transcription (ESC-986).
+                        if call.phase() == Phase::Speaking {
+                            ack_owed = true;
+                        } else {
+                            call.acknowledge();
+                        }
                     }
                     VoiceEvent::ConvHeard { text, error, .. } => {
                         hearing = false;
@@ -648,8 +653,8 @@ impl Core {
                         }
                         let sent_at = now_ms();
                         match self.car_send(&call.target, &agent, text) {
-                            // Sent: a turn starts, or the sentence is added to the one under way (ESC-837), its sound
-                            // saying it is taken; and it listens on while the agent works.
+                            // Sent: a turn starts, or the sentence is added to the one under way (ESC-837); and it
+                            // listens on while the agent works.
                             Ok(()) => {
                                 match turn.as_mut() {
                                     Some(t) => {
@@ -659,18 +664,11 @@ impl Core {
                                         if self.car_queued(&agent) {
                                             t.continues = true;
                                         }
-                                        if speaking {
-                                            ack_owed = true;
-                                        } else {
-                                            call.acknowledge();
-                                        }
                                     }
                                     None => {
                                         turn = Some(Turn {
                                             agent: agent.clone(),
                                             sent_at,
-                                            since: Instant::now(),
-                                            noticed: false,
                                             continues: false,
                                             last_added: 0,
                                         })
@@ -715,7 +713,7 @@ impl Core {
             // The user speaks, or what they said is being transcribed: nothing is said over it (a sentence whose sound
             // no longer comes, the phone cut off, does not hold the voice).
             let ear_busy = transcribing || (hearing && fed_at.elapsed() < EAR_HELD);
-            // The turn under way: its end said, or its length, or what it asks.
+            // The turn under way: its end said, or what it asks.
             if let Some(t) = turn.as_mut() {
                 if call.phase() == Phase::Speaking || ear_busy {
                     continue;
@@ -738,14 +736,12 @@ impl Core {
                             .unwrap_or_default();
                         let mut said = crate::car::ear_text(call.lang, &answer, error);
                         // What was added during it starts a turn of its own (queued, or sent as it ended): said once,
-                        // in place of « C'est parti », and that turn's end awaited in turn.
+                        // and that turn's end awaited in turn.
                         if ended_at < i64::MAX && (t.continues || t.last_added > ended_at) {
                             said = format!("{said} {}", goes_on(call.lang));
                             *t = Turn {
                                 agent: t.agent.clone(),
                                 sent_at: ended_at + 1,
-                                since: Instant::now(),
-                                noticed: true,
                                 continues: false,
                                 last_added: 0,
                             };
@@ -759,12 +755,7 @@ impl Core {
                         last = Instant::now();
                         self.car_say(&call, &voice, crate::car::asking_text(call.lang));
                     }
-                    TurnState::Runs => {
-                        if !t.noticed && t.since.elapsed() >= *self.car_calls.long_turn.lock() {
-                            t.noticed = true;
-                            self.car_say(&call, &voice, long_turn(call.lang));
-                        }
-                    }
+                    TurnState::Runs => {}
                 }
                 continue;
             }
@@ -809,8 +800,8 @@ impl Core {
     }
 
     /// A reading over (`ConvSpoken`) or stopped (« Arrêter »): the call listens again, a turn under way or not
-    /// (ESC-837), what the phone still plays of it dropped (`ECHO_TAIL`); a sentence taken while it spoke acknowledged
-    /// now.
+    /// (ESC-837), what the phone still plays of it dropped (`ECHO_TAIL`); a sentence that ended while it spoke
+    /// acknowledged now.
     fn car_spoken_over(
         &self,
         call: &Arc<Call>,
@@ -842,6 +833,7 @@ impl Core {
     /// `text` said in the call: it speaks, then (`ConvSpoken`) listens again.
     fn car_say(&self, call: &Arc<Call>, voice: &Arc<Voice>, text: &str) {
         let session = call.session.load(Ordering::Acquire);
+        call.cues.wait(false);
         call.set_phase(Phase::Speaking, None);
         if let Err(e) = voice.conversation_say(session, text) {
             log::warn!("car voice: call {}: nothing said ({e:?})", call.id);
@@ -1012,44 +1004,12 @@ enum TurnState {
     },
 }
 
-/// Said of a long turn (§ 4.3).
-pub fn long_turn(lang: Lang) -> &'static str {
-    match lang {
-        Lang::Fr => "C’est parti, je te le dis quand c’est fini.",
-        Lang::En => "On it, I’ll tell you when it’s done.",
-    }
-}
-
-/// Said at the end of a turn when what the user added during it starts another (ESC-837): once, in place of « C'est
-/// parti ».
+/// Said at the end of a turn when what the user added during it starts another (ESC-837): once.
 pub fn goes_on(lang: Lang) -> &'static str {
     match lang {
         Lang::Fr => "Il continue avec ce que tu as ajouté.",
         Lang::En => "It goes on with what you added.",
     }
-}
-
-/// The sound that tells the driver a sentence said during a turn is taken (ESC-837): two short notes, 880 then
-/// 1 320 Hz, 60 ms each with 40 ms between, soft, at 48 kHz. Shorter than any word, it needs no voice made (Piper, a
-/// service), changes no phase and stops neither the reading nor the listening. Its echo, should the phone's canceller
-/// let it through, is 6 frames of 20 ms of sound: under the 8 (in 12) that start a sentence (`vad::Endpointer`).
-pub(crate) fn ack_sound() -> Vec<f32> {
-    let rate = stream::RATE as f32;
-    let note = |hz: f32, ms: f32| -> Vec<f32> {
-        let n = (rate * ms / 1000.0) as usize;
-        (0..n)
-            .map(|i| {
-                let t = i as f32 / rate;
-                // Its ends faded over 8 ms: no click.
-                let fade = (i.min(n - 1 - i) as f32 / (rate * 0.008)).min(1.0);
-                0.18 * fade * (2.0 * std::f32::consts::PI * hz * t).sin()
-            })
-            .collect()
-    };
-    let mut pcm = note(880.0, 60.0);
-    pcm.extend(std::iter::repeat_n(0.0, (rate * 0.04) as usize));
-    pcm.extend(note(1320.0, 60.0));
-    pcm
 }
 
 /// Said of a sentence the voice could not transcribe.

@@ -14,7 +14,7 @@ public final class CarCall {
     public internal(set) var phase: CarPhase?
     /// The core no longer hears: the iPhone's recognizer hears, the text is sent (V3).
     public internal(set) var fallback = false
-    /// « Arrêter » pressed: what comes of the reading is not played, until the core listens again.
+    /// « Arrêter » pressed: what comes of the reading is not played, until the core listens or thinks again.
     public internal(set) var muted = false
     /// A sentence of the fallback that waits for the network, in memory alone, and since when.
     var waiting: (text: String, since: Date)?
@@ -284,7 +284,11 @@ public final class CarController {
         case let .state(phase):
             enter(phase, made)
         case let .audio(opus):
-            guard !made.muted, made.phase == .speaking || made.phase == nil, let codec = made.codec else { return }
+            guard !made.muted, let codec = made.codec else { return }
+            // The voice takes the session back. The two sounds of the wait (ESC-986: a sentence taken, the agent that
+            // thinks) play only while it is held: a long turn let it go, as Apple wants, and they leave it so.
+            let voice = made.phase == .speaking || made.phase == nil
+            guard voice || audio.isActive else { return }
             guard let pcm = try? codec.decode(opus) else { return }
             if !audio.isActive { try? audio.activate() }
             audio.play(pcm)
@@ -312,6 +316,7 @@ public final class CarController {
             if !audio.isActive { try? audio.activate() }
             capture(made)
         case .thinking:
+            made.muted = false
             audio.stopCapture()
             made.template.activateVoiceControlState(withIdentifier: StateID.thinking)
             made.talkButton.title = words.talk

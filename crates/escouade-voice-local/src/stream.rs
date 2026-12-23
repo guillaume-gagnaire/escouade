@@ -5,13 +5,14 @@
 //!
 //! - [`Fed`] is a [`Source`] whose listening is fed by [`Fed::push`] (the decoded packets of a call), not by a device.
 //! - [`OpusIn`] decodes a packet, [`OpusOut`] encodes 20 ms.
-//! - [`opus_output`] is an [`Output`] that encodes what is read, 20 ms at a time, in real time, and hands each packet on.
+//! - [`opus_frames`] encodes the frames it is given and hands each packet on; [`voice_output`] is an [`Output`] that
+//!   gives it what is read, 20 ms at a time, in real time.
 //!
 //! Nothing here keeps the sound: a packet decoded goes to the listening and is forgotten, a frame encoded goes to its
 //! sender and is forgotten. Nothing is written to a disk or a log.
 
 use crate::source::{Capture, Device, Sink, Source};
-use crate::speech::output::{Output, Paced};
+use crate::speech::output::{Frames, Output, Paced};
 use crate::VoiceError;
 use opus_pure::{Application, OpusDecoder, OpusEncoder, MAX_PACKET_BYTES};
 use parking_lot::Mutex;
@@ -104,24 +105,31 @@ impl OpusOut {
 /// What takes each packet of the voice, as it is made.
 pub type Packets = Arc<dyn Fn(Vec<u8>) + Send + Sync>;
 
-/// The output of a call: what is read is encoded in Opus, 20 ms at a time, `LEAD` ahead of the clock, and each packet
-/// handed to `send`. Its level, for the conversation, is what was encoded last.
-pub fn opus_output(send: Packets) -> Result<Arc<dyn Output>, OpusError> {
+/// What a call plays to its phone: each frame of 20 ms encoded in Opus and its packet handed to `send`. One encoder for
+/// the call, as the phone has one decoder: its voice and its two sounds (`cues`) are one stream.
+pub fn opus_frames(send: Packets) -> Result<Frames, OpusError> {
     let encoder = Mutex::new(OpusOut::new()?);
-    Ok(Arc::new(Paced {
+    Ok(Arc::new(move |frame: &[f32]| {
+        match encoder.lock().encode(frame) {
+            Ok(packet) => send(packet),
+            Err(e) => log::warn!("car voice: a frame not encoded ({e})"),
+        }
+    }))
+}
+
+/// The output of a call's voice: what is read given to `frames` (`opus_frames`), 20 ms at a time, `LEAD` ahead of the
+/// clock. Its level, for the conversation, is what was given last.
+pub fn voice_output(frames: Frames) -> Arc<dyn Output> {
+    Arc::new(Paced {
         rate: RATE,
         lead: LEAD,
         frames: Arc::new(move |frame: &[f32]| {
             // Silence is not sent: the phone plays nothing between two sentences.
-            if crate::audio::all_zero(frame) {
-                return;
-            }
-            match encoder.lock().encode(frame) {
-                Ok(packet) => send(packet),
-                Err(e) => log::warn!("car voice: a frame not encoded ({e})"),
+            if !crate::audio::all_zero(frame) {
+                frames(frame);
             }
         }),
-    }))
+    })
 }
 
 /// A source fed by a call: its listening takes what [`Fed::push`] is given, at `RATE`. One listening at a time.
@@ -263,7 +271,7 @@ mod tests {
     fn the_output_of_a_call_sends_its_voice_in_real_time_and_tells_its_end() {
         let packets = Arc::new(Mutex::new(Vec::<Vec<u8>>::new()));
         let p = packets.clone();
-        let out = opus_output(Arc::new(move |packet| p.lock().push(packet))).unwrap();
+        let out = voice_output(opus_frames(Arc::new(move |packet| p.lock().push(packet))).unwrap());
         let (tx, rx) = std::sync::mpsc::channel();
         let started = Instant::now();
         // Piper's rate: brought to 48 kHz.
