@@ -54,6 +54,7 @@ if (served) void startBrowserClient();
 // Study of ESC-984, never merged: what the driver (src-tauri/src/study_984.rs) asks of the page.
 import { api } from './lib/ipc';
 import { getXTerm } from './lib/terminals';
+import { onboarding } from './lib/onboarding.svelte';
 import { newTerminal } from './lib/term-actions';
 const study = {
   app,
@@ -62,9 +63,10 @@ const study = {
   async open() {
     const p = await api.createProject({ path: '/tmp/study-project', name: 'study', color: '#ff7800', worktreePerAgent: false, firstAgent: null, restore: false });
     if (!app.projects.some((x) => x.id === p.id)) app.projects.push(p);
-    app.modal = null;
+    onboarding.shown = false;
     app.ui.activeProject = p.id;
     await newTerminal(p.id);
+    app.modal = null;
   },
   x: () => getXTerm(app.terminals.at(-1)?.id ?? ''),
   text: () => {
@@ -77,6 +79,12 @@ const study = {
     [...document.querySelectorAll('header,main,aside,nav,section,button,.xterm')].map((e) => { const b = e.getBoundingClientRect(); return [b.x, b.y, b.width, b.height].map((n) => n.toFixed(1)).join(','); }).join(';'),
   // Whether a canvas of the terminal lost its context (getContext gives the one it has).
   lost: () => [...(study.x()?.host.querySelectorAll('canvas') ?? [])].some((c) => c.getContext('webgl2')?.isContextLost() ?? false),
+  // Whether the terminal is what shows in the middle of its place.
+  seen: () => {
+    const h = study.x()?.host;
+    const b = h?.getBoundingClientRect();
+    return !!h && !!b && b.width > 100 && b.height > 100 && h.contains(document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2));
+  },
   renderer: () => study.x()?.renderer.renderer ?? 'none',
   type: (s: string) => study.x()?.term.input(s, true),
 };

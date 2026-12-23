@@ -158,6 +158,26 @@ pub fn run(app: AppHandle<Wry>) {
     });
 }
 
+/// The window as it is on screen, under the menu bar: raw pixels.
+fn picture() -> Vec<u8> {
+    let at = std::env::temp_dir().join("study-984.bmp");
+    let _ = std::fs::remove_file(&at);
+    let _ = std::process::Command::new("/usr/sbin/screencapture").args(["-x", "-t", "bmp", "-R", "0,32,1024,670"]).arg(&at).status();
+    std::fs::read(&at).unwrap_or_default()
+}
+
+/// How much of two pictures differs, in percent of their pixels; the first `rows` percent of a picture may be left out.
+fn differs(a: &[u8], b: &[u8]) -> f64 {
+    if a.len() < 1000 || a.len() != b.len() {
+        return 100.0;
+    }
+    let size = if a[28] == 32 { 4 } else { 3 };
+    let (a, b) = (&a[138..], &b[138..]);
+    let n = a.len() / size;
+    let far = a.chunks(size).zip(b.chunks(size)).filter(|(x, y)| x.iter().zip(y.iter()).any(|(p, q)| p.abs_diff(*q) > 24)).count();
+    (far as f64 * 10_000.0 / n as f64).round() / 100.0
+}
+
 /// Whether macOS tells the window is on screen.
 fn on_screen(app: &AppHandle<Wry>) -> bool {
     view(app, |v| unsafe {
@@ -197,10 +217,10 @@ fn drive(app: &AppHandle<Wry>) -> bool {
         sleep(1000);
         js(app, "window.__study.frames").as_u64().unwrap_or(0) - a
     };
-    // Until as many layers as before have contents again: how long, or none.
-    let back = |app: &AppHandle<Wry>, full: usize| {
+    // Until the window looks as in `was` again (less than 1 % of its pixels differ: a cursor blinks): how long, or none.
+    let back = |was: &[u8]| {
         let t = Instant::now();
-        let ok = until("the layers", 12, || layers(app, false).0 >= full);
+        let ok = until("the window as it was", 14, || differs(was, &picture()) < 1.0);
         ok.then(|| t.elapsed().as_millis() as u64)
     };
     until("the page", 90, || js(app, "!!window.__study?.app.ready") == json!(true));
@@ -226,8 +246,12 @@ fn drive(app: &AppHandle<Wry>) -> bool {
     js(app, "window.__study.type('echo MARK-$((900+84))\\n');0");
     check("a terminal shows its output", until("MARK", 20, || term(app).contains("MARK-984")), js(app, "window.__study.done"));
     check("it draws by WebGL", renderer(app).contains("webgl"), json!(renderer(app)));
+    check("the terminal is on screen", js(app, "window.__study.seen()") == json!(true), js(app, "window.__study.seen()"));
     sleep(2000);
     shot("app-0-start");
+    let still = picture();
+    sleep(1500);
+    check("two pictures of a still window are the same", differs(&still, &picture()) < 1.0, json!(differs(&still, &picture())));
 
     // Reports that name nobody, or another: drawn again whole, five times; nothing ended, nothing moved.
     let before = pid(app);
@@ -235,16 +259,16 @@ fn drive(app: &AppHandle<Wry>) -> bool {
     let laid = layout(app);
     js(app, "window.__study.resizes=0;0");
     for n in 1..=5 {
-        let full = layers(app, false).0;
+        let was = picture();
         layers(app, true);
         sleep(600);
-        let blank = layers(app, false).0;
+        let blank = differs(&was, &picture());
         if n == 1 {
             shot("app-1-blank");
         }
         report(n, if n % 2 == 0 { MEDIA } else { NOBODY });
-        let ms = back(app, full);
-        check(&format!("emptied, then drawn again whole ({n}/5)"), blank < full && ms.is_some(), json!({"full": full, "blank": blank, "ms": ms}));
+        let ms = back(&was);
+        check(&format!("emptied, then drawn again whole ({n}/5)"), blank > 5.0 && ms.is_some(), json!({"emptied, % of pixels": blank, "after, %": differs(&was, &picture()), "ms": ms}));
         sleep(1200);
     }
     shot("app-1-redrawn");
@@ -255,14 +279,14 @@ fn drive(app: &AppHandle<Wry>) -> bool {
     check("the terminal keeps its text and WebGL", term(app).contains("MARK-984") && renderer(app).contains("webgl"), json!(renderer(app)));
 
     // WebKit's: another process takes its place.
-    let full = layers(app, false).0;
+    let was = picture();
     layers(app, true);
     report(6, WEBKIT);
     check("the process is restarted", until("restart", 25, || count("graphics process restarted") == 1), json!(null));
     until("another pid", 10, || pid(app) > 1 && pid(app) != before);
     let second = pid(app);
     check("another took its place", second > 1 && second != before, json!([before, second]));
-    check("the window is drawn again after it", back(app, full).is_some(), json!(layers(app, false)));
+    check("the window is drawn again after it", back(&was).is_some(), json!({"after, %": differs(&was, &picture())}));
     let n = frames(app);
     check("the page answers and draws", n > 5, json!(n));
     check("the terminal keeps its text after the restart", term(app).contains("MARK-984"), json!(null));
@@ -283,27 +307,29 @@ fn drive(app: &AppHandle<Wry>) -> bool {
     check("not twice in a minute", pid(app) == second && count("not restarted: less than a minute") == 1, json!(pid(app)));
     // A minute after, on an emptied window.
     sleep(62_000);
-    let full = layers(app, false).0;
+    let was = picture();
     layers(app, true);
     sleep(500);
+    let blank = differs(&was, &picture());
     shot("app-3-blank");
     click_menu(app);
     check("by hand, the process is restarted", until("another pid", 15, || pid(app) > 1 && pid(app) != second), json!([second, pid(app)]));
-    check("and the window drawn again", back(app, full).is_some(), json!(layers(app, false)));
+    check("and the window drawn again", blank > 5.0 && back(&was).is_some(), json!({"emptied, %": blank, "after, %": differs(&was, &picture())}));
     sleep(6000);
     shot("app-3-by-hand");
     check("the terminal is by WebGL, with its text", renderer(app).contains("webgl") && term(app).contains("AFTER-984"), json!(renderer(app)));
 
     // The burst of the night: 16 reports, the app hidden. What macOS does alone first.
-    let full = layers(app, false).0;
+    let was = picture();
     hide(app, true);
     println!("STUDY   hidden: on screen {}, page {}", on_screen(app), js(app, "document.visibilityState"));
     layers(app, true);
     hide(app, false);
     sleep(3000);
-    println!("STUDY   hidden, emptied, shown, no report: {:?} of {full}", layers(app, false));
+    println!("STUDY   hidden, emptied, shown, no report: {} % of the pixels still differ", differs(&was, &picture()));
+    shot("app-4-alone");
     click_menu(app);
-    back(app, full);
+    check("by hand, it comes back", back(&was).is_some(), json!(differs(&was, &picture())));
     hide(app, true);
     layers(app, true);
     let (nobody, drawn) = (count("process unknown"), count("drawn again ("));
@@ -314,12 +340,11 @@ fn drive(app: &AppHandle<Wry>) -> bool {
     check("sixteen hangs are told", until("16", 40, || count("process unknown") == nobody + 16), json!(count("process unknown") - nobody));
     sleep(3000);
     check("one wait, nothing drawn out of sight", count("once it shows") == 1 && count("back in sight") == 0 && count("drawn again (") == drawn, json!([count("once it shows"), count("back in sight"), count("drawn again (") - drawn]));
-    let emptied = layers(app, false).0;
     hide(app, false);
-    let ms = back(app, full);
+    let ms = back(&was);
     sleep(6000);
     shot("app-4-back");
-    check("back in sight, drawn again once", ms.is_some() && count("back in sight") == 1, json!({"full": full, "emptied": emptied, "ms": ms, "drawings": count("back in sight")}));
+    check("back in sight, drawn again once", ms.is_some() && count("back in sight") == 1, json!({"after, %": differs(&was, &picture()), "ms": ms, "drawings": count("back in sight")}));
     check("the layout is the same, the scale the screen's", layout(app) == laid && js(app, "Number.isInteger(devicePixelRatio)") == json!(true), js(app, "devicePixelRatio"));
 
     // The end of the page's process (`pagecrash`).
