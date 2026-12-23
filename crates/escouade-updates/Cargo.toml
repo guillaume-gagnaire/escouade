@@ -39,4 +39,4 @@ ctor = "1"
 
 [target.'cfg(windows)'.dev-dependencies]
 # The handles of the reaper of the tests' temporary folders (`test_tmp`).
-windows-sys = { version = "0.61", features = ["Win32_Foundation"] }
+windows-sys = { version = "0.101", features = ["Win32_Foundation"] }
