@@ -6,6 +6,8 @@ Pour écrire une entrée : une ou deux phrases courtes, pour un lecteur humain. 
 
 ## [Non publié]
 
+## [2.3.0-beta.32] — 2026-12-24
+
 - macOS : quand la carte graphique se bloque, Escouade redessine sa fenêtre, qui pouvait rester en partie vide sur un Mac Intel. « Redessiner la fenêtre », dans le menu Présentation et la palette (Cmd+K), le fait aussi à la main. L’effet sur les Mac touchés reste à confirmer : dis-nous si ta fenêtre se vide encore.
 - Android Auto : appeler un agent ne fait plus planter l’app quand le micro n’est pas autorisé. Allumer le mode voiture le demande, et l’app comme la voiture disent quoi faire s’il manque.
 - Android Auto : tant que le Bluetooth de la voiture n’est pas connecté, l’appel s’entend sur le haut-parleur du téléphone, puis passe dans la voiture. La grille dit aussi qui est chef : « Chef · travaille ».

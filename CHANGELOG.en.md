@@ -6,6 +6,8 @@ To write an entry: one or two short sentences, for a human reader. What they can
 
 ## [Unreleased]
 
+## [2.3.0-beta.32] — 2026-12-24
+
 - macOS: when the graphics card hangs, Escouade draws its window again, which could stay partly blank on an Intel Mac. “Redraw Window”, in the View menu and the palette (Cmd+K), does it by hand too. Its effect on the Macs concerned is still to be confirmed: tell us if your window still goes blank.
 - Android Auto: calling an agent no longer crashes the app when the microphone isn’t allowed. Turning on Car mode asks for it, and both the app and the car say what to do when it’s missing.
 - Android Auto: until the car’s Bluetooth is connected, the call plays on the phone’s speaker, then moves to the car. The grid also says who the lead is: “Lead · working”.
