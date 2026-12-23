@@ -130,31 +130,36 @@ func presented(_ then: @escaping () -> Void) {
   typealias F = @convention(c) (AnyObject, Selector, @escaping @convention(block) () -> Void) -> Void
   unsafeBitCast(view.method(for: s), to: F.self)(view, s, then)
 }
-/// Five times: emptied, the gesture, then how long until every layer has contents again (4 s at most) and stays so.
+/// The layers with contents once the page is drawn: as many as the first page had, and steady.
+func whole() -> Int {
+  let end = Date().addingTimeInterval(10)
+  while snap().count < base.count && Date() < end { spin(0.05) }
+  spin(1)
+  return snap().count
+}
+/// Ten times: emptied, the gesture, then how long until every layer has contents again (4 s at most) and stays so.
 func sweep(_ name: String, busy: Bool, _ act: () -> Void) {
   fresh()
-  let full = snap().count
+  let full = whole()
   let layout = "innerWidth+' '+innerHeight+' '+[...document.querySelectorAll('.row,.c,#inner')].map(e=>{const b=e.getBoundingClientRect();return b.x+','+b.y+','+b.width+','+b.height}).join(';')"
   let laid = js(layout)
   _ = js("sizes=0")
   if busy { _ = js("setInterval(()=>{const t=performance.now();while(performance.now()-t<400);},410);0") }
   var out: [String] = []
-  for _ in 0..<5 {
-    blankAll(); spin(0.2)
+  for _ in 0..<10 {
+    // Emptied for good: no late drawing of the page fills it before the gesture.
+    for _ in 0..<20 { blankAll(); spin(0.2); if snap().count == 0 { break } }
     let blank = snap().count
     let t0 = Date(); act()
     while snap().count < full && Date().timeIntervalSince(t0) < 4 { spin(0.02) }
     let t = Date().timeIntervalSince(t0); spin(0.5)
     let back = snap().count
     out.append(back >= full && blank == 0 ? String(format: "%.2fs", t) : "FAILED(\(blank)>\(back)/\(full))")
-    if back < full { fresh(); if busy { _ = js("setInterval(()=>{const t=performance.now();while(performance.now()-t<400);},410);0") } }
+    if back < full { fresh(); _ = whole(); if busy { _ = js("setInterval(()=>{const t=performance.now();while(performance.now()-t<400);},410);0") } }
   }
-  print("sweep \(name)\(busy ? " busy" : ""): \(out.joined(separator: " ")); resizes \(js("sizes")) same layout \(js(layout) == laid) dpr \(js("devicePixelRatio"))")
+  print("sweep \(name)\(busy ? " busy" : "") full \(full) (page \(base.count)): \(out.joined(separator: " ")); resizes \(js("sizes")) same layout \(js(layout) == laid) dpr \(js("devicePixelRatio"))")
 }
-for f in [1.001, 1.005, 1.01, 1.02, 1.05] {
-  for hold in [0.15, 0.5] { sweep("x\(f) \(hold)s", busy: false) { other(f); spin(hold); own() } }
-}
-for f in [1.001, 1.01, 1.05] {
+for f in [1.001, 1.01] {
   for busy in [false, true] {
     sweep("x\(f) presented", busy: busy) {
       var done = false
@@ -165,14 +170,15 @@ for f in [1.001, 1.01, 1.05] {
     }
   }
 }
-for f in [1.001, 1.05] { for hold in [0.15, 0.5, 1] { sweep("x\(f) \(hold)s", busy: true) { other(f); spin(hold); own() } } }
+sweep("x1.01 0.15s", busy: true) { other(1.01); spin(0.15); own() }
 fresh()
 
 // The end of the GPU process.
 for i in 1...2 {
   let old = gpuPid()
-  guard old > 1 else { print("no gpu process"); break }
   if i == 2 { fresh() }
+  _ = whole()
+  guard old > 1 else { print("no gpu process"); break }
   blankAll(); spin(0.3)
   print("kill \(i):", old, path(old), "blank", snap().count, "result", kill(old, SIGKILL))
   let t0 = Date(); var seen: Int32 = -2
