@@ -8,6 +8,7 @@
 extern crate escouade_plugin_cli;
 
 pub mod audio;
+pub mod cues;
 pub mod models;
 pub mod source;
 pub mod speech;

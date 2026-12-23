@@ -21,6 +21,7 @@ import uniffi.escouade_mobile.MobileOpusDown
 import uniffi.escouade_mobile.MobileOpusUp
 import uniffi.escouade_mobile.NoHandle
 import uniffi.escouade_mobile.VoiceEvent
+import uniffi.escouade_mobile.VoiceState
 
 /**
  * A call's sound when the microphone or the speaker fails (ESC-985): no crash, no endless loop; the phone says it in
@@ -176,6 +177,31 @@ class SoundTest {
         rig.ends()
         assertTrue(rig.mouth.said.isEmpty())
         assertEquals(1, rig.ends.get())
+    }
+
+    @Test
+    fun aCallOnHoldPlaysNoSoundOfTheWaitButLosesNoWord() {
+        // ESC-986: « entendu » and « je réfléchis » come while the core listens or thinks; they stop on hold.
+        val written = AtomicInteger()
+        val rig = Rig({ FakeMicrophone { Thread.sleep(5); 960 } }, { FakeSpeaker { written.incrementAndGet() } })
+        fun hears(state: VoiceState): Int {
+            val before = written.get()
+            rig.voice.events += VoiceEvent.State(state, null)
+            rig.voice.events += VoiceEvent.Audio(ByteArray(1))
+            while (rig.voice.events.isNotEmpty()) Thread.sleep(5)
+            Thread.sleep(100)
+            return written.get() - before
+        }
+        rig.start()
+        assertEquals(1, hears(VoiceState.LISTENING))
+        assertEquals(1, hears(VoiceState.THINKING))
+        rig.sound.hold()
+        assertEquals(0, hears(VoiceState.LISTENING))
+        assertEquals(0, hears(VoiceState.THINKING))
+        assertEquals(1, hears(VoiceState.SPEAKING))
+        rig.sound.resume()
+        assertEquals(1, hears(VoiceState.THINKING))
+        rig.sound.close()
     }
 
     // ---------- Android's own microphone ----------

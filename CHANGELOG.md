@@ -8,6 +8,7 @@ Pour écrire une entrée : une ou deux phrases courtes, pour un lecteur humain. 
 
 - Android Auto : appeler un agent ne fait plus planter l’app quand le micro n’est pas autorisé. Allumer le mode voiture le demande, et l’app comme la voiture disent quoi faire s’il manque.
 - Android Auto : tant que le Bluetooth de la voiture n’est pas connecté, l’appel s’entend sur le haut-parleur du téléphone, puis passe dans la voiture. La grille dit aussi qui est chef : « Chef · travaille ».
+- En voiture, un petit son dit que ta phrase est entendue dès que tu as fini de parler, puis un autre, très discret, revient tant que l’agent réfléchit ; la voix ne dit plus « C’est parti ».
 
 ## [2.3.0-beta.31] — 2026-12-22
 

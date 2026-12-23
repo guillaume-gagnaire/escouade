@@ -28,6 +28,7 @@ import uniffi.escouade_mobile.MobileCarVoice
 import uniffi.escouade_mobile.MobileOpusDown
 import uniffi.escouade_mobile.MobileOpusUp
 import uniffi.escouade_mobile.VoiceEvent
+import uniffi.escouade_mobile.VoiceState
 
 private const val TAG = "EscouadeCar"
 
@@ -380,15 +381,19 @@ class VoiceFlowAudio(
     }
 
     private fun play(voice: MobileCarVoice, speaker: Speaker, decoder: MobileOpusDown, ended: () -> Unit) {
+        var state = VoiceState.THINKING
         while (running) {
             when (val event = voice.nextEvent(250u)) {
                 is VoiceEvent.Audio -> try {
                     val pcm = CallSound.toShorts(decoder.decode(event.opus))
-                    speaker.write(pcm, pcm.size)
+                    if (plays(state, held)) speaker.write(pcm, pcm.size)
                 } catch (e: CarException) {
                     Log.w(TAG, "decode: ${e.javaClass.simpleName}")
                 }
-                is VoiceEvent.State -> Log.i(TAG, "state ${event.state}")
+                is VoiceEvent.State -> {
+                    state = event.state
+                    Log.i(TAG, "state $state")
+                }
                 is VoiceEvent.Closed -> {
                     Log.i(TAG, "closed ${event.reason.javaClass.simpleName}")
                     return finish(if (failed(event.reason)) words.voiceGone else null, ended)
@@ -419,6 +424,10 @@ class VoiceFlowAudio(
     }
 
     companion object {
+        /** Whether what comes is played: on hold, not the two sounds of the wait (ESC-986: a sentence taken, the agent
+         * that thinks), the only ones that come while the core does not speak. */
+        private fun plays(state: VoiceState, held: Boolean): Boolean = !held || state == VoiceState.SPEAKING
+
         /** The core no longer hears: the flow failed, or the core closed it for a failure. */
         fun failed(reason: CloseReason): Boolean =
             reason is CloseReason.Failed || (reason is CloseReason.ByCore && reason.reason == "failed")
