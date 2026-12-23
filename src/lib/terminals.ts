@@ -34,6 +34,10 @@ export interface XTerm {
   /** The backend's id of an interactive terminal, once it has one. */
   id?: string;
   renderer: Renderer;
+  /** Its WebGL context was lost: `regainWebgl` gives it another. */
+  webglLost?: boolean;
+  /** The last restart of the graphics process (`regainWebgl`) it took WebGL back for. */
+  regained?: number;
   /** When (`performance.now()`) a key went to the terminal, and the WebView's paste reached it: what tells the user's input from xterm.js's own. */
   keyAt?: number;
   pasteAt?: number;
@@ -223,6 +227,48 @@ function reportRenderer(x: XTerm) {
   if (x.id) api.termReport(x.id, { kind: 'renderer', ...x.renderer }).catch(() => {});
 }
 
+/** Draws `x` by WebGL, by the DOM when it does not load or once its context is lost. */
+function drawOnGpu(x: XTerm) {
+  try {
+    const webgl = new WebglAddon();
+    webgl.onContextLoss(() => {
+      webgl.dispose();
+      x.webglLost = true;
+      x.renderer = { renderer: 'dom', detail: 'WebGL context lost' };
+      if (performance.now() < regainUntil && x.regained !== restarts) regain(x);
+      else reportRenderer(x);
+    });
+    x.term.loadAddon(webgl);
+    x.webglLost = false;
+    x.renderer = { renderer: 'webgl', detail: gpuName() };
+  } catch (e) {
+    // Falls back to the DOM renderer.
+    x.renderer = { renderer: 'dom', detail: e instanceof Error ? e.message : String(e) };
+  }
+}
+
+/** How long after a restart of the graphics process a context lost is put down to it: xterm.js waits 3 s before it says so. */
+const REGAIN_MS = 15_000;
+let regainUntil = 0;
+let restarts = 0;
+
+function regain(x: XTerm) {
+  x.regained = restarts;
+  drawOnGpu(x);
+  reportRenderer(x);
+}
+
+/**
+ * WebKit's graphics process was restarted (macOS, ESC-984), and the WebGL contexts it held are lost: each terminal gets
+ * another, once per restart (a browser keeps so many contexts and drops the oldest: two terminals would take turns).
+ * What a terminal shows is xterm.js's own, not the context's: it stays.
+ */
+export function regainWebgl() {
+  restarts++;
+  regainUntil = performance.now() + REGAIN_MS;
+  for (const x of xterms.values()) if (x.webglLost) regain(x);
+}
+
 /**
  * A parked xterm.js instance; a read-only one takes no input (launch command logs). With `room`, the size of the place it
  * will be shown in, it is fitted to that place from the start, rather than to the parking lot's: the program it runs in a
@@ -260,19 +306,7 @@ function createXTerm(readOnly: boolean, room?: Room | null): XTerm {
   term.loadAddon(new WebLinksAddon((_e, uri) => openOutside(uri)));
   term.open(host);
   const x: XTerm = { term, fit, search, host, readOnly, renderer: { renderer: 'dom' } };
-  try {
-    const webgl = new WebglAddon();
-    webgl.onContextLoss(() => {
-      webgl.dispose();
-      x.renderer = { renderer: 'dom', detail: 'WebGL context lost' };
-      reportRenderer(x);
-    });
-    term.loadAddon(webgl);
-    x.renderer = { renderer: 'webgl', detail: gpuName() };
-  } catch (e) {
-    // Falls back to the DOM renderer.
-    x.renderer = { renderer: 'dom', detail: e instanceof Error ? e.message : String(e) };
-  }
+  drawOnGpu(x);
   fit.fit();
   // Whatever place it is shown in from now on, it fills it.
   host.style.cssText = filling;

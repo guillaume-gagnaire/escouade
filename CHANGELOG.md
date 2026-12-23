@@ -6,6 +6,8 @@ Pour écrire une entrée : une ou deux phrases courtes, pour un lecteur humain. 
 
 ## [Non publié]
 
+- macOS : quand la carte graphique se bloque, Escouade redessine sa fenêtre, qui pouvait rester en partie vide sur un Mac Intel. « Redessiner la fenêtre », dans le menu Présentation et la palette (Cmd+K), le fait aussi à la main. L’effet sur les Mac touchés reste à confirmer : dis-nous si ta fenêtre se vide encore.
+
 ## [2.3.0-beta.31] — 2026-12-22
 
 - Un projet dont le second dépôt git a été supprimé redevient un projet à un seul dépôt : il peut de nouveau être envoyé sur un serveur, au lieu d’être refusé comme « projet à plusieurs dépôts ». Merci à @OshOEz (#81).

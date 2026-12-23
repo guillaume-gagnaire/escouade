@@ -21,8 +21,6 @@ pub struct PageCrash {
 impl Core {
     /// The page's process ended for `reason`: what it showed is kept and closed (the next page
     /// opens on no project), and the line for the log returned. Ids only, never a name nor a path.
-    // macOS: WKWebView tells the end of its process to a delegate wry keeps, nothing calls this there.
-    #[cfg_attr(not(any(target_os = "linux", windows)), allow(dead_code))]
     pub fn page_crashed(&self, reason: &str) -> String {
         let shown = {
             let mut ui = self.ui.write();
@@ -56,7 +54,6 @@ impl Core {
 }
 
 /// The page's process ended for `reason`: written, and the page loaded again.
-#[cfg_attr(not(any(target_os = "linux", windows)), allow(dead_code))]
 #[cfg(feature = "desktop")]
 pub fn crashed<R: Runtime>(app: &tauri::AppHandle<R>, reason: &str) {
     let Some(core) = app.try_state::<Arc<Core>>() else {
@@ -66,8 +63,20 @@ pub fn crashed<R: Runtime>(app: &tauri::AppHandle<R>, reason: &str) {
     crate::navigation::load_home(app);
 }
 
-/// Listens to the end of the page's process of `window` (WebKitGTK, WebView2). macOS's WKWebView
-/// tells it to a delegate wry keeps: nothing there.
+/// macOS: the page's process of `view` ended, for any webview of the app. Tauri's own hook (`Builder`), called by the
+/// delegate wry keeps on each of them; it takes the place of Tauri's default, which loads the page again where it was:
+/// that stays for the others than the main window (a browser's page).
+#[cfg(all(target_os = "macos", feature = "desktop"))]
+pub fn web_content_ended<R: Runtime>(view: &tauri::Webview<R>) {
+    if view.label() == "main" {
+        let app = view.app_handle().clone();
+        tauri::async_runtime::spawn(async move { crashed(&app, "ended") });
+    } else if let Err(e) = view.reload() {
+        log::error!("a page whose process ended is not loaded again: {e}");
+    }
+}
+
+/// Listens to the end of the page's process of `window` (WebKitGTK, WebView2). macOS: `web_content_ended`.
 #[cfg(feature = "desktop")]
 pub fn install<R: Runtime>(window: &WebviewWindow<R>) {
     let app = window.app_handle().clone();

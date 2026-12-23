@@ -727,6 +727,7 @@ escouade_command::commands! {
         commands::save_image,
         commands::play_chime,
         commands::quit_app,
+        commands::redraw_window,
         commands::restart_for_restore,
         commands::set_unsaved,
         commands::overseer_shortcut_set,

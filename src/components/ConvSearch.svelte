@@ -7,14 +7,16 @@
   import { fAgo, fInt } from '../lib/format';
   import { t } from '../lib/i18n';
   import { api } from '../lib/ipc';
-  import { keyLabel } from '../lib/platform';
+  import { IS_MAC, keyLabel } from '../lib/platform';
+  import { poste } from '../lib/poste';
   import { app } from '../lib/state.svelte';
   import type { ConvHit, ConvSearchResult, DocHit, DocSearchResult } from '../lib/types';
 
   // « Rechercher dans les conversations » (Ctrl+K): what the agents' conversations said, found by the backend in their
   // logs; a result opens its agent at the message. With them, the spec and the decisions of the project on screen
   // (ESC-845, Docs B3), read from its folder whether the Docs space is on or off: they come first, a page or a decision
-  // opens in the editor's reading of its Markdown, at the line found.
+  // opens in the editor's reading of its Markdown, at the line found. On macOS, the window's one command comes before
+  // them once its first letters are typed (ESC-984).
 
   /** Characters typed before a search starts, and the pause after the last key. */
   const MIN_CHARS = 2;
@@ -49,13 +51,22 @@
   let docs = $state<DocSearchResult | null>(null);
   let docsAsked = 0;
   const docHits = $derived(docsShort || !docsProject ? [] : (docs?.hits ?? []));
+  /** Letters typed before the command shows: fewer start too many other searches, whose first result Enter opens. */
+  const COMMAND_CHARS = 3;
+  const plain = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+  /** « Redessiner la fenêtre »: Escouade's own window under macOS, never a browser's page. */
+  const redraw = $derived(
+    IS_MAC && poste().hasWindow && [...query].length >= COMMAND_CHARS && plain(t('conv.search.redrawWindow')).startsWith(plain(query)),
+  );
+  /** Its rank is the first: what the ranks of the results after it start from. */
+  const first = $derived(redraw ? 1 : 0);
   /** Every result in the order of the list, the spec and the decisions first: the rank the cursor and Enter use. */
-  const count = $derived(docHits.length + hits.length);
+  const count = $derived(first + docHits.length + hits.length);
   const docGroups = $derived(
     (['page', 'decision'] as const)
       .map((kind) => ({
         kind,
-        hits: docHits.map((hit, rank) => ({ hit, rank })).filter(({ hit }) => hit.kind === kind),
+        hits: docHits.map((hit, i) => ({ hit, rank: first + i })).filter(({ hit }) => hit.kind === kind),
       }))
       .filter((g) => g.hits.length),
   );
@@ -192,9 +203,16 @@
       move(e.key === 'ArrowDown' ? 1 : -1);
     } else if (e.key === 'Enter' && !e.isComposing) {
       e.preventDefault();
-      if (active < docHits.length) openDoc(docHits[active]);
-      else if (hits[active - docHits.length]) open(hits[active - docHits.length]);
+      const at = active - first;
+      if (at < 0) runRedraw();
+      else if (at < docHits.length) openDoc(docHits[at]);
+      else if (hits[at - docHits.length]) open(hits[at - docHits.length]);
     }
+  }
+
+  function runRedraw() {
+    close();
+    api.redrawWindow().catch((e) => app.toast(String(e), 'error'));
   }
 
   /**
@@ -273,6 +291,25 @@
       <label class="check"><input type="checkbox" bind:checked={archived} />{t('conv.search.archivedAgents')}</label>
     </div>
     <div class="list" id="conv-hits" role="listbox" aria-label={t('conv.search.resultsLabel')} aria-busy={loading} bind:this={list}>
+      {#if redraw}
+        <div class="group" role="group" aria-label={t('conv.search.commands')}>
+          <div class="who" aria-hidden="true"><span class="name">{t('conv.search.commands')}</span></div>
+          <!-- svelte-ignore a11y_click_events_have_key_events -->
+          <div
+            class="hit doc"
+            class:on={active === 0}
+            id={optionId(0)}
+            role="option"
+            tabindex="-1"
+            aria-selected={active === 0}
+            onclick={runRedraw}
+            onmousemove={(e) => hover(e, 0)}
+          >
+            <span class="kind" aria-hidden="true"><Icon name="refresh" size={14} /></span>
+            <span class="doc-text"><span class="doc-head"><span class="doc-title">{t('conv.search.redrawWindow')}</span></span></span>
+          </div>
+        </div>
+      {/if}
       {#each docGroups as g (g.kind)}
         {@const what = t(g.kind === 'page' ? 'conv.search.spec' : 'conv.search.decisions')}
         <div class="group" role="group" aria-label={t('conv.search.groupOf', { what, project: docsProjectName })}>
@@ -324,7 +361,7 @@
             {#if g.archived}<span class="tag">{t('conv.search.archived')}</span>{/if}
           </div>
           {#each g.hits as { hit, rank: at } (at)}
-            {@const rank = at + docHits.length}
+            {@const rank = first + docHits.length + at}
             <!-- svelte-ignore a11y_click_events_have_key_events -->
             <div
               class="hit"

@@ -2,7 +2,7 @@
 title: "Fenêtre"
 subject: "Fenêtre"
 sources: ["docs/SPEC.md","src/components/ContextMenu.svelte","docs/security/audit-2026-11/rapport.md","src-tauri/src/sentfiles.rs (RUNNABLE, ESC-628)","src-tauri/src/quarantine.rs (ESC-628)","Microsoft, Blocked attachments in Outlook (support.microsoft.com/outlook/blocked-attachments-in-outlook)"]
-tickets: ["ESC-71","ESC-109","ESC-101","ESC-380","ESC-593","ESC-628"]
+tickets: ["ESC-71","ESC-109","ESC-101","ESC-380","ESC-593","ESC-628","ESC-984"]
 decisions: [299]
 compared: null
 order: 5
@@ -65,6 +65,20 @@ La fenêtre principale d'Escouade. Elle est sans cadre et suit un thème clair o
 - « Quitter » arrête l'app proprement. Au relancement, chaque agent reprend sa session.
 - « Recharger l'interface » recharge la fenêtre sur l'interface de l'app, quand elle reste bloquée ou blanche. Si la fenêtre est sur l'app et que des fichiers de l'éditeur ne sont pas enregistrés, un dialogue du système demande d'abord : « Recharger » ou « Annuler ».
 
+### Redessiner la fenêtre (macOS)
+
+Quand la carte graphique d'un Mac se bloque, macOS la relance et écrit un rapport `.gpuRestart` dans `/Library/Logs/DiagnosticReports`. Ce qui se dessinait peut être perdu, sans que rien ne le dise à l'app. Escouade suit ces rapports (ESC-984).
+
+- **À chaque nouveau rapport**, chaque vue de l'app est redessinée en entier, une fois ; une fenêtre masquée ou couverte l'est quand elle revient à l'écran. Les rapports déjà présents au démarrage ne comptent pas ; un rapport écrit en plusieurs fois, déplacé ou effacé ensuite ne compte qu'une fois.
+- **Quand le rapport nomme le processus graphique de WebKit** (`com.apple.WebKit.GPU`), Escouade arrête d'abord le sien, et WebKit en lance un autre. L'en-tête d'un rapport peut ne porter aucun PID : il peut alors viser le processus de Safari ou d'une autre app, et celui d'Escouade est relancé quand même. S'il porte un autre PID que celui d'Escouade, la fenêtre est seulement redessinée. De même pour tout autre processus, et pour un rapport illisible ou disparu avant d'être lu.
+- **Une relance par minute au plus**, demandes à la main comprises : au-delà de deux arrêts en 30 s, WebKit arrête aussi les pages. Le signal ne va qu'au processus que WebKit donne pour celui de cette app, vérifié juste avant comme étant bien un `com.apple.WebKit.GPU` ; jamais à un autre.
+- **À la main** : « Redessiner la fenêtre » (« Redraw Window »), dans le menu « Présentation » de macOS, qui reste là quand la fenêtre est vide, et dans la palette de `Ctrl+K` (`Cmd+K`) dès qu'on tape les trois premières lettres de son nom. Elle fait les deux gestes, avec la même limite. Elle n'existe ni sous Windows, ni sous Linux, ni dans le client navigateur.
+- **Les terminaux** gardent leur contenu et reprennent leur rendu WebGL après une relance.
+- **Le journal** (`app.log`) dit chaque blocage vu (le processus et la carte que nomme le rapport), chaque dessin et chaque relance, ou pourquoi elle n'a pas eu lieu. Jamais un chemin, ni le texte du rapport.
+- Dossier absent ou illisible (un compte qui n'y a pas accès) : une ligne dans le journal, et la commande à la main reste.
+
+La page dont le processus se termine est rechargée sans projet ouvert, et propose de rouvrir celui qu'elle montrait, sous macOS comme sous Windows et Linux.
+
 ### Liens
 
 - La fenêtre ne charge que les pages de l'app. Une page web (`http`, `https`) ou une adresse `mailto` s'ouvre hors de l'app, dans le navigateur ou le client de messagerie du système. Tout le reste (fichier, `about:blank`…) est refusé et ne s'ouvre nulle part. Chaque refus est écrit dans le journal, avec le schéma et l'hôte seulement.
@@ -113,6 +127,8 @@ Réglages › Application › « Affichage » :
 Tous s'appliquent et s'enregistrent tout de suite.
 
 ## Limites
+
+- Redessiner la fenêtre : que le blocage de la carte soit ce qui vide la fenêtre est une hypothèse, tirée des journaux d'un Mac Intel (UHD 630). Sur ce Mac, relancer l'app avait rétabli l'affichage. Les gestes sont vérifiés sur un Mac de la CI, où la carte ne se bloque pas ; leur effet sur le Mac touché reste à constater avec une bêta.
 
 - Le zoom ne change pas la taille minimale de la fenêtre : un palier qui ne tient pas dans la fenêtre n'est pas appliqué.
 - Un fichier qu'un agent envoie hors des dossiers des projets, de leurs worktrees et du dossier de données ne s'ouvre pas depuis la conversation : l'agent peut le mettre dans son worktree.

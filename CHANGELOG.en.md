@@ -6,6 +6,8 @@ To write an entry: one or two short sentences, for a human reader. What they can
 
 ## [Unreleased]
 
+- macOS: when the graphics card hangs, Escouade draws its window again, which could stay partly blank on an Intel Mac. “Redraw Window”, in the View menu and the palette (Cmd+K), does it by hand too. Its effect on the Macs concerned is still to be confirmed: tell us if your window still goes blank.
+
 ## [2.3.0-beta.31] — 2026-12-22
 
 - A project whose second git repository was deleted is a project of one repository again: it can be sent to a server again, instead of being refused as a project of several repositories. Thanks to @OshOEz (#81).

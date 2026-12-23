@@ -151,6 +151,9 @@ export default {
     spec: 'Spec',
     decisions: 'Décisions',
     groupOf: '{what} de {project}',
+    /** What the palette runs itself (macOS alone, ESC-984): named as in the menu of macOS. */
+    commands: 'Commandes',
+    redrawWindow: 'Redessiner la fenêtre',
     number: 'n° {n}',
     docs: { one: '{n} page ou décision', other: '{n} pages et décisions' },
     docsCapped: 'les {n} premières pages et décisions',

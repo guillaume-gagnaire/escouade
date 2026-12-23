@@ -800,6 +800,7 @@ Refusées à distance avec l'erreur `desk-only` : le client les fait chez lui.
 - `quit_app` : la fenêtre du poste : ses liens, son état, sa fin
 - `received_save` : ce qui change de machine, côté poste (ESC-538) : les fichiers reçus du serveur, ses ports relayés, ses notifications montrées, les réglages de la voix
 - `received_show` : ce qui change de machine, côté poste (ESC-538) : les fichiers reçus du serveur, ses ports relayés, ses notifications montrées, les réglages de la voix
+- `redraw_window` : la fenêtre du poste, dessinée de nouveau (macOS seulement)
 - `restart_for_restore` : la fenêtre du poste : ses liens, son état, sa fin
 - `save_image` : un dialogue du poste : le client enregistre l’image lui-même
 - `server_alert` : ce qui change de machine, côté poste (ESC-538) : les fichiers reçus du serveur, ses ports relayés, ses notifications montrées, les réglages de la voix
