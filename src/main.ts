@@ -87,6 +87,72 @@ const study = {
   },
   renderer: () => study.x()?.renderer.renderer ?? 'none',
   type: (s: string) => study.x()?.term.input(s, true),
+  held: null as unknown,
+  // What each canvas of the terminal holds, read in the frame that draws it: the pixels that are not its commonest.
+  hold: () => {
+    const x = study.x();
+    if (!x) return;
+    x.term.refresh(0, x.term.rows - 1);
+    requestAnimationFrame(() => {
+      const out: Record<string, number> = { canvases: 0 };
+      for (const c of x.host.querySelectorAll('canvas')) {
+        out.canvases++;
+        if (!c.width || !c.height) continue;
+        const gl = c.getContext('webgl2');
+        const copy = document.createElement('canvas');
+        copy.width = c.width;
+        copy.height = c.height;
+        const ctx = copy.getContext('2d')!;
+        ctx.drawImage(c, 0, 0);
+        const d = new Uint32Array(ctx.getImageData(0, 0, c.width, c.height).data.buffer);
+        const n = new Map<number, number>();
+        for (const v of d) n.set(v, (n.get(v) ?? 0) + 1);
+        const kind = gl ? 'webgl' : '2d';
+        out[kind] = (out[kind] ?? 0) + d.length - Math.max(...n.values());
+      }
+      study.held = out;
+    });
+  },
+  canvases: () =>
+    [...(study.x()?.host.querySelectorAll('canvas') ?? [])].map((c) => { const b = c.getBoundingClientRect(); const s = getComputedStyle(c); return [c.className, c.width, c.height, b.x, b.y, b.width, b.height, s.visibility, s.opacity, s.zIndex, s.display].join(' '); }),
+  lose: () => {
+    for (const c of study.x()?.host.querySelectorAll('canvas') ?? []) c.getContext('webgl2')?.getExtension('WEBGL_lose_context')?.loseContext();
+  },
+  square: '',
+  squares: () => {
+    const put = (e: HTMLElement, left: number) => {
+      e.className = 'study-square';
+      e.style.cssText = `position:fixed;left:${left}px;top:400px;width:60px;height:40px;z-index:99999`;
+      document.body.appendChild(e);
+    };
+    const div = document.createElement('div');
+    put(div, 700);
+    div.style.background = '#ff0000';
+    const flat = document.createElement('canvas');
+    flat.width = 60;
+    flat.height = 40;
+    put(flat, 780);
+    const f = flat.getContext('2d')!;
+    f.fillStyle = '#ff0000';
+    f.fillRect(0, 0, 60, 40);
+    const deep = document.createElement('canvas');
+    deep.width = 60;
+    deep.height = 40;
+    put(deep, 860);
+    const gl = deep.getContext('webgl2');
+    const draw = () => {
+      if (!deep.isConnected || !gl) return;
+      gl.clearColor(1, 0, 0, 1);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+      const px = new Uint8Array(4);
+      gl.readPixels(5, 5, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+      study.square = `webgl2 ${!!gl}, its pixel ${[...px].join(',')}`;
+      requestAnimationFrame(draw);
+    };
+    study.square = 'no webgl2';
+    draw();
+  },
+  unsquare: () => document.querySelectorAll('.study-square').forEach((e) => e.remove()),
 };
 (window as unknown as { __study: typeof study }).__study = study;
 const tick = () => {

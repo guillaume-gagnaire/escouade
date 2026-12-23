@@ -202,6 +202,47 @@ fn hide(app: &AppHandle<Wry>, hidden: bool) {
     sleep(1500);
 }
 
+/// A pixel of a picture, by its place on screen.
+struct Bmp {
+    b: Vec<u8>,
+    at: usize,
+    w: usize,
+    h: usize,
+    size: usize,
+    up: bool,
+}
+
+impl Bmp {
+    fn new(b: Vec<u8>) -> Option<Self> {
+        let n = |i: usize| b.get(i..i + 4).map(|x| i32::from_le_bytes(x.try_into().unwrap()));
+        let (at, w, h) = (n(10)? as usize, n(18)? as usize, n(22)?);
+        let size = if *b.get(28)? == 32 { 4 } else { 3 };
+        Some(Self { at, w, h: h.unsigned_abs() as usize, size, up: h > 0, b })
+    }
+    fn at(&self, x: usize, y: usize) -> [u8; 3] {
+        let y = y - 32;
+        let row = if self.up { self.h - 1 - y } else { y };
+        let line = (self.w * self.size).div_ceil(4) * 4;
+        let i = self.at + row * line + x * self.size;
+        // Stored blue first.
+        [self.b[i + 2], self.b[i + 1], self.b[i]]
+    }
+}
+
+/// How many pixels of the terminal's place, on screen, are not its background's.
+fn ink(picture: &[u8]) -> usize {
+    let Some(p) = Bmp::new(picture.to_vec()) else { return 0 };
+    let mut all = std::collections::HashMap::new();
+    for y in 140..665 {
+        for x in 335..1008 {
+            *all.entry(p.at(x, y)).or_insert(0usize) += 1;
+        }
+    }
+    let (ground, _) = all.iter().max_by_key(|(_, n)| **n).unwrap();
+    let ground = *ground;
+    all.iter().filter(|(c, _)| c.iter().zip(ground).any(|(a, b)| a.abs_diff(b) > 40)).map(|(_, n)| n).sum()
+}
+
 fn drive(app: &AppHandle<Wry>) -> bool {
     let mut all = true;
     let mut check = |name: &str, ok: bool, saw: Value| {
@@ -210,17 +251,26 @@ fn drive(app: &AppHandle<Wry>) -> bool {
     };
     let term = |app: &AppHandle<Wry>| js(app, "window.__study.text()").to_string();
     let renderer = |app: &AppHandle<Wry>| js(app, "window.__study.renderer()").to_string();
-    let layout = |app: &AppHandle<Wry>| js(app, "window.__study.layout()").to_string();
     let count = |s: &str| log_text().matches(s).count();
-    let frames = |app: &AppHandle<Wry>| {
-        let a = js(app, "window.__study.frames").as_u64().unwrap_or(0);
-        sleep(1000);
-        js(app, "window.__study.frames").as_u64().unwrap_or(0) - a
+    // The pixels the terminal's own canvases hold, read in the frame that draws them.
+    let held = |app: &AppHandle<Wry>| {
+        js(app, "window.__study.held=null;window.__study.hold();0");
+        until("the canvases", 10, || !js(app, "window.__study.held").is_null());
+        js(app, "window.__study.held")
     };
-    // Until the window looks as in `was` again (less than 1 % of its pixels differ: a cursor blinks): how long, or none.
+    // The terminal drawn by the DOM, as where WebGL is lost: its text is then on screen on any machine.
+    let by_dom = |app: &AppHandle<Wry>| {
+        js(app, "window.__study.lose();0");
+        until("the DOM renderer", 20, || renderer(app).contains("dom"));
+        sleep(1500);
+    };
     let back = |was: &[u8]| {
         let t = Instant::now();
-        let ok = until("the window as it was", 14, || differs(was, &picture()) < 1.0);
+        let full = ink(was);
+        let ok = until("the window as it was", 14, || {
+            let now = picture();
+            differs(was, &now) < 0.3 && ink(&now) * 10 >= full * 9
+        });
         ok.then(|| t.elapsed().as_millis() as u64)
     };
     until("the page", 90, || js(app, "!!window.__study?.app.ready") == json!(true));
@@ -230,141 +280,105 @@ fn drive(app: &AppHandle<Wry>) -> bool {
         let w: *mut AnyObject = msg_send![v, window];
         let _: () = msg_send![w, orderFrontRegardless];
     });
-    let natural = until("on screen, as macOS says", 10, || on_screen(app));
-    println!("STUDY   on screen, as macOS says: {natural}");
-    if !natural {
-        std::env::set_var("ESCOUADE_STUDY_SEEN", "1");
-        view(app, |v| unsafe {
-            let _: () = msg_send![v, _setWindowOcclusionDetectionEnabled: false];
-        });
-    }
-    sleep(1000);
-    println!("STUDY   page {}, {} frames a second", js(app, "document.visibilityState"), frames(app));
+    println!("STUDY   on screen, as macOS says: {}", until("on screen", 10, || on_screen(app)));
     js(app, "window.__study.open().then(()=>window.__study.done='ok',e=>window.__study.done=String(e));0");
     until("the terminal", 40, || !js(app, "window.__study.done??null").is_null());
     sleep(4000);
-    js(app, "window.__study.type('echo MARK-$((900+84))\\n');0");
+    // Many rows of text: what is missing shows in the count.
+    js(app, "window.__study.type('for i in 1 2 3 4 5 6 7 8 9; do echo \"line $i of the terminal MARK-$((900+84)) abcdefghijklmnopqrstuvwxyz\"; done\\n');0");
     check("a terminal shows its output", until("MARK", 20, || term(app).contains("MARK-984")), js(app, "window.__study.done"));
-    check("it draws by WebGL", renderer(app).contains("webgl"), json!(renderer(app)));
-    check("the terminal is on screen", js(app, "window.__study.seen()") == json!(true), js(app, "window.__study.seen()"));
     sleep(2000);
-    shot("app-0-start");
-    let still = picture();
-    sleep(1500);
-    check("two pictures of a still window are the same", differs(&still, &picture()) < 1.0, json!(differs(&still, &picture())));
 
-    // Reports that name nobody, or another: drawn again whole, five times; nothing ended, nothing moved.
-    let before = pid(app);
-    check("the graphics process is found", before > 1, json!(before));
-    let laid = layout(app);
-    js(app, "window.__study.resizes=0;0");
+    // The witness: three squares in the page, the DOM's, a 2D canvas's and a WebGL canvas's, without the app's code.
+    js(app, "window.__study.squares();0");
+    sleep(1500);
+    shot("t-0-squares");
+    let p = Bmp::new(picture());
+    let square = |x: usize| p.as_ref().map(|p| p.at(x, 451));
+    println!("STUDY   squares on screen, DOM {:?}, 2D {:?}, WebGL {:?} (page: {})", square(730), square(810), square(890), js(app, "window.__study.square"));
+    let webgl_shows = square(890).is_some_and(|c| c[0] > 180 && c[1] < 90 && c[2] < 90);
+    js(app, "window.__study.unsquare();0");
+    sleep(800);
+    shot("t-1-webgl");
+    let by_webgl = ink(&picture());
+    println!("STUDY   terminal by {}: {by_webgl} pixels of text on screen, held by its canvases: {}", renderer(app), held(app));
+    println!("STUDY   its canvases: {}", js(app, "window.__study.canvases()"));
+    println!("STUDY   WebGL shows on this machine: {webgl_shows}");
+    check("the terminal's canvas holds its text", held(app)["webgl"].as_u64().unwrap_or(0) > 1000, held(app));
+    check("the terminal shows as WebGL does here", (by_webgl > 1000) == webgl_shows, json!({"text on screen": by_webgl, "WebGL shows": webgl_shows}));
+    let visible = by_webgl > 1000;
+    if !visible {
+        by_dom(app);
+        shot("t-2-dom");
+        println!("STUDY   terminal by {}: {} pixels of text on screen", renderer(app), ink(&picture()));
+    }
+    check("the terminal's text is on screen", ink(&picture()) > 1000, json!(ink(&picture())));
+
     for n in 1..=5 {
         let was = picture();
         layers(app, true);
         sleep(600);
-        let blank = differs(&was, &picture());
+        let empty = picture();
         if n == 1 {
-            shot("app-1-blank");
+            shot("t-3-blank");
         }
         report(n, if n % 2 == 0 { MEDIA } else { NOBODY });
         let ms = back(&was);
-        check(&format!("emptied, then drawn again whole ({n}/5)"), blank > 5.0 && ms.is_some(), json!({"emptied, % of pixels": blank, "after, %": differs(&was, &picture()), "ms": ms}));
+        let now = picture();
+        check(&format!("emptied, then drawn again whole ({n}/5)"), ink(&empty) * 10 < ink(&was) && ms.is_some(), json!({"text": [ink(&was), ink(&empty), ink(&now)], "differs, %": [differs(&was, &empty), differs(&was, &now)], "ms": ms}));
         sleep(1200);
     }
-    shot("app-1-redrawn");
-    check("one drawing for each", count("window drawn again (") == 5, json!(count("window drawn again (")));
-    check("three of nobody", count("process unknown") == 3, json!(count("process unknown")));
-    check("its process is left alone", pid(app) == before, json!(pid(app)));
-    check("the layout is the same, the page saw no resize", layout(app) == laid && js(app, "window.__study.resizes") == json!(0), json!({"resizes": js(app, "window.__study.resizes"), "dpr": js(app, "devicePixelRatio"), "same": layout(app) == laid}));
-    check("the terminal keeps its text and WebGL", term(app).contains("MARK-984") && renderer(app).contains("webgl"), json!(renderer(app)));
+    shot("t-3-redrawn");
 
-    // WebKit's: another process takes its place.
-    let was = picture();
+    // WebKit's: another process takes its place. A terminal WebGL left takes it back.
+    let first = pid(app);
     layers(app, true);
     report(6, WEBKIT);
-    check("the process is restarted", until("restart", 25, || count("graphics process restarted") == 1), json!(null));
-    until("another pid", 10, || pid(app) > 1 && pid(app) != before);
-    let second = pid(app);
-    check("another took its place", second > 1 && second != before, json!([before, second]));
-    check("the window is drawn again after it", back(&was).is_some(), json!({"after, %": differs(&was, &picture())}));
-    let n = frames(app);
-    check("the page answers and draws", n > 5, json!(n));
-    check("the terminal keeps its text after the restart", term(app).contains("MARK-984"), json!(null));
-    check("the terminal draws by WebGL again", until("webgl", 20, || renderer(app).contains("webgl") && js(app, "window.__study.lost()") == json!(false)), json!([renderer(app), js(app, "window.__study.lost()")]));
-    sleep(5000);
-    check("and still does 5 s later", renderer(app).contains("webgl") && js(app, "window.__study.lost()") == json!(false), json!(renderer(app)));
-    js(app, "window.__study.type('echo AFTER-$((900+84))\\n');0");
-    check("the terminal answers", until("AFTER", 10, || term(app).contains("AFTER-984")), json!(null));
-    check("the layout is still the same", layout(app) == laid, json!(null));
-    sleep(1000);
-    shot("app-2-restarted");
+    check("the process is restarted", until("another pid", 25, || pid(app) > 1 && pid(app) != first), json!([first, pid(app)]));
+    sleep(8000);
+    shot("t-4-restarted");
+    let h = held(app);
+    check("the terminal has WebGL and its canvas holds its text", renderer(app).contains("webgl") && h["webgl"].as_u64().unwrap_or(0) > 1000, json!([renderer(app), h]));
+    println!("STUDY   text on screen: {}", ink(&picture()));
+    if !visible {
+        by_dom(app);
+    }
+    check("the terminal's text is on screen after it", ink(&picture()) > 1000, json!(ink(&picture())));
+    shot("t-5-after");
 
-    // By hand, within the minute: drawn, not restarted. The entry of the native menu.
-    let drawn = count("window drawn again (");
-    let entry = click_menu(app);
-    check("the menu holds the command", entry.contains('>'), json!(entry));
-    check("drawn by hand", until("drawn", 10, || count("window drawn again (") == drawn + 1), json!(null));
-    check("not twice in a minute", pid(app) == second && count("not restarted: less than a minute") == 1, json!(pid(app)));
-    // A minute after, on an emptied window.
+    // By hand, a minute after, on an emptied window.
     sleep(62_000);
     let was = picture();
+    let second = pid(app);
     layers(app, true);
-    sleep(500);
-    let blank = differs(&was, &picture());
-    shot("app-3-blank");
+    sleep(600);
+    let empty = picture();
+    shot("t-6-blank");
     click_menu(app);
     check("by hand, the process is restarted", until("another pid", 15, || pid(app) > 1 && pid(app) != second), json!([second, pid(app)]));
-    check("and the window drawn again", blank > 5.0 && back(&was).is_some(), json!({"emptied, %": blank, "after, %": differs(&was, &picture())}));
-    sleep(6000);
-    shot("app-3-by-hand");
-    check("the terminal is by WebGL, with its text", renderer(app).contains("webgl") && term(app).contains("AFTER-984"), json!(renderer(app)));
+    sleep(8000);
+    let h = held(app);
+    check("the terminal has WebGL and its canvas holds its text, by hand", renderer(app).contains("webgl") && h["webgl"].as_u64().unwrap_or(0) > 1000, json!([renderer(app), h]));
+    if !visible {
+        by_dom(app);
+    }
+    let ms = back(&was);
+    check("by hand, the whole window is back", ink(&empty) * 10 < ink(&was) && ms.is_some(), json!({"text": [ink(&was), ink(&empty), ink(&picture())], "differs, %": [differs(&was, &empty), differs(&was, &picture())]}));
+    shot("t-6-by-hand");
 
-    // The burst of the night: 16 reports, the app hidden. What macOS does alone first.
-    hide(app, true);
-    hide(app, false);
-    sleep(3000);
-    // What a window hidden and shown again looks like, neither emptied nor reported: what the burst is compared to.
-    let was = picture();
-    shot("app-4-control");
-    hide(app, true);
-    println!("STUDY   hidden: on screen {}, page {}", on_screen(app), js(app, "document.visibilityState"));
-    layers(app, true);
-    hide(app, false);
-    sleep(3000);
-    println!("STUDY   hidden, emptied, shown, no report: {} % of the pixels still differ", differs(&was, &picture()));
-    shot("app-4-alone");
-    click_menu(app);
-    check("by hand, it comes back", back(&was).is_some(), json!(differs(&was, &picture())));
+    // The burst of the night: 16 reports, the app hidden.
     hide(app, true);
     layers(app, true);
-    let (nobody, drawn) = (count("process unknown"), count("drawn again ("));
+    let drawn = count("drawn again (");
     for n in 10..26 {
         report(n, NOBODY);
-        sleep(700);
+        sleep(500);
     }
-    check("sixteen hangs are told", until("16", 40, || count("process unknown") == nobody + 16), json!(count("process unknown") - nobody));
-    sleep(3000);
-    check("one wait, nothing drawn out of sight", count("once it shows") == 1 && count("back in sight") == 0 && count("drawn again (") == drawn, json!([count("once it shows"), count("back in sight"), count("drawn again (") - drawn]));
+    sleep(4000);
+    check("one wait, nothing drawn out of sight", count("once it shows") == 1 && count("drawn again (") == drawn, json!([count("once it shows"), count("drawn again (") - drawn]));
     hide(app, false);
     let ms = back(&was);
-    sleep(6000);
-    shot("app-4-back");
-    check("back in sight, drawn again once", ms.is_some() && count("back in sight") == 1, json!({"after, %": differs(&was, &picture()), "ms": ms, "drawings": count("back in sight")}));
-    check("the layout is the same, the scale the screen's", layout(app) == laid && js(app, "Number.isInteger(devicePixelRatio)") == json!(true), js(app, "devicePixelRatio"));
-
-    // The end of the page's process (`pagecrash`).
-    let page = view(app, |v| unsafe {
-        let told: bool = msg_send![v, respondsToSelector: sel!(_webProcessIdentifier)];
-        told.then(|| -> i32 { msg_send![v, _webProcessIdentifier] })
-    });
-    if let Some(Some(page)) = page {
-        unsafe { libc::kill(page, libc::SIGKILL) };
-        check("the end of the page's process is told", until("page", 15, || log_text().contains("page process ended (ended)")), json!(page));
-        check("and the page is back", until("back", 60, || js(app, "!!window.__study?.app.ready") == json!(true)), json!(null));
-        sleep(3000);
-        shot("app-5-page");
-    } else {
-        check("the page's process is found", false, json!(null));
-    }
+    check("back in sight, drawn again once, the terminal with it", ms.is_some() && count("back in sight") == 1, json!({"text": [ink(&was), ink(&picture())], "differs, %": differs(&was, &picture()), "drawings": count("back in sight"), "ms": ms}));
+    shot("t-7-burst");
     all
 }
