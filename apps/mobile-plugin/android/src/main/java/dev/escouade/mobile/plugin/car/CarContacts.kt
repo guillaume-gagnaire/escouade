@@ -35,6 +35,8 @@ data class Contact(
     val shorter: List<String> = emptyList(),
     /** What a grid item says under the face: the Overseer, or a squad lead's project. */
     val gridName: String = name,
+    /** What a grid item says under that name, for a squad lead: « Chef · travaille » (ESC-985); null: its state alone. */
+    val gridText: String? = null,
 ) {
     val callable: Boolean get() = trial || target != null
 
@@ -49,8 +51,8 @@ interface ContactWords {
     /** Parts of a line's text, joined (« ESC-835 · Escouade · t'attend »). */
     fun join(parts: List<String>): String
 
-    /** A squad lead's name: « Chef · Escouade ». */
-    fun chef(project: String): String
+    /** « Chef · … »: a squad lead's name with its project, its line under its face with its state. */
+    fun chef(what: String): String
 
     /** What a squad lead is, when its project is not known. */
     val chefRole: String
@@ -111,6 +113,7 @@ object CarContacts {
                     stateWord = state,
                     shorter = listOfNotNull(project),
                     gridName = project ?: a.name,
+                    gridText = words.chef(state),
                 )
             }
             else -> {

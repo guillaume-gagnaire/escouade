@@ -1,5 +1,6 @@
 package dev.escouade.mobile.plugin.car
 
+import android.annotation.SuppressLint
 import android.app.Notification
 import android.app.PendingIntent
 import android.app.Service
@@ -21,21 +22,51 @@ import dev.escouade.mobile.plugin.R
 
 /**
  * The call's notification (`docs/CAR.md` § 2.2, C3): a `CallStyle` of an ongoing call, posted as the call is added,
- * that says **the agent's name alone** (no project, no message, no state) and nothing on the lock screen
+ * that says **the agent's name alone** (no project, no message, no state; only where the sound is, [sound]) and nothing on the lock screen
  * (`VISIBILITY_SECRET`, no public version). It carries the call's foreground service (`phoneCall`), which keeps the
  * call's sound alive while the phone's screen is off. Its only action hangs up.
  */
 class CallStyleNotifier(private val context: Context) : CallNotifier {
+    private fun notification(contact: Contact, onPhone: Boolean): Notification = build(
+        context,
+        contact.name,
+        contact.face?.let { CarFaces.draw(it, ICON_PX, badge = false) },
+        if (onPhone) context.getString(R.string.escouade_car_sound_on_phone) else null,
+    )
+
     override fun show(contact: Contact) {
-        val face = contact.face?.let { CarFaces.draw(it, ICON_PX, badge = false) }
-        val notification = build(context, contact.name, face)
-        latest = notification
-        ContextCompat.startForegroundService(context, Intent(context, CarCallService::class.java))
+        val notification = notification(contact, onPhone = false)
+        synchronized(turn) {
+            latest = notification
+            starts++
+            try {
+                ContextCompat.startForegroundService(context, Intent(context, CarCallService::class.java))
+            } catch (e: Exception) {
+                starts--
+                latest = null
+                throw e
+            }
+        }
+    }
+
+    @SuppressLint("MissingPermission") // a call's notification is shown without POST_NOTIFICATIONS
+    override fun sound(contact: Contact, onPhone: Boolean) {
+        val notification = notification(contact, onPhone)
+        synchronized(turn) {
+            if (latest == null) return
+            latest = notification
+            // Android refuses a CallStyle out of a foreground service: one that is not foreground yet shows it itself.
+            if (starts == 0) NotificationManagerCompat.from(context).notify(ID, notification)
+        }
     }
 
     override fun cancel() {
-        latest = null
-        context.stopService(Intent(context, CarCallService::class.java))
+        synchronized(turn) {
+            latest = null
+            // A start asked and not served yet: stopping the service now would have Android kill the app
+            // (« did not then call Service.startForeground() »). The service stops by itself once served.
+            if (starts == 0) context.stopService(Intent(context, CarCallService::class.java))
+        }
         NotificationManagerCompat.from(context).cancel(ID)
     }
 
@@ -48,8 +79,20 @@ class CallStyleNotifier(private val context: Context) : CallNotifier {
 
         /** The notification the service shows; null once the call ended. */
         @Volatile var latest: Notification? = null
+            private set
 
-        fun build(context: Context, name: String, face: Bitmap? = null): Notification {
+        private val turn = Any()
+
+        /** The starts asked of the service (`startForegroundService`) that it has not served by `startForeground` yet. */
+        private var starts = 0
+
+        /** The service went foreground for one start; whether a call still goes on. */
+        internal fun served(): Boolean = synchronized(turn) {
+            if (starts > 0) starts--
+            latest != null
+        }
+
+        fun build(context: Context, name: String, face: Bitmap? = null, sound: String? = null): Notification {
             NotificationManagerCompat.from(context).createNotificationChannel(
                 NotificationChannelCompat.Builder(CHANNEL, NotificationManagerCompat.IMPORTANCE_DEFAULT)
                     .setName(context.getString(R.string.escouade_car_channel))
@@ -77,6 +120,7 @@ class CallStyleNotifier(private val context: Context) : CallNotifier {
             return NotificationCompat.Builder(context, CHANNEL)
                 .setSmallIcon(android.R.drawable.sym_action_call)
                 .setStyle(NotificationCompat.CallStyle.forOngoingCall(agent, hangUp))
+                .setContentText(sound) // null: CallStyle's own words (« Ongoing call »)
                 .setCategory(NotificationCompat.CATEGORY_CALL)
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
@@ -88,17 +132,22 @@ class CallStyleNotifier(private val context: Context) : CallNotifier {
     }
 }
 
-/** The call's foreground service: it shows the call's notification while the call lasts. */
+/**
+ * The call's foreground service: it shows the call's notification while the call lasts. It **always** goes foreground
+ * first, even for a call that ended before it started (ESC-985): Android kills the app of a service started by
+ * `startForegroundService` that stops without `startForeground`.
+ */
 class CarCallService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        val notification = CallStyleNotifier.latest ?: run {
-            stopSelf()
-            return START_NOT_STICKY
-        }
+        val notification = CallStyleNotifier.latest ?: CallStyleNotifier.build(this, getString(R.string.escouade_car_title))
         val type = if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_PHONE_CALL else 0
         ServiceCompat.startForeground(this, CallStyleNotifier.ID, notification, type)
+        if (!CallStyleNotifier.served()) {
+            ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+            stopSelf(startId) // not if a newer start is under way
+        }
         return START_NOT_STICKY
     }
 }

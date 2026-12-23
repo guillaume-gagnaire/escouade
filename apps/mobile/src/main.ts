@@ -6,12 +6,13 @@ import './mobile.css';
 import { applyTheme } from '$shared/lib/theme';
 import App from './App.svelte';
 import { applyAppearance, followSystemTheme, systemTheme } from './lib/appearance';
+import { checkCar } from './lib/car.svelte';
 import { barsFor, onBackButton, onForeground, platformOf } from './lib/native';
 import { forgetFiles } from './lib/act';
 import { back, followHistory, goLine, goTab, lineOf, openSheet, openTalk, tabOf, talkOf } from './lib/nav.svelte';
 import { allSpaces } from './lib/paired';
 import { onSpacesChanged } from './lib/pairing.svelte';
-import { pauseSpaces, resumeSpaces, startSpaces } from './lib/phone-spaces.svelte';
+import { pauseSpaces, phone, resumeSpaces, startSpaces } from './lib/phone-spaces.svelte';
 import { startPwa } from './lib/pwa/client.svelte';
 import { watchInstall } from './lib/pwa/install.svelte';
 import { followNotices } from './lib/pwa/push.svelte';
@@ -43,8 +44,10 @@ if (pwa) {
 }
 // In the background, no connection, and nothing of a request kept in memory (M13).
 onForeground((active) => {
-  if (active) resumeSpaces();
-  else {
+  if (active) {
+    resumeSpaces();
+    void checkCar(phone.spaces); // the microphone may have been given, or taken back, in the phone's settings
+  } else {
     pauseSpaces();
     forgetFiles();
   }

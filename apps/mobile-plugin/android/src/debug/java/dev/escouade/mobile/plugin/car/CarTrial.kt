@@ -34,7 +34,7 @@ class TrialAudio(private val context: Context) : CallAudio {
         tts = TextToSpeech(context) { status ->
             val engine = tts ?: return@TextToSpeech
             if (status != TextToSpeech.SUCCESS || !running) {
-                thread(name = "escouade-car-echo") { echo() }
+                thread(name = "escouade-car-echo") { echo(ended) }
                 return@TextToSpeech
             }
             engine.setAudioAttributes(CallSound.attributes)
@@ -46,7 +46,7 @@ class TrialAudio(private val context: Context) : CallAudio {
 
                 override fun onDone(id: String?) {
                     Log.i(TAG, "trial: spoken")
-                    thread(name = "escouade-car-echo") { echo() }
+                    thread(name = "escouade-car-echo") { echo(ended) }
                 }
 
                 @Deprecated("Deprecated in Java")
@@ -59,7 +59,15 @@ class TrialAudio(private val context: Context) : CallAudio {
     }
 
     /** Hears the car's microphone; after a silence that follows speech, plays back what it heard (8 s at most). */
-    private fun echo() {
+    private fun echo(ended: () -> Unit) = try {
+        hear()
+    } catch (e: Exception) {
+        // The microphone or the speaker failed: the trial ends, as a call does (ESC-985).
+        Log.w(TAG, "trial: ${e.javaClass.simpleName} ${e.message}")
+        ended()
+    }
+
+    private fun hear() {
         val rate = 16_000
         val mic = CallSound.microphone(rate)
         val speaker = CallSound.speaker(rate)
@@ -70,11 +78,11 @@ class TrialAudio(private val context: Context) : CallAudio {
         var loudest = 0.0
         var frames = 0
         try {
-            mic.startRecording()
-            speaker.play()
+            mic.start()
+            speaker.start()
             while (running) {
-                val n = mic.read(frame, 0, frame.size)
-                if (n <= 0) continue
+                val n = mic.read(frame)
+                if (n == 0) continue
                 val level = CallSound.level(frame, n)
                 loudest = maxOf(loudest, level)
                 if (++frames % 50 == 0) {
@@ -91,7 +99,7 @@ class TrialAudio(private val context: Context) : CallAudio {
                 }
                 if (length > 0 && (quiet >= 35 || length == heard.size)) {
                     Log.i(TAG, "trial: playing back ${length * 1000 / rate} ms")
-                    speaker.write(heard, 0, length)
+                    speaker.write(heard, length)
                     length = 0
                     quiet = 0
                 }

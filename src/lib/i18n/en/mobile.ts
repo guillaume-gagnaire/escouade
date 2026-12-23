@@ -251,6 +251,16 @@ export default defineZone('mobile', {
     greenText: 'A permission, a plan or a merge waits for you in « Your turn », for when you’ve stopped.',
     later: 'Not now',
     turnOn: 'Turn on',
+    micTitle: 'Your phone will ask for the microphone',
+    micText: 'So that the agent hears you. Without it, no call starts from the car.',
+    micTextAndroid:
+      'So that the agent hears you. Without it, no call starts from the car. Then for notifications, for the call under way: refusing them doesn’t prevent calls.',
+    micOff: 'The microphone isn’t allowed',
+    micState: 'microphone not allowed',
+    micWhy: 'Without it, no agent can be called from the car.',
+    micAllow: 'Allow',
+    micSettings: 'Settings',
+    micLater: 'Later',
   },
   manage: {
     remove: 'Remove',

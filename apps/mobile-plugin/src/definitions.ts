@@ -119,6 +119,27 @@ export interface EscouadeMobilePlugin {
 
   /** Whether the car mode of `space` is on. */
   carMode(options: SpaceOptions): Promise<CarMode>;
+
+  /**
+   * What the phone lets the car mode do (ESC-985): a call needs the microphone, and neither Android Auto nor CarPlay
+   * asks for it. Asks nothing.
+   */
+  carAccess(): Promise<CarAccess>;
+
+  /** Asks the phone for the microphone, then (Android 13) for the notifications, those not given yet; what came of it. */
+  askCarAccess(): Promise<CarAccess>;
+
+  /** Opens the app's page in the phone's settings, where a right refused for good is given. */
+  openAppSettings(): Promise<void>;
+}
+
+/** `prompt`: the phone can ask; `denied`: it asks no more, its settings alone give the right. */
+export type MicrophoneAccess = 'granted' | 'prompt' | 'denied';
+
+export interface CarAccess {
+  microphone: MicrophoneAccess;
+  /** Whether the app may notify; always true under iOS, where the car mode has no notification. */
+  notifications: boolean;
 }
 
 export interface CarModeOptions {

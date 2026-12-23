@@ -5,13 +5,19 @@ import android.content.Context
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioRecord
+import android.media.AudioRouting
 import android.media.AudioTrack
 import android.media.MediaRecorder
+import android.os.Handler
+import android.os.Looper
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.util.Log
 import dev.escouade.mobile.plugin.R
 import java.util.Locale
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.thread
 import kotlin.math.sqrt
 import uniffi.escouade_mobile.CarException
@@ -37,8 +43,8 @@ internal object CallSound {
         .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
         .build()
 
-    @SuppressLint("MissingPermission") // asked by the app (the dictation's microphone) before any call
-    fun microphone(rate: Int): AudioRecord {
+    @SuppressLint("MissingPermission") // checked before each call (CarCalls); without it the recorder says it (Recorder)
+    fun recorder(rate: Int): AudioRecord {
         val size = maxOf(
             AudioRecord.getMinBufferSize(rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT),
             rate / 10 * 2,
@@ -52,7 +58,11 @@ internal object CallSound {
         )
     }
 
-    fun speaker(rate: Int): AudioTrack = AudioTrack.Builder()
+    fun microphone(rate: Int): Microphone = RecordedMicrophone(PhoneRecorder(recorder(rate)))
+
+    fun speaker(rate: Int): Speaker = PhoneSpeaker(track(rate))
+
+    private fun track(rate: Int): AudioTrack = AudioTrack.Builder()
         .setAudioAttributes(attributes)
         .setAudioFormat(
             AudioFormat.Builder()
@@ -80,15 +90,132 @@ internal object CallSound {
         ShortArray(pcm.size) { (pcm[it].coerceIn(-1f, 1f) * 32767f).toInt().toShort() }
 }
 
+/** The microphone or the speaker of a call failed: the call says it and ends (ESC-985), the app goes on. */
+class SoundFailure(message: String) : Exception(message)
+
+/** A call's microphone; each gesture throws when it fails. */
+interface Microphone {
+    fun start()
+
+    /** The samples read into `into`, or 0 when none came. */
+    fun read(into: ShortArray): Int
+    fun release()
+}
+
+/** A call's speaker; each gesture throws when it fails. */
+interface Speaker {
+    fun start()
+    fun write(pcm: ShortArray, count: Int)
+    fun release()
+}
+
+/** What the app uses of an `AudioRecord`. */
+interface Recorder {
+    /** False when Android refused it: no right to the microphone, no such microphone. */
+    val isInitialized: Boolean
+
+    /** False when it did not start: another app has the microphone. */
+    val isRecording: Boolean
+    fun start()
+    fun read(into: ShortArray): Int
+    fun release()
+}
+
+/** Tells where Android sends the sound, or takes the microphone, at each change: its kind alone. */
+private val routing = AudioRouting.OnRoutingChangedListener { router ->
+    val what = if (router is AudioRecord) "microphone" else "speaker"
+    Log.i(TAG, "sound: $what on ${deviceKind(router.routedDevice?.type)}")
+}
+
+private class PhoneRecorder(private val record: AudioRecord) : Recorder {
+    override val isInitialized get() = record.state == AudioRecord.STATE_INITIALIZED
+    override val isRecording get() = record.recordingState == AudioRecord.RECORDSTATE_RECORDING
+    override fun start() {
+        record.addOnRoutingChangedListener(routing, Handler(Looper.getMainLooper()))
+        record.startRecording()
+    }
+
+    override fun read(into: ShortArray) = record.read(into, 0, into.size)
+    override fun release() = record.release()
+}
+
+private class PhoneSpeaker(private val track: AudioTrack) : Speaker {
+    override fun start() {
+        track.addOnRoutingChangedListener(routing, Handler(Looper.getMainLooper()))
+        track.play()
+    }
+
+    override fun write(pcm: ShortArray, count: Int) {
+        val n = track.write(pcm, 0, count)
+        if (n < 0) throw SoundFailure("write $n")
+    }
+
+    override fun release() = track.release()
+}
+
+/**
+ * The microphone by `AudioRecord`, whose failures are states and codes that nothing raises: an uninitialized recorder
+ * (its start then throws), one that does not record, a negative code or nothing at all at each read (a loop without end).
+ */
+class RecordedMicrophone(private val recorder: Recorder, private val pauseMs: Long = 20) : Microphone {
+    private var empty = 0
+
+    override fun start() {
+        if (!recorder.isInitialized) throw SoundFailure("the microphone is not allowed or not there")
+        recorder.start()
+        if (!recorder.isRecording) throw SoundFailure("the microphone does not record")
+    }
+
+    override fun read(into: ShortArray): Int {
+        val n = recorder.read(into)
+        if (n < 0) throw SoundFailure("read $n")
+        if (n > 0) {
+            empty = 0
+        } else {
+            if (++empty >= EMPTY) throw SoundFailure("the microphone gives nothing")
+            Thread.sleep(pauseMs)
+        }
+        return n
+    }
+
+    override fun release() = recorder.release()
+
+    private companion object {
+        /** About a second of reads that give nothing. */
+        const val EMPTY = 50
+    }
+}
+
+/** What a call's sound is made of: the phone's in the app, fakes in the tests. */
+interface CallGear {
+    fun microphone(): Microphone
+    fun speaker(): Speaker
+    fun encoder(): MobileOpusUp
+    fun decoder(): MobileOpusDown
+}
+
+object PhoneGear : CallGear {
+    override fun microphone() = CallSound.microphone(CallSound.RATE)
+    override fun speaker() = CallSound.speaker(CallSound.RATE)
+    override fun encoder() = MobileOpusUp()
+    override fun decoder() = MobileOpusDown()
+}
+
+/** Says a service phrase in the call. */
+interface Mouth {
+    /** Says `text`, then `done` (also when the phone has no voice). */
+    fun say(text: String, done: () -> Unit)
+    fun hush()
+}
+
 /**
  * The phone's own voice in the call, for its service phrases alone (« je ne t'entends plus »): Android's
  * text-to-speech on the call's usage, so that Telecom routes it to the car. Escouade's voice is the core's (§ 4).
  */
-class CallMouth(private val context: Context) {
+class CallMouth(private val context: Context) : Mouth {
     @Volatile private var tts: TextToSpeech? = null
 
-    /** Says `text`, then `done` (also when the phone has no voice). */
-    fun say(text: String, done: () -> Unit) {
+    override fun say(text: String, done: () -> Unit) {
         var engine: TextToSpeech? = null
         engine = TextToSpeech(context.applicationContext) { status ->
             val e = engine
@@ -117,7 +244,7 @@ class CallMouth(private val context: Context) {
         done()
     }
 
-    fun hush() {
+    override fun hush() {
         tts?.let {
             it.stop()
             it.shutdown()
@@ -133,99 +260,142 @@ interface CallWords {
 
     /** The core cannot be reached when the call opens. */
     val unreachable: String
+
+    /** The microphone cannot be used: its right taken back, another app has it. */
+    val microphoneGone: String
 }
 
 class ResourceCallWords(private val context: Context) : CallWords {
     override val voiceGone: String get() = context.getString(R.string.escouade_car_voice_gone)
     override val unreachable: String get() = context.getString(R.string.escouade_car_unreachable)
+    override val microphoneGone: String get() = context.getString(R.string.escouade_car_microphone_gone)
 }
 
 /**
  * An agent's call (`docs/CAR.md` § 8.3): the voice flow to the core (`car_voice_open`, CAR-2 and CAR-3). The
  * microphone's frames go up in Opus; the core's sound comes down in Opus and is played (the Rust's Opus, as under
- * CarPlay). When the core no longer hears (the flow fails, or the core cannot be reached), the phone says so in the
- * call, then the call ends. Neither the sound nor the texts are written anywhere: the log says states alone (§ 11).
+ * CarPlay). When the core no longer hears (the flow fails, or the core cannot be reached), or when the microphone or the
+ * speaker fails (ESC-985), the phone says so in the call, then the call ends on both sides: nothing that fails in these
+ * threads reaches the app. Neither the sound nor the texts are written anywhere: the log says states alone (§ 11).
  */
 class VoiceFlowAudio(
     private val car: MobileCar,
     private val target: CarTarget,
-    private val mouth: CallMouth,
+    private val mouth: Mouth,
     private val words: CallWords,
+    private val gear: CallGear = PhoneGear,
+    /** What a service phrase may last: a phone whose voice never answers does not keep the call. */
+    private val sayMs: Long = 10_000,
 ) : CallAudio {
+    /** The sound goes on: neither closed by the call, nor ended by itself. */
     @Volatile private var running = true
+    @Volatile private var closed = false
     @Volatile private var held = false
     @Volatile private var muted = false
     @Volatile private var voice: MobileCarVoice? = null
+    private val over = AtomicBoolean()
 
     override fun start(ended: () -> Unit) {
-        thread(name = "escouade-car-voice") {
+        guarded("escouade-car-voice", words.voiceGone, ended) {
             val opened = try {
                 car.carVoiceOpen(target)
             } catch (e: CarException) {
                 Log.w(TAG, "car_voice_open: ${e.javaClass.simpleName}")
-                val text = if (e is CarException.Unreachable) words.unreachable else words.voiceGone
-                if (running) mouth.say(text) { ended() } else ended()
-                return@thread
+                return@guarded finish(if (e is CarException.Unreachable) words.unreachable else words.voiceGone, ended)
             }
             voice = opened
-            if (!running) {
-                opened.hangUp()
-                return@thread
-            }
-            thread(name = "escouade-car-mic") { up(opened) }
+            if (!running) return@guarded opened.hangUp()
+            guarded("escouade-car-mic", words.microphoneGone, ended) { up(opened) }
             down(opened, ended)
         }
     }
 
-    private fun up(voice: MobileCarVoice) {
-        val mic = CallSound.microphone(CallSound.RATE)
-        val encoder = MobileOpusUp()
-        val frame = ShortArray(CallSound.FRAME)
+    /** A thread of the call, whose failure is said (`text`), then ends the call. */
+    private fun guarded(name: String, text: String, ended: () -> Unit, block: () -> Unit) {
+        thread(name = name) {
+            try {
+                block()
+            } catch (e: Exception) {
+                Log.w(TAG, "$name: ${e.javaClass.simpleName} ${(e as? SoundFailure)?.message.orEmpty()}")
+                finish(text, ended)
+            }
+        }
+    }
+
+    /** The end that comes from the sound, once: the core told, `text` said unless the user hung up, then `ended`. */
+    private fun finish(text: String?, ended: () -> Unit) {
+        if (!over.compareAndSet(false, true)) return
+        running = false
         try {
-            mic.startRecording()
-            while (running && !voice.isClosed()) {
-                val n = mic.read(frame, 0, frame.size)
-                if (n <= 0 || held || muted) continue
-                try {
-                    voice.send(encoder.encode(CallSound.toFloats(frame, n)))
-                } catch (e: CarException) {
-                    Log.w(TAG, "send: ${e.javaClass.simpleName}")
+            voice?.hangUp()
+            if (text != null && !closed) {
+                val said = CountDownLatch(1)
+                mouth.say(text) { said.countDown() }
+                said.await(sayMs, TimeUnit.MILLISECONDS)
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "the end: ${e.javaClass.simpleName}")
+        } finally {
+            ended()
+        }
+    }
+
+    private fun up(voice: MobileCarVoice) {
+        val mic = gear.microphone()
+        try {
+            val encoder = gear.encoder()
+            try {
+                val frame = ShortArray(CallSound.FRAME)
+                mic.start()
+                while (running && !voice.isClosed()) {
+                    val n = mic.read(frame)
+                    if (n == 0 || held || muted) continue
+                    try {
+                        voice.send(encoder.encode(CallSound.toFloats(frame, n)))
+                    } catch (e: CarException) {
+                        Log.w(TAG, "send: ${e.javaClass.simpleName}")
+                    }
                 }
+            } finally {
+                encoder.destroy()
             }
         } finally {
             mic.release()
-            encoder.destroy()
         }
     }
 
     private fun down(voice: MobileCarVoice, ended: () -> Unit) {
-        val speaker = CallSound.speaker(CallSound.RATE)
-        val decoder = MobileOpusDown()
-        speaker.play()
+        val speaker = gear.speaker()
         try {
-            while (running) {
-                when (val event = voice.nextEvent(250u)) {
-                    is VoiceEvent.Audio -> try {
-                        val pcm = CallSound.toShorts(decoder.decode(event.opus))
-                        speaker.write(pcm, 0, pcm.size)
-                    } catch (e: CarException) {
-                        Log.w(TAG, "decode: ${e.javaClass.simpleName}")
-                    }
-                    is VoiceEvent.State -> Log.i(TAG, "state ${event.state}")
-                    is VoiceEvent.Closed -> {
-                        Log.i(TAG, "closed ${event.reason.javaClass.simpleName}")
-                        if (running) {
-                            if (failed(event.reason)) mouth.say(words.voiceGone) { ended() } else ended()
-                        }
-                        return
-                    }
-                    null -> Unit
-                    else -> Log.i(TAG, "flow ${event.javaClass.simpleName}")
-                }
+            val decoder = gear.decoder()
+            try {
+                speaker.start()
+                play(voice, speaker, decoder, ended)
+            } finally {
+                decoder.destroy()
             }
         } finally {
             speaker.release()
-            decoder.destroy()
+        }
+    }
+
+    private fun play(voice: MobileCarVoice, speaker: Speaker, decoder: MobileOpusDown, ended: () -> Unit) {
+        while (running) {
+            when (val event = voice.nextEvent(250u)) {
+                is VoiceEvent.Audio -> try {
+                    val pcm = CallSound.toShorts(decoder.decode(event.opus))
+                    speaker.write(pcm, pcm.size)
+                } catch (e: CarException) {
+                    Log.w(TAG, "decode: ${e.javaClass.simpleName}")
+                }
+                is VoiceEvent.State -> Log.i(TAG, "state ${event.state}")
+                is VoiceEvent.Closed -> {
+                    Log.i(TAG, "closed ${event.reason.javaClass.simpleName}")
+                    return finish(if (failed(event.reason)) words.voiceGone else null, ended)
+                }
+                null -> Unit
+                else -> Log.i(TAG, "flow ${event.javaClass.simpleName}")
+            }
         }
     }
 
@@ -242,6 +412,7 @@ class VoiceFlowAudio(
     }
 
     override fun close() {
+        closed = true
         running = false
         mouth.hush()
         voice?.hangUp()

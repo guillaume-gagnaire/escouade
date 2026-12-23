@@ -396,8 +396,15 @@ describe('a space’s screen and its car mode', () => {
   let sockets: FakeSocket[];
   let calls: { space: string; on: boolean; name: string; version: string }[];
   let on: Record<string, boolean>;
+  let access: { microphone: 'granted' | 'prompt' | 'denied'; notifications: boolean };
+  let asked: number;
 
   beforeEach(() => {
+    localStorage.clear();
+    access = { microphone: 'granted', notifications: true };
+    asked = 0;
+    car.access = null;
+    car.later = false;
     sockets = [];
     calls = [];
     on = {};
@@ -417,12 +424,51 @@ describe('a space’s screen and its car mode', () => {
           on[o.space] = o.on;
         },
         carMode: async (o) => ({ on: on[o.space] === true }),
+        carAccess: async () => access,
+        askCarAccess: async () => {
+          asked++;
+          return access;
+        },
+        openAppSettings: async () => {},
       },
     });
   });
   afterEach(() => {
     stopSpaces();
     useCarDeps(null);
+  });
+
+  // ESC-985: without the microphone no agent can be called from the car.
+  it('tells at the opening that a car mode already on lacks the microphone; « Plus tard » hides the band, not the space’s line', async () => {
+    on.travail = true;
+    access = { microphone: 'prompt', notifications: false };
+    const dialog = await openTravail();
+    expect(asked).toBe(0);
+    const line = await within(dialog).findByTestId('car-mic');
+    expect(line).toHaveTextContent('Le micro n’est pas autorisé');
+    await fireEvent.click(screen.getByRole('button', { name: 'Retour aux réglages' }));
+    await fireEvent.click(screen.getByRole('tab', { name: /À toi/ }));
+    const band = await screen.findByTestId('car-band');
+    expect(band).toHaveTextContent('Mode voiture');
+    await fireEvent.click(within(band).getByRole('button', { name: 'Autoriser' }));
+    expect(asked).toBe(1);
+    await fireEvent.click(within(await screen.findByTestId('car-band')).getByRole('button', { name: 'Plus tard' }));
+    await waitFor(() => expect(screen.queryByTestId('car-band')).toBeNull());
+    await fireEvent.click(screen.getByRole('tab', { name: /Réglages/ }));
+    await fireEvent.click(within(screen.getByRole('list', { name: 'Espaces' })).getByRole('button', { name: /^Travail/ }));
+    expect(await screen.findByTestId('car-mic')).toBeInTheDocument();
+  });
+
+  it('says which rights the phone will ask, and why, before turning on; asks them after', async () => {
+    const dialog = await openTravail();
+    await fireEvent.click(within(dialog).getByRole('switch', { name: 'Mode voiture' }));
+    const ask = await screen.findByRole('dialog', { name: 'Mode voiture' });
+    expect(within(ask).getByText('Ton téléphone va demander le micro')).toBeInTheDocument();
+    expect(within(ask).getByText(/Sans lui, aucun appel ne part/)).toBeInTheDocument();
+    expect(asked).toBe(0);
+    await fireEvent.click(within(ask).getByRole('button', { name: 'Allumer' }));
+    await waitFor(() => expect(asked).toBe(1));
+    expect(screen.queryByTestId('car-mic')).toBeNull();
   });
 
   async function openTravail(g: Record<string, unknown> = {}, served?: string[]) {

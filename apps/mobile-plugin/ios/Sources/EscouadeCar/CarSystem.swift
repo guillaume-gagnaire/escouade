@@ -36,6 +36,8 @@ public final class CarInterfaceScreens: CarScreens {
 /// and speakers by CarPlay), held only during the exchange; the microphone in 20 ms frames at 48 kHz, mono; Escouade's
 /// voice played as it comes. Nothing is written: the sound stays in memory.
 public final class CarSystemAudio: CarAudio {
+    enum CaptureError: Error { case noMicrophone }
+
     public static let rate: Double = 48_000
     public static let frame = 960
 
@@ -88,6 +90,10 @@ public final class CarSystemAudio: CarAudio {
         guard !capturing else { return }
         let input = engine.inputNode
         let inFormat = input.outputFormat(forBus: 0)
+        // Without the right to the microphone (ESC-985), or without a microphone, the format is empty: a tap on it would
+        // stop the app.
+        guard AVAudioSession.sharedInstance().recordPermission == .granted, inFormat.sampleRate > 0, inFormat.channelCount > 0
+        else { throw CaptureError.noMicrophone }
         converter = AVAudioConverter(from: inFormat, to: format)
         lock.lock()
         pending.removeAll()

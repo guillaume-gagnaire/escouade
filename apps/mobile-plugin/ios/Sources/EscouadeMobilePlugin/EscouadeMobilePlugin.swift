@@ -36,6 +36,9 @@ public class EscouadeMobilePlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "openFile", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "setCarMode", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "carMode", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "carAccess", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "askCarAccess", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "openAppSettings", returnType: CAPPluginReturnPromise),
     ]
 
     /// The pairings under way, in memory alone: what was read, and the phone's private half.
@@ -259,6 +262,38 @@ public class EscouadeMobilePlugin: CAPPlugin, CAPBridgedPlugin {
     @objc func carMode(_ call: CAPPluginCall) {
         guard let space = call.getString("space") else { return call.reject("space is required", "BadConfig") }
         call.resolve(["on": CarSpaces.shared.isOn(space)])
+    }
+
+    /// The right to the microphone, that a call from the car needs (ESC-985); the car mode has no notification here.
+    private func access() -> [String: Any] {
+        let microphone: String
+        switch AVAudioSession.sharedInstance().recordPermission {
+        case .granted: microphone = "granted"
+        case .denied: microphone = "denied"
+        default: microphone = "prompt"
+        }
+        return ["microphone": microphone, "notifications": true]
+    }
+
+    /// What the phone lets the car mode do; asks nothing.
+    @objc func carAccess(_ call: CAPPluginCall) {
+        call.resolve(access())
+    }
+
+    /// Asks for the microphone, unless it was already answered.
+    @objc func askCarAccess(_ call: CAPPluginCall) {
+        AVAudioSession.sharedInstance().requestRecordPermission { _ in call.resolve(self.access()) }
+    }
+
+    /// The app's page in the phone's settings: iOS asks for a right once.
+    @objc func openAppSettings(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            guard let page = URL(string: UIApplication.openSettingsURLString) else {
+                return call.reject("no settings on this phone", "NoApp")
+            }
+            UIApplication.shared.open(page)
+            call.resolve()
+        }
     }
 
     @objc func openNotification(_ call: CAPPluginCall) {

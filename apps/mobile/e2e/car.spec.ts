@@ -178,3 +178,42 @@ test('a browser has no car: the space’s screen shows nothing of it', async ({ 
   await expect(screen.getByRole('switch')).toHaveCount(0);
   await expect(screen.getByText('En voiture')).toHaveCount(0);
 });
+
+// ESC-985: a call from the car needs the phone's microphone, that neither Android Auto nor CarPlay asks for.
+test('the microphone: why it is asked, then what to do when it is refused', async ({ page, space }, info) => {
+  await page.addInitScript(() => {
+    (window as unknown as { __ESCOUADE_CAR__: unknown }).__ESCOUADE_CAR__ = {
+      on: {},
+      calls: [],
+      access: { microphone: 'prompt', notifications: false },
+      answer: { microphone: 'denied', notifications: false },
+    };
+  });
+  const asked = () => page.evaluate(() => (window as unknown as { __ESCOUADE_CAR__: { asked?: number } }).__ESCOUADE_CAR__.asked ?? 0);
+  for (const theme of ['dark', 'light'] as const) {
+    await open(page, travail(space), theme);
+    const screen = await openTravail(page);
+    await screen.getByRole('switch', { name: 'Mode voiture' }).click();
+    const ask = page.getByRole('dialog', { name: 'Mode voiture' });
+    await expect(ask.getByText('Ton téléphone va demander le micro', { exact: true })).toBeVisible();
+    expect(await asked()).toBe(0);
+    await ask.getByRole('button', { name: 'Allumer' }).click();
+    // Refused: the car mode is on, and the space's screen says that no agent can be called.
+    const line = screen.getByTestId('car-mic');
+    await expect(line).toContainText('Le micro n’est pas autorisé');
+    expect(await asked()).toBe(1);
+    const settings = line.getByRole('button', { name: 'Réglages' });
+    expect((await settings.boundingBox())!.height).toBeGreaterThanOrEqual(targetOf(info));
+    await shot(page, info, 'voiture-micro');
+    // And the tabs, until « Plus tard ».
+    await page.goBack();
+    await tab(page, 'À toi').click();
+    const band = page.getByTestId('car-band');
+    await expect(band).toContainText('Sans lui, aucun agent ne peut être appelé depuis la voiture.');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await shot(page, info, 'voiture-bande-micro');
+    await band.getByRole('button', { name: 'Plus tard' }).click();
+    await expect(band).toBeHidden();
+    await page.evaluate(() => localStorage.removeItem('escouade.car-mic-later'));
+  }
+});

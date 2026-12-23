@@ -1,10 +1,12 @@
 package dev.escouade.mobile.plugin.car
 
+import android.Manifest
 import android.content.ContentProvider
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
+import android.content.pm.PackageManager
 import android.database.Cursor
 import android.net.Uri
 import android.os.Handler
@@ -12,6 +14,7 @@ import android.os.Looper
 import android.util.Log
 import androidx.car.app.CarAppService
 import androidx.car.app.CarContext
+import androidx.car.app.CarToast
 import androidx.car.app.Screen
 import androidx.car.app.Session
 import androidx.car.app.connection.CarConnection
@@ -30,11 +33,14 @@ import androidx.car.app.model.GridSection
 import androidx.car.app.model.Header
 import androidx.car.app.model.ItemList
 import androidx.car.app.model.ListTemplate
+import androidx.car.app.model.MessageTemplate
+import androidx.car.app.model.ParkedOnlyOnClickListener
 import androidx.car.app.model.Row
 import androidx.car.app.model.RowSection
 import androidx.car.app.model.SectionedItemList
 import androidx.car.app.model.SectionedItemTemplate
 import androidx.car.app.model.Template
+import androidx.core.content.ContextCompat
 import androidx.core.graphics.drawable.IconCompat
 import uniffi.escouade_mobile.CarAgentState
 import androidx.car.app.validation.HostValidator
@@ -46,7 +52,11 @@ import dev.escouade.mobile.plugin.R
 import java.util.concurrent.Executors
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.launch
 import uniffi.escouade_mobile.CarException
 
 private const val TAG = "EscouadeCar"
@@ -55,6 +65,10 @@ private const val TAG = "EscouadeCar"
 object CarCallsHolder {
     @Volatile private var calls: CarCalls? = null
 
+    /** The right to the microphone: Android Auto has no call without it, and asks for none by itself. */
+    fun mayRecord(context: Context): Boolean =
+        ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+
     fun get(context: Context): CarCalls = calls ?: synchronized(this) {
         calls ?: run {
             val app = context.applicationContext
@@ -62,7 +76,10 @@ object CarCallsHolder {
                 telecom = CoreTelecom(app),
                 notifier = CallStyleNotifier(app),
                 audio = { contact -> audio(app, contact) },
-                scope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
+                // One thread at a time: a call's state (its outputs) belongs to its coroutines.
+                scope = CoroutineScope(SupervisorJob() + Dispatchers.Default.limitedParallelism(1)),
+                microphone = { mayRecord(app) },
+                inCar = { CarSpaces.inUse },
             ).also { calls = it }
         }
     }
@@ -170,7 +187,59 @@ class AgentsSession : Session() {
                 background.execute { CarSpaces.release() }
             }
         })
-        return AgentsScreen(carContext, spacesSource(carContext)) { CarCallsHolder.get(carContext).call(it) }
+        return AgentsScreen(carContext, spacesSource(carContext), call = { CarCallsHolder.get(carContext).call(it) })
+    }
+}
+
+/** A short word on the car's screen; a car that cannot show it goes without. */
+private fun toast(carContext: CarContext, text: Int) {
+    try {
+        CarToast.makeText(carContext, text, CarToast.LENGTH_LONG).show()
+    } catch (e: Exception) {
+        Log.w(TAG, "toast: ${e.javaClass.simpleName}")
+    }
+}
+
+/** Asks the phone for the microphone from the car: `close` once it is given, else where to give it. */
+class MicrophoneAsk(
+    private val request: (List<String>, (List<String>) -> Unit) -> Unit,
+    private val tell: (Int) -> Unit,
+    private val close: () -> Unit,
+) {
+    fun ask() = try {
+        request(listOf(Manifest.permission.RECORD_AUDIO)) { granted ->
+            if (Manifest.permission.RECORD_AUDIO in granted) close() else tell(R.string.escouade_car_microphone_settings)
+        }
+    } catch (e: Exception) {
+        Log.w(TAG, "the microphone: ${e.javaClass.simpleName}")
+        tell(R.string.escouade_car_microphone_settings)
+    }
+}
+
+/**
+ * What a touch says without the microphone's right (ESC-985): no call, what to do, and a button that asks for it. The
+ * question shows on the phone (Android Auto), and Google has it asked parked alone: while driving the host does not run
+ * the button (`ParkedOnlyOnClickListener`), and says why.
+ */
+class MicrophoneScreen(carContext: CarContext) : Screen(carContext) {
+    // The title and the header action of level 1, as the list's.
+    @Suppress("DEPRECATION")
+    override fun onGetTemplate(): Template {
+        val ask = MicrophoneAsk(
+            request = { permissions, answer -> carContext.requestPermissions(permissions) { granted, _ -> answer(granted) } },
+            tell = { toast(carContext, it) },
+            close = { finish() },
+        )
+        return MessageTemplate.Builder(carContext.getString(R.string.escouade_car_microphone))
+            .setTitle(carContext.getString(R.string.escouade_car_title))
+            .setHeaderAction(Action.BACK)
+            .addAction(
+                Action.Builder()
+                    .setTitle(carContext.getString(R.string.escouade_car_microphone_allow))
+                    .setOnClickListener(ParkedOnlyOnClickListener.create { ask.ask() })
+                    .build(),
+            )
+            .build()
     }
 }
 
@@ -189,7 +258,7 @@ class ResourceWords(private val context: Context) : ContactWords {
     override fun join(parts: List<String>): String =
         parts.reduceOrNull { a, b -> context.getString(R.string.escouade_car_detail, a, b) } ?: ""
 
-    override fun chef(project: String) = context.getString(R.string.escouade_car_chef, project)
+    override fun chef(what: String) = context.getString(R.string.escouade_car_chef, what)
     override val chefRole: String get() = context.getString(R.string.escouade_car_chef_role)
     override fun agents(count: Int) = context.resources.getQuantityString(R.plurals.escouade_car_agents, count, count)
     override val trialName: String get() = trialWord("escouade_car_trial")
@@ -237,10 +306,12 @@ class AgentsScreen(
     private val source: () -> CarList,
     /** The car's level (`CarContext.carAppApiLevel`); a test sets its own. */
     private val level: () -> Int = { carContext.carAppApiLevel },
+    /** Whether a touch may call: the microphone's right, read at each touch. */
+    private val microphone: () -> Boolean = { CarCallsHolder.mayRecord(carContext) },
+    /** The sound of the call under way is on the phone while the car connects: a line says it, then goes. */
+    private val soundOnPhone: StateFlow<Boolean> = CarCallsHolder.get(carContext).soundOnPhone,
     private val call: (Contact) -> Unit,
 ) : Screen(carContext) {
-    constructor(carContext: CarContext, source: () -> CarList, call: (Contact) -> Unit) :
-        this(carContext, source, { carContext.carAppApiLevel }, call)
 
     private var list: CarList? = null
     private val main = Handler(Looper.getMainLooper())
@@ -251,9 +322,23 @@ class AgentsScreen(
 
     init {
         lifecycle.addObserver(object : DefaultLifecycleObserver {
-            override fun onStart(owner: LifecycleOwner) = refresh()
-            override fun onStop(owner: LifecycleOwner) = main.removeCallbacks(again)
+            private var sound: Job? = null
+
+            override fun onStart(owner: LifecycleOwner) {
+                refresh()
+                sound = CoroutineScope(Dispatchers.Main).launch { soundOnPhone.drop(1).collect { invalidate() } }
+            }
+
+            override fun onStop(owner: LifecycleOwner) {
+                main.removeCallbacks(again)
+                sound?.cancel()
+            }
         })
+    }
+
+    /** A touch: the call, or what to do for the app to be allowed the microphone. */
+    private fun touched(contact: Contact) {
+        if (microphone()) call(contact) else screenManager.push(MicrophoneScreen(carContext))
     }
 
     fun refresh() {
@@ -285,13 +370,14 @@ class AgentsScreen(
             val empty = if (read.spaces == 0) R.string.escouade_car_no_space else R.string.escouade_car_empty
             return template().setSingleList(ItemList.Builder().setNoItemsMessage(carContext.getString(empty)).build()).build()
         }
-        val lines = shown(read.contacts, limit())
+        val sound = if (soundOnPhone.value) carContext.getString(R.string.escouade_car_sound_on_phone) else null
+        val lines = shown(read.contacts, if (sound == null) limit() else (limit() - 1).coerceAtLeast(1))
         val groups = groups(lines)
-        return if (level() >= CarAppApiLevels.LEVEL_8) favourites(groups) else sections(groups)
+        return if (level() >= CarAppApiLevels.LEVEL_8) favourites(groups, sound) else sections(groups, sound)
     }
 
     /** Direction B: a grid of the favourites, then a section of rows for each state (level 8). */
-    private fun favourites(groups: Groups): Template {
+    private fun favourites(groups: Groups, sound: String?): Template {
         val b = SectionedItemTemplate.Builder()
             .setHeader(
                 Header.Builder()
@@ -299,6 +385,7 @@ class AgentsScreen(
                     .setStartHeaderAction(Action.APP_ICON)
                     .build(),
             )
+        if (sound != null) b.addSection(RowSection.Builder().setItems(listOf(Row.Builder().setTitle(sound).build())).build())
         if (groups.head.isNotEmpty()) {
             b.addSection(
                 GridSection.Builder()
@@ -317,8 +404,12 @@ class AgentsScreen(
     }
 
     /** Direction A, for a car under level 8: the same sections in a list, the favourites first as rows. */
-    private fun sections(groups: Groups): Template {
+    private fun sections(groups: Groups, sound: String?): Template {
         val t = template()
+        if (sound != null) {
+            val line = ItemList.Builder().addItem(Row.Builder().setTitle(sound).build()).build()
+            t.addSectionedList(SectionedItemList.create(line, carContext.getString(R.string.escouade_car_call)))
+        }
         val all = buildList {
             if (groups.head.isNotEmpty()) add(carContext.getString(R.string.escouade_car_head) to groups.head)
             addAll(groups.titled(carContext))
@@ -350,21 +441,21 @@ class AgentsScreen(
         val title = CarText.Builder(contact.name).apply { contact.shorter.forEach { addVariant(it) } }.build()
         val row = Row.Builder().setTitle(title).addText(text(contact))
         contact.face?.let { row.setImage(icon(it, ROW_PX, badge = true), Row.IMAGE_TYPE_LARGE) }
-        if (contact.callable) row.setOnClickListener { call(contact) }
+        if (contact.callable) row.setOnClickListener { touched(contact) }
         return row.build()
     }
 
-    /** A favourite: its large round face, the host's dot for its state (`Badge`), its name and its state. */
+    /** A favourite: its large round face, the host's dot for its state (`Badge`), its name and its state (« Chef · prêt »). */
     private fun gridItem(contact: Contact): GridItem {
         val face = contact.face!!
-        val item = GridItem.Builder().setTitle(contact.gridName).setText(contact.stateWord ?: contact.detail)
+        val item = GridItem.Builder().setTitle(contact.gridName).setText(contact.gridText ?: contact.stateWord ?: contact.detail)
         val dot = badgeColor(contact.state)
         if (dot != null) {
             item.setImage(icon(face, GRID_PX, badge = false), Badge.Builder().setHasDot(true).setBackgroundColor(dot).build())
         } else {
             item.setImage(icon(face, GRID_PX, badge = false))
         }
-        if (contact.callable) item.setOnClickListener { call(contact) }
+        if (contact.callable) item.setOnClickListener { touched(contact) }
         return item.build()
     }
 
