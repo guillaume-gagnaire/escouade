@@ -320,7 +320,12 @@ fn drive(app: &AppHandle<Wry>) -> bool {
     check("the terminal is by WebGL, with its text", renderer(app).contains("webgl") && term(app).contains("AFTER-984"), json!(renderer(app)));
 
     // The burst of the night: 16 reports, the app hidden. What macOS does alone first.
+    hide(app, true);
+    hide(app, false);
+    sleep(3000);
+    // What a window hidden and shown again looks like, neither emptied nor reported: what the burst is compared to.
     let was = picture();
+    shot("app-4-control");
     hide(app, true);
     println!("STUDY   hidden: on screen {}, page {}", on_screen(app), js(app, "document.visibilityState"));
     layers(app, true);
