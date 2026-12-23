@@ -261,6 +261,17 @@ export default {
     greenText: 'Une autorisation, un plan ou un merge t’attend dans « À toi », pour quand tu seras à l’arrêt.',
     later: 'Pas maintenant',
     turnOn: 'Allumer',
+    // ESC-985 : le droit du micro, sans lequel aucun appel ne part de la voiture.
+    micTitle: 'Ton téléphone va demander le micro',
+    micText: 'Pour que l’agent t’entende. Sans lui, aucun appel ne part de la voiture.',
+    micTextAndroid:
+      'Pour que l’agent t’entende. Sans lui, aucun appel ne part de la voiture. Puis les notifications, pour l’appel en cours : les refuser n’empêche pas d’appeler.',
+    micOff: 'Le micro n’est pas autorisé',
+    micState: 'micro pas autorisé',
+    micWhy: 'Sans lui, aucun agent ne peut être appelé depuis la voiture.',
+    micAllow: 'Autoriser',
+    micSettings: 'Réglages',
+    micLater: 'Plus tard',
   },
   manage: {
     remove: 'Retirer',

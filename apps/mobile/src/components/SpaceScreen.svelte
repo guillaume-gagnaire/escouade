@@ -9,7 +9,8 @@
   import SpacePlate from '$shared/components/servers/SpacePlate.svelte';
   import { t } from '$shared/lib/i18n';
   import type { IconName } from '$shared/lib/icons';
-  import { cancelCar, car, carDenied, carLocked, carShown, confirmCar, readCarMode, toggleCar } from '../lib/car.svelte';
+  import { allowCar, cancelCar, car, carDenied, carLocked, carMuted, carShown, checkCar, confirmCar, toggleCar } from '../lib/car.svelte';
+  import { platformOf } from '../lib/native';
   import { closeSheet, closeSpace } from '../lib/nav.svelte';
   import { keptSpaces } from '../lib/paired';
   import { removeSpace } from '../lib/pairing.svelte';
@@ -37,6 +38,11 @@
   const implies = $derived.by((): { icon: IconName; title: string; text: string }[] => {
     if (!space) return [];
     return [
+      {
+        icon: 'mic',
+        title: t('mobile.car.micTitle'),
+        text: platformOf() === 'android' ? t('mobile.car.micTextAndroid') : t('mobile.car.micText'),
+      },
       { icon: 'sound', title: t('mobile.car.aloudTitle'), text: t('mobile.car.aloudText') },
       {
         icon: 'remote',
@@ -53,7 +59,7 @@
   });
 
   onMount(() => {
-    if (shown) void readCarMode(id);
+    if (shown) void checkCar([{ id }]);
     const before = document.activeElement as HTMLElement | null;
     screen?.focus();
     return () => before?.focus?.();
@@ -137,6 +143,18 @@
               onclick={() => toggleCar(space)}
             ></button>
           </div>
+          {#if on && carMuted()}
+            <div class="it" role="status" data-testid="car-mic">
+              <span class="k warn" aria-hidden="true"><Icon name="mic" size={18} /></span>
+              <span class="tx">
+                <span class="tt">{t('mobile.car.micOff')}</span>
+                <span class="ht">{t('mobile.car.micWhy')}</span>
+              </span>
+              <button type="button" class="act pri" onclick={allowCar}>
+                {car.access?.microphone === 'denied' ? t('mobile.car.micSettings') : t('mobile.car.micAllow')}
+              </button>
+            </div>
+          {/if}
         </div>
         {#if car.failed === id}
           <p class="note bad" role="alert">{t('mobile.car.failed')}</p>
@@ -368,6 +386,12 @@
     font-size: var(--small);
     color: var(--muted);
     line-height: 1.38;
+  }
+  .k.warn {
+    color: var(--wait-ink);
+  }
+  .act.pri {
+    color: var(--p-ink);
   }
   .danger .tt,
   .danger .k,

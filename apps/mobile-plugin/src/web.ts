@@ -2,6 +2,7 @@ import { WebPlugin } from '@capacitor/core';
 
 import {
   QR_VERSION,
+  type CarAccess,
   type CarMode,
   type CarModeOptions,
   type DictateOptions,
@@ -189,6 +190,18 @@ export class EscouadeMobileWeb extends WebPlugin implements EscouadeMobilePlugin
 
   async carMode(_options: SpaceOptions): Promise<CarMode> {
     return { on: false };
+  }
+
+  async carAccess(): Promise<CarAccess> {
+    throw this.unimplemented('the car is the phone’s');
+  }
+
+  async askCarAccess(): Promise<CarAccess> {
+    throw this.unimplemented('the car is the phone’s');
+  }
+
+  async openAppSettings(): Promise<void> {
+    throw this.unimplemented('the settings are the phone’s');
   }
 
   async openNotification(): Promise<OpenedNotification> {

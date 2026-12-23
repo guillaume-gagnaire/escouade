@@ -13,6 +13,7 @@ const ts = read('../src/definitions.ts');
 const kotlin = [
   read('../android/src/main/java/dev/escouade/mobile/plugin/EscouadeMobilePlugin.kt'),
   read('../android/src/main/java/dev/escouade/mobile/plugin/SpaceWays.kt'),
+  read('../android/src/main/java/dev/escouade/mobile/plugin/CarAccess.kt'),
 ].join('\n');
 // The plugin, and the ways and the Keychain it shares with the CarPlay scene (CAR-4).
 const swift =
@@ -47,12 +48,15 @@ describe('the Capacitor plugin', () => {
 
   it('has the same methods in TypeScript, Kotlin and Swift', () => {
     expect(methods).toEqual([
+      'askCarAccess',
+      'carAccess',
       'carMode',
       'dictate',
       'finishPairing',
       'forgetSpace',
       'listen',
       'lockState',
+      'openAppSettings',
       'openFile',
       'openNotification',
       'pairingKey',
@@ -128,6 +132,7 @@ describe('the Capacitor plugin', () => {
           'Heard',
           'ListenEnded',
           'CarMode',
+          'CarAccess',
         ].flatMap(fields),
         'version',
       ].filter((f) => f !== 'token'),
@@ -140,6 +145,14 @@ describe('the Capacitor plugin', () => {
       expect(kotlinPuts).toContain(key);
       expect(swiftKeys).toContain(key);
     }
+  });
+
+  it('says the right to the microphone in the same words (ESC-985)', () => {
+    const states = union('MicrophoneAccess');
+    expect(states).toEqual(['granted', 'prompt', 'denied']);
+    for (const native of [kotlin, swift]) for (const s of states) expect(native).toContain(`"${s}"`);
+    // Android: the notifications after the microphone, a separate question.
+    expect(kotlin).toContain('Manifest.permission.POST_NOTIFICATIONS');
   });
 
   it('has the states and the error codes of the crate', () => {

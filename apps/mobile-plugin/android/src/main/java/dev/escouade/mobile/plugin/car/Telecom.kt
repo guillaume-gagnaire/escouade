@@ -6,8 +6,10 @@ import android.telecom.DisconnectCause
 import androidx.core.telecom.CallAttributesCompat
 import androidx.core.telecom.CallControlResult
 import androidx.core.telecom.CallControlScope
+import androidx.core.telecom.CallEndpointCompat
 import androidx.core.telecom.CallsManager
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /** What the app does to a call that Telecom holds. */
@@ -20,11 +22,21 @@ interface CallControl {
 
     /** The call's mute, as the car, a watch or the phone set it. */
     val muted: Flow<Boolean>
+
+    /** Where Telecom sends the call's sound, by kind; one collector alone (Core-Telecom's flows are channels). */
+    val output: Flow<Output>
+
+    /** The outputs Telecom offers, by kind; one collector alone. */
+    val outputs: Flow<List<Output>>
+
+    /** Asks Telecom for an output of the kind `output` among those it offered last; its answer. */
+    suspend fun use(output: Output): Boolean
 }
 
 /**
  * Telecom for the car's calls (`docs/CAR.md` § 2.2): Core-Telecom's `CallsManager` in the app, a fake in the tests.
- * Telecom holds the audio's focus and routing (to the car, the Bluetooth, the speaker); the app never holds them.
+ * Telecom holds the audio's focus and routing (to the car, the Bluetooth, the speaker); the app never holds them: it
+ * neither calls `AudioManager.setCommunicationDevice` nor opens a SCO link, which Google forbids in a call of Telecom.
  */
 interface Telecom {
     /** Registers the app with Telecom: at every start of the app, not only under Android Auto. */
@@ -87,5 +99,21 @@ class CoreTelecom(context: Context) : Telecom {
                 CallControlResult.Success
 
         override val muted: Flow<Boolean> get() = scope.isMuted
+
+        /** What Telecom offered last. The devices' names stay here: neither written nor given. */
+        @Volatile private var offered: List<CallEndpointCompat> = emptyList()
+
+        private fun kind(endpoint: CallEndpointCompat) = Output.of(endpoint.type, endpoint.name)
+
+        override val output: Flow<Output> get() = scope.currentCallEndpoint.map(::kind)
+
+        override val outputs: Flow<List<Output>> get() = scope.availableEndpoints.map {
+            offered = it
+            it.map(::kind)
+        }
+
+        override suspend fun use(output: Output): Boolean =
+            offered.firstOrNull { kind(it) == output }
+                ?.let { scope.requestEndpointChange(it) is CallControlResult.Success } ?: false
     }
 }

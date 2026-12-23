@@ -131,7 +131,7 @@ Notre lecture rejoint donc celle du chef : des modèles seulement.
   - une notification `CallStyle` « within 5 seconds » ;
   - chaque rappel exécuté en moins de 5 s, sinon l'appel peut tomber ;
   - le son sur la voix d'appel ;
-  - jamais `setCommunicationDevice` ni `startBluetoothSco` : Telecom route.
+  - jamais `setCommunicationDevice` ni `startBluetoothSco` : Telecom route (où va le son : § 2.7).
 - _Desktop Head Unit_ : « For Android 10 (API 29) or higher, you need to sign in to the Google Play Store and update the Android Auto app before running the DHU for the first time. » C'est pourquoi l'essai est un geste de l'utilisateur : un agent n'ouvre ni n'utilise de compte Google, et n'installe aucun APK tiers. Sur l'émulateur du poste, Android Auto n'est qu'un « stub ».
 
 **Ce que CAR-5 construit (l'étape 2, ESC-727, 2026-12-08)**, dans `apps/mobile-plugin/android/src/main/java/dev/escouade/mobile/plugin` :
@@ -168,6 +168,58 @@ Notre lecture rejoint donc celle du chef : des modèles seulement.
 - l'écran de la liste (`TestCarContext`), et ses deux messages vides.
 
 Telecom y est un faux : `CallsManager` veut le Telecom du système, et c'est le DHU puis la voiture qui l'essaient. La procédure du DHU est au § 9.1.
+
+### 2.7 Le premier essai en voiture, et ce qu'il a changé (ESC-985, 2026-12-23)
+
+L'essai a été fait par l'utilisateur dans sa voiture, avec Android Auto sans fil, Android 17 et l'app 2.3.0-beta.15.
+
+**1. L'appel plantait, faute du droit du micro.** Le journal du téléphone : `IllegalStateException: startRecording() called on an uninitialized AudioRecord`, avec `RECORD_AUDIO` jamais demandé. Ni Android Auto ni CarPlay ne le demandent pour l'app, et seule la dictée le demandait. Le micro autorisé à la main, l'appel tient : la phrase arrive à l'agent, sa réponse est dite. Ce qui change :
+
+- **Allumer le mode voiture** demande le micro, puis les notifications (Android 13), en deux questions l'une après l'autre (`askCarAccess`, `CarAccess.kt`). La feuille d'avant dit pourquoi. Refuser les notifications n'empêche pas d'appeler.
+- **Un mode voiture déjà allumé sans le micro** est signalé à l'ouverture de l'app et à chaque retour dedans : une bande au-dessus des onglets, que « Plus tard » range jusqu'à ce que le micro ait été donné une fois, et une ligne qui reste dans l'écran de l'espace. « Autoriser » pose la question ; quand le téléphone ne la pose plus, « Réglages » ouvre ceux de l'app.
+- **Dans la voiture, sans le micro**, toucher un agent n'ajoute aucun appel (`CarCalls` le vérifie à chaque appel) : un `MessageTemplate` dit quoi faire. Son bouton « Autoriser » passe par `CarContext.requestPermissions` dans un `ParkedOnlyOnClickListener`, comme _Request permissions_ le demande : la question s'affiche sur le téléphone, et la voiture ne lance pas le bouton en roulant.
+- **Rien de ce qui casse dans un appel n'atteint l'app.** Un micro non initialisé, qui n'enregistre pas, qui rend un code négatif ou qui ne donne rien pendant une seconde (`RecordedMicrophone`), un haut-parleur en échec, toute exception d'un fil du son : le téléphone le dit dans l'appel, puis l'appel se termine des deux côtés. Une voix du téléphone qui ne répond pas ne retient pas l'appel plus de 10 s.
+- **Le service de premier plan** (`CarCallService`) appelle toujours `startForeground` d'abord, même si l'appel a fini avant qu'il démarre ; et l'app ne l'arrête pas tant qu'un démarrage demandé n'est pas servi. Sans cela, Android tue l'app (« did not then call Service.startForeground() »).
+
+**2. Le son sortait du téléphone, puis passait seul dans la voiture.** Lu dans les journaux du téléphone :
+
+- Les appels passent par le Bluetooth de la voiture (le profil mains libres, HFP), même quand la projection est en Wi-Fi. **Tant que ce Bluetooth n'est pas connecté, Telecom n'offre que l'écouteur et le haut-parleur**, et prend l'écouteur, inaudible au volant.
+- Ce jour-là, le Bluetooth de la voiture s'est connecté en cours d'appel. La sortie est apparue, Telecom y est passé seul une demi-seconde plus tard, et la conversation a continué. Aux deux branchements observés, Android Auto a attendu 120 s avant de connecter lui-même la voiture. **Ce n'est pas une règle** : une voiture qui se connecte d'elle-même l'est souvent plus tôt. Aucun code n'attend cette durée.
+- **`BLUETOOTH_CONNECT` n'est pas nécessaire, et n'est pas demandé.** Il était refusé pendant toute cette bascule. La référence de `CallsManager.getAvailableStartingCallEndpoints` le dit seulement « highly recommended », pour la liste d'avant l'appel : « Without these permissions, only the active Bluetooth device will be surfaced. »
+- Une app ne peut pas connecter le HFP elle-même : c'est réservé au système.
+
+**Ce que fait l'app** (`car/CallOutputs.kt`), dans la voiture seulement, et à n'importe quel moment de l'appel, d'après les sorties que Telecom offre :
+
+| Ce que Telecom offre                                  | Ce que fait l'app                                                                                   |
+| ----------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| Pas de Bluetooth, le son sur l'écouteur               | elle demande le **haut-parleur**, une fois                                                          |
+| Le Bluetooth déjà là au départ, ou pris par Telecom   | rien                                                                                                |
+| Le Bluetooth apparaît, Telecom n'y passe pas en 2 s   | elle le demande, **une fois** par apparition (avoir demandé le haut-parleur peut retenir Telecom)   |
+| Le Bluetooth part en cours d'appel                    | elle redemande le haut-parleur                                                                      |
+| La personne a choisi une sortie du téléphone          | plus rien n'est demandé dans cet appel                                                              |
+| Un casque filaire, ou un appel hors de la voiture     | rien                                                                                                |
+
+- **Reconnaître le choix de la personne** : un passage vers une sortie du téléphone que l'app n'a pas demandé, sans que la liste des sorties ait changé dans la seconde et demie d'avant ou d'après. Sinon, c'est Telecom qui se replie parce qu'une sortie est partie.
+- **Pas de `preferredStartingCallEndpoint`** : Core-Telecom 1.1.0 en fait une simple demande de changement de sortie, après 2 s quand un Bluetooth est là, ce qui en retirerait le son. L'app fait donc sa demande elle-même (`requestEndpointChange`), et seulement sans Bluetooth.
+- **La voiture n'est pas reconnue parmi les Bluetooth** : le premier qui n'est pas une montre (à son nom, lu et jamais gardé) est pris.
+- **« Son sur le téléphone, la voiture se connecte »** se lit dans la notification de l'appel et en tête de la liste d'Escouade ; la ligne part quand le Bluetooth prend le son. **[à vérifier en voiture]** : l'écran d'appel est celui d'Android Auto, qui n'y laisse à l'app que le nom et l'icône ; rien ne dit s'il montre le texte de la notification.
+- **Le journal** (`adb logcat -s EscouadeCar`) écrit chaque changement, avec le temps écoulé depuis le début de l'appel : `sound +14.2s: out=speaker, offered=[bluetooth, earpiece, speaker]`, ce que l'app demande et la réponse, le choix de la personne, et le type de l'appareil où Android mène vraiment le micro et la lecture (`sound: microphone on bluetooth`). **Le type seul, jamais un nom ni une adresse.** Core-Telecom, lui, écrit les noms dans le journal du système, comme pour toute app d'appel.
+- **Notre lecture et notre micro suivent** : la lecture est en `USAGE_VOICE_COMMUNICATION` et le micro en `VOICE_COMMUNICATION`, sans appareil fixé ; Telecom route les deux. À l'essai, les tours de parole ont continué après la bascule.
+
+**3. La grille dit qui est chef** : « Chef · travaille » sous le nom du projet (§ 5.3).
+
+**Reste à prouver en voiture**, au prochain essai :
+
+- le mode voiture allumé sur une app neuve pose les deux questions, et un appel part ;
+- sans le micro, l'écran le dit, et « Autoriser » marche à l'arrêt ;
+- sans Bluetooth, l'appel s'entend sur le haut-parleur, et le micro du téléphone n'y reprend pas la voix d'Escouade ;
+- le Bluetooth qui arrive prend le son, haut-parleur demandé (le journal dit si Telecom y passe seul ou si l'app l'a demandé), et `microphone on bluetooth` suit ;
+- où se lit « Son sur le téléphone, la voiture se connecte » pendant l'appel ;
+- une voiture dont le Bluetooth est déjà connecté ne passe pas par le haut-parleur.
+
+**Les tests** (Robolectric) : `CallOutputsTest`, `SoundTest`, `CarCallServiceTest`, `CarAccessTest`, et les ajouts de `CarCallsTest` et `CarSurfacesTest`.
+
+**Sous CarPlay**, le même oubli existait : personne ne demandait le micro pour la voiture. Le même geste le demande (`askCarAccess`), et `CarSystemAudio` refuse d'ouvrir un micro non autorisé au lieu d'arrêter l'app. Un appel CarPlay sans le micro reste ouvert sans entendre : l'app le signale sur le téléphone, la voiture ne le dit pas encore.
 
 ## 3. CarPlay
 
@@ -286,7 +338,7 @@ Les maquettes, ce que chaque plateforme laisse à l'app et les sources sont dans
 
 **Android Auto** (construit, ESC-836 : `car/CarFaces.kt`, `CarContacts.kt`, `CarApp.kt`) :
 
-- **Niveau 8 de la bibliothèque** et plus : un `SectionedItemTemplate` (en-tête : l'icône de l'app et « Escouade ») ; une `GridSection` des favoris (`ITEM_SIZE_LARGE`, `ITEM_IMAGE_SHAPE_CIRCLE`, l'état en `Badge` de couleur standard, jaune ou vert ; le titre : « Overseer » ou le projet ; le texte : l'état) ; puis une `RowSection` par état. Les lignes ont leur visage en `IMAGE_TYPE_LARGE`, des titres en `CarText` à variantes, et le mot de l'état en `ForegroundCarColorSpan` jaune ou vert **standard** (une couleur de l'app n'est pas permise dans un texte).
+- **Niveau 8 de la bibliothèque** et plus : un `SectionedItemTemplate` (en-tête : l'icône de l'app et « Escouade ») ; une `GridSection` des favoris (`ITEM_SIZE_LARGE`, `ITEM_IMAGE_SHAPE_CIRCLE`, l'état en `Badge` de couleur standard, jaune ou vert ; le titre : « Overseer » ou le projet ; le texte : l'état, « Chef · travaille » pour un chef, depuis ESC-985) ; puis une `RowSection` par état. Les lignes ont leur visage en `IMAGE_TYPE_LARGE`, des titres en `CarText` à variantes, et le mot de l'état en `ForegroundCarColorSpan` jaune ou vert **standard** (une couleur de l'app n'est pas permise dans un texte).
 - **En dessous du niveau 8**, la direction A en repli : un `ListTemplate` à sections (`SectionedItemList`), « En tête » puis les mêmes sections, les favoris en lignes. Vide et en chargement : le `ListTemplate` d'avant.
 - **L'appel** : le visage sans pastille devient l'icône de la personne du `CallStyle`, que l'écran d'appel d'Android Auto montre avec le nom (CF-2 : « A call name and icon »). Le reste de cet écran est celui d'Android Auto. L'icône mise à jour pendant l'appel (`addCallIconExtension` de Core-Telecom) reste à faire : elle est encore expérimentale.
 
@@ -371,8 +423,8 @@ Une consigne ne suffit jamais. `ear_text()` (ESC-696 § 3.4) s'applique à ce qu
 **Établi au DHU le 2026-12-08** (§ 2.6), construit par CAR-5 ; seulement pour les espaces dont le mode voiture est allumé.
 
 1. Pendant la projection (`CarConnection`), le `CarAppService` de la catégorie `CALLING` montre la liste du cœur (`car_agents`, par le tunnel) en liste de contacts.
-2. L'utilisateur touche un agent : l'app ajoute un appel sortant par `CallsManager.addCall` (l'adresse : l'identifiant de l'agent), pose sa notification `CallStyle` dans les 5 secondes, passe l'appel actif ; Android Auto prend l'écran d'appel.
-3. L'app ouvre le flux de voix (`car_voice_open`, comme sous CarPlay), capte le micro en `VOICE_COMMUNICATION` (Telecom le route depuis la voiture) et joue le son rendu par le cœur sur la voix d'appel, que Telecom route vers la voiture ; l'Opus est celui du Rust du téléphone. Quand le cœur n'entend plus, le téléphone le dit dans l'appel, puis raccroche. Le reste est le chemin du § 8.2, étapes 2 et 3.
+2. L'utilisateur touche un agent (sans le droit du micro, aucun appel : § 2.7) : l'app ajoute un appel sortant par `CallsManager.addCall` (l'adresse : l'identifiant de l'agent), pose sa notification `CallStyle` dans les 5 secondes, passe l'appel actif ; Android Auto prend l'écran d'appel.
+3. L'app ouvre le flux de voix (`car_voice_open`, comme sous CarPlay), capte le micro en `VOICE_COMMUNICATION` (Telecom le route depuis la voiture) et joue le son rendu par le cœur sur la voix d'appel, que Telecom route vers la voiture dès que son Bluetooth est connecté, sur le haut-parleur du téléphone sinon (§ 2.7) ; l'Opus est celui du Rust du téléphone. Quand le cœur n'entend plus, le téléphone le dit dans l'appel, puis raccroche. Le reste est le chemin du § 8.2, étapes 2 et 3.
 4. Raccrocher depuis la voiture (`onDisconnect`), depuis l'app ou par le cœur (fin du flux) termine l'appel des deux côtés.
 
 Aucune notification `MessagingStyle`, aucun `ConversationItem`, aucun receiver de réponse dictée.
@@ -473,7 +525,7 @@ C'est un **geste de l'utilisateur**, déposé dans « À toi ». Il faut un Andr
 
 - **Le construire** : `ANDROID_NDK_HOME=<NDK> bash scripts/mobile-android.sh`, puis dans `apps/mobile` : `node ../../node_modules/vite/bin/vite.js build`, `npx cap sync android`, et dans `apps/mobile/android` : `./gradlew assembleDebug`.
 - **L'APK** : `apps/mobile/android/app/build/outputs/apk/debug/app-debug.apk`. Signé de la clé de debug du poste : il remplace la version d'essai précédente sans désinstaller, ce qui garde les espaces appairés.
-- **L'installer et lui donner le micro et les notifications** :
+- **L'installer et lui donner le micro et les notifications** (l'app les demande quand on allume un mode voiture ; pour l'appel d'essai seul, par `adb`) :
   - `adb install -r app-debug.apk` ;
   - `adb shell pm grant dev.escouade.mobile android.permission.RECORD_AUDIO` ;
   - `adb shell pm grant dev.escouade.mobile android.permission.POST_NOTIFICATIONS`.
@@ -584,6 +636,7 @@ Estimations en **heures d'agent** (Claude Code, six agents en parallèle), jamai
 
 - _Build calling experiences for Android Auto_ : https://developer.android.com/training/cars/communication/calling
 - _Communication apps_ (design : messagerie par notifications, messagerie à modèles et appel, ces deux derniers en bêta) : https://developer.android.com/design/ui/cars/guides/app-types/communications
+- _Request permissions_ (Car App Library, lue le 2026-12-23) : https://developer.android.com/training/cars/apps/library/request-permissions
 - _Core-Telecom_ : https://developer.android.com/develop/connectivity/telecom/voip-app/telecom ; référence de `CallsManager` : https://developer.android.com/reference/androidx/core/telecom/CallsManager
 - _Telecom framework overview_ : https://developer.android.com/develop/connectivity/telecom ; _Manage calls using the Telecom API_ : https://developer.android.com/develop/connectivity/bluetooth/ble-audio/telecom-api-managed-calls
 - Référence de `ConnectionService` : https://developer.android.com/reference/android/telecom/ConnectionService ; de `PhoneAccount` (`CAPABILITY_SELF_MANAGED`, dépréciée au niveau 37) : https://developer.android.com/reference/android/telecom/PhoneAccount

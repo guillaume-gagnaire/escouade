@@ -7,6 +7,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -43,6 +44,15 @@ class CarCallsTest {
         var disconnected: Boolean? = null
         var activates = true
         override val muted = MutableStateFlow(false)
+        override val output = MutableStateFlow(Output.EARPIECE)
+        override val outputs = MutableStateFlow(listOf(Output.EARPIECE, Output.SPEAKER))
+        val asked = mutableListOf<Output>()
+
+        override suspend fun use(output: Output): Boolean {
+            asked += output
+            this.output.value = output
+            return true
+        }
 
         override suspend fun setActive(): Boolean {
             log += "active:$name"
@@ -92,9 +102,15 @@ class CarCallsTest {
 
     private inner class FakeNotifier : CallNotifier {
         val shown = mutableListOf<String>()
+        var fails = false
         override fun show(contact: Contact) {
             log += "notify:${contact.name}"
+            if (fails) throw IllegalStateException("startForegroundService not allowed")
             shown += contact.name
+        }
+
+        override fun sound(contact: Contact, onPhone: Boolean) {
+            log += "on-phone:${contact.name}:$onPhone"
         }
 
         override fun cancel() {
@@ -109,6 +125,7 @@ class CarCallsTest {
         var muted = false
         override fun start(ended: () -> Unit) {
             log += "sound:$name"
+            if (soundFails) throw IllegalStateException("no sound")
             this.ended = ended
         }
 
@@ -127,8 +144,15 @@ class CarCallsTest {
         override fun close() {
             log += "close:$name"
             closed = true
+            if (closeFails) throw IllegalStateException("close")
         }
     }
+
+    private var soundFails = false
+    private var closeFails = false
+    private var microphone = true
+    private var inCar = false
+    private val notifier = FakeNotifier()
 
     private fun contact(id: String) =
         Contact("home/$id", "home", CarTarget.Agent(id), "Agent $id", "Atlas · works")
@@ -136,7 +160,14 @@ class CarCallsTest {
     private fun TestScope.rig(): Triple<FakeTelecom, MutableMap<String, FakeAudio>, CarCalls> {
         val telecom = FakeTelecom()
         val sounds = mutableMapOf<String, FakeAudio>()
-        val calls = CarCalls(telecom, FakeNotifier(), { c -> FakeAudio(c.name).also { sounds[c.name] = it } }, backgroundScope)
+        val calls = CarCalls(
+            telecom,
+            notifier,
+            { c -> FakeAudio(c.name).also { sounds[c.name] = it } },
+            backgroundScope,
+            microphone = { microphone },
+            inCar = { inCar },
+        )
         return Triple(telecom, sounds, calls)
     }
 
@@ -255,9 +286,11 @@ class CarCallsTest {
                     block()
                 }
             },
-            FakeNotifier(),
+            notifier,
             { c -> FakeAudio(c.name).also { sounds[c.name] = it } },
             backgroundScope,
+            microphone = { true },
+            inCar = { inCar },
         )
         calls.call(contact("1"))
         runCurrent()
@@ -272,6 +305,105 @@ class CarCallsTest {
         calls.call(Contact("work/space", "work", null, "Travail", "3 agents"))
         runCurrent()
         assertTrue(telecom.calls.isEmpty())
+    }
+
+    // ---------- ESC-985 ----------
+
+    @Test
+    fun withoutTheMicrophonesRightNoCallIsAdded() = runTest {
+        val (telecom, sounds, calls) = rig()
+        microphone = false
+        calls.call(contact("1"))
+        runCurrent()
+        assertTrue(telecom.calls.isEmpty())
+        assertTrue(log.isEmpty())
+        assertTrue(sounds.isEmpty())
+        assertNull(calls.active)
+        // Given back, the next touch calls.
+        microphone = true
+        calls.call(contact("1"))
+        runCurrent()
+        assertEquals("Agent 1", calls.active?.name)
+    }
+
+    @Test
+    fun aNotificationThatFailsEndsTheCall() = runTest {
+        val (telecom, sounds, calls) = rig()
+        notifier.fails = true
+        calls.call(contact("1"))
+        runCurrent()
+        assertEquals(true, telecom.calls.single().disconnected)
+        assertTrue(sounds.isEmpty())
+        assertTrue("cancel" in log)
+        assertNull(calls.active)
+    }
+
+    @Test
+    fun aSoundThatFailsToStartEndsTheCall() = runTest {
+        val (telecom, sounds, calls) = rig()
+        soundFails = true
+        calls.call(contact("1"))
+        runCurrent()
+        assertEquals(true, telecom.calls.single().disconnected)
+        assertTrue(sounds["Agent 1"]!!.closed)
+        assertTrue("cancel" in log)
+        assertNull(calls.active)
+    }
+
+    @Test
+    fun aSoundThatFailsToCloseStillTakesTheNotificationAway() = runTest {
+        val (_, _, calls) = rig()
+        closeFails = true
+        calls.call(contact("1"))
+        runCurrent()
+        calls.hangUp()
+        runCurrent()
+        assertTrue("cancel" in log)
+        assertNull(calls.active)
+    }
+
+    @Test
+    fun aCallFromTheCarStartsOnTheSpeakerAndSaysItUntilTheCarTakesIt() = runTest {
+        inCar = true
+        val (telecom, _, calls) = rig()
+        calls.call(contact("1"))
+        runCurrent()
+        val call = telecom.calls.single()
+        assertEquals(listOf(Output.SPEAKER), call.asked)
+        assertTrue(calls.soundOnPhone.value)
+        assertEquals("on-phone:Agent 1:true", log.last { it.startsWith("on-phone") })
+        call.outputs.value = listOf(Output.BLUETOOTH, Output.EARPIECE, Output.SPEAKER)
+        advanceTimeBy(10_000)
+        runCurrent()
+        assertEquals(listOf(Output.SPEAKER, Output.BLUETOOTH), call.asked)
+        assertFalse(calls.soundOnPhone.value)
+        assertEquals("on-phone:Agent 1:false", log.last { it.startsWith("on-phone") })
+    }
+
+    @Test
+    fun aCallThatEndsNoLongerSaysNorAsksAnything() = runTest {
+        inCar = true
+        val (telecom, _, calls) = rig()
+        calls.call(contact("1"))
+        runCurrent()
+        val call = telecom.calls.single()
+        call.outputs.value = listOf(Output.BLUETOOTH, Output.SPEAKER)
+        runCurrent()
+        calls.hangUp()
+        advanceTimeBy(60_000)
+        runCurrent()
+        assertEquals(listOf(Output.SPEAKER), call.asked)
+        assertFalse(calls.soundOnPhone.value)
+    }
+
+    @Test
+    fun outOfTheCarTelecomIsLeftAlone() = runTest {
+        val (telecom, _, calls) = rig()
+        calls.call(contact("1"))
+        advanceTimeBy(60_000)
+        runCurrent()
+        assertTrue(telecom.calls.single().asked.isEmpty())
+        assertFalse(calls.soundOnPhone.value)
     }
 
     @Test

@@ -6,6 +6,9 @@ Pour écrire une entrée : une ou deux phrases courtes, pour un lecteur humain. 
 
 ## [Non publié]
 
+- Android Auto : appeler un agent ne fait plus planter l’app quand le micro n’est pas autorisé. Allumer le mode voiture le demande, et l’app comme la voiture disent quoi faire s’il manque.
+- Android Auto : tant que le Bluetooth de la voiture n’est pas connecté, l’appel s’entend sur le haut-parleur du téléphone, puis passe dans la voiture. La grille dit aussi qui est chef : « Chef · travaille ».
+
 ## [2.3.0-beta.31] — 2026-12-22
 
 - Un projet dont le second dépôt git a été supprimé redevient un projet à un seul dépôt : il peut de nouveau être envoyé sur un serveur, au lieu d’être refusé comme « projet à plusieurs dépôts ». Merci à @OshOEz (#81).

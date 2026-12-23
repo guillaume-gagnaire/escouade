@@ -7,6 +7,7 @@
   // above the tabs; the screens of the « + », a project on a server and an agent (MO-10), « Nouveau ticket » (MO-11); a
   // space's screen from « Réglages », its car mode (ESC-80). With no space paired, « Escouade sur ce téléphone » and its
   // pairing (MO-4); a space that revoked this phone, its own screen above all.
+  import { untrack } from 'svelte';
   import Icon from '$shared/components/Icon.svelte';
   import IconSprite from '$shared/components/IconSprite.svelte';
   import { t } from '$shared/lib/i18n';
@@ -24,6 +25,7 @@
   import NewAgent from './components/NewAgent.svelte';
   import NewProject from './components/NewProject.svelte';
   import ProjectSheet from './components/ProjectSheet.svelte';
+  import CarBand from './components/CarBand.svelte';
   import SpaceBands from './components/SpaceBands.svelte';
   import SpaceScreen from './components/SpaceScreen.svelte';
   import SpaceChips from './components/SpaceChips.svelte';
@@ -40,6 +42,7 @@
   import Viewer from './components/Viewer.svelte';
   import { pairing } from './lib/pairing.svelte';
   import { nav, openSheet, spaceScreen } from './lib/nav.svelte';
+  import { checkCar } from './lib/car.svelte';
   import { phone, revokedSpaces } from './lib/phone-spaces.svelte';
   import PwaBands from './components/pwa/PwaBands.svelte';
   import PwaPairing from './components/pwa/PwaPairing.svelte';
@@ -57,6 +60,12 @@
 
   // The light of the project in front (ESC-838): a conversation, the Kanban; Escouade's own elsewhere.
   $effect(() => applyTheme(tintOf(nav.talk, nav.tab, phone.spaces, kanban.choice, kanban.lists)));
+
+  // The app opens, or a space is paired: a car mode already on without the microphone is told (ESC-985).
+  const ids = $derived(phone.spaces.map((s) => s.id).join('\n'));
+  $effect(() => {
+    if (ids) untrack(() => void checkCar(phone.spaces));
+  });
 
   // A tab opens at its top.
   $effect(() => {
@@ -96,7 +105,7 @@
     </header>
     <div class="body" id="panel" role="tabpanel" aria-labelledby="tab-{nav.tab}" bind:this={body}>
       {#if pwa}<PwaBands />{/if}
-      {#if !settings}<SpaceBands /><ClonedBand />{/if}
+      {#if !settings}<SpaceBands /><CarBand /><ClonedBand />{/if}
       {#if nav.tab === 'inbox'}
         <InboxTab />
       {:else if nav.tab === 'agents'}

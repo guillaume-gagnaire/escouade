@@ -10,17 +10,21 @@
  * - **The space's policy** (`servers.carMode` to `false`, or its notifications without content: the glance's
  *   `carDenied`, `Core::car_refusal`) greys the switch and says why; a car mode already on can still be turned off.
  * - **A phone's alone**: a browser (the PWA, `npm run dev`) has no car; there, nothing of it is shown.
+ * - **The microphone** (ESC-985): neither Android Auto nor CarPlay asks for it, and no call goes without it. It is asked
+ *   once the car mode is on (then the notifications, under Android 13, whose refusal prevents nothing). A car mode already
+ *   on without it is told when the app opens (`CarBand`), until « Plus tard », and on the space's screen as long as it
+ *   lasts; the phone's settings give it once the phone asks no more.
  * - Forgetting a space turns its car mode off (the native's `forgetSpace`).
  */
 
 import { Capacitor } from '@capacitor/core';
-import { EscouadeMobile, type CarModeOptions, type EscouadeMobilePlugin } from '@escouade/capacitor-mobile';
+import { EscouadeMobile, type CarAccess, type CarModeOptions, type EscouadeMobilePlugin } from '@escouade/capacitor-mobile';
 import type { PhoneSpace } from './phone-spaces.svelte';
 
 declare const __ESCOUADE_VERSION__: string;
 
 export interface CarDeps {
-  plugin: Pick<EscouadeMobilePlugin, 'setCarMode' | 'carMode'>;
+  plugin: Pick<EscouadeMobilePlugin, 'setCarMode' | 'carMode' | 'carAccess' | 'askCarAccess' | 'openAppSettings'>;
   /** Whether the app runs on a phone (Capacitor's), where a car can be. */
   native: () => boolean;
   /** The app's version, given with the space to the native side. */
@@ -31,12 +35,26 @@ export interface CarDeps {
 export interface PageCar {
   on: Record<string, boolean>;
   calls: CarModeOptions[];
+  /** What the phone lets (none: everything), and what it answers once asked (none: everything given). */
+  access?: CarAccess;
+  answer?: CarAccess;
+  /** How many times the rights were asked, and the settings opened. */
+  asked?: number;
+  settings?: number;
 }
+const ALLOWED: CarAccess = { microphone: 'granted', notifications: true };
 
 // `npm run dev:server` (a build of development's alone): `?voiture` in the page's address makes it a phone's, its native
-// side in memory, to try the car mode in a browser.
+// side in memory, to try the car mode in a browser; `?voiture=sans-micro`, a phone whose user refuses the microphone.
 if (import.meta.env.DEV && typeof window !== 'undefined' && !window.__ESCOUADE_CAR__ && new URLSearchParams(location.search).has('voiture'))
-  window.__ESCOUADE_CAR__ = { on: {}, calls: [] };
+  window.__ESCOUADE_CAR__ = {
+    on: {},
+    calls: [],
+    access: { microphone: 'prompt', notifications: false },
+    ...(new URLSearchParams(location.search).get('voiture') === 'sans-micro'
+      ? { answer: { microphone: 'denied', notifications: false } }
+      : {}),
+  };
 
 const pageCar = (): PageCar | null => (typeof window !== 'undefined' && window.__ESCOUADE_CAR__) || null;
 
@@ -51,6 +69,21 @@ const plugin: CarDeps['plugin'] = {
   carMode: async (o) => {
     const fake = pageCar();
     return fake ? { on: fake.on[o.space] === true } : EscouadeMobile.carMode(o);
+  },
+  carAccess: async () => {
+    const fake = pageCar();
+    return fake ? (fake.access ?? ALLOWED) : EscouadeMobile.carAccess();
+  },
+  askCarAccess: async () => {
+    const fake = pageCar();
+    if (!fake) return EscouadeMobile.askCarAccess();
+    fake.asked = (fake.asked ?? 0) + 1;
+    return (fake.access = fake.answer ?? ALLOWED);
+  },
+  openAppSettings: async () => {
+    const fake = pageCar();
+    if (!fake) return EscouadeMobile.openAppSettings();
+    fake.settings = (fake.settings ?? 0) + 1;
   },
 };
 
@@ -83,7 +116,30 @@ export const car = $state<{
   busy: string | null;
   /** The space whose last change failed. */
   failed: string | null;
-}>({ on: {}, asking: null, busy: null, failed: null });
+  /** What the phone lets the car mode do; null when it was not read (no car mode on, a browser). */
+  access: CarAccess | null;
+  /** « Plus tard »: the band of the missing microphone is put away. */
+  later: boolean;
+}>({ on: {}, asking: null, busy: null, failed: null, access: null, later: false });
+
+/** « Plus tard » kept across the app's openings, until the microphone is allowed. */
+const LATER = 'escouade.car-mic-later';
+function keepLater(on: boolean): void {
+  car.later = on;
+  try {
+    if (on) localStorage.setItem(LATER, '1');
+    else localStorage.removeItem(LATER);
+  } catch {
+    // A private window: until the app closes.
+  }
+}
+function keptLater(): boolean {
+  try {
+    return localStorage.getItem(LATER) === '1';
+  } catch {
+    return car.later;
+  }
+}
 
 /** Whether the car mode is shown at all: a phone's, never a browser's. */
 export function carShown(): boolean {
@@ -113,6 +169,41 @@ export async function readCarMode(space: string): Promise<boolean> {
   }
 }
 
+/** A car mode is on without the microphone: touching an agent in the car calls nobody. */
+export function carMuted(): boolean {
+  return Object.values(car.on).includes(true) && car.access !== null && car.access.microphone !== 'granted';
+}
+
+/** Keeps what `ask` answers of the phone's rights; one that cannot answer tells nothing. */
+async function readAccess(ask: () => Promise<CarAccess>): Promise<void> {
+  try {
+    car.access = await ask();
+  } catch {
+    car.access = null;
+    return;
+  }
+  if (car.access.microphone === 'granted') keepLater(false);
+  else car.later = keptLater();
+}
+
+/** At the app's opening and at each return to it: the spaces whose car mode is on, and the microphone they need. */
+export async function checkCar(spaces: readonly Pick<PhoneSpace, 'id'>[]): Promise<void> {
+  if (!carShown()) return;
+  const on = await Promise.all(spaces.map((s) => readCarMode(s.id)));
+  if (on.includes(true)) await readAccess(() => deps.plugin.carAccess());
+}
+
+/** « Autoriser »: the phone asks, or its settings open once it asks no more. */
+export async function allowCar(): Promise<void> {
+  if (car.access?.microphone === 'denied') await deps.plugin.openAppSettings().catch(() => {});
+  else await readAccess(() => deps.plugin.askCarAccess());
+}
+
+/** « Plus tard »: the band goes, and does not come back at the next opening. */
+export function laterCar(): void {
+  keepLater(true);
+}
+
 /** The switch touched: off goes at once; on asks first, with what it implies. */
 export async function toggleCar(s: Pick<PhoneSpace, 'id' | 'name' | 'glance'>): Promise<void> {
   if (car.busy) return;
@@ -130,7 +221,7 @@ export async function confirmCar(s: Pick<PhoneSpace, 'id' | 'name' | 'glance'>):
   if (car.asking !== s.id) return;
   car.asking = null;
   if (carLocked(s)) return;
-  await write(s, true);
+  if (await write(s, true)) await readAccess(() => deps.plugin.askCarAccess());
 }
 
 /** « Pas maintenant », the back, the scrim: it stays off. */
@@ -138,14 +229,16 @@ export function cancelCar(): void {
   car.asking = null;
 }
 
-async function write(s: Pick<PhoneSpace, 'id' | 'name'>, on: boolean): Promise<void> {
+async function write(s: Pick<PhoneSpace, 'id' | 'name'>, on: boolean): Promise<boolean> {
   car.busy = s.id;
   try {
     await deps.plugin.setCarMode({ space: s.id, on, name: s.name, version: deps.version });
     car.on[s.id] = on;
+    return true;
   } catch {
     car.failed = s.id;
     await readCarMode(s.id);
+    return false;
   } finally {
     car.busy = null;
   }

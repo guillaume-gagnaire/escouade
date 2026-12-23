@@ -6,8 +6,10 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
@@ -15,6 +17,7 @@ import android.util.Base64
 import androidx.activity.result.ActivityResult
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
+import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.fragment.app.FragmentActivity
@@ -47,8 +50,12 @@ import uniffi.escouade_mobile.openNotification as rustOpenNotification
  */
 @CapacitorPlugin(
     name = "EscouadeMobile",
-    // The live dictation (M9, MO-11) hears through the microphone, asked the first time.
-    permissions = [Permission(strings = [Manifest.permission.RECORD_AUDIO], alias = "microphone")],
+    // The live dictation (M9, MO-11) hears through the microphone, asked the first time; so does a call from the car,
+    // asked with the notifications when the car mode is turned on (ESC-985).
+    permissions = [
+        Permission(strings = [Manifest.permission.RECORD_AUDIO], alias = "microphone"),
+        Permission(strings = [Manifest.permission.POST_NOTIFICATIONS], alias = "notifications"),
+    ],
 )
 class EscouadeMobilePlugin : Plugin() {
     // The ways to the spaces and the Keystore: SpaceWays, shared with Android Auto (CAR-5).
@@ -256,6 +263,46 @@ class EscouadeMobilePlugin : Plugin() {
     fun carMode(call: PluginCall) {
         val space = call.getString("space") ?: return call.reject("space is required", "BadConfig")
         call.resolve(JSObject().put("on", CarSpaces.isOn(context, space)))
+    }
+
+    private fun access() = JSObject()
+        .put("microphone", CarAccess.microphone(getPermissionState(CarAccess.MICROPHONE)))
+        .put("notifications", NotificationManagerCompat.from(context).areNotificationsEnabled())
+
+    /** What the phone lets the car mode do (ESC-985); asks nothing. */
+    @PluginMethod
+    fun carAccess(call: PluginCall) = call.resolve(access())
+
+    /** Asks for the microphone, then for the notifications (Android 13), those not given yet. */
+    @PluginMethod
+    fun askCarAccess(call: PluginCall) = askNext(call, emptySet())
+
+    private fun askNext(call: PluginCall, asked: Set<String>) {
+        val microphone = getPermissionState(CarAccess.MICROPHONE)
+        val notifications = getPermissionState(CarAccess.NOTIFICATIONS)
+        when (val next = CarAccess.next(asked, microphone, notifications, Build.VERSION.SDK_INT)) {
+            null -> call.resolve(access())
+            CarAccess.MICROPHONE -> requestPermissionForAlias(next, call, "carMicrophoneAnswered")
+            else -> requestPermissionForAlias(next, call, "carNotificationsAnswered")
+        }
+    }
+
+    @PermissionCallback
+    private fun carMicrophoneAnswered(call: PluginCall) = askNext(call, setOf(CarAccess.MICROPHONE))
+
+    @PermissionCallback
+    private fun carNotificationsAnswered(call: PluginCall) = call.resolve(access())
+
+    /** The app's page in the phone's settings: Android asks no more for a right refused twice. */
+    @PluginMethod
+    fun openAppSettings(call: PluginCall) {
+        val page = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
+        try {
+            activity.startActivity(page)
+            call.resolve()
+        } catch (e: ActivityNotFoundException) {
+            call.reject("no settings on this phone", "NoApp")
+        }
     }
 
     @PluginMethod

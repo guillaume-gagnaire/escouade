@@ -28,6 +28,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import uniffi.escouade_mobile.CarAgent
+import uniffi.escouade_mobile.CarAgentKind
 import uniffi.escouade_mobile.CarAgentState
 import uniffi.escouade_mobile.CarTarget
 
@@ -125,10 +127,14 @@ class CarSurfacesTest {
     )
     private val count = Contact("work/space", "work", null, "Travail", "3 agents")
 
+    private var microphone = true
+    private val soundOnPhone = kotlinx.coroutines.flow.MutableStateFlow(false)
+    private lateinit var car: TestCarContext
+
     /** The screen at the car's `level`, once its list is read (off the main thread, then posted back to it). */
     private fun screen(list: CarList, level: Int, called: MutableList<Contact> = mutableListOf()): Template {
-        val car = TestCarContext.createCarContext(context)
-        val screen = AgentsScreen(car, { list }, { level }) { called += it }
+        car = TestCarContext.createCarContext(context)
+        val screen = AgentsScreen(car, { list }, { level }, { microphone }, soundOnPhone) { called += it }
         assertTrue((screen.onGetTemplate() as ListTemplate).isLoading)
         screen.refresh()
         val deadline = System.currentTimeMillis() + 5_000
@@ -182,6 +188,40 @@ class CarSurfacesTest {
         assertEquals(listOf("Lead · Escouade", "App mobile : revoir le menu"), called.map { it.name })
     }
 
+    /** The texts of the favourites, from the core's agents with the app's own words, at each state of the lead. */
+    private fun gridTexts(state: CarAgentState): List<String> {
+        fun agent(id: String, kind: CarAgentKind, name: String, project: String?, chef: Boolean) =
+            CarAgent(id, kind, name, project, state, null, chef, null, null, null, null)
+        val contacts = CarContacts.build(
+            listOf(
+                "home" to listOf(
+                    agent("ov", CarAgentKind.OVERSEER, "Overseer", null, false),
+                    agent("c", CarAgentKind.AGENT, "chef-1", "Atlas", true),
+                ),
+            ),
+            ResourceWords(context),
+        )
+        val t = screen(CarList(contacts, 1), CarAppApiLevels.LEVEL_8) as SectionedItemTemplate
+        val items = (t.sections[0] as GridSection).items()
+        assertEquals(listOf("Overseer", "Atlas"), items.map { it.title.toString() })
+        return items.map { it.text.toString() }
+    }
+
+    @Test
+    fun aLeadsFaceSaysThatItIsTheLeadAndItsState() {
+        assertEquals(listOf("ready", "Lead · ready"), gridTexts(CarAgentState.READY))
+        assertEquals(listOf("working", "Lead · working"), gridTexts(CarAgentState.WORKING))
+        assertEquals(listOf("waits for you", "Lead · waits for you"), gridTexts(CarAgentState.WAITING))
+    }
+
+    @Test
+    @Config(qualifiers = "fr")
+    fun aLeadsFaceSaysItInFrench() {
+        assertEquals(listOf("prêt", "Chef · prêt"), gridTexts(CarAgentState.READY))
+        assertEquals(listOf("travaille", "Chef · travaille"), gridTexts(CarAgentState.WORKING))
+        assertEquals(listOf("t’attend", "Chef · t’attend"), gridTexts(CarAgentState.WAITING))
+    }
+
     @Test
     fun anOlderCarShowsDirectionAInSectionsOfAList() {
         val called = mutableListOf<Contact>()
@@ -213,6 +253,74 @@ class CarSurfacesTest {
         assertNull(rows[2].onClickDelegate) // a space's count is not called
         click(rows[1].onClickDelegate)
         assertEquals(listOf("Agent 1"), called.map { it.name })
+    }
+
+    @Test
+    fun theScreenSaysThatTheSoundIsOnThePhoneThenNoLonger() {
+        soundOnPhone.value = true
+        val list = CarList(listOf(lead, waits), 1)
+        fun lines(t: Template) = when (t) {
+            is SectionedItemTemplate -> t.sections.filterIsInstance<RowSection>().flatMap { it.items() }.map { (it as Row).title.toString() }
+            else -> (t as ListTemplate).sectionedLists.flatMap { it.itemList.items }.map { (it as Row).title.toString() }
+        }
+        val words = "Sound on the phone, the car is connecting"
+        assertEquals(listOf(words, waits.name), lines(screen(list, CarAppApiLevels.LEVEL_8)))
+        assertEquals(listOf(words, lead.name, waits.name), lines(screen(list, CarAppApiLevels.LEVEL_7)))
+        soundOnPhone.value = false
+        assertEquals(listOf(waits.name), lines(screen(list, CarAppApiLevels.LEVEL_8)))
+        assertEquals(listOf(lead.name, waits.name), lines(screen(list, CarAppApiLevels.LEVEL_7)))
+    }
+
+    @Test
+    @Config(qualifiers = "fr")
+    fun theLineOfTheSoundIsInFrenchToo() {
+        assertEquals("Son sur le téléphone, la voiture se connecte", context.getString(dev.escouade.mobile.plugin.R.string.escouade_car_sound_on_phone))
+    }
+
+    @Test
+    fun withoutTheMicrophonesRightATouchSaysWhatToDo() {
+        val called = mutableListOf<Contact>()
+        microphone = false
+        val t = screen(CarList(listOf(lead), 1), CarAppApiLevels.LEVEL_8, called) as SectionedItemTemplate
+        click((t.sections[0] as GridSection).items().single().onClickDelegate)
+        assertTrue("no call", called.isEmpty())
+        val pushed = car.getCarService(androidx.car.app.testing.TestScreenManager::class.java).screensPushed.single()
+        val message = pushed.onGetTemplate() as androidx.car.app.model.MessageTemplate
+        assertEquals(
+            "Escouade may not use the microphone. Once stopped, allow it: the question shows on your phone.",
+            message.message.toString(),
+        )
+        // While driving, the host does not run the action: it says that it waits for the car to be parked.
+        val allow = message.actions.single()
+        assertEquals("Allow", allow.title.toString())
+        assertTrue(allow.onClickDelegate!!.isParkedOnly)
+    }
+
+    @Test
+    fun allowingFromTheCarAsksThePhoneForTheMicrophoneAlone() {
+        val asked = mutableListOf<List<String>>()
+        val told = mutableListOf<Int>()
+        var closed = 0
+        fun ask(granted: Boolean) = MicrophoneAsk(
+            request = { permissions, answer ->
+                asked += permissions
+                answer(if (granted) permissions else emptyList())
+            },
+            tell = { told += it },
+            close = { closed++ },
+        ).ask()
+        ask(granted = true)
+        assertEquals(listOf(listOf(android.Manifest.permission.RECORD_AUDIO)), asked)
+        assertEquals(1, closed)
+        assertTrue(told.isEmpty())
+        // Refused: the screen stays, and the car says where the right is given.
+        ask(granted = false)
+        assertEquals(1, closed)
+        assertEquals(listOf(dev.escouade.mobile.plugin.R.string.escouade_car_microphone_settings), told)
+        // A phone that cannot ask: the same.
+        MicrophoneAsk({ _, _ -> throw SecurityException("no") }, { told += it }, { closed++ }).ask()
+        assertEquals(1, closed)
+        assertEquals(2, told.size)
     }
 
     private fun shown(list: CarList): ListTemplate = screen(list, CarAppApiLevels.LEVEL_8) as ListTemplate

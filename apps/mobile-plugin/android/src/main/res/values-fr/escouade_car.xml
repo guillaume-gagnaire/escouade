@@ -21,4 +21,10 @@
     <string name="escouade_car_channel">Appels en voiture</string>
     <string name="escouade_car_voice_gone">La voix d’Escouade ne répond plus. Rappelle plus tard.</string>
     <string name="escouade_car_unreachable">Pas de réseau : Escouade ne répond pas. Rappelle plus tard.</string>
+    <string name="escouade_car_microphone_gone">Le micro ne répond pas, l’appel se termine. Regarde sur ton téléphone.</string>
+    <string name="escouade_car_microphone">Escouade n’a pas le droit d’utiliser le micro. À l’arrêt, autorise-le : la question s’affiche sur ton téléphone.</string>
+    <string name="escouade_car_microphone_allow">Autoriser</string>
+    <string name="escouade_car_microphone_settings">Autorise le micro dans les réglages d’Escouade, sur ton téléphone</string>
+    <string name="escouade_car_sound_on_phone">Son sur le téléphone, la voiture se connecte</string>
+    <string name="escouade_car_call">Appel</string>
 </resources>

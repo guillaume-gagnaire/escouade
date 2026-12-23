@@ -20,7 +20,7 @@ class CarContactsTest {
         }
 
         override fun join(parts: List<String>) = parts.joinToString(" · ")
-        override fun chef(project: String) = "Lead · $project"
+        override fun chef(what: String) = "Lead · $what"
         override val chefRole = "Squad lead"
         override fun agents(count: Int) = "$count agents"
         override val trialName = "Trial"

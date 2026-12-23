@@ -22,4 +22,11 @@
     <string name="escouade_car_channel">Calls in the car</string>
     <string name="escouade_car_voice_gone">Escouade’s voice no longer answers. Call again later.</string>
     <string name="escouade_car_unreachable">No network: Escouade cannot be reached. Call again later.</string>
+    <!-- ESC-985: without the microphone, and where the sound goes. -->
+    <string name="escouade_car_microphone_gone">The microphone does not answer, the call ends. Check it on your phone.</string>
+    <string name="escouade_car_microphone">Escouade may not use the microphone. Once stopped, allow it: the question shows on your phone.</string>
+    <string name="escouade_car_microphone_allow">Allow</string>
+    <string name="escouade_car_microphone_settings">Allow the microphone in Escouade’s settings on your phone</string>
+    <string name="escouade_car_sound_on_phone">Sound on the phone, the car is connecting</string>
+    <string name="escouade_car_call">Call</string>
 </resources>
