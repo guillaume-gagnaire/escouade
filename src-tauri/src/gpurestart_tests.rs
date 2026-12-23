@@ -2,7 +2,7 @@
 //! read, what is done of each and the limit of the restarts. The native side (`gpurestart/mac.rs`) runs on a Mac only.
 
 use crate::gpurestart::{
-    read_report, start, Ask, Reactor, Report, Say, Screen, Source, WEBKIT_GPU,
+    read_report, start, Ask, Reactor, Report, Say, Screen, Source, View, WEBKIT_GPU,
 };
 use crate::paths::test_dir;
 use parking_lot::Mutex;
@@ -57,6 +57,33 @@ fn the_header_of_an_intel_report_names_the_process_and_the_card_without_a_pid() 
     assert_eq!(read_report(&intel("", "")), report(None, None, card));
 }
 
+/// The headers of two reports of the Mac of ESC-984 (macOS 26.7, Intel UHD Graphics 630), its name and dates made up:
+/// WebKit's names its process « com.apple.WebKit », its path says which; the other's path is empty.
+#[test]
+fn the_two_headers_of_the_mac_that_hung_are_read() {
+    let real = |process: &str| {
+        format!(
+            "Tue Dec 22 04:31:07 2026\n\nEvent:               GPU Reset\nDate/Time:           Tue Dec 22 04:31:07 2026\n\
+             {process}Tailspin:            /Library/Logs/DiagnosticReports/gpuRestart2026-12-22-043107.tailspin\n\
+             GPUSubmission Trace ID: 0\nOS Version:          Mac OS X Version 26.7 (Build 25G342)\n\
+             Graphics Hardware:   Intel UHD Graphics 630\nSignature:           2\n\nReport Data:\n\n"
+        )
+    };
+    let card = Some("Intel UHD Graphics 630");
+    assert_eq!(
+        read_report(&real(
+            "Application:         com.apple.WebKit\nPath:                /System/Volumes/Preboot/Cryptexes/OS/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.GPU.xpc/Contents/MacOS/com.apple.WebKit.GPU\nVersion:             ??? (21624)\n"
+        )),
+        report(Some(WEBKIT_GPU), None, card)
+    );
+    assert_eq!(
+        read_report(&real(
+            "Application:         mediaanalysisd\nPath:                \n"
+        )),
+        report(Some("mediaanalysisd"), None, card)
+    );
+}
+
 #[test]
 fn the_pid_of_a_report_is_read_where_one_is_written() {
     let amd = "Event:               GPU Reset\nApplication:         tern\nPath:                /Applications/Tern.app/Contents/MacOS/tern\n\
@@ -97,14 +124,38 @@ fn an_unknown_format_names_nothing_and_a_name_never_carries_a_path_nor_a_line() 
     assert_eq!(long.process.unwrap().len(), 64);
 }
 
+/// The one view of the tests: on screen or not, or closed; who looked at it.
+#[derive(Clone)]
+struct FakeView {
+    shown: Arc<Mutex<Option<bool>>>,
+    lookers: Arc<Mutex<Vec<std::thread::ThreadId>>>,
+    done: Arc<Mutex<Vec<String>>>,
+}
+
+impl View for FakeView {
+    fn label(&self) -> String {
+        "main".into()
+    }
+    fn shown(&self) -> Option<bool> {
+        self.lookers.lock().push(std::thread::current().id());
+        *self.shown.lock()
+    }
+    fn draw(&self) -> Result<(), String> {
+        self.done.lock().push("redraw".into());
+        Ok(())
+    }
+}
+
 /// A window of the tests: its graphics process, what runs under each pid, and what was asked of it.
 struct Fake {
     ours: Result<i32, String>,
     webkit: bool,
+    view: FakeView,
     done: Arc<Mutex<Vec<String>>>,
 }
 
 impl Screen for Fake {
+    type View = FakeView;
     fn gpu_pid(&self) -> Result<i32, String> {
         self.ours.clone()
     }
@@ -118,9 +169,8 @@ impl Screen for Fake {
     fn replaced(&self, _old: i32) -> Option<i32> {
         Some(4243)
     }
-    fn redraw(&self) -> Result<usize, String> {
-        self.done.lock().push("redraw".into());
-        Ok(2)
+    fn views(&self) -> Vec<FakeView> {
+        vec![self.view.clone()]
     }
     fn restarted(&self) {
         self.done.lock().push("told".into());
@@ -130,18 +180,26 @@ impl Screen for Fake {
 struct Trial {
     done: Arc<Mutex<Vec<String>>>,
     said: Arc<Mutex<Vec<String>>>,
+    view: FakeView,
     screen: Option<Fake>,
 }
 
 impl Trial {
     fn new(ours: Result<i32, &str>, webkit: bool) -> Self {
         let done = Arc::new(Mutex::new(Vec::new()));
+        let view = FakeView {
+            shown: Arc::new(Mutex::new(Some(true))),
+            lookers: Arc::default(),
+            done: done.clone(),
+        };
         Self {
             screen: Some(Fake {
                 ours: ours.map_err(String::from),
                 webkit,
+                view: view.clone(),
                 done: done.clone(),
             }),
+            view,
             done,
             said: Arc::default(),
         }
@@ -151,7 +209,7 @@ impl Trial {
         Arc::new(move |line| said.lock().push(line))
     }
     fn reactor(&mut self) -> Reactor<Fake> {
-        Reactor::new(self.screen.take().unwrap(), self.say())
+        Reactor::new(self.screen.take().unwrap(), self.say(), LOOK)
     }
     fn done(&self) -> Vec<String> {
         std::mem::take(&mut *self.done.lock())
@@ -170,6 +228,9 @@ impl Trial {
     }
 }
 
+/// How often a view out of sight is looked at, here.
+const LOOK: Duration = Duration::from_millis(50);
+
 const RESTARTED: [&str; 3] = ["end 4242", "redraw", "told"];
 
 #[test]
@@ -184,7 +245,7 @@ fn a_report_that_names_webkits_graphics_process_restarts_ours_and_draws_once() {
         assert!(said.contains("com.apple.WebKit.GPU"), "{said}");
         assert!(said.contains("Intel UHD Graphics 630"), "{said}");
         assert!(said.contains("restarted (4242, now 4243)"), "{said}");
-        assert!(said.contains("drawn again (2 views)"), "{said}");
+        assert!(said.contains("drawn again (1 views)"), "{said}");
     }
 }
 
@@ -201,6 +262,56 @@ fn a_report_on_another_process_only_draws_again() {
         t.reactor().react(Ask::Report(r.clone()), Instant::now());
         assert_eq!(t.done(), ["redraw"], "{r:?}");
     }
+}
+
+/// The threads that look at the view while it is out of sight, the reactor's (this one) aside.
+fn waits(t: &Trial) -> usize {
+    t.view.lookers.lock().clear();
+    std::thread::sleep(LOOK * 10);
+    let looked = t.view.lookers.lock().clone();
+    looked
+        .into_iter()
+        .collect::<std::collections::HashSet<_>>()
+        .len()
+}
+
+#[test]
+fn sixteen_hangs_out_of_sight_make_one_wait_and_one_drawing_when_the_view_shows() {
+    let mut t = Trial::new(Ok(4242), true);
+    let mut reactor = t.reactor();
+    *t.view.shown.lock() = Some(false);
+    for _ in 0..16 {
+        reactor.react(Ask::Report(Report::default()), Instant::now());
+    }
+    assert_eq!(waits(&t), 1);
+    assert_eq!(t.done(), [""; 0], "nothing is drawn out of sight");
+    let said = t.said();
+    assert_eq!(said.matches("process unknown").count(), 16, "{said}");
+    assert_eq!(said.matches("once it shows").count(), 1, "{said}");
+    *t.view.shown.lock() = Some(true);
+    assert_eq!(t.wait(1), ["redraw"]);
+    assert_eq!(waits(&t), 0);
+    // Out of sight again: waited for again.
+    *t.view.shown.lock() = Some(false);
+    reactor.react(Ask::ByHand, Instant::now());
+    assert_eq!(waits(&t), 1);
+}
+
+#[test]
+fn a_view_closed_while_it_is_waited_for_ends_the_wait() {
+    let mut t = Trial::new(Ok(4242), true);
+    let mut reactor = t.reactor();
+    *t.view.shown.lock() = Some(false);
+    reactor.react(Ask::Report(Report::default()), Instant::now());
+    assert_eq!(waits(&t), 1);
+    *t.view.shown.lock() = None;
+    std::thread::sleep(LOOK * 10);
+    assert_eq!(waits(&t), 0);
+    assert_eq!(t.done(), [""; 0]);
+    // Another of the same name is drawn, or waited for, as any.
+    *t.view.shown.lock() = Some(false);
+    reactor.react(Ask::Report(Report::default()), Instant::now());
+    assert_eq!(waits(&t), 1);
 }
 
 #[test]

@@ -3,15 +3,16 @@
 //! seen with empty parts on an Intel Mac that had such reports (that the hang is what emptied it is not proven). So the
 //! reports are followed, and at each new one:
 //!
-//! - every view of the app is drawn again whole ([`Screen::redraw`]);
+//! - every view of the app is drawn again whole ([`View::draw`]), one out of sight once it shows;
 //! - before that, when the report names WebKit's graphics process, Escouade's own is ended, and WebKit starts another:
 //!   on that Mac, starting the app again, hence another such process, is what brought the window back.
 //!
 //! « Redessiner la fenêtre » (the View menu, the palette) does both by hand.
 //!
-//! **Whose process the report names.** The header of a report may carry no pid (seen on Intel cards): WebKit's process
-//! is then taken for ours, though it may be Safari's. One restart too many costs little, and there is one a minute at
-//! most ([`RESTART_EVERY`]): WebKit ends the pages' processes too when its graphics process ends more than twice in 30 s.
+//! **Whose process the report names.** The header of a report carries no pid on Intel cards, and most of those of that
+//! Mac name no process at all: the views are then only drawn again. When it names WebKit's without a pid, that is taken
+//! for ours, though it may be Safari's. One restart too many costs little, and there is one a minute at most
+//! ([`RESTART_EVERY`]): WebKit ends the pages' processes too when its graphics process ends more than twice in 30 s.
 //! The signal only ever goes to the pid WebKit gives for this app, checked just before to run WebKit's graphics program.
 //!
 //! This file holds the rules, tested on every system; `mac` holds what only macOS does. Kept apart from the rest of
@@ -47,6 +48,9 @@ const HEAD: u64 = 64 * 1024;
 
 /// The longest name kept of a report, for the log.
 const NAME: usize = 64;
+
+/// How often a view out of sight is looked at, to be drawn again once it shows: rarely, that may last a night.
+const LOOK: Duration = Duration::from_secs(2);
 
 /// Writes a line in the log.
 pub type Say = Arc<dyn Fn(String) + Send + Sync>;
@@ -124,8 +128,19 @@ fn names_ours(report: &Report, ours: i32) -> bool {
     report.process.as_deref() == Some(WEBKIT_GPU) && report.pid.is_none_or(|pid| pid == ours)
 }
 
+/// A view of the app (`mac::MacView`; the tests' own).
+pub trait View: Send + 'static {
+    /// Its name: one view has one at a time.
+    fn label(&self) -> String;
+    /// Whether it is on screen, neither hidden nor covered; none once it is closed.
+    fn shown(&self) -> Option<bool>;
+    /// Draws it again whole. Out of sight, WebKit would draw nothing.
+    fn draw(&self) -> Result<(), String>;
+}
+
 /// The windows and WebKit, as the rules see them (`mac::MacScreen`; the tests' own).
 pub trait Screen: Send + 'static {
+    type View: View;
     /// The pid of this app's graphics process, or why it is not known.
     fn gpu_pid(&self) -> Result<i32, String>;
     /// Whether `pid` runs WebKit's graphics program.
@@ -134,8 +149,8 @@ pub trait Screen: Send + 'static {
     fn end(&self, pid: i32) -> Result<(), String>;
     /// Waits a little for the process that takes the place of `old`.
     fn replaced(&self, old: i32) -> Option<i32>;
-    /// Has every view of the app drawn again whole; how many.
-    fn redraw(&self) -> Result<usize, String>;
+    /// Every view of the app.
+    fn views(&self) -> Vec<Self::View>;
     /// Tells the app's pages that the graphics process was restarted.
     fn restarted(&self);
 }
@@ -149,17 +164,94 @@ pub enum Ask {
     ByHand,
 }
 
+/// The views drawn again, each at once or when it shows. The hangs come in bursts (16 in half an hour, at night, seen on
+/// the Mac of ESC-984): a view out of sight has one wait at most, and is drawn once when it comes back.
+struct Redraws {
+    say: Say,
+    look: Duration,
+    /// The labels of the views waited for.
+    waited: Arc<Mutex<HashSet<String>>>,
+}
+
+impl Redraws {
+    fn redraw<V: View>(&self, views: Vec<V>) {
+        let (mut drawn, mut later) = (0, 0);
+        let mut failed = views.is_empty().then(|| "no window".to_string());
+        for view in views {
+            match view.shown() {
+                None => {}
+                Some(true) => {
+                    // Its wait, if one still sleeps, has nothing left to draw.
+                    self.waited.lock().remove(&view.label());
+                    match view.draw() {
+                        Ok(()) => drawn += 1,
+                        Err(e) => failed = Some(e),
+                    }
+                }
+                Some(false) => {
+                    if self.waited.lock().insert(view.label()) {
+                        later += 1;
+                        self.wait(view);
+                    }
+                }
+            }
+        }
+        if drawn > 0 {
+            (self.say)(format!("window drawn again ({drawn} views)"));
+        }
+        if later > 0 {
+            (self.say)(format!(
+                "window out of sight, drawn again once it shows ({later} views)"
+            ));
+        }
+        if let Some(e) = failed {
+            (self.say)(format!("window not drawn again: {e}"));
+        }
+    }
+
+    /// Draws `view` once it shows, on a thread of its own; closed meanwhile, it ends the wait.
+    fn wait<V: View>(&self, view: V) {
+        let (say, look, waited) = (self.say.clone(), self.look, self.waited.clone());
+        std::thread::spawn(move || {
+            let label = view.label();
+            loop {
+                std::thread::sleep(look);
+                match view.shown() {
+                    Some(false) if waited.lock().contains(&label) => {}
+                    shown => {
+                        let mine = waited.lock().remove(&label);
+                        if mine && shown == Some(true) {
+                            say(match view.draw() {
+                                Ok(()) => "window back in sight, drawn again".into(),
+                                Err(e) => format!("window not drawn again: {e}"),
+                            });
+                        }
+                        return;
+                    }
+                }
+            }
+        });
+    }
+}
+
 /// Does what each hang, and each request, calls for. One for the app, on its own thread: one gesture at a time.
 pub struct Reactor<S> {
     screen: S,
     say: Say,
+    redraws: Redraws,
     last: Option<Instant>,
 }
 
 impl<S: Screen> Reactor<S> {
-    pub fn new(screen: S, say: Say) -> Self {
+    /// `look`: how often a view out of sight is looked at.
+    pub fn new(screen: S, say: Say, look: Duration) -> Self {
         Self {
             screen,
+            redraws: Redraws {
+                say: say.clone(),
+                look,
+                waited: Arc::default(),
+            },
             say,
             last: None,
         }
@@ -183,10 +275,7 @@ impl<S: Screen> Reactor<S> {
                 r.process.as_deref() == Some(WEBKIT_GPU) && self.restart(Some(r), now)
             }
         };
-        (self.say)(match self.screen.redraw() {
-            Ok(n) => format!("window drawn again ({n} views)"),
-            Err(e) => format!("window not drawn again: {e}"),
-        });
+        self.redraws.redraw(self.screen.views());
         if restarted {
             self.screen.restarted();
         }
@@ -394,7 +483,7 @@ impl GpuRestart {
 /// Follows the reports of `source` and reacts to them on `screen`, on two threads of its own.
 pub fn start<S: Screen>(source: Source, screen: S, say: Say) -> GpuRestart {
     let (asks, asked) = channel();
-    let mut reactor = Reactor::new(screen, say.clone());
+    let mut reactor = Reactor::new(screen, say.clone(), LOOK);
     std::thread::spawn(move || {
         while let Ok(ask) = asked.recv() {
             reactor.react(ask, Instant::now());

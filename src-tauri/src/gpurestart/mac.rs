@@ -1,6 +1,6 @@
 //! The native side of `gpurestart`, on a Mac: WebKit's graphics process, its end, and the views drawn again.
 
-use super::{Screen, Source, WEBKIT_GPU};
+use super::{Screen, Source, View, WEBKIT_GPU};
 use objc2::runtime::AnyObject;
 use objc2::{msg_send, sel};
 use std::path::Path;
@@ -55,6 +55,8 @@ fn on<R: Runtime, T: Send + 'static>(
 }
 
 impl<R: Runtime> Screen for MacScreen<R> {
+    type View = MacView<R>;
+
     fn gpu_pid(&self) -> Result<i32, String> {
         // Private (WebKit's, since macOS 13), so asked for before it is called: an unknown selector ends the app. One
         // graphics process serves every view of an app: any of them tells it.
@@ -98,24 +100,8 @@ impl<R: Runtime> Screen for MacScreen<R> {
         None
     }
 
-    fn redraw(&self) -> Result<usize, String> {
-        let mut drawn = 0;
-        let mut why = "no window".to_string();
-        for view in self.0.webviews().into_values() {
-            match other_scale(&view) {
-                Ok(()) => {
-                    drawn += 1;
-                    // On a thread of its own: a hidden window may stay so for long.
-                    std::thread::spawn(move || own_scale(&view));
-                }
-                Err(e) => why = e,
-            }
-        }
-        if drawn > 0 {
-            Ok(drawn)
-        } else {
-            Err(why)
-        }
+    fn views(&self) -> Vec<MacView<R>> {
+        self.0.webviews().into_values().map(MacView).collect()
     }
 
     fn restarted(&self) {
@@ -125,10 +111,32 @@ impl<R: Runtime> Screen for MacScreen<R> {
     }
 }
 
-/// Has `view` drawn a hair larger (one thousandth), until `own_scale`. WebKit keeps the tiles it drew and only draws
-/// again what the page changes: asking the view, or the page, to display puts the same tiles back. Another scale makes
-/// every tile of every layer wrong at once, so all are drawn again, with neither the page loaded again nor its layout
-/// changed. The scale that WebKit is told is private: asked for before it is called.
+/// A webview of the app.
+pub struct MacView<R: Runtime>(Webview<R>);
+
+impl<R: Runtime> View for MacView<R> {
+    fn label(&self) -> String {
+        self.0.label().into()
+    }
+
+    fn shown(&self) -> Option<bool> {
+        self.0.app_handle().get_webview(self.0.label())?;
+        // A window's thread too busy to say: later.
+        Some(on(&self.0, seen).unwrap_or(false))
+    }
+
+    /// WebKit keeps the tiles it drew and only draws again what the page changes: asking the view, or the page, to
+    /// display puts the same tiles back. Another scale (a thousandth more) makes every tile of every layer wrong at
+    /// once, so all are drawn again, with neither the page loaded again nor its layout changed. The scale of the screen
+    /// comes back once the page was drawn at the other: at once, WebKit would see no change.
+    fn draw(&self) -> Result<(), String> {
+        other_scale(&self.0)?;
+        std::thread::sleep(DRAWN);
+        own_scale(&self.0)
+    }
+}
+
+/// Has `view` drawn a hair larger. The scale that WebKit is told is private: asked for before it is called.
 fn other_scale<R: Runtime>(view: &Webview<R>) -> Result<(), String> {
     let done = on(view, |view| {
         // SAFETY: a WKWebView is an NSView; its window may be nil, and the selector takes a CGFloat.
@@ -151,28 +159,12 @@ fn other_scale<R: Runtime>(view: &Webview<R>) -> Result<(), String> {
     }
 }
 
-/// Gives `view` the scale of its screen back, once it was drawn at the other: at once, WebKit would see no change. A
-/// window that is hidden or covered is not drawn: it is waited for.
-fn own_scale<R: Runtime>(view: &Webview<R>) {
-    let mut told = false;
-    // Closed meanwhile, or too busy to say: the scale is given back all the same.
-    while let Ok(false) = on(view, seen) {
-        if !told {
-            log::warn!("a window out of sight is drawn again once it shows");
-            told = true;
-        }
-        std::thread::sleep(Duration::from_millis(500));
-    }
-    std::thread::sleep(DRAWN);
-    let back = view.with_webview(|platform| {
+/// Gives `view` the scale of its screen back.
+fn own_scale<R: Runtime>(view: &Webview<R>) -> Result<(), String> {
+    on(view, |view| {
         // SAFETY: as in `other_scale`, which found the selector; 0 is « none ».
-        if let Some(view) = unsafe { (platform.inner() as *const AnyObject).as_ref() } {
-            let _: () = unsafe { msg_send![view, _setOverrideDeviceScaleFactor: 0.0_f64] };
-        }
-    });
-    if let Err(e) = back {
-        log::warn!("a view keeps a scale of its own: {e}");
-    }
+        let _: () = unsafe { msg_send![view, _setOverrideDeviceScaleFactor: 0.0_f64] };
+    })
 }
 
 /// Whether the window of `view` is on screen (`NSWindowOcclusionStateVisible`).
