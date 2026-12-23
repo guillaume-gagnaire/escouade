@@ -188,12 +188,12 @@ impl Redraws {
                         Err(e) => failed = Some(e),
                     }
                 }
-                Some(false) => {
-                    if self.waited.lock().insert(view.label()) {
-                        later += 1;
-                        self.wait(view);
-                    }
+                Some(false) if self.waited.lock().insert(view.label()) => {
+                    later += 1;
+                    self.wait(view);
                 }
+                // Waited for already.
+                Some(false) => {}
             }
         }
         if drawn > 0 {

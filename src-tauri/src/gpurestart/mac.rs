@@ -1,10 +1,11 @@
 //! The native side of `gpurestart`, on a Mac: WebKit's graphics process, its end, and the views drawn again.
 
 use super::{Screen, Source, View, WEBKIT_GPU};
+use block2::RcBlock;
 use objc2::runtime::AnyObject;
 use objc2::{msg_send, sel};
 use std::path::Path;
-use std::sync::mpsc::channel;
+use std::sync::mpsc::{channel, Receiver};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager, Runtime, Webview};
@@ -32,8 +33,12 @@ pub fn install<R: Runtime>(app: &AppHandle<R>) {
     });
 }
 
-/// How long a view keeps the other scale: enough for WebKit to draw a page once at it.
-const DRAWN: Duration = Duration::from_millis(150);
+/// The scale a view is drawn at for a moment, beside its own. On a Mac of the CI, a thousandth more was enough to have
+/// every tile drawn again: ten times that is kept, and still nothing moves in the page.
+const OTHER: f64 = 1.01;
+
+/// How long a view keeps the other scale, with a WebKit that does not tell when it is drawn.
+const DRAWN: Duration = Duration::from_secs(1);
 
 pub struct MacScreen<R: Runtime>(pub AppHandle<R>);
 
@@ -125,38 +130,53 @@ impl<R: Runtime> View for MacView<R> {
         Some(on(&self.0, seen).unwrap_or(false))
     }
 
-    /// WebKit keeps the tiles it drew and only draws again what the page changes: asking the view, or the page, to
-    /// display puts the same tiles back. Another scale (a thousandth more) makes every tile of every layer wrong at
-    /// once, so all are drawn again, with neither the page loaded again nor its layout changed. The scale of the screen
-    /// comes back once the page was drawn at the other: at once, WebKit would see no change.
+    /// WebKit keeps the tiles it drew and only draws again what the page changes: asking the view to display, or hiding
+    /// it, puts few of them back or none. Another scale makes every tile of every layer wrong at once: all are drawn
+    /// again, with neither the page loaded again nor its layout changed. The scale of the screen comes back once WebKit
+    /// says the page was drawn at the other: before that, it would see no change (a fixed 150 ms was too short for a
+    /// page at work).
     fn draw(&self) -> Result<(), String> {
-        other_scale(&self.0)?;
-        std::thread::sleep(DRAWN);
+        let drawn = other_scale(&self.0)?;
+        // Not told in time (a page that does not answer): the scale is given back all the same.
+        let _ = drawn.recv_timeout(PATIENCE);
         own_scale(&self.0)
     }
 }
 
-/// Has `view` drawn a hair larger. The scale that WebKit is told is private: asked for before it is called.
-fn other_scale<R: Runtime>(view: &Webview<R>) -> Result<(), String> {
-    let done = on(view, |view| {
-        // SAFETY: a WKWebView is an NSView; its window may be nil, and the selector takes a CGFloat.
+/// Has `view` drawn a hair larger; what is given hears it once it is. What WebKit is asked is private (its scale, and
+/// to tell when the page is next drawn): asked for before it is called.
+fn other_scale<R: Runtime>(view: &Webview<R>) -> Result<Receiver<()>, String> {
+    let (tx, drawn) = channel();
+    let told = on(view, move |view| {
+        // SAFETY: a WKWebView is an NSView; its window may be nil; the first selector takes a CGFloat, the second a
+        // block without arguments, which it copies.
         unsafe {
             if !msg_send![view, respondsToSelector: sel!(_setOverrideDeviceScaleFactor:)] {
-                return false;
+                return None;
             }
             let window: *const AnyObject = msg_send![view, window];
             let scale: f64 = match window.as_ref() {
                 Some(window) => msg_send![window, backingScaleFactor],
                 None => 1.0,
             };
-            let _: () = msg_send![view, _setOverrideDeviceScaleFactor: scale * 1.001];
-            true
+            let _: () = msg_send![view, _setOverrideDeviceScaleFactor: scale * OTHER];
+            let tells: bool =
+                msg_send![view, respondsToSelector: sel!(_doAfterNextPresentationUpdate:)];
+            if tells {
+                let told = RcBlock::new(move || {
+                    let _ = tx.send(());
+                });
+                let _: () = msg_send![view, _doAfterNextPresentationUpdate: &*told];
+            }
+            Some(tells)
         }
     })?;
-    match done {
-        true => Ok(()),
-        false => Err("this WebKit does not let its scale be set".into()),
+    match told {
+        Some(true) => {}
+        Some(false) => std::thread::sleep(DRAWN),
+        None => return Err("this WebKit does not let its scale be set".into()),
     }
+    Ok(drawn)
 }
 
 /// Gives `view` the scale of its screen back.
