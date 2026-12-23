@@ -170,6 +170,12 @@ mod gitfail_tests;
 mod glance;
 #[cfg(test)]
 mod glance_tests;
+// macOS alone reacts to it; its rules are built and tested everywhere.
+#[cfg(feature = "desktop")]
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+mod gpurestart;
+#[cfg(test)]
+mod gpurestart_tests;
 #[cfg(test)]
 mod grok_tui_tests;
 mod handover;
@@ -879,6 +885,8 @@ pub fn run() {
         .plugin(tauri_plugin_updater::Builder::new().build());
     #[cfg(target_os = "macos")]
     let builder = builder.plugin(tauri_plugin_notification::init());
+    #[cfg(target_os = "macos")]
+    let builder = builder.on_web_content_process_terminate(pagecrash::web_content_ended);
     // Restarted by itself behind another app, it does not take the focus from it.
     #[cfg(target_os = "macos")]
     let builder = builder.activate_ignoring_other_apps(window == updates::Window::Front);
@@ -1002,6 +1010,9 @@ pub fn run() {
             {
                 log::error!("app menu not set: {e}");
             }
+            // After a hang of the graphics card, the window is drawn again whole (ESC-984).
+            #[cfg(target_os = "macos")]
+            gpurestart::mac::install(app.handle());
             // The Overseer's global shortcut (ESC-468): the system's, through its plugin; recorded in a sandbox (the
             // end-to-end tests press it by `overseer_hotkey_press`); none where an app has none (Wayland), as the
             // settings say. A plugin that cannot start leaves the app without it, nothing else.

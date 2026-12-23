@@ -14,6 +14,9 @@ pub const TRAY_ID: &str = "main";
 /// is by `relabel`.
 pub const APP_MENU_ID: &str = "escouade-app-menu";
 
+/// The id of « Redessiner la fenêtre » (`gpurestart`), in the View menu of the app menu.
+pub const REDRAW_ID: &str = "redraw-window";
+
 /// The entries of the tray icon's menu.
 #[derive(Debug, PartialEq, Eq)]
 pub struct TrayLabels {
@@ -74,6 +77,7 @@ pub struct AppMenuLabels {
     pub paste: String,
     pub select_all: String,
     pub view: String,
+    pub redraw: String,
     pub fullscreen: String,
     pub window: String,
     pub minimize: String,
@@ -98,6 +102,7 @@ pub fn app_menu_labels(lang: Lang) -> AppMenuLabels {
         paste: tr_in!(lang, "Coller", "Paste"),
         select_all: tr_in!(lang, "Tout sélectionner", "Select All"),
         view: tr_in!(lang, "Présentation", "View"),
+        redraw: tr_in!(lang, "Redessiner la fenêtre", "Redraw Window"),
         // macOS writes it again as it toggles (« Quitter le mode plein écran »).
         fullscreen: tr_in!(lang, "Passer en mode plein écran", "Enter Full Screen"),
         window: tr_in!(lang, "Fenêtre", "Window"),
@@ -110,7 +115,8 @@ pub fn app_menu_labels(lang: Lang) -> AppMenuLabels {
 
 /// macOS's app menu, set at startup in place of Tauri's default (written in English), with the
 /// same menus: the app's, Edit (without it, the WebView's fields would neither copy nor paste),
-/// View, Window and Help. Its entries are macOS's own (`PredefinedMenuItem`): « Quitter Escouade »
+/// View, Window and Help. Its entries are macOS's own (`PredefinedMenuItem`), but « Redessiner la
+/// fenêtre » (ESC-984: in the native menu, it is there when the window is blank): « Quitter Escouade »
 /// ends the app as Cmd+Q does, through `RunEvent::Exit` (see `run`). No File menu: Window's
 /// « Fermer » keeps Cmd+W. Only macOS sets it; it builds everywhere.
 ///
@@ -177,10 +183,11 @@ pub fn app_menu<R: Runtime>(app: &AppHandle<R>, lang: Lang) -> tauri::Result<Men
         app,
         &l.view,
         true,
-        &[&PredefinedMenuItem::fullscreen(
-            app,
-            Some(l.fullscreen.as_str()),
-        )?],
+        &[
+            &MenuItem::with_id(app, REDRAW_ID, &l.redraw, true, None::<&str>)?,
+            &PredefinedMenuItem::separator(app)?,
+            &PredefinedMenuItem::fullscreen(app, Some(l.fullscreen.as_str()))?,
+        ],
     )?;
     // Its id makes it macOS's Help menu, which holds the search through the menus.
     let help = Submenu::with_id_and_items(app, HELP_SUBMENU_ID, &l.help, true, &[])?;
@@ -279,6 +286,7 @@ mod tests {
                 l.paste,
                 l.select_all,
                 l.view,
+                l.redraw,
                 l.fullscreen,
                 l.window,
                 l.minimize,
@@ -304,6 +312,7 @@ mod tests {
                 "Coller",
                 "Tout sélectionner",
                 "Présentation",
+                "Redessiner la fenêtre",
                 "Passer en mode plein écran",
                 "Fenêtre",
                 "Placer dans le Dock",
@@ -329,6 +338,7 @@ mod tests {
                 "Paste",
                 "Select All",
                 "View",
+                "Redraw Window",
                 "Enter Full Screen",
                 "Window",
                 "Minimize",
@@ -392,7 +402,10 @@ mod tests {
                         "Tout sélectionner",
                     ]
                 ),
-                texts("Présentation", &["Passer en mode plein écran"]),
+                texts(
+                    "Présentation",
+                    &["Redessiner la fenêtre", "", "Passer en mode plein écran"]
+                ),
                 texts(
                     "Fenêtre",
                     &["Placer dans le Dock", "Réduire/Agrandir", "", "Fermer"]
@@ -401,6 +414,10 @@ mod tests {
                 texts("Aide", &[]),
             ]
         );
+        // The entry its handler reads by id.
+        let items = menu.items().unwrap();
+        let view = items[2].as_submenu().unwrap().items().unwrap();
+        assert_eq!(view[0].id().as_ref(), REDRAW_ID);
         // macOS's Window menu, which lists the windows open, and its Help menu.
         let ids: Vec<String> = menu
             .items()
@@ -437,16 +454,19 @@ mod tests {
         assert_eq!(app.menu().unwrap().id(), &id);
     }
 
-    /// Each submenu of `menu`, with the texts of its entries: macOS's own, a separator reading as
-    /// an empty one.
+    /// Each submenu of `menu`, with the texts of its entries: macOS's own (a separator reading as
+    /// an empty one) and the app's.
     #[cfg(not(target_os = "macos"))]
     fn submenus(menu: &Menu<tauri::test::MockRuntime>) -> Vec<(String, Vec<String>)> {
-        let entry = |item: &tauri::menu::MenuItemKind<tauri::test::MockRuntime>| {
-            item.as_predefined_menuitem()
-                .expect("an entry of macOS's own")
-                .text()
-                .unwrap()
-        };
+        let entry =
+            |item: &tauri::menu::MenuItemKind<tauri::test::MockRuntime>| match item.as_menuitem() {
+                Some(own) => own.text().unwrap(),
+                None => item
+                    .as_predefined_menuitem()
+                    .expect("an entry of macOS's own")
+                    .text()
+                    .unwrap(),
+            };
         menu.items()
             .unwrap()
             .iter()

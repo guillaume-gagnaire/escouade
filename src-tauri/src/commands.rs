@@ -4644,6 +4644,16 @@ pub fn quit_app(app: tauri::AppHandle) {
     crate::updates::quit(&app);
 }
 
+/// « Redessiner la fenêtre », from the palette (`gpurestart`): macOS alone has it, elsewhere nothing is done.
+#[cfg(feature = "desktop")]
+#[tauri::command]
+pub fn redraw_window(app: tauri::AppHandle) {
+    use tauri::Manager;
+    if let Some(gpu) = app.try_state::<crate::gpurestart::GpuRestart>() {
+        gpu.by_hand();
+    }
+}
+
 /// How many files the editor holds unsaved: "Quitter" asks the window first when there are some.
 #[tauri::command]
 pub fn set_unsaved(core: CoreState, count: usize) {

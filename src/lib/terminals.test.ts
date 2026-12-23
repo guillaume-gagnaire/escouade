@@ -1893,6 +1893,57 @@ describe('what a terminal tells the log', () => {
       expect(reports(b).at(-1)).toEqual({ id: 't1', kind: 'renderer', renderer: 'dom', detail: 'WebGL context lost' });
     });
 
+    // WebKit's graphics process restarted (ESC-984, macOS): the contexts it held are lost, before or after it is told.
+    it('draws by WebGL again after the graphics process restarted, its content kept, whichever comes first', async () => {
+      const b = backend();
+      const { openTerminal, getXTerm, regainWebgl } = await load();
+      await openTerminal('p1', 'pwsh', 'pwsh-1');
+      const term = getXTerm('t1')!.term;
+      const kinds = () => reports(b).map((r) => r.renderer);
+      gl.losses[0]();
+      expect(getXTerm('t1')!.renderer.renderer).toBe('dom');
+      regainWebgl();
+      expect(getXTerm('t1')!.renderer).toEqual({ renderer: 'webgl', detail: GPU });
+      expect(gl.losses).toHaveLength(2);
+      // The next restart, told before xterm.js gives up on the context (3 s).
+      clock.t += 60_000;
+      regainWebgl();
+      expect(gl.losses).toHaveLength(2);
+      clock.t += 3_000;
+      gl.losses[1]();
+      expect(getXTerm('t1')!.renderer.renderer).toBe('webgl');
+      expect(gl.losses).toHaveLength(3);
+      expect(getXTerm('t1')!.term).toBe(term);
+      expect(terms).toHaveLength(1);
+      await waitFor(() => expect(kinds().at(-1)).toBe('webgl'));
+    });
+
+    it('takes WebGL back once a restart: a context lost again, or long after, leaves the DOM renderer', async () => {
+      backend();
+      const { openTerminal, getXTerm, regainWebgl } = await load();
+      await openTerminal('p1', 'pwsh', 'pwsh-1');
+      regainWebgl();
+      gl.losses[0]();
+      gl.losses[1]();
+      expect(getXTerm('t1')!.renderer.renderer).toBe('dom');
+      expect(gl.losses).toHaveLength(2);
+      regainWebgl();
+      expect(getXTerm('t1')!.renderer.renderer).toBe('webgl');
+      clock.t += 60_000;
+      gl.losses[2]();
+      expect(getXTerm('t1')!.renderer.renderer).toBe('dom');
+    });
+
+    it('leaves the DOM renderer to a terminal WebGL never loaded in', async () => {
+      gl.fail = 'WebGL2 not supported null';
+      backend();
+      const { openTerminal, getXTerm, regainWebgl } = await load();
+      await openTerminal('p1', 'pwsh', 'pwsh-1');
+      gl.fail = null;
+      regainWebgl();
+      expect(getXTerm('t1')!.renderer.renderer).toBe('dom');
+    });
+
     it('tells a context lost before the terminal had its id once it has', async () => {
       let opened!: (i: typeof info) => void;
       const b = backend(() => new Promise((r) => (opened = r)));

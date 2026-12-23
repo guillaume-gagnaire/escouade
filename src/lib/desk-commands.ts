@@ -76,6 +76,7 @@ export const DESK_COMMANDS: ReadonlySet<string> = new Set([
   'save_image',
   'play_chime',
   'quit_app',
+  'redraw_window',
   'restart_for_restore',
   'set_unsaved',
   'overseer_shortcut_set',

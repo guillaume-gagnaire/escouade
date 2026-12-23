@@ -119,6 +119,8 @@ export default defineZone('conv', {
     spec: 'Spec',
     decisions: 'Decisions',
     groupOf: '{what} of {project}',
+    commands: 'Commands',
+    redrawWindow: 'Redraw Window',
     number: '#{n}',
     docs: { one: '{n} page or decision', other: '{n} pages and decisions' },
     docsCapped: 'the first {n} pages and decisions',

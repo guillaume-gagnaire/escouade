@@ -1150,4 +1150,6 @@ export const api = {
   termKill: (id: string) => invoke<void>('term_kill', { id }),
   playChime: () => invoke<void>('play_chime'),
   quit: () => invoke<void>('quit_app'),
+  /** « Redessiner la fenêtre » (macOS alone, ESC-984). */
+  redrawWindow: () => invoke<void>('redraw_window'),
 };

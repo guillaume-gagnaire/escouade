@@ -10,6 +10,7 @@ additive ESC-951 : leftAt, facultatif, d'un appareil parti de lui-même gardé p
 additive ESC-971 : l'événement deviceLeft, un appareil parti de lui-même dit aux autres postes
 additive ESC-977 : la clé d'installation, setup (optionnel, faux d'office) dans claim et setupMac (optionnel) dans claimChallenge
 additive ESC-981 : set_agent_no_warm, noWarm d'un agent, warmed et warmStopped de son cache, warms d'un harness
+additive ESC-984 : redraw_window, du poste seulement
 command account_add_machine computer served e79224ec433547ee
 command account_create computer served b7dd6b68b1d1d571
 command account_key computer served beadf2a621e906e8
@@ -402,6 +403,7 @@ command receive_probe computer served 7bc50f4555b7fb4d
 command receive_project computer served 7b3f71da61ddb921
 command received_save computer desk
 command received_show computer desk
+command redraw_window computer desk
 command refine_workflows computer served e72cb71c727ee3f3
 command refresh_repos computer served 8489c9fb314914d6
 command refresh_usage computer served 47458047ddbd9503

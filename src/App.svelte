@@ -18,7 +18,7 @@
   import { dictation } from './lib/dictation.svelte';
   import { conversation } from './lib/conversation.svelte';
   import { dictationKey, handleShortcut, holdPrint, inVscode } from './lib/shortcuts';
-  import { setTerminalFontSize } from './lib/terminals';
+  import { regainWebgl, setTerminalFontSize } from './lib/terminals';
   import { watchForUpdates } from './lib/updater';
   import { watchPresence } from './lib/presence';
   import { createWarmer } from './lib/warm';
@@ -142,7 +142,12 @@
     const inTauri = !import.meta.env.ESCOUADE_WEB && '__TAURI_INTERNALS__' in window;
     const stopSpaces = inTauri ? startSpaces() : () => {};
     let unlisten: (() => void) | null = null;
+    let unlistenGpu: (() => void) | null = null;
     if (inTauri) {
+      // WebKit's graphics process restarted (macOS alone says it, ESC-984): the terminals draw by WebGL again.
+      void poste()
+        .listen('gpu-restarted', regainWebgl)
+        .then((u) => (unlistenGpu = u));
       void poste()
         .listen<{ space: string; agentId?: string; projectId?: string }>('space-focus', (p) => {
           void goToSpace(p.space, { agentId: p.agentId ?? undefined, projectId: p.projectId ?? undefined });
@@ -169,6 +174,7 @@
         stopHost();
         stopSpaces();
         unlisten?.();
+        unlistenGpu?.();
       };
     // The page a server serves updates with it (BC-3): nothing to check from the page.
     const stopChecks = inBrowserPage() ? () => {} : watchForUpdates();
@@ -179,6 +185,7 @@
       stopPresence();
       stopSpaces();
       unlisten?.();
+      unlistenGpu?.();
     };
   });
 
