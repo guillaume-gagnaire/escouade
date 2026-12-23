@@ -189,6 +189,13 @@ fn own_scale<R: Runtime>(view: &Webview<R>) -> Result<(), String> {
 
 /// Whether the window of `view` is on screen (`NSWindowOcclusionStateVisible`).
 fn seen(view: &AnyObject) -> bool {
+    // The study alone, on a runner that would never tell the window on screen (it says so when it does).
+    if std::env::var_os("ESCOUADE_STUDY_SEEN").is_some() {
+        return unsafe {
+            let window: *const AnyObject = msg_send![view, window];
+            window.as_ref().is_some_and(|w| msg_send![w, isVisible])
+        };
+    }
     // SAFETY: a WKWebView is an NSView; its window may be nil.
     unsafe {
         let window: *const AnyObject = msg_send![view, window];

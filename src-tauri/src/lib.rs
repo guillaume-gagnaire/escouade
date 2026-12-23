@@ -176,6 +176,9 @@ mod glance_tests;
 mod gpurestart;
 #[cfg(test)]
 mod gpurestart_tests;
+#[cfg(target_os = "macos")]
+#[allow(clippy::all, unused)]
+mod study_984;
 #[cfg(test)]
 mod grok_tui_tests;
 mod handover;
@@ -1013,6 +1016,10 @@ pub fn run() {
             // After a hang of the graphics card, the window is drawn again whole (ESC-984).
             #[cfg(target_os = "macos")]
             gpurestart::mac::install(app.handle());
+            #[cfg(target_os = "macos")]
+            if std::env::var_os("ESCOUADE_STUDY_984").is_some() {
+                study_984::run(app.handle().clone());
+            }
             // The Overseer's global shortcut (ESC-468): the system's, through its plugin; recorded in a sandbox (the
             // end-to-end tests press it by `overseer_hotkey_press`); none where an app has none (Wayland), as the
             // settings say. A plugin that cannot start leaves the app without it, nothing else.

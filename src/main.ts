@@ -50,3 +50,41 @@ mount(App, { target: document.getElementById('app')! });
 
 // The page escouade-server serves (BC-2): its device read, then its server, or its pairing.
 if (served) void startBrowserClient();
+
+// Study of ESC-984, never merged: what the driver (src-tauri/src/study_984.rs) asks of the page.
+import { api } from './lib/ipc';
+import { getXTerm } from './lib/terminals';
+import { newTerminal } from './lib/term-actions';
+const study = {
+  app,
+  frames: 0,
+  done: null as string | null,
+  async open() {
+    const p = await api.createProject({ path: '/tmp/study-project', name: 'study', color: '#ff7800', worktreePerAgent: false, firstAgent: null, restore: false });
+    if (!app.projects.some((x) => x.id === p.id)) app.projects.push(p);
+    app.modal = null;
+    app.ui.activeProject = p.id;
+    await newTerminal(p.id);
+  },
+  x: () => getXTerm(app.terminals.at(-1)?.id ?? ''),
+  text: () => {
+    const b = study.x()?.term.buffer.active;
+    return b ? Array.from({ length: b.length }, (_, i) => b.getLine(i)?.translateToString(true) ?? '').join('\n') : '';
+  },
+  resizes: 0,
+  layout: () =>
+    [innerWidth, innerHeight, study.x()?.term.cols, study.x()?.term.rows].join(' ') +
+    [...document.querySelectorAll('header,main,aside,nav,section,button,.xterm')].map((e) => { const b = e.getBoundingClientRect(); return [b.x, b.y, b.width, b.height].map((n) => n.toFixed(1)).join(','); }).join(';'),
+  // Whether a canvas of the terminal lost its context (getContext gives the one it has).
+  lost: () => [...(study.x()?.host.querySelectorAll('canvas') ?? [])].some((c) => c.getContext('webgl2')?.isContextLost() ?? false),
+  renderer: () => study.x()?.renderer.renderer ?? 'none',
+  type: (s: string) => study.x()?.term.input(s, true),
+};
+(window as unknown as { __study: typeof study }).__study = study;
+const tick = () => {
+  study.frames++;
+  requestAnimationFrame(tick);
+};
+requestAnimationFrame(tick);
+
+addEventListener('resize', () => study.resizes++);

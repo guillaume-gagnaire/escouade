@@ -1,0 +1,54 @@
+name: Study ESC-984 (macOS, GPU process)
+on:
+  push:
+    branches: [study/esc-984]
+permissions:
+  contents: read
+jobs:
+  # One runner, one part after the other: what redraws a view, the real app driven from inside, Clippy and the tests.
+  study:
+    runs-on: macos-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+      - working-directory: src-tauri
+        run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: src-tauri
+          shared-key: macos
+          save-if: false
+      - run: npm ci
+      - name: Build the app
+        env:
+          CARGO_PROFILE_DEV_DEBUG: 0
+        run: npx tauri build --debug --no-bundle
+      - name: Drive the app
+        working-directory: src-tauri
+        run: |
+          mkdir -p /tmp/study-data /tmp/study-project
+          ls -ld /Library/Logs/DiagnosticReports; id -Gn
+          caffeinate -d -u -t 3000 &
+          ESCOUADE_DATA_DIR=/tmp/study-data ESCOUADE_STUDY_984=1 ./target/debug/escouade 2>&1 | tee ../out/app.txt
+          exit ${PIPESTATUS[0]}
+        shell: bash
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: shots
+          path: out
+          retention-days: 14
+      - name: Tests
+        if: always()
+        working-directory: src-tauri
+        env:
+          CARGO_PROFILE_DEV_DEBUG: 0
+        run: cargo test --lib -- gpurestart menus pagecrash
+      - name: Clippy
+        if: always()
+        working-directory: src-tauri
+        run: cargo clippy -p escouade --all-targets -- -D warnings
