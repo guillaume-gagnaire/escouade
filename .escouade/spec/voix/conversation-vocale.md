@@ -55,16 +55,17 @@ Pendant la lecture, ce qu'entend le micro n'est jamais transcrit : il sert seule
 - Piper est dans l'app : ni programme à part, ni Python. eSpeak NG (GPL-3.0-or-later) change le texte en phonèmes, coupé en phrases et en propositions comme le fait Piper ; ses données du français et de l'anglais sont dans l'app, écrites une fois dans `~/.escouade/voice/espeak-ng-data`. Le modèle de la voix tourne dans ONNX Runtime. Le son sort par la sortie par défaut du système.
 - Mac Intel et Linux : l'app livre la bibliothèque ONNX Runtime 1.23.2 de Microsoft (dans l'app universelle de macOS ; dans `/usr/lib/escouade` du .deb et de l'AppImage, qui visent Ubuntu 22.04) et la charge au premier usage. Introuvable : la conversation dit qu'elle n'est pas disponible.
 - **Préchargement** : dès que le micro s'ouvre, la voix est chargée en arrière-plan (avec ONNX Runtime et la voix d'eSpeak NG), comme le modèle de Whisper : la première phrase lue ne l'attend pas. Une seule voix est chargée à la fois, jamais deux fois. Quitter la conversation la garde ; effacer la voix la décharge. Un préchargement raté est noté dans `app.log`, et la voix est chargée à la première phrase.
-- **Les voix** : une liste vérifiée, livrée avec l'app et mise à jour aux releases (pas le catalogue de PiperHub lu en direct) : 35 voix, 6 en français et 29 en anglais. Par défaut : `fr_FR-siwis-medium` et `en_US-ljspeech-medium`.
-- **La règle d'admission**, réappliquée par l'app au chargement de la liste :
+- **Les voix** : l'app ne propose que celles de sa liste (`voices.json`), tenue à la main, livrée avec l'app et mise à jour aux releases. Aucun script ne la remplit depuis un catalogue. 35 voix, 6 en français et 29 en anglais. Par défaut : `fr_FR-siwis-medium` et `en_US-ljspeech-medium`.
+- **La règle d'admission**, vérifiée à la main avant d'ajouter une voix ; l'app en réapplique au chargement ce que la liste permet de vérifier (licences, noms connus) :
   - licence du modèle permissive : MIT, Apache-2.0, BSD, CC0, CC BY et CC BY-SA avec attribution, domaine public ; la famille GPL attend une confirmation ;
   - licence du jeu de données aussi, quand elle est connue : ni NC, ni ND, ni « recherche seulement » ;
-  - aucune voix de personnage, de personne connue ni de marque (noms connus, « univers » de PiperHub autre que `default`, jeu de données tiré d'un jeu ou d'un film) ;
-  - une copie d'une voix officielle est écartée pour l'officielle ;
-  - une voix de la communauté dont on ne sait pas qui parle n'est proposée qu'après vérification (Colin, Librivox AU) ;
-  - la licence lue sur Hugging Face (fiche du modèle, fiche officielle, fiche du jeu de données) prime sur celle de PiperHub.
+  - aucune voix de personnage, de personne connue ni de marque (ni jeu de données tiré d'un jeu ou d'un film) ;
+  - pas de copie d'une voix officielle : l'officielle est proposée ;
+  - une voix de la communauté n'est proposée que quand on sait qui parle (Colin, Librivox AU) ;
+  - les licences sont celles de Hugging Face (fiche du modèle, fiche officielle, fiche du jeu de données).
   - Écartées entre autres : Tom (jeu de données AGPL), Ryan, HFC, Semaine, L2-ARCTIC (NC), Lessac (licence Blizzard), Mei (GPL), Miro (NC-ND), toutes les voix de personnages (GLaDOS, Wheatley, Valorant, Death, HAL 9000…).
-  - Les voix Fortune (français et anglais), que la règle écartait déjà, sont retirées aussi du relevé, à la demande de la personne dont c'est la voix (issue 82, 2026-12-28) ; `scripts/piper-voices.mjs` les laisse hors des relevés suivants (`WITHDRAWN`). Fuze (`fuze-french-fr-multi-high`), que la règle écarte aussi et qui était proposée par exception depuis la 1.8.0 (ESC-114), est retirée le même jour : la règle n'a plus d'exception. Qui l'avait choisie retrouve la voix par défaut.
+  - Les voix Fortune (français et anglais), jamais proposées, ne doivent pas l'être : la personne dont c'est la voix l'a demandé (issue 82, 2026-12-28). Fuze (`fuze-french-fr-multi-high`), que la règle écarte et qui était proposée par exception depuis la 1.8.0 (ESC-114), est retirée le même jour : la règle n'a plus d'exception. Qui l'avait choisie retrouve la voix par défaut.
+- **Ajouter une voix** : vérifier à la main sa licence, celle de son jeu de données et qui parle, écrire son entrée dans `voices.json` (dépôt, commit, fichiers, tailles, SHA-256, licences, crédit) et sa ligne dans `CREDITS.md`, puis lancer `node scripts/piper-voices-check.mjs`, qui vérifie les fichiers sur Hugging Face.
 - **Téléchargement** d'une voix : à la demande, au premier usage (le panneau propose la voix, avec son nom et sa taille) ou depuis Réglages › Voix. Son `.onnx.json` puis son `.onnx` viennent de Hugging Face, par le proxy des réglages, avec la progression ; taille et SHA-256 vérifiées (une somme fausse : rien n'est gardé). Rangée dans `~/.escouade/voice/voices`.
 
 ### La voix en ligne
