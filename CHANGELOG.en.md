@@ -6,6 +6,8 @@ To write an entry: one or two short sentences, for a human reader. What they can
 
 ## [Unreleased]
 
+## [2.3.0-beta.33] — 2026-12-28
+
 - Voices: the Fortune voices are removed from the repository’s survey of voices, at the request of the person whose voice it is. Escouade never offered them.
 - Linux: zbus 5.19.1 fixes the advisory RUSTSEC-2026-0724: an unexpected D-Bus message from another program could cut Escouade’s notifications off.
 
