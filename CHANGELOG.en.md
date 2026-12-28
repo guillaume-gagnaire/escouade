@@ -8,6 +8,7 @@ To write an entry: one or two short sentences, for a human reader. What they can
 
 - On store.escouade.dev, a plugin in Rust compiles again after Debian’s security update of bubblewrap, and its sandbox still has no `/proc`.
 - Voices: the Fortune voices are removed from the repository’s survey of voices, at the request of the person whose voice it is. Escouade never offered them.
+- Linux: zbus 5.19.1 fixes the advisory RUSTSEC-2026-0724: an unexpected D-Bus message from another program could cut Escouade’s notifications off.
 
 ## [2.2.30] — 2026-12-18
 

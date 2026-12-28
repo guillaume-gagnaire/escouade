@@ -36,6 +36,12 @@ ignore = [
     { id = "RUSTSEC-2026-0370", reason = "zvariant is unmaintained (zbus, Linux); no fixed version, no known flaw" },
     { id = "RUSTSEC-2026-0371", reason = "zbus_names is unmaintained (zbus, Linux); no fixed version, no known flaw" },
     { id = "RUSTSEC-2026-0372", reason = "zvariant_derive is unmaintained (zbus, Linux); no fixed version, no known flaw" },
+    # zbus 4.4.0 (2026-12-28): a message whose header has an unknown field makes it stop reading from the bus (no answer any
+    # more; nothing read or written by the sender). zbus 5 is fixed (5.19.1); zbus 4 comes only from keyring 3 (Linux, the
+    # Secret Service, through secret-service 4), a client that opens a connection for each read, write or delete of a secret:
+    # at worst that one call fails, and only from a program already on the user's session bus. The fix is in 5.19.1, which
+    # keyring 3 does not take: it leaves with the move to keyring 4.
+    { id = "RUSTSEC-2026-0724", reason = "zbus 4.4.0 comes only from keyring 3 (Linux, Secret Service), a client with one connection per call: at worst one call fails; zbus 5 is at 5.19.1, fixed; no keyring 3 on zbus 5" },
 ]
 
 [sources]

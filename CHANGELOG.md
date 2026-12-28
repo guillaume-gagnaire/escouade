@@ -8,6 +8,7 @@ Pour écrire une entrée : une ou deux phrases courtes, pour un lecteur humain. 
 
 - Sur store.escouade.dev, un plugin en Rust se compile de nouveau après la mise à jour de sécurité de bubblewrap par Debian, et son bac à sable reste sans `/proc`.
 - Voix : les voix Fortune sont retirées du relevé de voix du dépôt, à la demande de la personne dont c’est la voix. Escouade ne les a jamais proposées.
+- Linux : zbus 5.19.1 corrige l’avis RUSTSEC-2026-0724 : un message D-Bus inattendu d’un autre programme pouvait couper les notifications d’Escouade.
 
 ## [2.2.30] — 2026-12-18
 
