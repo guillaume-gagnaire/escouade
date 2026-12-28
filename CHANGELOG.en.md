@@ -4,7 +4,7 @@ Escouade's visible changes, version by version, in English. The notes of each Gi
 
 To write an entry: one or two short sentences, for a human reader. What they can now see or do, and why it helps; the details (edge cases, settings, file names, tools, ticket numbers) go in the documentation, not here. Each entry of CHANGELOG.md has its English one here, under the same version and the same heading (`## [Unreleased]` for `## [Non publié]`).
 
-## [Unreleased]
+## [2.2.31] — 2026-12-28
 
 - On store.escouade.dev, a plugin in Rust compiles again after Debian’s security update of bubblewrap, and its sandbox still has no `/proc`.
 - Voices: the Fortune voices are removed from the repository’s survey of voices, at the request of the person whose voice it is. Escouade never offered them.
