@@ -13,6 +13,8 @@ ignore = [
     # hpke-rs that openmls_rust_crypto does not turn on (it uses hpke-rs-rust-crypto). Fixed in 0.0.10.
     "RUSTSEC-2026-0330",
     "RUSTSEC-2026-0331",
+    # zbus 4.4.0 (keyring 3's client of the Secret Service, one connection per call; zbus 5 is fixed): deny.toml's.
+    "RUSTSEC-2026-0724",
 ]
 
 # The warnings it still prints, none failing it: the unmaintained crates deny.toml ignores with their reasons (chrono,

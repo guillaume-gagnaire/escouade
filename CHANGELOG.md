@@ -7,6 +7,7 @@ Pour écrire une entrée : une ou deux phrases courtes, pour un lecteur humain. 
 ## [Non publié]
 
 - Voix : les voix Fortune sont retirées du relevé de voix du dépôt, à la demande de la personne dont c’est la voix. Escouade ne les a jamais proposées.
+- Linux : zbus 5.19.1 corrige l’avis RUSTSEC-2026-0724 : un message D-Bus inattendu d’un autre programme pouvait couper les notifications d’Escouade.
 
 ## [2.3.0-beta.32] — 2026-12-24
 
