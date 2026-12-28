@@ -27,12 +27,12 @@ export const REVISIONS = {
   'rhasspy/piper-voices': 'e7229f7d33a10e145e109b886d661984201ac3c4',
   'nardocolin/nardocolin-pipertts': 'd79eb4895749230ff0c4f3e1b22b91bd69b5aed3',
   'DataCraftsmanAustralia/piper-en_AU-librivox-medium': '7f35faf19fe1789ece4b14233448f7c04e35a84f',
-  'fox3000foxy/piper-checkpoints-fuzeiii': 'b7e2dea383761d52e0ca66d9fa89b2a9c890a1e1',
 };
 
-/** Voices whose owner asked for them to be withdrawn (issue 82, 2026-12-28: Fortune, in French and English): left out of
- * the snapshot, which lists the others the rule refuses, so that a new one does not bring them back. */
-export const WITHDRAWN = /fortune/i;
+/** Voices withdrawn on 2026-12-28: Fortune, in French and English, whose owner asked for it (issue 82), and Fuze, offered
+ * by exception until then. Left out of the snapshot, which lists the others the rule refuses, so that a new one does not
+ * bring them back. */
+export const WITHDRAWN = /fortune|fuze/i;
 
 /** Whether PiperHub's model `m` is a withdrawn voice, by its name, its repository or its dataset's. */
 export const withdrawn = (m) => [m.slug, m.name, m.repo, m.dataset?.repo, m.dataset?.source].some((t) => WITHDRAWN.test(t ?? ''));

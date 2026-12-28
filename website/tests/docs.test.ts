@@ -408,7 +408,7 @@ describe('the page of the voice settings', () => {
   it('is found by the search, by the words of its settings', () => {
     for (const lang of LANGS) {
       const entries = searchEntries('settings-voice', real(lang));
-      for (const word of ['Whisper', 'Piper', 'Fuze', 'ElevenLabs', 'ONNX'])
+      for (const word of ['Whisper', 'Piper', 'ElevenLabs', 'ONNX'])
         expect(searchDocs(entries, word).length, `${lang} ${word}`).toBeGreaterThan(0);
     }
   });

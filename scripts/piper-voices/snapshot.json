@@ -5832,62 +5832,6 @@
    }
   },
   {
-   "slug": "fuze-french-fr-multi-high",
-   "name": "Fuze - French (FR) Multi High",
-   "lang": "fr",
-   "quality": "high",
-   "repo": "fox3000foxy/piper-checkpoints-fuzeiii",
-   "revision": "b7e2dea383761d52e0ca66d9fa89b2a9c890a1e1",
-   "onnx": "fuzeiii.onnx",
-   "json": "fuzeiii.onnx.json",
-   "speakers": 14,
-   "speakerNames": [
-    "normal",
-    "joyeuse",
-    "excited",
-    "colere",
-    "triste",
-    "surprise",
-    "interrogative",
-    "storytelling",
-    "moqueur",
-    "peur",
-    "chuchote",
-    "determine",
-    "fier",
-    "degoute"
-   ],
-   "sampleRate": 22050,
-   "phonemeType": "espeak",
-   "espeakVoice": "fr",
-   "usable": true,
-   "hub": {
-    "license": "SandBlock Studios",
-    "universe": "fuze",
-    "certified": false,
-    "dataset": {
-     "repo": "fox3000foxy/fuze-eleven-v4-piper",
-     "source": "Fuze",
-     "license": "SandBlock Studios"
-    }
-   },
-   "hf": {
-    "license": null,
-    "datasetLicense": null
-   },
-   "card": null,
-   "files": {
-    "onnx": {
-     "size": 77080679,
-     "sha256": "8920448e34b46cbfce0f46c6fa57fc91065d96bb795958071aeb7b79a4278225"
-    },
-    "json": {
-     "size": 5384,
-     "sha256": "35e1c8f17a5f19570d9e52d97b39b3f07be5c94bf9edec2890d9083f960d0f6b"
-    }
-   }
-  },
-  {
    "slug": "carl-english-en-medium",
    "name": "Carl - English (EN) Medium",
    "lang": "en",

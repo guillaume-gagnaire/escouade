@@ -203,8 +203,6 @@ export default {
     dataset: 'Jeu de données : {license}',
     datasetUnknown: 'Jeu de données : licence non précisée par la fiche officielle',
     attribution: 'Crédit : {text}',
-    exception:
-      'Proposée par exception à la règle des licences, décidée par Escouade le 17 octobre 2026 : son modèle ne déclare aucune licence et son jeu de données, sous CC BY 4.0, a été généré par une voix de synthèse (ElevenLabs v4).',
     rate: 'Vitesse',
     /** Beside its slider: « 1.1× ». */
     rateValue: '{n}×',
