@@ -424,6 +424,13 @@ mod tests {
         for v in &all {
             assert!(ids.insert(&v.id), "{} is there twice", v.id);
             assert!(v.speakers >= 1 && v.sample_rate > 0, "{}", v.id);
+            // A card that only points elsewhere (« See URL ») is not a licence read.
+            assert!(
+                v.dataset_license.is_none()
+                    || licence(v.dataset_license.as_deref()) != Licence::Unknown,
+                "{}",
+                v.id
+            );
             // Credited when its licence, or its dataset's, asks for it.
             let asks = |l| matches!(licence(l), Licence::Permissive { attribution: true });
             assert_eq!(

@@ -9,6 +9,7 @@ To write an entry: one or two short sentences, for a human reader. What they can
 ## [2.3.0-beta.33] — 2026-12-28
 
 - Voices: the French voice Fuze is no longer offered, as its model declares no license. If you had chosen it, the conversation goes back to Siwis, the default voice; Settings › Voice offers others.
+- Voices: eight English voices (Alan, Amy, Jenny, Arctic, Danny and Kusal) are no longer offered, as the license of their recordings is not clear. If you had chosen one, the conversation goes back to LJSpeech, the default voice.
 - Voices: Escouade only offers the voices of a list kept by hand, which each one enters once checked; the automatic survey of a catalog is removed from the repository. The Fortune voices, never offered, are gone with it, at the request of the person whose voice it is.
 - Linux: zbus 5.19.1 fixes the advisory RUSTSEC-2026-0724: an unexpected D-Bus message from another program could cut Escouade’s notifications off.
 
