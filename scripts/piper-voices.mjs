@@ -30,6 +30,13 @@ export const REVISIONS = {
   'fox3000foxy/piper-checkpoints-fuzeiii': 'b7e2dea383761d52e0ca66d9fa89b2a9c890a1e1',
 };
 
+/** Voices whose owner asked for them to be withdrawn (issue 82, 2026-12-28: Fortune, in French and English): left out of
+ * the snapshot, which lists the others the rule refuses, so that a new one does not bring them back. */
+export const WITHDRAWN = /fortune/i;
+
+/** Whether PiperHub's model `m` is a withdrawn voice, by its name, its repository or its dataset's. */
+export const withdrawn = (m) => [m.slug, m.name, m.repo, m.dataset?.repo, m.dataset?.source].some((t) => WITHDRAWN.test(t ?? ''));
+
 async function get(url, as = 'json') {
   for (let attempt = 1; ; attempt++) {
     const r = await fetch(url, { headers: { 'User-Agent': 'escouade-piper-voices' } });
@@ -76,7 +83,7 @@ async function main() {
   const repoCards = new Map();
   const datasetCards = new Map();
   const out = [];
-  for (const m of models.filter((x) => LANGS.has(x.lang))) {
+  for (const m of models.filter((x) => LANGS.has(x.lang) && !withdrawn(x))) {
     if (!repoCards.has(m.repo)) repoCards.set(m.repo, cardLicense(await get(`${HF}/api/models/${m.repo}`)));
     const dsRepo = m.dataset?.repo ?? null;
     if (dsRepo && !datasetCards.has(dsRepo)) datasetCards.set(dsRepo, cardLicense(await get(`${HF}/api/datasets/${dsRepo}`)));

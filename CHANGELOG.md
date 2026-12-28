@@ -6,6 +6,8 @@ Pour écrire une entrée : une ou deux phrases courtes, pour un lecteur humain. 
 
 ## [Non publié]
 
+- Voix : les voix Fortune sont retirées du relevé de voix du dépôt, à la demande de la personne dont c’est la voix. Escouade ne les a jamais proposées.
+
 ## [2.3.0-beta.32] — 2026-12-24
 
 - macOS : quand la carte graphique se bloque, Escouade redessine sa fenêtre, qui pouvait rester en partie vide sur un Mac Intel. « Redessiner la fenêtre », dans le menu Présentation et la palette (Cmd+K), le fait aussi à la main. L’effet sur les Mac touchés reste à confirmer : dis-nous si ta fenêtre se vide encore.

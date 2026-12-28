@@ -66,7 +66,7 @@ pub fn licence(text: Option<&str>) -> Licence {
     if t == "mit" || t.starts_with("mit-") || has("apache") || t.starts_with("bsd") || has("isc") {
         return Licence::Permissive { attribution: false };
     }
-    // A company's or a game's name (« Valve », « Riot Games », « Fortune's Café »).
+    // A company's or a game's name (« Valve », « Riot Games »).
     Licence::Restricted
 }
 
@@ -732,7 +732,6 @@ mod tests {
             "death-english-us-high",
             "eminem-english-en-medium",
             "astra-valorant-piper-tts",
-            "itsrealfortune-french-fr-high",
         ] {
             assert!(
                 matches!(verdict(c), Verdict::Character(_)),
