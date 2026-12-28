@@ -97,7 +97,7 @@ Ce qui a dû s'ouvrir, et pourquoi :
 - `escouade-voice-local` réexporte `ort` : les vecteurs lancent leur modèle avec le même ONNX Runtime, configuré une fois (ses deux blocs par cible et la feature `ort-dynamic`, que l'app transmet : `ort-dynamic = ["escouade-voice-local/ort-dynamic"]`).
 - `escouade-voice-local::install_logging_hooks` remplace l'appel direct de l'app à `whisper_rs`.
 
-Ce qui n'a pas bougé : `canon.rs` et tout fichier dont une empreinte dépend (aucun fichier de `crates/escouade-plugin-cli`, des goldens ni des fixtures de parité n'a changé) ; les versions des crates publiées ; les sons de test (`src-tauri/src/voice/testdata/`, lus par les tests de l'app et de `escouade-voice-local`) ; `docs/SPEC.md`. Déplacés : `voices.json` (`crates/escouade-voice-local/src/speech/`, que lisent `src/lib/conversation.test.ts` et `scripts/piper-voices.mjs`).
+Ce qui n'a pas bougé : `canon.rs` et tout fichier dont une empreinte dépend (aucun fichier de `crates/escouade-plugin-cli`, des goldens ni des fixtures de parité n'a changé) ; les versions des crates publiées ; les sons de test (`src-tauri/src/voice/testdata/`, lus par les tests de l'app et de `escouade-voice-local`) ; `docs/SPEC.md`. Déplacés : `voices.json` (`crates/escouade-voice-local/src/speech/`, que lisent `src/lib/conversation.test.ts` et `scripts/piper-voices-check.mjs`).
 
 Écarté après étude : `docsextract` (pdf-extract, zip, quick-xml : 400 lignes, et ses aides de test servent aux tests du drive et du MCP) ; `updates/net` (il prend `model::Settings` : après `escouade-model`).
 

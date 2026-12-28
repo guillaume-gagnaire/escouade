@@ -1,23 +1,16 @@
-//! The voices the app offers: a list checked against the rule of their licences, shipped with the app and updated at
-//! its releases (decided with the user, 2026-10-16), not PiperHub's catalog read live.
+//! The voices the app offers: those of `voices.json`, shipped with the app, and no other. The list is kept by hand
+//! (decided with the user, 2026-12-28): a voice enters it once checked, in a commit of its own; no script writes it from
+//! a catalog.
 //!
-//! The rule (decided with the user, 2026-10-15): the model's licence permissive (MIT, Apache-2.0, BSD, CC0, CC BY and
-//! CC BY-SA with their attribution, public domain; the GPL family waits for a confirmation); its dataset's too when it is
-//! known (no NC, no ND, no « research only »); and no voice of a character, of a known person or of a brand. The licence
-//! read on Hugging Face (the model's card, the MODEL_CARD of an official voice, the card of a dataset) prevails over
-//! PiperHub's field, which is sometimes wrong. A voice of the community whose recordings are unknown is only offered
-//! once checked by hand (`CHECKED`): its licence alone does not tell whose voice it is.
+//! What is checked (decided with the user, 2026-10-15): the model's licence permissive (MIT, Apache-2.0, BSD, CC0, CC BY
+//! and CC BY-SA with their attribution, public domain; the GPL family waits for a confirmation); its dataset's too when
+//! it is known (no NC, no ND, no « research only »); whose voice it is, and that it is not a character's, a known
+//! person's or a brand's. The licences are those of Hugging Face: the model's card, the MODEL_CARD of an official voice,
+//! the card of the dataset. `allowed` checks again what the list itself can tell.
 //!
-//! `scripts/piper-voices.mjs` takes a snapshot of PiperHub's catalog with what the rule needs; the ignored test
-//! `write_the_voice_catalog` applies `admit` to it and writes `voices.json`, which the app reads.
-
-// The snapshot's models are only read by the tests and by the generator of `voices.json`.
-#![cfg_attr(not(test), allow(dead_code))]
+//! `node scripts/piper-voices-check.mjs` checks the files of each voice at its revision.
 
 use serde::{Deserialize, Serialize};
-
-/// The repository of the official voices (Rhasspy, then the Open Home Foundation).
-pub const OFFICIAL: &str = "rhasspy/piper-voices";
 
 /// What a licence lets one do, as the rule sees it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -70,80 +63,6 @@ pub fn licence(text: Option<&str>) -> Licence {
     Licence::Restricted
 }
 
-/// A model of the snapshot (`scripts/piper-voices.mjs`).
-#[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
-#[serde(rename_all = "camelCase")]
-pub struct Model {
-    pub slug: String,
-    pub name: String,
-    pub lang: String,
-    pub quality: String,
-    pub repo: String,
-    /// The commit of `repo` its files are taken at (ESC-664): `scripts/piper-voices.mjs` pins one per repository.
-    #[serde(default)]
-    pub revision: Option<String>,
-    pub onnx: String,
-    pub json: String,
-    #[serde(default)]
-    pub speakers: u32,
-    #[serde(default)]
-    pub speaker_names: Vec<String>,
-    #[serde(default)]
-    pub sample_rate: u32,
-    pub phoneme_type: Option<String>,
-    pub espeak_voice: Option<String>,
-    pub usable: bool,
-    pub hub: Hub,
-    pub hf: Hf,
-    pub card: Option<Card>,
-    pub files: Files,
-}
-
-#[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
-pub struct Hub {
-    pub license: Option<String>,
-    /// PiperHub's « universe » of a voice: « default », or the game, film or brand it comes from.
-    pub universe: Option<String>,
-    pub certified: bool,
-    pub dataset: Option<HubDataset>,
-}
-
-#[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
-pub struct HubDataset {
-    pub repo: Option<String>,
-    /// What its recordings come from (a game, a character).
-    pub source: Option<String>,
-    pub license: Option<String>,
-}
-
-#[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
-#[serde(rename_all = "camelCase")]
-pub struct Hf {
-    pub license: Option<String>,
-    pub dataset_license: Option<String>,
-}
-
-/// What the MODEL_CARD of an official voice says.
-#[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
-#[serde(rename_all = "camelCase")]
-pub struct Card {
-    pub dataset_url: Option<String>,
-    pub dataset_license: Option<String>,
-    pub base: Option<String>,
-}
-
-#[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
-pub struct Files {
-    pub onnx: Option<FileInfo>,
-    pub json: Option<FileInfo>,
-}
-
-#[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
-pub struct FileInfo {
-    pub size: u64,
-    pub sha256: Option<String>,
-}
-
 /// Names that are a character's, a known person's or a brand's, whatever their licence says.
 const NOT_OURS: &[&str] = &[
     "glados",
@@ -184,94 +103,11 @@ const NOT_OURS: &[&str] = &[
     "mattheo",
 ];
 
-/// Voices of the community checked by hand: whose recordings they are, and that they may be used.
-const CHECKED: &[(&str, &str)] = &[
-    (
-        "colin-english-en-high",
-        "nardocolin/nardocolin-pipertts: the author's own voice, CC BY 4.0 on its card",
-    ),
-    (
-        "librivox-au-english-au-medium-10-voice",
-        "DataCraftsmanAustralia: ten LibriVox readers (public domain recordings), the model CC BY 4.0",
-    ),
-];
-
-/// Why a voice is not offered, or that it is.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Verdict {
-    Admitted,
-    /// Not a voice Piper reads as the app does (its phonemes are not eSpeak's), or one PiperHub marks unusable.
-    Unusable,
-    ModelLicence(Licence),
-    DatasetLicence(Licence),
-    /// A character's, a known person's or a brand's voice.
-    Character(String),
-    /// Of the community, its recordings unknown, not checked by hand.
-    UnknownOrigin,
-    /// A copy of an official voice: the official one is offered.
-    Copy,
-}
-
-/// The model's licence as the rule reads it: Hugging Face's card first, then PiperHub's field.
-pub fn model_licence(m: &Model) -> Option<&str> {
-    m.hf.license.as_deref().or(m.hub.license.as_deref())
-}
-
-/// The dataset's: the official MODEL_CARD, the dataset's card on Hugging Face, then PiperHub's.
-pub fn dataset_licence(m: &Model) -> Option<&str> {
-    m.card
-        .as_ref()
-        .and_then(|c| c.dataset_license.as_deref())
-        .or(m.hf.dataset_license.as_deref())
-        .or(m.hub.dataset.as_ref().and_then(|d| d.license.as_deref()))
-}
-
-/// The rule, for `m` among `all` (to tell a copy of an official voice).
-pub fn admit(m: &Model, all: &[Model]) -> Verdict {
-    if !m.usable
-        || m.phoneme_type.as_deref() != Some("espeak")
-        || m.files.onnx.is_none()
-        || m.files.json.is_none()
-    {
-        return Verdict::Unusable;
-    }
-    let sha = m.files.onnx.as_ref().and_then(|f| f.sha256.as_deref());
-    let official = m.repo == OFFICIAL;
-    let lower = format!("{} {} {} {}", m.slug, m.name, m.repo, m.onnx).to_lowercase();
-    if let Some(name) = NOT_OURS.iter().find(|n| lower.contains(*n)) {
-        return Verdict::Character((*name).to_string());
-    }
-    if let Some(u) = m.hub.universe.as_deref().filter(|u| *u != "default") {
-        return Verdict::Character(u.to_string());
-    }
-    if let Some(s) = m.hub.dataset.as_ref().and_then(|d| d.source.as_deref()) {
-        return Verdict::Character(s.to_string());
-    }
-    match licence(model_licence(m)) {
-        Licence::Permissive { .. } => {}
-        other => return Verdict::ModelLicence(other),
-    }
-    if !official
-        && sha.is_some()
-        && all.iter().any(|o| {
-            o.repo == OFFICIAL && o.files.onnx.as_ref().and_then(|f| f.sha256.as_deref()) == sha
-        })
-    {
-        return Verdict::Copy;
-    }
-    let checked = official || CHECKED.iter().any(|(s, _)| *s == m.slug);
-    match licence(dataset_licence(m)) {
-        Licence::Permissive { .. } | Licence::Unknown if checked => Verdict::Admitted,
-        Licence::Permissive { .. } | Licence::Unknown => Verdict::UnknownOrigin,
-        other => Verdict::DatasetLicence(other),
-    }
-}
-
 /// A voice the app offers: what `voices.json` holds for it.
 #[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct VoiceInfo {
-    /// The name of its file without `.onnx` for an official voice (`fr_FR-siwis-medium`), PiperHub's slug otherwise.
+    /// The name of its file without `.onnx` for an official voice (`fr_FR-siwis-medium`), a name of its own otherwise.
     pub id: String,
     /// The language of the interface it speaks (`fr`, `en`), and its own locale (`en_GB`) when it is known.
     pub lang: String,
@@ -301,73 +137,9 @@ pub struct VoiceInfo {
     pub attribution: Option<String>,
 }
 
-/// `m`, admitted, as the app ships it.
-pub fn voice_info(m: &Model) -> Option<VoiceInfo> {
-    let onnx = m.files.onnx.as_ref()?;
-    let json = m.files.json.as_ref()?;
-    let stem = m
-        .onnx
-        .rsplit('/')
-        .next()?
-        .trim_end_matches(".onnx")
-        .to_string();
-    let official = m.repo == OFFICIAL;
-    let locale = official
-        .then(|| stem.split('-').next().map(str::to_string))
-        .flatten();
-    let id = if official { stem } else { m.slug.clone() };
-    let model_lic = model_licence(m).unwrap_or_default().to_string();
-    let dataset_lic = dataset_licence(m).map(str::to_string);
-    let dataset_url = m.card.as_ref().and_then(|c| c.dataset_url.clone());
-    let mut credit = Vec::new();
-    if let Licence::Permissive { attribution: true } = licence(Some(&model_lic)) {
-        credit.push(format!(
-            "{} — https://huggingface.co/{} ({model_lic})",
-            m.name, m.repo
-        ));
-    }
-    if let Some(d) = dataset_lic.as_deref() {
-        if let Licence::Permissive { attribution: true } = licence(Some(d)) {
-            let src = dataset_url
-                .clone()
-                .or_else(|| {
-                    m.hub
-                        .dataset
-                        .as_ref()
-                        .and_then(|x| x.repo.clone())
-                        .map(|r| format!("https://huggingface.co/datasets/{r}"))
-                })
-                .unwrap_or_else(|| format!("https://huggingface.co/{}", m.repo));
-            credit.push(format!("{src} ({d})"));
-        }
-    }
-    Some(VoiceInfo {
-        id,
-        lang: m.lang.clone(),
-        locale,
-        name: m.name.clone(),
-        quality: m.quality.clone(),
-        speakers: m.speakers,
-        speaker_names: m.speaker_names.clone(),
-        sample_rate: m.sample_rate,
-        repo: m.repo.clone(),
-        revision: m.revision.clone()?,
-        onnx: m.onnx.clone(),
-        json: m.json.clone(),
-        onnx_size: onnx.size,
-        onnx_sha256: onnx.sha256.clone()?,
-        json_size: json.size,
-        json_sha256: json.sha256.clone()?,
-        license: model_lic,
-        dataset_license: dataset_lic,
-        dataset_url,
-        attribution: (!credit.is_empty()).then(|| credit.join(" · ")),
-    })
-}
-
-/// What the rule still says of a voice of the list as shipped: its licences (the dataset's when known) permissive,
-/// and its name none of a character, a person or a brand. A voice that no longer passes (the rule made stricter) is
-/// not offered, even before the list is written again.
+/// What the rule says of a voice of the list: its licences (the dataset's when known) permissive, and its name none of a
+/// character, a person or a brand. A voice added by mistake, or that no longer passes (the rule made stricter), is not
+/// offered.
 pub fn allowed(v: &VoiceInfo) -> bool {
     let lower = format!("{} {} {}", v.id, v.name, v.repo).to_lowercase();
     matches!(licence(Some(&v.license)), Licence::Permissive { .. })
@@ -422,7 +194,7 @@ mod tests {
                 v.revision
             );
         }
-        // One commit per repository: the script that writes the catalog pins them so.
+        // One commit per repository.
         let mut by_repo = std::collections::HashMap::new();
         for v in shipped() {
             assert_eq!(
@@ -566,16 +338,6 @@ mod tests {
         assert!(bad.is_empty(), "{bad:#?}");
     }
 
-    fn excerpt() -> Vec<Model> {
-        #[derive(Deserialize)]
-        struct Snapshot {
-            models: Vec<Model>,
-        }
-        let s: Snapshot =
-            serde_json::from_str(include_str!("testdata/catalog-excerpt.json")).unwrap();
-        s.models
-    }
-
     #[test]
     fn licences_are_read_from_their_ids_names_and_urls() {
         let p = |a| Licence::Permissive { attribution: a };
@@ -612,165 +374,65 @@ mod tests {
     }
 
     #[test]
-    fn the_rule_sorts_an_excerpt_of_the_catalog() {
-        let all = excerpt();
-        let verdict = |slug: &str| admit(all.iter().find(|m| m.slug == slug).expect(slug), &all);
-        // Official, their datasets permissive (CC BY, CC BY-SA, CC0, public domain) or unknown.
-        for ok in [
-            "siwis-french-fr-medium",
-            "upmc-french-fr-medium",
-            "gilles-french-fr-low",
-            "libritts-english-us-high",
-            "ljspeech-english-us-medium",
-            "alan-english-gb-medium",
-            // Of the community, checked by hand.
-            "colin-english-en-high",
-        ] {
-            assert_eq!(verdict(ok), Verdict::Admitted, "{ok}");
+    fn a_voice_of_the_list_that_breaks_the_rule_is_not_offered() {
+        let siwis = find("fr_FR-siwis-medium").unwrap();
+        assert!(allowed(siwis));
+        let model = |l: &str| VoiceInfo {
+            license: l.into(),
+            ..siwis.clone()
+        };
+        let dataset = |l: &str| VoiceInfo {
+            dataset_license: Some(l.into()),
+            ..siwis.clone()
+        };
+        assert!(allowed(&model("cc-by-4.0")) && allowed(&dataset("CC0")));
+        // None, GPL (to confirm), NC-ND, or a company's name.
+        for l in ["", "gpl-3.0", "cc-by-nc-nd-4.0", "SandBlock Studios"] {
+            assert!(!allowed(&model(l)), "{l:?}");
         }
-        // Their datasets: AGPL, non-commercial, Blizzard's licence.
-        assert_eq!(
-            verdict("tom-french-fr-medium"),
-            Verdict::DatasetLicence(Licence::Copyleft)
-        );
-        assert_eq!(
-            verdict("ryan-english-us-high"),
-            Verdict::DatasetLicence(Licence::NonCommercial)
-        );
-        assert_eq!(
-            verdict("lessac-english-us-medium-1"),
-            Verdict::DatasetLicence(Licence::Restricted)
-        );
-        // Their models: NC-ND, GPL (to confirm).
-        assert_eq!(
-            verdict("miro-french-fr-medium-openvoiceos"),
-            Verdict::ModelLicence(Licence::NoDerivatives)
-        );
-        assert_eq!(
-            verdict("mei-english-us-high"),
-            Verdict::ModelLicence(Licence::Copyleft)
-        );
-        // Characters, persons and brands, MIT or CC BY as they may be.
-        for c in [
-            "glados-portal-1-french-fr-clean",
-            "wheatley-french-fr-medium",
-            "death-english-us-high",
-            "eminem-english-en-medium",
-            "astra-valorant-piper-tts",
+        for l in ["AGPLv3", "CC BY-NC 4.0", "blizzard2013/license.html"] {
+            assert!(!allowed(&dataset(l)), "{l:?}");
+        }
+        // A character's or a person's, by its name, its id or its repository.
+        for v in [
+            VoiceInfo {
+                name: "GLaDOS".into(),
+                ..siwis.clone()
+            },
+            VoiceInfo {
+                id: "fuze-french-fr-multi-high".into(),
+                ..siwis.clone()
+            },
+            VoiceInfo {
+                repo: "someone/piper-valorant".into(),
+                ..siwis.clone()
+            },
         ] {
-            assert!(
-                matches!(verdict(c), Verdict::Character(_)),
-                "{c}: {:?}",
-                verdict(c)
+            assert!(!allowed(&v), "{} {} {}", v.id, v.name, v.repo);
+        }
+    }
+
+    #[test]
+    fn the_list_kept_by_hand_is_whole_and_offered_as_it_is_written() {
+        let raw: serde_json::Value = serde_json::from_str(include_str!("voices.json")).unwrap();
+        let all: Vec<VoiceInfo> = serde_json::from_value(raw.clone()).unwrap();
+        // No field forgotten or misspelt.
+        assert_eq!(serde_json::to_value(&all).unwrap(), raw);
+        // Every voice of it, and no other.
+        assert_eq!(all, shipped());
+        let mut ids = std::collections::HashSet::new();
+        for v in &all {
+            assert!(ids.insert(&v.id), "{} is there twice", v.id);
+            assert!(v.speakers >= 1 && v.sample_rate > 0, "{}", v.id);
+            // Credited when its licence, or its dataset's, asks for it.
+            let asks = |l| matches!(licence(l), Licence::Permissive { attribution: true });
+            assert_eq!(
+                asks(Some(&v.license)) || asks(v.dataset_license.as_deref()),
+                v.attribution.is_some(),
+                "{}",
+                v.id
             );
         }
-        // A copy of Siwis elsewhere: the official one is offered.
-        assert_eq!(verdict("siwis-french-medium-piper-voices"), Verdict::Copy);
-        // MIT, but whose voice it is nobody says.
-        assert_eq!(
-            verdict("sarah-atlas-english-us-medium"),
-            Verdict::UnknownOrigin
-        );
-    }
-
-    #[test]
-    fn a_person_s_voice_or_one_without_a_licence_is_refused_with_no_exception() {
-        let all = excerpt();
-        let siwis = all
-            .iter()
-            .find(|m| m.slug == "siwis-french-fr-medium")
-            .unwrap();
-        // Fuze, offered by exception from 1.8.0 to 2.2.30: refused by its name, and no longer in the list.
-        let mut other = siwis.clone();
-        other.slug = "fuze-french-fr-multi-high".into();
-        assert_eq!(admit(&other, &all), Verdict::Character("fuze".into()));
-        assert!(find("fuze-french-fr-multi-high").is_none());
-        // Its kind: a character's universe, no licence for its model, or a licence that is a company's name.
-        let mut other = siwis.clone();
-        other.slug = "someone-french-fr-multi-high".into();
-        other.repo = "someone/piper-checkpoints".into();
-        other.hub.universe = Some("someone".into());
-        assert_eq!(admit(&other, &all), Verdict::Character("someone".into()));
-        other.hub.universe = None;
-        other.hf.license = None;
-        other.hub.license = None;
-        assert_eq!(admit(&other, &all), Verdict::ModelLicence(Licence::Unknown));
-        other.hub.license = Some("SandBlock Studios".into());
-        assert_eq!(
-            admit(&other, &all),
-            Verdict::ModelLicence(Licence::Restricted)
-        );
-    }
-
-    #[test]
-    fn hugging_face_s_licence_prevails_over_piperhub_s() {
-        let all = excerpt();
-        let mut m = all
-            .iter()
-            .find(|m| m.slug == "siwis-french-fr-medium")
-            .unwrap()
-            .clone();
-        m.hub.license = Some("SandBlock Studios".into());
-        assert_eq!(admit(&m, &all), Verdict::Admitted);
-        m.hf.license = Some("cc-by-nc-4.0".into());
-        assert_eq!(
-            admit(&m, &all),
-            Verdict::ModelLicence(Licence::NonCommercial)
-        );
-    }
-
-    #[test]
-    fn a_cc_by_voice_carries_its_attribution() {
-        let all = excerpt();
-        let siwis = voice_info(
-            all.iter()
-                .find(|m| m.slug == "siwis-french-fr-medium")
-                .unwrap(),
-        )
-        .unwrap();
-        assert_eq!(siwis.id, "fr_FR-siwis-medium");
-        assert_eq!(siwis.locale.as_deref(), Some("fr_FR"));
-        assert!(
-            siwis
-                .attribution
-                .as_deref()
-                .unwrap()
-                .contains("datashare.is.ed.ac.uk"),
-            "{:?}",
-            siwis.attribution
-        );
-        assert!(siwis.attribution.as_deref().unwrap().contains("CC-BY 4.0"));
-        let gilles = voice_info(
-            all.iter()
-                .find(|m| m.slug == "gilles-french-fr-low")
-                .unwrap(),
-        )
-        .unwrap();
-        assert_eq!(gilles.attribution, None, "CC0 asks for none");
-        let colin = voice_info(
-            all.iter()
-                .find(|m| m.slug == "colin-english-en-high")
-                .unwrap(),
-        )
-        .unwrap();
-        assert!(colin.attribution.unwrap().contains("nardocolin"));
-    }
-
-    #[test]
-    fn a_voice_of_the_list_that_breaks_the_rule_is_not_offered() {
-        let mut v = find("fr_FR-siwis-medium").unwrap().clone();
-        assert!(allowed(&v));
-        v.dataset_license = Some("CC BY-NC 4.0".into());
-        assert!(!allowed(&v));
-        let mut v = find("fr_FR-siwis-medium").unwrap().clone();
-        v.name = "GLaDOS".into();
-        assert!(!allowed(&v));
-        let all: Vec<VoiceInfo> = serde_json::from_str(include_str!("voices.json")).unwrap();
-        assert_eq!(
-            all.len(),
-            shipped().len(),
-            "the list as written passes the rule"
-        );
     }
 
     #[test]
@@ -791,35 +453,5 @@ mod tests {
             let lower = v.id.to_lowercase();
             assert!(!NOT_OURS.iter().any(|n| lower.contains(n)), "{}", v.id);
         }
-    }
-
-    /// Writes `voices.json` from the snapshot of `scripts/piper-voices.mjs`, and prints why each voice left out is.
-    #[test]
-    #[ignore]
-    fn write_the_voice_catalog() {
-        #[derive(Deserialize)]
-        struct Snapshot {
-            models: Vec<Model>,
-        }
-        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
-        let s: Snapshot = serde_json::from_str(
-            &std::fs::read_to_string(root.join("../../scripts/piper-voices/snapshot.json"))
-                .unwrap(),
-        )
-        .unwrap();
-        let mut out = Vec::new();
-        for m in &s.models {
-            match admit(m, &s.models) {
-                Verdict::Admitted => out.push(voice_info(m).expect("its files are known")),
-                v => println!("{:5} {:45} {v:?}", m.lang, m.slug),
-            }
-        }
-        out.sort_by(|a, b| (&a.lang, &a.id).cmp(&(&b.lang, &b.id)));
-        println!("{} voices admitted", out.len());
-        std::fs::write(
-            root.join("src/speech/voices.json"),
-            serde_json::to_string_pretty(&out).unwrap() + "\n",
-        )
-        .unwrap();
     }
 }

@@ -11,7 +11,6 @@ website/.nuxt
 website/.output
 .claude
 .superpowers
-scripts/piper-voices/
 store/.nuxt
 store/.output
 store/.data
