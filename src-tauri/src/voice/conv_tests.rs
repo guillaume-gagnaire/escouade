@@ -408,15 +408,15 @@ fn a_voice_or_a_language_changed_during_the_conversation_is_loaded_and_taken() {
     let session = listening(h.voice.conversation_start(conv_choice()).unwrap());
     wait_loads(&c, 1);
     // An English voice, not downloaded: the conversation keeps its own.
-    let english = ConvChoice { language: "en".into(), voice: "en_US-amy-medium".into(), ..conv_choice() };
+    let english = ConvChoice { language: "en".into(), voice: "en_US-ljspeech-medium".into(), ..conv_choice() };
     h.voice.conversation_tune(&english);
     std::thread::sleep(Duration::from_millis(400));
     assert_eq!(c.engine.loads.lock().len(), 1);
     // Downloaded: loaded at once, ahead of the next reading, which it reads; what is heard is in English.
-    put_voice(&h.voice, "en_US-amy-medium");
+    put_voice(&h.voice, "en_US-ljspeech-medium");
     h.voice.conversation_tune(&english);
-    let amy = h.voice.voices.model("en_US-amy-medium");
-    assert_eq!(wait_loads(&c, 2)[1], speech::FakeLoad { model: amy.clone(), ahead: true });
+    let ljspeech = h.voice.voices.model("en_US-ljspeech-medium");
+    assert_eq!(wait_loads(&c, 2)[1], speech::FakeLoad { model: ljspeech.clone(), ahead: true });
     h.voice.conversation_say(session, "Done.").unwrap();
     hear(h, 0.3, 0.0);
     wait_for(h, |e| matches!(e, VoiceEvent::ConvSpoken { .. }));

@@ -8,6 +8,7 @@ Pour écrire une entrée : une ou deux phrases courtes, pour un lecteur humain. 
 
 - Sur store.escouade.dev, un plugin en Rust se compile de nouveau après la mise à jour de sécurité de bubblewrap par Debian, et son bac à sable reste sans `/proc`.
 - Voix : la voix française Fuze n’est plus proposée, son modèle ne déclarant aucune licence. Si tu l’avais choisie, la conversation reprend Siwis, la voix par défaut ; Réglages › Voix en propose d’autres.
+- Voix : huit voix anglaises (Alan, Amy, Jenny, Arctic, Danny et Kusal) ne sont plus proposées, la licence de leurs enregistrements n’étant pas claire. Si tu en avais choisi une, la conversation reprend LJSpeech, la voix par défaut.
 - Voix : Escouade ne propose que les voix d’une liste tenue à la main, où chacune n’entre qu’après vérification ; le relevé automatique d’un catalogue est supprimé du dépôt. Les voix Fortune, jamais proposées, en disparaissent à la demande de la personne dont c’est la voix.
 - Linux : zbus 5.19.1 corrige l’avis RUSTSEC-2026-0724 : un message D-Bus inattendu d’un autre programme pouvait couper les notifications d’Escouade.
 
