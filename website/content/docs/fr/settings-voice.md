@@ -90,7 +90,7 @@ Sous le titre du groupe, l’app dit ce qui part. Avec « Transcription en temp
 
 ## Conversation
 
-Ce groupe règle la voix qui lit les réponses de l’agent pendant une [conversation vocale](chat#parler-avec-l-agent-conversation-vocale) : par défaut Piper, sur ta machine, ou un service en ligne (voir [La voix en ligne](#la-voix-en-ligne)). Sous son titre, l’app dit, avec Piper : « Les réponses sont lues sur ta machine par Piper : rien ne quitte ta machine. » Les voix proposées sont celles dont la licence le permet : modèle et jeu de données libres, aucune voix de personnage, de personne connue ni de marque, sauf une exception, signalée.
+Ce groupe règle la voix qui lit les réponses de l’agent pendant une [conversation vocale](chat#parler-avec-l-agent-conversation-vocale) : par défaut Piper, sur ta machine, ou un service en ligne (voir [La voix en ligne](#la-voix-en-ligne)). Sous son titre, l’app dit, avec Piper : « Les réponses sont lues sur ta machine par Piper : rien ne quitte ta machine. » Les voix proposées sont celles dont la licence le permet : modèle et jeu de données libres, aucune voix de personnage, de personne connue ni de marque.
 
 | Réglage | Effet | Par défaut |
 |---|---|---|
@@ -115,9 +115,7 @@ Le menu de chaque langue nomme chaque voix avec sa qualité et sa taille, comme 
 
 - « Télécharger (60 Mo) » pour une voix pas encore téléchargée, puis le pourcentage et « Annuler » ;
 - « ▶ Écouter » (« Lecture… » pendant qu’elle lit une phrase d’essai) et « Effacer » pour une voix téléchargée ;
-- sa licence et celle de son jeu de données (« Licence du modèle : mit · Jeu de données : CC-BY 4.0 », ou « Licence du modèle : aucune déclarée » pour Fuze), et le crédit qu’elle demande (« Crédit : … »).
-
-**Fuze**, en français, de haute qualité (74 Mo), est la seule voix proposée par exception, ce que sa fiche dit : son modèle ne déclare aucune licence, et son jeu de données, sous CC BY 4.0, a été généré par une voix de synthèse (ElevenLabs v4). Elle a 14 styles, choisis par « Locuteur » : normal (par défaut), joyeuse, excited, colere, triste, surprise, interrogative, storytelling, moqueur, peur, chuchote, determine, fier et degoute.
+- sa licence et celle de son jeu de données (« Licence du modèle : mit · Jeu de données : CC-BY 4.0 »), et le crédit qu’elle demande (« Crédit : … »).
 
 Les crédits de Piper, eSpeak NG, ONNX Runtime, whisper.cpp et de chaque voix sont dans [Réglages › À propos](settings-about), « Crédits et licences ».
 

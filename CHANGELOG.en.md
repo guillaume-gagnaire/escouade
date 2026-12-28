@@ -8,6 +8,7 @@ To write an entry: one or two short sentences, for a human reader. What they can
 
 ## [2.3.0-beta.33] — 2026-12-28
 
+- Voices: the French voice Fuze is no longer offered, as its model declares no license. If you had chosen it, the conversation goes back to Siwis, the default voice; Settings › Voice offers others.
 - Voices: the Fortune voices are removed from the repository’s survey of voices, at the request of the person whose voice it is. Escouade never offered them.
 - Linux: zbus 5.19.1 fixes the advisory RUSTSEC-2026-0724: an unexpected D-Bus message from another program could cut Escouade’s notifications off.
 

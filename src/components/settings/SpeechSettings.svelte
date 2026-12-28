@@ -64,8 +64,9 @@
 
   const voicesOf = (lang: string) => (info?.voices ?? []).filter((v) => v.lang === lang);
   const chosen = (lang: string): SpeechVoice | undefined => {
-    const id = s.voices[lang] || DEFAULTS[lang];
-    return voicesOf(lang).find((v) => v.id === id) ?? voicesOf(lang)[0];
+    const by = (id?: string) => voicesOf(lang).find((v) => v.id === id);
+    // One no longer offered: the default, as the conversation takes it (`SpeechVoice::voice`).
+    return by(s.voices[lang]) ?? by(DEFAULTS[lang]) ?? voicesOf(lang)[0];
   };
   /** On line: the local voices that read when the service fails, those chosen and downloaded (« Siwis (Français) »). */
   const fallbackVoices = $derived(
@@ -241,7 +242,6 @@
               ? t('voice.speech.dataset', { license: v.datasetLicense })
               : t('voice.speech.datasetUnknown')}
             {#if v.attribution}<br />{t('voice.speech.attribution', { text: v.attribution })}{/if}
-            {#if v.exception}<br /><span class="exc" data-speech-exception>{t('voice.speech.exception')}</span>{/if}
           </p>
         {/if}
       </div>
@@ -305,10 +305,6 @@
     line-height: 1.45;
     text-align: right;
     overflow-wrap: anywhere;
-  }
-  /* Fuze's exception to the rule of the licences, said in amber (lot 0 of the 2.0 design). */
-  .exc {
-    color: var(--warn-ink);
   }
   .meta {
     color: var(--muted);

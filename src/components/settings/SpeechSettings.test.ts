@@ -98,40 +98,24 @@ describe('Réglages › Voix, the conversation', () => {
     expect(saved.speakers).toEqual({ 'fr_FR-mls-medium': 3 });
   });
 
-  it('says honestly what the licences of a voice offered by exception are, and offers its styles', async () => {
-    const fuze = voice({
-      id: 'fuze-french-fr-multi-high',
-      locale: null,
-      name: 'Fuze - French (FR) Multi High',
-      quality: 'high',
-      speakers: 14,
-      speakerNames: ['normal', 'joyeuse', 'excited'],
-      repo: 'fox3000foxy/piper-checkpoints-fuzeiii',
-      license: '',
-      datasetLicense: 'CC BY 4.0',
-      datasetUrl: 'https://huggingface.co/datasets/fox3000foxy/fuze-eleven-v4-piper',
-      attribution: 'Fuze — dataset by fox3000foxy (CC BY 4.0), generated with ElevenLabs v4',
-      exception: true,
-    });
-    open({ speech_info: () => ({ ...SPEECH, voices: [...SPEECH.voices, fuze] }) });
-    const fr = await waitFor(() => {
-      const el = document.querySelector('[data-speech-lang="fr"]') as HTMLElement;
-      expect(el).toBeTruthy();
-      return el;
-    });
-    const select = within(fr).getByRole('combobox', { name: 'Voix en Français' }) as HTMLSelectElement;
+  it('names the speakers of a voice that names them, the first chosen by default', async () => {
+    const named = voice({ id: 'fr_FR-upmc-medium', name: 'UPMC', speakers: 2, speakerNames: ['jessica', 'pierre'] });
+    open({ speech_info: () => ({ ...SPEECH, voices: [...SPEECH.voices, named] }) });
+    const select = (await screen.findByRole('combobox', { name: 'Voix en Français' })) as HTMLSelectElement;
     await waitFor(() => expect(select.value).toBe('fr_FR-siwis-medium'));
-    expect(fr.querySelector('[data-speech-exception]')).toBeNull();
-    await userEvent.selectOptions(select, 'fuze-french-fr-multi-high');
-    const licence = fr.querySelector('[data-speech-licence]')!.textContent!;
-    expect(licence).toContain('Licence du modèle : aucune déclarée');
-    expect(licence).toContain('Jeu de données : CC BY 4.0');
-    expect(licence).toContain('Crédit : Fuze — dataset by fox3000foxy (CC BY 4.0), generated with ElevenLabs v4');
-    expect(fr.querySelector('[data-speech-exception]')!.textContent).toContain('Proposée par exception à la règle des licences');
-    // Its styles by their names, « normal » first and chosen by default.
-    const speaker = within(fr).getByRole('combobox', { name: 'Locuteur' }) as HTMLSelectElement;
-    expect([...speaker.options].slice(0, 3).map((o) => o.text)).toEqual(['normal', 'joyeuse', 'excited']);
+    await userEvent.selectOptions(select, 'fr_FR-upmc-medium');
+    const speaker = screen.getByRole('combobox', { name: 'Locuteur' }) as HTMLSelectElement;
+    expect([...speaker.options].map((o) => o.text)).toEqual(['jessica', 'pierre']);
     expect(speaker.value).toBe('0');
+  });
+
+  it('shows the default voice, not the first of the list, when the one chosen is no longer offered', async () => {
+    app.settings.voice.speech = { ...app.settings.voice.speech, voices: { fr: 'fuze-french-fr-multi-high' } };
+    // Siwis last, as the list of the app does not start with it.
+    open({ speech_info: () => ({ ...SPEECH, voices: [...SPEECH.voices].reverse() }) });
+    const select = (await screen.findByRole('combobox', { name: 'Voix en Français' })) as HTMLSelectElement;
+    await waitFor(() => expect(select.options.length).toBe(3));
+    expect(select.value).toBe('fr_FR-siwis-medium');
   });
 
   it('downloads a voice from here', async () => {
