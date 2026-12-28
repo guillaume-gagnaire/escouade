@@ -63,7 +63,8 @@ Pendant la lecture, ce qu'entend le micro n'est jamais transcrit : il sert seule
   - une copie d'une voix officielle est écartée pour l'officielle ;
   - une voix de la communauté dont on ne sait pas qui parle n'est proposée qu'après vérification (Colin, Librivox AU) ;
   - la licence lue sur Hugging Face (fiche du modèle, fiche officielle, fiche du jeu de données) prime sur celle de PiperHub.
-  - Écartées entre autres : Tom (jeu de données AGPL), Ryan, HFC, Semaine, L2-ARCTIC (NC), Lessac (licence Blizzard), Mei (GPL), Miro (NC-ND), toutes les voix de personnages (GLaDOS, Wheatley, Valorant, Fortune's Café, Death, HAL 9000…).
+  - Écartées entre autres : Tom (jeu de données AGPL), Ryan, HFC, Semaine, L2-ARCTIC (NC), Lessac (licence Blizzard), Mei (GPL), Miro (NC-ND), toutes les voix de personnages (GLaDOS, Wheatley, Valorant, Death, HAL 9000…).
+  - Les voix Fortune (français et anglais), que la règle écartait déjà, sont retirées aussi du relevé, à la demande de la personne dont c'est la voix (issue 82, 2026-12-28) ; `scripts/piper-voices.mjs` les laisse hors des relevés suivants (`WITHDRAWN`).
 - **Téléchargement** d'une voix : à la demande, au premier usage (le panneau propose la voix, avec son nom et sa taille) ou depuis Réglages › Voix. Son `.onnx.json` puis son `.onnx` viennent de Hugging Face, par le proxy des réglages, avec la progression ; taille et SHA-256 vérifiées (une somme fausse : rien n'est gardé). Rangée dans `~/.escouade/voice/voices`.
 
 ### La voix en ligne

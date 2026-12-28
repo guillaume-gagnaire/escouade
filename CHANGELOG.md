@@ -7,6 +7,7 @@ Pour écrire une entrée : une ou deux phrases courtes, pour un lecteur humain. 
 ## [Non publié]
 
 - Sur store.escouade.dev, un plugin en Rust se compile de nouveau après la mise à jour de sécurité de bubblewrap par Debian, et son bac à sable reste sans `/proc`.
+- Voix : les voix Fortune sont retirées du relevé de voix du dépôt, à la demande de la personne dont c’est la voix. Escouade ne les a jamais proposées.
 
 ## [2.2.30] — 2026-12-18
 

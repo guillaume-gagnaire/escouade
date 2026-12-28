@@ -7,6 +7,7 @@ To write an entry: one or two short sentences, for a human reader. What they can
 ## [Unreleased]
 
 - On store.escouade.dev, a plugin in Rust compiles again after Debian’s security update of bubblewrap, and its sandbox still has no `/proc`.
+- Voices: the Fortune voices are removed from the repository’s survey of voices, at the request of the person whose voice it is. Escouade never offered them.
 
 ## [2.2.30] — 2026-12-18
 
