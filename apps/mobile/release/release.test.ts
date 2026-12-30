@@ -65,6 +65,10 @@ describe('the secrets, by their names', () => {
     expect(vars).toEqual(['ESCOUADE_CARPLAY']);
     expect(WORKFLOW).toContain('ESCOUADE_CARPLAY: ${{ vars.ESCOUADE_CARPLAY }}');
     expect(NAMES).not.toContain('ESCOUADE_CARPLAY');
+    // On the App target alone: given to xcodebuild, it goes to the Swift packages too, which have no such file.
+    expect(FASTFILE).toMatch(/entitlements_file_path: ENV\["ESCOUADE_CARPLAY"\] == "1" \? "App\/App\.CarPlay\.entitlements" : nil/);
+    expect(FASTFILE).not.toContain('CODE_SIGN_ENTITLEMENTS=');
+    expect(fs.existsSync(path.join(ROOT, 'apps/mobile/ios/App/App/App.CarPlay.entitlements'))).toBe(true);
   });
 
   it('are the Fastfile’s, its build and its upload apart', () => {
